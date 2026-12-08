@@ -1,6 +1,6 @@
 {
   "name": "solo-hub",
-  "version": "1.0.1",
+  "version": "1.0.2",
   "description": "Play multiplayer games with your friends, and make your own.",
   "main": "main/main.js",
   "type": "module",
@@ -8,7 +8,7 @@
     "start": "electron .",
     "index": "node scripts/build-index.mjs",
     "bench": "node scripts/bench.mjs",
-    "test": "node test/relay.test.mjs && node test/logic.mjs && node test/typing.mjs",
+    "test": "node test/relay.test.mjs && node test/logic.mjs && node test/typing.mjs && node test/zombies.mjs",
     "dist": "node scripts/build-index.mjs && electron-builder --win --publish never -c electron-builder.config.cjs",
     "release": "node scripts/build-index.mjs && electron-builder --win --publish always -c electron-builder.config.cjs",
     "zombies": "node scripts/fetch-zombies.mjs",

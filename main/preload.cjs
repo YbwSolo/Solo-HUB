@@ -22,6 +22,7 @@ contextBridge.exposeInMainWorld("hub", {
     pickAddon: call("zombies:pickAddon"),
     resetAddon: call("zombies:resetAddon"),
     onInvite: listen("zombies:invite"),
+    onInstall: listen("zombies:install"),
     onClosed: listen("zombies:closed"),
   },
   sync: call("catalog:sync"),

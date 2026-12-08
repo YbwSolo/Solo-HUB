@@ -15,6 +15,14 @@ After that it keeps itself up to date. New games show up on their own, and new v
 
 Esc opens the menu in a game. F11 is full screen.
 
+## Zombies
+
+Press **Install all maps** on the Zombies Co-op card once. It downloads every map (about 3.3 GB, 10 GB on disk) so nothing loads in while you play. You can close it and carry on later.
+
+In a party, the first person to press **Play** on Zombies hosts and everyone else gets a **Join** button. Without a party, host from the Co-op card in the corner of the zombies window, copy the link, and friends paste it into **Join with a link**. Up to 4 players.
+
+Zombies runs in its own window with its frame rate uncapped. You can turn that off in Settings.
+
 ## What is in it
 
 | Game | Players | What it is |

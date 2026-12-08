@@ -8,6 +8,7 @@ import { fileURLToPath } from "node:url";
 import updater from "electron-updater";
 import { LanRelay } from "./lan-relay.js";
 import { syncCatalog } from "./catalog.js";
+import { ZOMBIES_HOME, zombiesAddon, createZombiesHost, prepareZombiesChild, runZombiesChild } from "./zombies.js";
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const root = path.join(here, "..");
@@ -17,10 +18,8 @@ const arg = (name) => {
 };
 const profile = arg("profile").replace(/[^a-z0-9]/gi, "").slice(0, 16);
 const joinArg = arg("join");
-const VEL = "https://vel.gg";
-const ZOMBIES_HOME = process.env.SOLO_ZOMBIES_URL || `${VEL}/bsz`;
-const ZOMBIES_DEFAULT_RELAY = "https://bo1z-coop-4p-relay.allanlotta.workers.dev";
-const ZOMBIES_ADDON_URL = "https://raw.githubusercontent.com/AllanLotta/bo1-zombies-coop/main/extension/coop.js";
+const zChild = process.argv.includes("--zombies-child");
+const zConfig = zChild ? prepareZombiesChild() : null;
 let baked = {};
 try {
   baked = JSON.parse(fs.readFileSync(path.join(root, "hub.config.json"), "utf8"));
@@ -29,10 +28,11 @@ const CATALOG_BASE = process.env.SOLO_CATALOG_URL || (baked.repo ? `https://raw.
 let live = {};
 let pendingUpdate = "";
 
-if (process.env.SOLO_USER_DATA) app.setPath("userData", process.env.SOLO_USER_DATA);
+if (zChild) {
+} else if (process.env.SOLO_USER_DATA) app.setPath("userData", process.env.SOLO_USER_DATA);
 else if (profile) app.setPath("userData", path.join(app.getPath("userData"), "profiles", profile));
 
-if (!profile && !process.env.SOLO_USER_DATA && !app.requestSingleInstanceLock()) app.quit();
+if (!zChild && !profile && !process.env.SOLO_USER_DATA && !app.requestSingleInstanceLock()) app.quit();
 
 protocol.registerSchemesAsPrivileged([
   { scheme: "solohub", privileges: { standard: true, secure: true, supportFetchAPI: true } },
@@ -248,7 +248,6 @@ async function installBundle(base, folder, bundleText, from) {
 }
 
 let win = null;
-let zombiesWin = null;
 const lan = new LanRelay();
 
 function createWindow() {
@@ -288,120 +287,26 @@ function createWindow() {
   });
   win.on("closed", () => {
     win = null;
-    if (zombiesWin) zombiesWin.close();
+    zombiesHost.close();
     lan.stop();
   });
   win.loadURL("solohub://app/index.html");
 }
 
-const newer = (a, b) => {
-  const pa = String(a).split(".").map(Number);
-  const pb = String(b).split(".").map(Number);
-  for (let i = 0; i < 3; i += 1) if ((pa[i] || 0) !== (pb[i] || 0)) return (pa[i] || 0) > (pb[i] || 0);
-  return false;
-};
-
-async function refreshZombiesAddon() {
-  try {
-    const res = await fetch(live.zombiesAddon || ZOMBIES_ADDON_URL, { cache: "no-store", signal: AbortSignal.timeout(5000) });
-    if (!res.ok) return;
-    const code = await res.text();
-    const version = code.match(/VERSION\s*=\s*"([\d.]+)"/)?.[1];
-    if (!version || !code.includes("__bo1Coop") || !newer(version, zombiesAddon().version)) return;
-    const dest = path.join(app.getPath("userData"), "addons", "zombies-coop.js");
-    await fsp.mkdir(path.dirname(dest), { recursive: true });
-    await fsp.writeFile(dest, code);
-  } catch {}
-}
-
-function zombiesAddon() {
-  const custom = path.join(app.getPath("userData"), "addons", "zombies-coop.js");
-  const bundled = path.join(root, "addons", "zombies", "coop.js");
-  const read = (file) => {
-    try {
-      const code = fs.readFileSync(file, "utf8");
-      return { file, code, version: code.match(/VERSION\s*=\s*"([\d.]+)"/)?.[1] ?? "0" };
-    } catch {
-      return null;
-    }
-  };
-  const a = read(custom);
-  const b = read(bundled);
-  const pick = a && (!b || !newer(b.version, a.version)) ? a : b;
-  return pick ? { ...pick, custom: pick === a } : { file: "", code: "", version: "0", custom: false };
-}
-
-function buildZombiesPreload() {
-  const head = fs.readFileSync(path.join(here, "zombies-head.js"), "utf8");
-  const out = path.join(app.getPath("userData"), "zombies-preload.js");
-  fs.writeFileSync(out, head.replace("/*__COOP__*/", () => zombiesAddon().code));
-  return out;
-}
-
-async function relaySupportsZombies(relay) {
-  if (!/^https:\/\//.test(relay)) return false;
-  try {
-    const res = await fetch(`${relay}/health`, { signal: AbortSignal.timeout(4000) });
-    return Boolean((await res.json()).zombies);
-  } catch {
-    return false;
-  }
-}
-
-let zombiesConfig = { name: "", relay: "" };
-async function openZombies(url) {
-  const s = loadSettings();
-  await refreshZombiesAddon();
-  let relay = String(s.relay || live.relay || baked.relay || "").trim().replace(/^wss:/, "https:").replace(/\/+$/, "");
-  if (relay && !/^[a-z]+:\/\//.test(relay)) relay = `https://${relay}`;
-  zombiesConfig = { name: s.name, relay: (await relaySupportsZombies(relay)) ? relay : "", defaultRelay: ZOMBIES_DEFAULT_RELAY };
-  const allowed = (u) => u.startsWith(`${new URL(ZOMBIES_HOME).origin}/`);
-  const target = url && allowed(url) ? url : ZOMBIES_HOME;
-  if (zombiesWin) {
-    zombiesWin.loadURL(target);
-    zombiesWin.focus();
-    return true;
-  }
-  zombiesWin = new BrowserWindow({
-    width: 1440,
-    height: 900,
-    backgroundColor: "#000000",
-    title: "Solo Hub · Zombies Co-op",
-    icon: path.join(root, "build", "icon.png"),
-    autoHideMenuBar: true,
-    webPreferences: {
-      preload: buildZombiesPreload(),
-      partition: "persist:zombies",
-      contextIsolation: false,
-      nodeIntegration: false,
-      sandbox: true,
-      backgroundThrottling: false,
-    },
-  });
-  zombiesWin.setMenuBarVisibility(false);
-  const wc = zombiesWin.webContents;
-  wc.setUserAgent(wc.getUserAgent().replace(/\s(Electron|solo-hub|SoloHub|Solo Hub)\/\S+/gi, ""));
-  wc.session.setPermissionRequestHandler((contents, permission, done) => {
-    done(["pointerLock", "fullscreen", "clipboard-sanitized-write", "keyboardLock"].includes(permission));
-  });
-  wc.setWindowOpenHandler(({ url: next }) => {
-    if (allowed(next)) wc.loadURL(next);
-    else if (/^https:\/\//.test(next)) shell.openExternal(next);
-    return { action: "deny" };
-  });
-  wc.on("will-navigate", (e, next) => {
-    if (allowed(next)) return;
-    e.preventDefault();
-    if (/^https:\/\//.test(next)) shell.openExternal(next);
-  });
-  zombiesWin.on("page-title-updated", (e) => e.preventDefault());
-  zombiesWin.on("closed", () => {
-    zombiesWin = null;
-    win?.webContents.send("zombies:closed");
-  });
-  zombiesWin.loadURL(target);
-  return true;
-}
+const zombiesHost = zChild
+  ? null
+  : createZombiesHost({
+      root,
+      onMessage: (m) => {
+        if (m.t === "invite") win?.webContents.send("zombies:invite", m.url);
+        if (m.t === "install") {
+          if (m.finished && m.complete) saveSettings({ zombiesInstalled: true });
+          win?.webContents.send("zombies:install", m);
+        }
+      },
+      onClosed: () => win?.webContents.send("zombies:closed"),
+    });
+const zombiesInfo = () => zombiesAddon(app.getPath("userData"), root);
 
 let syncing = null;
 function runCatalog() {
@@ -447,13 +352,13 @@ function watchGames() {
 
 const handlers = {
   info: () => {
-    const z = zombiesAddon();
+    const z = zombiesInfo();
     return {
       version: app.getVersion(),
       profile,
       join: joinArg,
       lan: { running: lan.running, port: lan.port, addresses: lan.addresses() },
-      zombies: { version: z.version, custom: z.custom },
+      zombies: { origin: new URL(ZOMBIES_HOME).origin, version: z.version, custom: z.custom, installed: Boolean(loadSettings().zombiesInstalled), uncapped: loadSettings().zombiesUncapped !== false },
       defaultRelay: live.relay || baked.relay || "",
       repo: baked.repo || "",
       update: pendingUpdate,
@@ -467,6 +372,7 @@ const handlers = {
     if (typeof patch.name === "string") clean.name = patch.name.replace(/[^\p{L}\p{N} _.\-]/gu, "").trim().slice(0, 16);
     if (Number.isInteger(patch.color)) clean.color = Math.max(0, Math.min(7, patch.color));
     if (typeof patch.relay === "string") clean.relay = patch.relay.trim().slice(0, 200);
+    if (typeof patch.zombiesUncapped === "boolean") clean.zombiesUncapped = patch.zombiesUncapped;
     if (Number.isInteger(patch.lanPort)) clean.lanPort = Math.max(1024, Math.min(65535, patch.lanPort));
     return saveSettings(clean);
   },
@@ -541,7 +447,15 @@ const handlers = {
     lan.stop();
     return { running: false, port: 0, addresses: lan.addresses() };
   },
-  "zombies:open": (url) => openZombies(url),
+  "zombies:open": (options) =>
+    zombiesHost.open({
+      url: options?.url,
+      host: Boolean(options?.host),
+      install: Boolean(options?.install),
+      settings: loadSettings(),
+      relay: loadSettings().relay || live.relay || baked.relay || "",
+      addonUrl: live.zombiesAddon,
+    }),
   "zombies:pickAddon": async () => {
     const result = await dialog.showOpenDialog(win, { properties: ["openFile"], filters: [{ name: "coop.js", extensions: ["js"] }] });
     if (result.canceled) return null;
@@ -550,11 +464,11 @@ const handlers = {
     const dest = path.join(app.getPath("userData"), "addons", "zombies-coop.js");
     await fsp.mkdir(path.dirname(dest), { recursive: true });
     await fsp.writeFile(dest, code);
-    return zombiesAddon().version;
+    return zombiesInfo().version;
   },
   "zombies:resetAddon": async () => {
     await fsp.rm(path.join(app.getPath("userData"), "addons", "zombies-coop.js"), { force: true });
-    return zombiesAddon().version;
+    return zombiesInfo().version;
   },
   "clipboard:write": (text) => clipboard.writeText(String(text).slice(0, 2000)),
   "open:external": (url) => (/^https:\/\//.test(url) ? shell.openExternal(url) : false),
@@ -573,6 +487,8 @@ const handlers = {
 };
 
 app.whenReady().then(() => {
+  if (zChild) return runZombiesChild({ root, here, config: zConfig });
+  fsp.rm(path.join(app.getPath("userData"), "Partitions", "zombies"), { recursive: true, force: true }).catch(() => {});
   protocol.handle("solohub", (request) => {
     const url = new URL(request.url);
     if (url.hostname !== "app") return new Response("no", { status: 404 });
@@ -592,16 +508,6 @@ app.whenReady().then(() => {
       return fn(payload);
     });
   }
-  ipcMain.on("zombies:config", (event) => {
-    event.returnValue = event.sender === zombiesWin?.webContents ? zombiesConfig : {};
-  });
-  ipcMain.on("zombies:invite", (event, link) => {
-    if (event.sender !== zombiesWin?.webContents || typeof link !== "string") return;
-    if (link.startsWith(`${new URL(ZOMBIES_HOME).origin}/`)) win?.webContents.send("zombies:invite", link.slice(0, 500));
-  });
-  ipcMain.on("zombies:fullscreen", (event) => {
-    if (event.sender === zombiesWin?.webContents) zombiesWin.setFullScreen(!zombiesWin.isFullScreen());
-  });
   createWindow();
   watchGames();
   runCatalog();

@@ -19,6 +19,8 @@ const S = {
   template: "arena",
   autoStart: false,
   zombiesInvite: null,
+  zRunning: false,
+  zInstall: null,
 };
 
 function toast(text, { bad = false, action = null, ms = 4500 } = {}) {
@@ -105,15 +107,45 @@ function renderTop() {
 function gameCard(game) {
   const tag = game.web ? "Web game" : game.source === "mine" ? "Yours" : game.source === "shared" ? `From ${esc(game.from || "a friend")}` : game.isNew ? "New" : game.template ? "Starter" : "";
   const extra = game.web
-    ? `<button class="btn sm" data-act="zjoin">Join with a link</button>`
+    ? `<button class="btn sm" data-act="zinstall">${S.info.zombies.installed ? "Check maps" : "Install all maps"}</button><button class="btn sm" data-act="zjoin">Join with a link</button>`
     : game.source === "shared"
       ? `<button class="btn sm danger" data-act="remove" data-source="shared" data-folder="${esc(game.folder)}">Remove</button>`
       : "";
   return `<div class="card" data-key="${esc(game.source)}:${esc(game.folder)}">
     <div class="thumb" data-act="play"><img src="${esc(thumbOf(game))}" alt="">${tag ? `<span class="tag">${tag}</span>` : ""}</div>
-    <h3>${esc(game.name)}</h3><p>${esc(game.description)}</p>
+    <h3>${esc(game.name)}</h3><p>${esc(game.description)}</p>${game.web && zNote() ? `<p class="note">${esc(zNote())}</p>` : ""}
     <div class="row"><button class="btn primary" data-act="play">Play</button>${extra}<span class="meta"><i class="dot"></i>${game.web ? "Up to 4 players" : playersText(game)}</span></div>
   </div>`;
+}
+
+function zNote() {
+  const z = S.zInstall;
+  if (z && !z.finished) return `Installing map ${z.i} of ${z.n}: ${z.name}. ${z.text}`;
+  const invite = S.zombiesInvite;
+  if (invite && S.party) return invite.from === S.party.you ? "Your party can join your game." : `${invite.name} is hosting. Press Play to join.`;
+  return S.info.zombies.installed ? "All maps installed." : "";
+}
+
+function openZombies() {
+  const party = S.party;
+  const invite = S.zombiesInvite;
+  S.zRunning = true;
+  document.body.classList.add("away");
+  if (party && invite && invite.from !== party.you) return hub.zombies.open({ url: invite.url });
+  return hub.zombies.open(party && party.players.size > 1 && !invite ? { host: true } : {});
+}
+
+function askZombiesInstall() {
+  modal(`<h3>Install all zombies maps</h3><p>Downloads every map once so nothing has to load in while you play. It is about 3.3 GB to download and 10 GB on disk, and takes a while. The zombies window opens and works through the maps one by one. You can close it at any time and carry on later.</p>
+    <div class="modal-foot"><button class="btn" id="ziCancel">Cancel</button><button class="btn primary" id="ziGo">Install</button></div>`);
+  $("#ziCancel").onclick = closeModal;
+  $("#ziGo").onclick = () => {
+    closeModal();
+    S.zRunning = true;
+    document.body.classList.add("away");
+    hub.zombies.open({ install: true });
+    toast("Installing in the zombies window. Leave it open until it says it is done.", { ms: 8000 });
+  };
 }
 
 function renderGames() {
@@ -242,6 +274,7 @@ function renderParty() {
         <div class="inline" style="margin-top:16px"><button class="btn danger" data-act="leave">Leave party</button></div>
       </div>
       <div class="panel">
+        ${S.zombiesInvite ? `<div class="zrow"><span><b>${S.zombiesInvite.from === party.you ? "You are" : `${esc(S.zombiesInvite.name)} is`} hosting Zombies Co-op</b></span>${S.zombiesInvite.from === party.you ? "" : '<button class="btn primary sm" data-act="zparty">Join</button>'}</div>` : ""}
         <h2>${isHost ? "Pick a game" : "Up next"}</h2>
         ${now}${picker}
         <div class="inline" style="align-items:center;justify-content:space-between;margin-bottom:22px"><span class="hint" style="margin:0">${esc(status)}</span>${action}</div>
@@ -307,7 +340,7 @@ function renderHowto() {
     ["Start a party", "Go to <b>Party</b> and press <b>Create party</b>. Press <b>Copy invite</b> and send it to your friends on Discord."],
     ["Friends join", "They install Solo Hub, open <b>Party</b>, paste the invite and press <b>Join</b>. Up to 8 of you fit in one party."],
     ["Host picks the game", "The host picks a game and presses <b>Start game</b>. It opens for everybody at the same moment. <b>Esc</b> opens the menu, <b>F11</b> goes full screen."],
-    ["Zombies Co-op", "Press <b>Play</b> on Zombies Co-op and it opens in its own window. Host a game from the Co-op card in the corner and your party gets a join button straight away. Up to 4 players."],
+    ["Zombies Co-op", "Press <b>Install all maps</b> once so nothing loads in while you play. In a party, the first of you to press <b>Play</b> hosts and everyone else gets a <b>Join</b> button. Not in a party: host from the Co-op card in the corner, copy the link, and friends paste it into <b>Join with a link</b>. Up to 4 players."],
     ["Make your own", "<b>Create</b> gives you a working multiplayer game to change. When you start it in a party, your friends receive it automatically."],
   ];
   $("#howtoBody").innerHTML = `<div class="steps">${steps.map(([title, text], i) => `<div class="step"><div class="n">${i + 1}</div><div><b>${title}</b><span>${text}</span></div></div>`).join("")}</div>`;
@@ -343,6 +376,7 @@ function openSettings() {
     <div class="rowline" style="margin-top:16px"><span><b>Host on this PC</b><br>${S.info.lan.running ? `On, port ${S.info.lan.port} · ${esc(S.info.lan.addresses.join(", "))}` : "For the same network or a VPN like Tailscale"}</span><button class="btn sm" id="setLan">${S.info.lan.running ? "Turn off" : "Turn on"}</button></div>
     <h4>Zombies Co-op</h4>
     <div class="rowline" style="border-top:0;padding-top:0"><span><b>Co-op add-on ${esc(z.version)}</b><br>${z.custom ? "Newer than the built-in one" : "Built in"}. It updates itself when the game site changes. You can also load a coop.js by hand.</span><span style="display:flex;gap:6px"><button class="btn sm" id="setAddon">Load file</button>${z.custom ? '<button class="btn sm" id="setAddonReset">Reset</button>' : ""}</span></div>
+    <div class="rowline"><span><b>Uncapped frame rate</b><br>${s.zombiesUncapped === false ? "Off. Frames follow your monitor." : "On. Zombies draws as many frames as your PC can manage."} Applies the next time zombies opens.</span><button class="btn sm" data-act="uncap">${s.zombiesUncapped === false ? "Turn on" : "Turn off"}</button></div>
     <div class="modal-foot"><button class="btn" id="setCancel">Cancel</button><button class="btn primary" id="setSave">Save</button></div>`);
   let color = s.color;
   $("#setColor").onclick = (e) => {
@@ -427,9 +461,11 @@ function askZombiesLink() {
   $("#zCancel").onclick = closeModal;
   $("#zGo").onclick = () => {
     const link = $("#zLink").value.trim();
-    if (!/^https:\/\/vel\.gg\//.test(link)) return toast("That is not a zombies invite link.", { bad: true });
+    if (!link.startsWith(`${S.info.zombies.origin}/`)) return toast("That is not a zombies invite link.", { bad: true });
     closeModal();
-    hub.zombies.open(link);
+    S.zRunning = true;
+    document.body.classList.add("away");
+    hub.zombies.open({ url: link });
   };
 }
 
@@ -579,6 +615,7 @@ function dropParty() {
   if (!party) return;
   party.client.close();
   S.party = null;
+  S.zombiesInvite = null;
   S.autoStart = false;
   if (S.session?.mode === "party") closeSession();
   render();
@@ -595,11 +632,13 @@ function onControl(m) {
   if (m.t === "join") {
     party.players.set(m.p.seat, m.p);
     if (!m.again) systemChat(`${m.p.name} joined.`);
+    if (S.zombiesInvite?.from === party.you) party.client.send(String(m.p.seat), "H" + JSON.stringify({ t: "zinvite", url: S.zombiesInvite.url }));
   } else if (m.t === "leave") {
     const gone = party.players.get(m.seat);
     party.players.delete(m.seat);
     party.sending.delete(m.seat);
     if (gone) systemChat(`${gone.name} left.`);
+    if (S.zombiesInvite?.from === m.seat) S.zombiesInvite = null;
     const wasHost = party.host;
     party.host = m.host;
     if (wasHost !== m.host) {
@@ -661,11 +700,17 @@ function onFrame(from, body) {
     sendGame(from);
   } else if (m.t === "gfile" && from === party.host) {
     receiveChunk(m);
-  } else if (m.t === "zinvite" && sender && typeof m.url === "string" && /^https:\/\/vel\.gg\//.test(m.url)) {
-    S.zombiesInvite = m.url;
-    systemChat(`${sender.name} is hosting Zombies Co-op.`);
-    toast(`${sender.name} is hosting Zombies Co-op.`, { ms: 30000, action: { label: "Join", run: () => hub.zombies.open(m.url) } });
-    if (S.view === "party") renderParty();
+  } else if (m.t === "zinvite" && sender && typeof m.url === "string" && m.url.startsWith(`${S.info.zombies.origin}/`)) {
+    const fresh = S.zombiesInvite?.url !== m.url;
+    S.zombiesInvite = { url: m.url, from, name: sender.name };
+    if (fresh) {
+      systemChat(`${sender.name} is hosting Zombies Co-op.`);
+      toast(`${sender.name} is hosting Zombies Co-op.`, { ms: 30000, action: { label: "Join", run: openZombies } });
+    }
+    render();
+  } else if (m.t === "zclose" && S.zombiesInvite?.from === from) {
+    S.zombiesInvite = null;
+    render();
   }
 }
 
@@ -777,6 +822,7 @@ function pushPlayers() {
 }
 
 function openSession(game, mode, run = 0) {
+  document.body.classList.add("playing");
   const frame = $("#gameFrame");
   S.session = {
     game,
@@ -795,6 +841,7 @@ function openSession(game, mode, run = 0) {
 }
 
 function closeSession() {
+  document.body.classList.remove("playing");
   S.session = null;
   $("#gameFrame").src = "about:blank";
   $("#gameLayer").hidden = true;
@@ -865,7 +912,7 @@ function findGame(key) {
 
 function play(game) {
   if (!game) return;
-  if (game.web) return void hub.zombies.open();
+  if (game.web) return void openZombies();
   const party = S.party;
   if (party) {
     if (party.you !== party.host) return toast("Only the host picks the game. Ask them, or leave the party to play alone.");
@@ -903,6 +950,12 @@ document.addEventListener("click", async (event) => {
   try {
     if (act === "play") play(game);
     else if (act === "zjoin") askZombiesLink();
+    else if (act === "zinstall") askZombiesInstall();
+    else if (act === "zparty") openZombies();
+    else if (act === "uncap") {
+      S.settings = await hub.settings.set({ zombiesUncapped: S.settings.zombiesUncapped === false });
+      openSettings();
+    }
     else if (act === "create") {
       if (await createParty()) show("party");
     } else if (act === "join") joinParty($("#joinInput").value);
@@ -1025,11 +1078,36 @@ hub.games.onChanged(async () => {
 
 hub.zombies.onInvite((url) => {
   if (!S.party) return;
+  S.zombiesInvite = { url, from: S.party.you, name: S.settings.name };
   S.party.client.send("*", "H" + JSON.stringify({ t: "zinvite", url }));
   systemChat("Your party got a join button for your zombies game.");
   toast("Your party got a join button for your zombies game.");
-  if (S.view === "party") renderParty();
+  render();
 });
+
+hub.zombies.onClosed(() => {
+  S.zRunning = false;
+  document.body.classList.remove("away");
+  if (S.zInstall && !S.zInstall.finished) S.zInstall = null;
+  if (S.party && S.zombiesInvite?.from === S.party.you) {
+    S.party.client.send("*", "H" + JSON.stringify({ t: "zclose" }));
+    S.zombiesInvite = null;
+  }
+  render();
+});
+
+hub.zombies.onInstall(async (m) => {
+  S.zInstall = m;
+  if (m.finished) {
+    S.info = await hub.info();
+    if (m.complete) toast(`All ${m.done.length} zombies maps are installed.`, { ms: 12000 });
+    else if (m.failed?.length) toast(`Zombies install stopped. Not finished: ${m.failed.join(", ")}`, { bad: true, ms: 15000 });
+  }
+  if (S.view === "games") renderGames();
+});
+
+addEventListener("blur", () => document.body.classList.add("idle"));
+addEventListener("focus", () => document.body.classList.remove("idle"));
 
 setInterval(() => {
   const party = S.party;
