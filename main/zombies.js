@@ -159,6 +159,24 @@ export function createZombiesHost({ root, onMessage, onClosed }) {
   };
 }
 
+function artCss(config, root) {
+  const find = (name) => {
+    for (const dir of [path.join(config.hubData, "zombies-art"), path.join(root, "addons", "zombies-art")]) {
+      for (const [ext, mime] of [["jpg", "image/jpeg"], ["png", "image/png"], ["webp", "image/webp"]]) {
+        const file = path.join(dir, `${name}.${ext}`);
+        try {
+          if (fs.statSync(file).size < 6 * 1024 * 1024) return `url(data:${mime};base64,${fs.readFileSync(file).toString("base64")})`;
+        } catch {}
+      }
+    }
+    return "";
+  };
+  const menu = find("menu");
+  let css = "";
+  if (menu) css += `#flow-choices{background-image:linear-gradient(rgba(0,0,0,.4),rgba(0,0,0,.64)),${menu}!important;background-size:cover,cover!important;background-position:center,center!important}`;
+  return css;
+}
+
 export function prepareZombiesChild() {
   const config = JSON.parse(process.env.SOLO_Z || "{}");
   app.setPath("userData", config.userData);
@@ -214,8 +232,9 @@ export function runZombiesChild({ root, here, config }) {
   fs.mkdirSync(path.dirname(preload), { recursive: true });
   fs.writeFileSync(preload, head.replace("/*__COOP__*/", () => addon.code));
 
+  const css = artCss(config, root);
   ipcMain.on("zombies:config", (event) => {
-    event.returnValue = { name: config.name, relay: config.relay, defaultRelay: DEFAULT_RELAY };
+    event.returnValue = { name: config.name, relay: config.relay, defaultRelay: DEFAULT_RELAY, css };
   });
   ipcMain.on("zombies:invite", (event, link) => {
     if (allowed(link) && !installing) tell({ t: "invite", url: link.slice(0, 500) });

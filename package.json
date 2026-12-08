@@ -1,6 +1,6 @@
 {
   "name": "solo-hub",
-  "version": "1.0.2",
+  "version": "1.0.3",
   "description": "Play multiplayer games with your friends, and make your own.",
   "main": "main/main.js",
   "type": "module",

@@ -7,7 +7,7 @@ import { _electron as electron } from "playwright-core";
 
 const reports = [];
 const LANDING = `<!doctype html><html><head><script>window.sawCoopFirst = typeof window.__bo1Coop; window.leaked = [typeof require, typeof process, typeof ipcRenderer].join(",");</script></head><body><canvas id="game"></canvas>
-<script>fetch("/report?first=" + sawCoopFirst + "&leaked=" + leaked + "&name=" + localStorage.getItem("bo1coop.name") + "&mode=" + window.__bo1Coop.mode + "&room=" + window.__bo1Coop.room);</script></body></html>`;
+<script>fetch("/report?first=" + sawCoopFirst + "&leaked=" + leaked + "&name=" + localStorage.getItem("bo1coop.name") + "&mode=" + window.__bo1Coop.mode + "&room=" + window.__bo1Coop.room + "&art=" + (document.getElementById("solo-art")?.textContent.length > 100000));</script></body></html>`;
 const MAP = `<!doctype html><html><body><button id="play">go</button><div id="status"></div><div id="transfer-details"></div><script>
 const slug = location.pathname.split("/").pop();
 window.five = { events: [], screen: "landing" };
@@ -74,6 +74,7 @@ assert.equal(first.first, "object");
 assert.equal(first.leaked, "undefined,undefined,undefined");
 assert.equal(first.name, "Shay");
 assert.equal(first.mode, "host");
+assert.equal(first.art, "true");
 assert.match(first.room, /^[0-9a-z]{4}(-[0-9a-z]{4}){3}$/);
 await b.page.waitForSelector('.zrow [data-act="zparty"]', { timeout: 15000 });
 console.log("party guest got the Join button");

@@ -1,9 +1,0 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 640 400">
-<defs><radialGradient id="m" cx=".7" cy=".25" r=".8"><stop offset="0" stop-color="#1f5c36"/><stop offset=".5" stop-color="#0a2114"/><stop offset="1" stop-color="#030805"/></radialGradient></defs>
-<rect width="640" height="400" fill="url(#m)"/><circle cx="470" cy="100" r="62" fill="#c8ffd9" opacity=".9"/><circle cx="450" cy="84" r="14" fill="#9fe6b8"/><circle cx="492" cy="120" r="9" fill="#9fe6b8"/>
-<path d="M0 330q80-30 160-10t160-14 160 8 160-12v108H0Z" fill="#040b07"/>
-<g fill="#040b07"><path d="M90 330v-90q0-22 22-22t22 22v90Z"/><path d="M74 262h76v14H74Z"/><path d="M230 330v-60q0-18 18-18t18 18v60Z"/><path d="M560 330v-74q0-20 20-20t20 20v74Z"/><path d="M546 268h68v12h-68Z"/></g>
-<g fill="#0c2a18" stroke="#3dff8a" stroke-opacity=".5" stroke-width="3"><path d="M330 330c-4-50-2-84 8-96 10-10 30-10 38 2 8 14 8 46 4 94Z"/><circle cx="358" cy="208" r="26"/></g>
-<circle cx="348" cy="204" r="5" fill="#3dff8a"/><circle cx="368" cy="204" r="5" fill="#3dff8a"/>
-<path d="M336 258l-46-30M380 258l50-34" stroke="#0c2a18" stroke-width="14" stroke-linecap="round"/>
-<text x="36" y="372" font-family="Poppins,Arial Black,sans-serif" font-weight="900" font-style="italic" font-size="50" fill="#fff" stroke="#030805" stroke-width="10" paint-order="stroke">ZOMBIES CO-OP</text></svg>

@@ -22,6 +22,12 @@
   }
 
   function boot() {
+    if (config.css) {
+      const style = document.createElement("style");
+      style.id = "solo-art";
+      style.textContent = config.css;
+      document.documentElement.append(style);
+    }
     try {
       runCoop();
     } catch (error) {

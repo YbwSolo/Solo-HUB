@@ -3,8 +3,8 @@
   "description": "Black Ops 1 Zombies in its own window, co-op for up to 4. Host from the Co-op card and your party gets a join button.",
   "minPlayers": 1,
   "maxPlayers": 4,
-  "thumb": "thumb.svg",
+  "thumb": "thumb.jpg",
   "web": "zombies",
   "order": 40,
-  "version": "1.0.0"
+  "version": "1.0.1"
 }

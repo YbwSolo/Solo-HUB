@@ -43,13 +43,13 @@
     {
       "id": "zombies",
       "name": "Zombies Co-op",
-      "version": "1.0.0",
+      "version": "1.0.1",
       "order": 40,
-      "hash": "699c6d22d2a148a0",
+      "hash": "46c4419f903da43e",
       "files": [
         "game.json",
         "index.html",
-        "thumb.svg"
+        "thumb.jpg"
       ]
     },
     {
