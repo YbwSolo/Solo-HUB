@@ -34,10 +34,12 @@ for (const entry of fs.readdirSync(gamesDir, { withFileTypes: true })) {
     hash.update(rel + "\0");
     hash.update(fs.readFileSync(path.join(dir, rel)));
   }
-  games.push({ id: entry.name, name: meta.name, version: meta.version ?? "1.0.0", order: meta.order ?? 500, hash: hash.digest("hex").slice(0, 16), files });
+  games.push({ id: entry.name, name: meta.name, version: meta.version ?? "1.0.0", order: meta.order ?? 500, hash: hash.digest("hex").slice(0, 16), files, window: Boolean(meta.window) });
 }
 games.sort((a, b) => a.order - b.order || a.id.localeCompare(b.id));
-const next = JSON.stringify({ v: 1, games }, null, 2) + "\n";
+// Games that open in their own window need Solo Hub 1.0.6 or newer. They go in "more", which older hubs do not read.
+const strip = ({ window, ...game }) => game;
+const next = JSON.stringify({ v: 1, games: games.filter((g) => !g.window).map(strip), more: games.filter((g) => g.window).map(strip) }, null, 2) + "\n";
 const target = path.join(gamesDir, "index.json");
 const before = fs.existsSync(target) ? fs.readFileSync(target, "utf8") : "";
 if (before !== next) fs.writeFileSync(target, next);

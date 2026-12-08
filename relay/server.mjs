@@ -64,6 +64,81 @@ function joinSolo(socket, code, query) {
   });
 }
 
+const inkRooms = new Map();
+function joinInk(ws, requested) {
+  const say = (socket, message) => {
+    if (socket?.readyState === 1) socket.send(typeof message === "string" ? message : JSON.stringify(message));
+  };
+  let room;
+  let id;
+  if (requested) {
+    const code = String(requested).toUpperCase();
+    room = inkRooms.get(code);
+    if (!room) {
+      say(ws, { t: "error", reason: "That game was not found. Ask for a new link." });
+      return ws.close();
+    }
+    id = [1, 2, 3].find((n) => !room.guests.has(n));
+    if (id === undefined) {
+      say(ws, { t: "error", reason: "That game is full (four players)." });
+      return ws.close();
+    }
+    room.guests.set(id, ws);
+    say(ws, { t: "room", code, you: "guest", id });
+    say(room.host, { t: "peer", joined: true, id });
+    say(ws, { t: "peer", joined: true, id: 0 });
+  } else {
+    let code = "";
+    do {
+      code = Array.from({ length: 5 }, () => "ABCDEFGHJKLMNPQRSTUVWXYZ23456789"[Math.floor(Math.random() * 32)]).join("");
+    } while (inkRooms.has(code));
+    room = { code, host: ws, guests: new Map() };
+    inkRooms.set(code, room);
+    id = 0;
+    say(ws, { t: "room", code, you: "host", id: 0 });
+  }
+  ws.on("message", (data, binary) => {
+    if (binary) return;
+    const text = data.toString();
+    if (id !== 0) {
+      let message;
+      try {
+        message = JSON.parse(text);
+      } catch {
+        return;
+      }
+      if (!message || typeof message !== "object") return;
+      message.from = id;
+      return say(room.host, message);
+    }
+    let to;
+    let skip;
+    if (text.includes('"to":') || text.includes('"skip":')) {
+      try {
+        const message = JSON.parse(text);
+        to = message.to;
+        skip = message.skip;
+      } catch {
+        return;
+      }
+    }
+    if (typeof to === "number") return say(room.guests.get(to), text);
+    for (const [guest, socket] of room.guests) if (guest !== skip) say(socket, text);
+  });
+  ws.on("close", () => {
+    if (id === 0) {
+      for (const guest of room.guests.values()) {
+        say(guest, { t: "peer", joined: false, id: 0, hostLeft: true });
+        guest.close();
+      }
+      inkRooms.delete(room.code);
+    } else if (room.guests.get(id) === ws) {
+      room.guests.delete(id);
+      say(room.host, { t: "peer", joined: false, id });
+    }
+  });
+}
+
 const zRooms = new Map();
 const sendJson = (socket, message) => {
   if (socket?.readyState === 1) socket.send(JSON.stringify(message));
@@ -154,7 +229,7 @@ function handler(req, res) {
   const origin = req.headers.origin;
   const cors = { "content-type": "application/json", "access-control-allow-origin": origin && ALLOWED.includes(origin) ? origin : "*", vary: "Origin" };
   if (req.method === "OPTIONS") return res.writeHead(204, cors).end();
-  if (url.pathname === "/health") return res.writeHead(200, cors).end(JSON.stringify({ ok: true, solo: 1, social: true, zombies: Boolean(zombies), protocol: zombies?.PROTOCOL_VERSION ?? 3 }));
+  if (url.pathname === "/health") return res.writeHead(200, cors).end(JSON.stringify({ ok: true, solo: 1, social: true, coop: true, zombies: Boolean(zombies), protocol: zombies?.PROTOCOL_VERSION ?? 3 }));
   if (url.pathname === "/usage") {
     const now = new Date();
     const resetsAt = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate() + 1)).toISOString();
@@ -169,6 +244,8 @@ const wss = new WebSocketServer({ server, maxPayload: MAX_FRAME + 1024 });
 wss.on("connection", (socket, req) => {
   socket.on("error", () => {});
   const url = new URL(req.url, "http://relay");
+  if (url.pathname === "/coop") return joinInk(socket, url.searchParams.get("room"));
+  if (url.pathname === "/hub/social") socket.social = true;
   if (url.pathname === "/hub/social") return social.connect(socket, Object.fromEntries(url.searchParams));
   const solo = url.pathname.match(/^\/hub\/room\/([A-Z0-9]+)$/);
   if (solo && CODE_PATTERN.test(solo[1])) return joinSolo(socket, solo[1], Object.fromEntries(url.searchParams));
@@ -188,4 +265,26 @@ wss.on("connection", (socket, req) => {
   }
   socket.close(4003, "bad_request");
 });
+// Pick up relay updates on its own: when GitHub has a newer copy and nobody is in a game, stop, and the
+// start script fetches the new files and starts again. Set RELAY_AUTO_UPDATE=0 to turn this off.
+if (process.env.RELAY_AUTO_UPDATE !== "0") {
+  const RAW = "https://raw.githubusercontent.com/YbwSolo/Solo-HUB/main/relay/";
+  const check = async () => {
+    try {
+      if ([...wss.clients].some((socket) => !socket.social)) return;
+      for (const file of ["server.mjs", "social.mjs", "src/room-core.js"]) {
+        const res = await fetch(`${RAW}${file}?t=${Date.now()}`, { signal: AbortSignal.timeout(10000) });
+        if (!res.ok) return;
+        const local = await fs.promises.readFile(new URL(`./${file}`, import.meta.url), "utf8").catch(() => null);
+        if (local === null) return;
+        if ((await res.text()).replace(/\r\n/g, "\n") !== local.replace(/\r\n/g, "\n")) {
+          if ([...wss.clients].some((socket) => !socket.social)) return;
+          console.log(`A newer ${file} is available. Restarting to pick it up.`);
+          process.exit(0);
+        }
+      }
+    } catch {}
+  };
+  setInterval(check, 30 * 60 * 1000).unref();
+}
 server.listen(PORT, "0.0.0.0", () => console.log(`Solo Hub relay listening on port ${PORT}${tls ? " (TLS)" : ""}. Zombies relay: ${zombies ? "on" : "off"}.`));

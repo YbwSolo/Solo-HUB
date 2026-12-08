@@ -21,6 +21,8 @@ const S = {
   autoStart: false,
   zombiesInvite: null,
   zRunning: false,
+  appInvites: new Map(),
+  appsOpen: new Set(),
   zInstall: null,
   friend: "",
 };
@@ -109,7 +111,7 @@ function renderTop() {
 }
 
 function gameCard(game) {
-  const tag = game.web ? "Web game" : game.source === "mine" ? "Yours" : game.source === "shared" ? `From ${esc(game.from || "a friend")}` : game.isNew ? "New" : game.template ? "Starter" : "";
+  const tag = game.web ? "Web game" : game.window ? (game.site ? "Online" : "Co-op") : game.source === "mine" ? "Yours" : game.source === "shared" ? `From ${esc(game.from || "a friend")}` : game.isNew ? "New" : game.template ? "Starter" : "";
   const extra = game.web
     ? `<button class="btn sm" data-act="zinstall">${S.info.zombies.installed ? "Check maps" : "Install all maps"}</button><button class="btn sm" data-act="zjoin">Join with a link</button>`
     : game.source === "shared"
@@ -117,9 +119,28 @@ function gameCard(game) {
       : "";
   return `<div class="card" data-key="${esc(game.source)}:${esc(game.folder)}">
     <div class="thumb" data-act="play"><img src="${esc(thumbOf(game))}" alt="">${tag ? `<span class="tag">${tag}</span>` : ""}</div>
-    <h3>${esc(game.name)}</h3><p>${esc(game.description)}</p>${game.web && zNote() ? `<p class="note">${esc(zNote())}</p>` : ""}
+    <h3>${esc(game.name)}</h3><p>${esc(game.description)}</p>${game.web && zNote() ? `<p class="note">${esc(zNote())}</p>` : ""}${game.window && aNote(game) ? `<p class="note">${esc(aNote(game))}</p>` : ""}
     <div class="row"><button class="btn primary" data-act="play">Play</button>${extra}<span class="meta"><i class="dot"></i>${game.web ? "Up to 4 players" : playersText(game)}</span></div>
   </div>`;
+}
+
+function aNote(game) {
+  const invite = S.appInvites.get(game.id);
+  if (invite && S.party) return invite.from === S.party.you ? "Your party can join your game." : `${invite.name} is hosting. Press Play to join.`;
+  return game.credit || "";
+}
+
+function openApp(game) {
+  const invite = S.party ? S.appInvites.get(game.id) : null;
+  S.appsOpen.add(game.id);
+  document.body.classList.add("away");
+  const rel = invite && invite.from !== S.party.you ? invite.rel : undefined;
+  hub.apps.open({ key: `${game.source}:${game.folder}`, rel }).catch((error) => {
+    S.appsOpen.delete(game.id);
+    if (!S.appsOpen.size && !S.zRunning) document.body.classList.remove("away");
+    toast(error.message || "Could not open that game.", { bad: true });
+  });
+  if (!rel && S.party && S.party.players.size > 1 && !game.site) toast(`Start a co-op game in ${game.name} and your party gets a Join button.`, { ms: 7000 });
 }
 
 function zNote() {
@@ -180,7 +201,7 @@ function playerRows() {
 }
 
 function pickable() {
-  return S.games.filter((g) => !g.web && g.source !== "shared");
+  return S.games.filter((g) => !g.web && !g.window && g.source !== "shared");
 }
 
 function descOf(game) {
@@ -279,6 +300,7 @@ function renderParty() {
       </div>
       <div class="panel">
         ${S.zombiesInvite ? `<div class="zrow"><span><b>${S.zombiesInvite.from === party.you ? "You are" : `${esc(S.zombiesInvite.name)} is`} hosting Zombies Co-op</b></span>${S.zombiesInvite.from === party.you ? "" : '<button class="btn primary sm" data-act="zparty">Join</button>'}</div>` : ""}
+        ${[...S.appInvites].map(([id, invite]) => `<div class="zrow"><span><b>${invite.from === party.you ? "You are" : `${esc(invite.name)} is`} hosting ${esc(S.games.find((g) => g.id === id)?.name || id)}</b></span>${invite.from === party.you ? "" : `<button class="btn primary sm" data-act="aparty" data-id="${esc(id)}">Join</button>`}</div>`).join("")}
         <h2>${isHost ? "Pick a game" : "Up next"}</h2>
         ${now}${picker}
         <div class="inline" style="align-items:center;justify-content:space-between;margin-bottom:22px"><span class="hint" style="margin:0">${esc(status)}</span>${action}</div>
@@ -375,6 +397,7 @@ function updateUnread() {
 
 function socialStatus() {
   if (S.zRunning) return "In Zombies";
+  if (S.appsOpen.size) return `In ${S.games.find((g) => S.appsOpen.has(g.id))?.name || "a game"}`;
   if (S.session) return `Playing ${S.session.game.name}`;
   if (S.party) return `In a party (${S.party.players.size})`;
   return "";
@@ -733,6 +756,7 @@ function dropParty() {
   party.client.close();
   S.party = null;
   S.zombiesInvite = null;
+  S.appInvites.clear();
   S.autoStart = false;
   if (S.session?.mode === "party") closeSession();
   render();
@@ -750,12 +774,14 @@ function onControl(m) {
     party.players.set(m.p.seat, m.p);
     if (!m.again) systemChat(`${m.p.name} joined.`);
     if (S.zombiesInvite?.from === party.you) party.client.send(String(m.p.seat), "H" + JSON.stringify({ t: "zinvite", url: S.zombiesInvite.url }));
+    for (const [id, invite] of S.appInvites) if (invite.from === party.you) party.client.send(String(m.p.seat), "H" + JSON.stringify({ t: "ainvite", id, rel: invite.rel }));
   } else if (m.t === "leave") {
     const gone = party.players.get(m.seat);
     party.players.delete(m.seat);
     party.sending.delete(m.seat);
     if (gone) systemChat(`${gone.name} left.`);
     if (S.zombiesInvite?.from === m.seat) S.zombiesInvite = null;
+    for (const [id, invite] of S.appInvites) if (invite.from === m.seat) S.appInvites.delete(id);
     const wasHost = party.host;
     party.host = m.host;
     if (wasHost !== m.host) {
@@ -824,6 +850,20 @@ function onFrame(from, body) {
       systemChat(`${sender.name} is hosting Zombies Co-op.`);
       toast(`${sender.name} is hosting Zombies Co-op.`, { ms: 30000, action: { label: "Join", run: openZombies } });
     }
+    render();
+  } else if (m.t === "ainvite" && sender && typeof m.id === "string" && typeof m.rel === "string" && /^[\w./?=&%+~-]{1,300}$/.test(m.rel) && !m.rel.includes("..")) {
+    const game = S.games.find((g) => g.id === m.id && g.window && !g.site);
+    if (game) {
+      const fresh = S.appInvites.get(m.id)?.rel !== m.rel;
+      S.appInvites.set(m.id, { rel: m.rel, from, name: sender.name });
+      if (fresh) {
+        systemChat(`${sender.name} is hosting ${game.name}.`);
+        toast(`${sender.name} is hosting ${game.name}.`, { ms: 30000, action: { label: "Join", run: () => openApp(game) } });
+      }
+      render();
+    }
+  } else if (m.t === "aclose" && typeof m.id === "string" && S.appInvites.get(m.id)?.from === from) {
+    S.appInvites.delete(m.id);
     render();
   } else if (m.t === "zclose" && S.zombiesInvite?.from === from) {
     S.zombiesInvite = null;
@@ -1030,6 +1070,7 @@ function findGame(key) {
 function play(game) {
   if (!game) return;
   if (game.web) return void openZombies();
+  if (game.window) return void openApp(game);
   const party = S.party;
   if (party) {
     if (party.you !== party.host) return toast("Only the host picks the game. Ask them, or leave the party to play alone.");
@@ -1088,6 +1129,10 @@ document.addEventListener("click", async (event) => {
     else if (act === "senddm") sendDm();
     else if (act === "joininvite") joinParty(target.dataset.text);
     else if (act === "zparty") openZombies();
+    else if (act === "aparty") {
+      const game = S.games.find((g) => g.id === target.dataset.id && g.window);
+      if (game) openApp(game);
+    }
     else if (act === "uncap") {
       S.settings = await hub.settings.set({ zombiesUncapped: S.settings.zombiesUncapped === false });
       openSettings();
@@ -1212,6 +1257,31 @@ hub.games.onChanged(async () => {
     setRoom({ game: descOf(fresh), state: "lobby" });
     toast("Game files changed. Back in the lobby with the new version.");
   }
+});
+
+hub.apps.onInvite(({ id, rel }) => {
+  const game = S.games.find((g) => g.id === id && g.window);
+  if (!S.party || !game) return;
+  if (S.appInvites.get(id)?.rel === rel) return;
+  const mine = S.appInvites.get(id);
+  if (mine && mine.from !== S.party.you) return;
+  S.appInvites.set(id, { rel, from: S.party.you, name: S.settings.name });
+  S.party.client.send("*", "H" + JSON.stringify({ t: "ainvite", id, rel }));
+  systemChat(`Your party got a join button for your ${game.name} game.`);
+  toast(`Your party got a join button for your ${game.name} game.`);
+  render();
+});
+
+hub.apps.onNotice((text) => toast(String(text), { ms: 12000, bad: true }));
+
+hub.apps.onClosed((id) => {
+  S.appsOpen.delete(id);
+  if (!S.appsOpen.size && !S.zRunning) document.body.classList.remove("away");
+  if (S.party && S.appInvites.get(id)?.from === S.party.you) {
+    S.party.client.send("*", "H" + JSON.stringify({ t: "aclose", id }));
+    S.appInvites.delete(id);
+  }
+  render();
 });
 
 hub.zombies.onInvite((url) => {

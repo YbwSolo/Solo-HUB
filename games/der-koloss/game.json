@@ -1,0 +1,19 @@
+{
+  "name": "Der Koloss",
+  "description": "Round-based zombies in a factory: barricades, wall buys, mystery box, perks, teleporters, Pack-a-Punch. Solo or 4-player co-op.",
+  "minPlayers": 1,
+  "maxPlayers": 4,
+  "controls": "WASD, mouse, R reload, F use",
+  "thumb": "thumb.jpg",
+  "window": true,
+  "entry": "index.html",
+  "invite": {
+    "pattern": "derkoloss\\.com/invite/([A-Za-z0-9-]+)",
+    "open": "index.html?join=$1"
+  },
+  "credit": "Der Koloss Community Edition by Vesper, MIT licence",
+  "order": 42,
+  "version": "1.0.0",
+  "nameKey": "dr_player_name",
+  "nameMax": 14
+}

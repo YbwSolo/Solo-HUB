@@ -58,17 +58,47 @@ const MIME = {
   ".glb": "model/gltf-binary",
   ".wasm": "application/wasm",
   ".txt": "text/plain; charset=utf-8",
+  ".m4a": "audio/mp4",
+  ".flac": "audio/flac",
+  ".mp4": "video/mp4",
+  ".webm": "video/webm",
+  ".gltf": "model/gltf+json",
+  ".bin": "application/octet-stream",
+  ".ttf": "font/ttf",
+  ".woff": "font/woff",
+  ".ico": "image/x-icon",
+  ".webmanifest": "application/manifest+json",
+  ".md": "text/plain; charset=utf-8",
 };
 
-async function serve(base, rel) {
+async function serve(base, rel, range = "") {
   const target = path.normalize(path.join(base, decodeURIComponent(rel)));
   if (target !== base && !target.startsWith(base + path.sep)) return new Response("no", { status: 403 });
   try {
     const stat = await fsp.stat(target);
     const file = stat.isDirectory() ? path.join(target, "index.html") : target;
+    const type = MIME[path.extname(file).toLowerCase()] ?? "application/octet-stream";
+    const size = stat.isDirectory() ? (await fsp.stat(file)).size : stat.size;
+    const wanted = /^bytes=(\d*)-(\d*)$/.exec(range);
+    if (wanted && (wanted[1] || wanted[2]) && size > 0) {
+      let start = wanted[1] ? Number(wanted[1]) : Math.max(0, size - Number(wanted[2]));
+      let end = wanted[1] && wanted[2] ? Math.min(Number(wanted[2]), size - 1) : size - 1;
+      if (start >= size || start > end) return new Response("", { status: 416, headers: { "content-range": `bytes */${size}` } });
+      const handle = await fsp.open(file, "r");
+      try {
+        const chunk = Buffer.alloc(end - start + 1);
+        await handle.read(chunk, 0, chunk.length, start);
+        return new Response(chunk, {
+          status: 206,
+          headers: { "content-type": type, "content-range": `bytes ${start}-${end}/${size}`, "accept-ranges": "bytes", "content-length": String(chunk.length), "cache-control": "no-store" },
+        });
+      } finally {
+        await handle.close();
+      }
+    }
     const body = await fsp.readFile(file);
     return new Response(body, {
-      headers: { "content-type": MIME[path.extname(file).toLowerCase()] ?? "application/octet-stream", "cache-control": "no-store" },
+      headers: { "content-type": type, "accept-ranges": "bytes", "content-length": String(body.length), "cache-control": "no-store" },
     });
   } catch {
     return new Response("not found", { status: 404 });
@@ -164,6 +194,14 @@ async function readGame(source, folder, dir) {
     controls: String(meta.controls ?? "").slice(0, 160),
     template: Boolean(meta.template),
     web: meta.web ?? null,
+    window: Boolean(meta.window),
+    site: typeof meta.site === "string" && /^https:\/\/[a-z0-9.-]+\//.test(meta.site) ? meta.site : null,
+    entry: typeof meta.entry === "string" ? meta.entry : "index.html",
+    invite: meta.invite && typeof meta.invite === "object" ? meta.invite : null,
+    coop: meta.coop ?? null,
+    credit: String(meta.credit ?? "").slice(0, 80),
+    nameKey: typeof meta.nameKey === "string" && /^[\w.:-]{1,40}$/.test(meta.nameKey) ? meta.nameKey : null,
+    nameMax: Math.min(24, Number(meta.nameMax) || 16),
     from: meta.from ?? null,
     order: Number(meta.order) || 500,
     hash: source === "builtin" ? "builtin" : source === "shared" ? folder.split("~")[1] ?? "" : await gameHash(source, dir),
@@ -288,6 +326,7 @@ function createWindow() {
   win.on("closed", () => {
     win = null;
     zombiesHost.close();
+    for (const appWin of appWins.values()) appWin.close();
     lan.stop();
   });
   win.loadURL("solohub://app/index.html");
@@ -307,6 +346,80 @@ const zombiesHost = zChild
       onClosed: () => win?.webContents.send("zombies:closed"),
     });
 const zombiesInfo = () => zombiesAddon(app.getPath("userData"), root);
+
+const appWins = new Map();
+const relaySocketBase = () => {
+  let text = String(loadSettings().relay || live.relay || baked.relay || "").trim().replace(/\/+$/, "");
+  if (!text) return "";
+  if (!/^[a-z]+:\/\//i.test(text)) text = (/^(localhost|127\.|10\.|192\.168\.|169\.254\.|172\.(1[6-9]|2\d|3[01])\.|\[)/.test(text) || /:\d+$/.test(text) ? "ws://" : "wss://") + text;
+  return text.replace(/^http/i, "ws");
+};
+
+async function openApp({ key, rel }) {
+  const game = (await listGames()).find((g) => `${g.source}:${g.folder}` === key && g.window && (g.source === "builtin" || g.source === "online"));
+  if (!game) throw new Error("That game is not installed.");
+  const base = game.site ? new URL(game.site).origin + "/" : game.url.replace(/index\.html$/, "");
+  const sub = typeof rel === "string" && /^[\w./?=&%+~-]{1,300}$/.test(rel) && !rel.includes("..") ? rel.replace(/^\/+/, "") : game.entry;
+  const target = game.site ? game.site : base + sub;
+  const existing = appWins.get(game.id);
+  if (existing) {
+    existing.loadURL(target);
+    if (existing.isMinimized()) existing.restore();
+    existing.focus();
+    return true;
+  }
+  const relay = relaySocketBase();
+  const appWin = new BrowserWindow({
+    width: 1600,
+    height: 900,
+    backgroundColor: "#000000",
+    title: `Solo Hub · ${game.name}`,
+    icon: path.join(root, "build", "icon.png"),
+    autoHideMenuBar: true,
+    webPreferences: game.site
+      ? { contextIsolation: true, nodeIntegration: false, sandbox: true, backgroundThrottling: false, partition: `persist:site-${game.id}` }
+      : { preload: path.join(here, "app-preload.cjs"), contextIsolation: false, nodeIntegration: false, sandbox: true, backgroundThrottling: false },
+  });
+  if (game.site) appWin.webContents.session.setPermissionRequestHandler((contents, permission, done) => done(["pointerLock", "fullscreen"].includes(permission)));
+  appWin.soloConfig = { id: game.id, invite: game.invite, name: String(loadSettings().name || "").slice(0, game.nameMax), nameKey: game.nameKey, coop: game.coop === "relay" && relay ? `${relay}/coop` : "" };
+  appWin.setMenuBarVisibility(false);
+  appWin.maximize();
+  appWins.set(game.id, appWin);
+  const wc = appWin.webContents;
+  wc.setWindowOpenHandler(({ url }) => {
+    if (/^https:\/\//.test(url)) shell.openExternal(url);
+    return { action: "deny" };
+  });
+  wc.on("will-navigate", (event, url) => {
+    if (url.startsWith(base)) return;
+    event.preventDefault();
+    if (/^https:\/\//.test(url)) shell.openExternal(url);
+  });
+  wc.on("will-prevent-unload", (event) => event.preventDefault());
+  wc.on("before-input-event", (event, input) => {
+    if (input.type === "keyDown" && input.key === "F11") {
+      appWin.setFullScreen(!appWin.isFullScreen());
+      event.preventDefault();
+    }
+  });
+  appWin.on("page-title-updated", (event) => event.preventDefault());
+  appWin.on("closed", () => {
+    appWins.delete(game.id);
+    win?.webContents.send("apps:closed", game.id);
+  });
+  appWin.loadURL(target);
+  if (game.coop === "relay") {
+    const health = relay ? `${relay.replace(/^ws/i, "http")}/health` : "";
+    const ok = health
+      ? await fetch(health, { signal: AbortSignal.timeout(4000) })
+          .then((res) => res.json())
+          .then((body) => Boolean(body?.coop))
+          .catch(() => false)
+      : false;
+    if (!ok) win?.webContents.send("apps:notice", relay ? `${game.name} co-op needs the newest relay. Restart the relay on your server once and it updates itself. Solo play works now.` : `${game.name} co-op needs a relay. Solo play works now.`);
+  }
+  return true;
+}
 
 let syncing = null;
 function runCatalog() {
@@ -411,6 +524,7 @@ const handlers = {
     return fs.existsSync(online) && (await gameHash("online", online)) === clean;
   },
   "catalog:sync": () => runCatalog(),
+  "apps:open": (options) => openApp({ key: String(options?.key ?? ""), rel: options?.rel }),
   "update:install": () => {
     if (pendingUpdate) updater.autoUpdater.quitAndInstall(true, true);
     return Boolean(pendingUpdate);
@@ -499,15 +613,27 @@ app.whenReady().then(() => {
     if (url.pathname.startsWith("/__solo/")) return serve(path.join(root, "app", "sdk"), url.pathname.slice(8));
     const dir = gameDir(url.hostname);
     if (!dir) return new Response("no", { status: 404 });
-    return serve(dir, url.pathname === "/" ? "index.html" : url.pathname.slice(1));
+    return serve(dir, url.pathname === "/" ? "index.html" : url.pathname.slice(1), request.headers.get("range") || "");
   });
-  session.defaultSession.setPermissionRequestHandler((contents, permission, done) => done(["pointerLock", "fullscreen", "clipboard-sanitized-write"].includes(permission)));
+  session.defaultSession.setPermissionRequestHandler((contents, permission, done, details) => {
+    if (["pointerLock", "fullscreen", "clipboard-sanitized-write"].includes(permission)) return done(true);
+    const own = [...appWins.values()].some((w) => w.webContents === contents);
+    done(own && permission === "media" && !details?.mediaTypes?.includes("video"));
+  });
   for (const [channel, fn] of Object.entries(handlers)) {
     ipcMain.handle(channel, async (event, payload) => {
       if (event.sender !== win?.webContents) throw new Error("not allowed");
       return fn(payload);
     });
   }
+  ipcMain.on("app:config", (event) => {
+    const owner = [...appWins.values()].find((w) => w.webContents === event.sender);
+    event.returnValue = owner?.soloConfig ?? {};
+  });
+  ipcMain.on("app:invite", (event, rel) => {
+    const owner = [...appWins.values()].find((w) => w.webContents === event.sender);
+    if (owner && typeof rel === "string" && /^[\w./?=&%+~-]{1,300}$/.test(rel)) win?.webContents.send("apps:invite", { id: owner.soloConfig.id, rel });
+  });
   createWindow();
   watchGames();
   runCatalog();

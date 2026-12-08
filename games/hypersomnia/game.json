@@ -1,0 +1,13 @@
+{
+  "name": "Hypersomnia",
+  "description": "Fast top-down team shooter with bomb defusal, gun game and duels. Opens the official game; join the same server as your friends.",
+  "minPlayers": 1,
+  "maxPlayers": 8,
+  "controls": "WASD, mouse, B buy menu",
+  "thumb": "thumb.jpg",
+  "window": true,
+  "site": "https://play.hypersomnia.io/",
+  "credit": "Hypersomnia by Team Hypersomnia, AGPL-3.0, played on its own site",
+  "order": 43,
+  "version": "1.0.0"
+}

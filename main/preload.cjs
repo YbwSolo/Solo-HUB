@@ -25,6 +25,7 @@ contextBridge.exposeInMainWorld("hub", {
     onInstall: listen("zombies:install"),
     onClosed: listen("zombies:closed"),
   },
+  apps: { open: call("apps:open"), onInvite: listen("apps:invite"), onClosed: listen("apps:closed"), onNotice: listen("apps:notice") },
   sync: call("catalog:sync"),
   update: { install: call("update:install"), onReady: listen("update:ready") },
   copy: call("clipboard:write"),

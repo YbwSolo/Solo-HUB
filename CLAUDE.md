@@ -20,6 +20,19 @@ Read `SOLO_SDK.md` first. It is the whole contract between a game and the hub.
    - Add a scripted check to `test/logic.mjs` for the one rule that matters most (a goal counts on every client, a round ends for everyone, and so on).
 7. Run `node scripts/build-index.mjs` and commit the game folder together with `games/index.json`.
 
+## Games that open in their own window
+
+A finished web game from somewhere else (its own menus, its own co-op) does not use the SDK. It gets `"window": true` in `game.json` and opens in its own window instead of the party frame. Only add one whose licence allows passing it on, keep its LICENSE in the folder, leave out any file its own notices say it does not own, and list what you changed in `games/<id>/SOLO_HUB.md`.
+
+- `entry`: the page to open (default `index.html`). All paths in the game must be relative.
+- `invite`: how the hub spots the game's own invite link so the party gets a Join button. Either `{ "param": "join" }` (the link is this page with that query parameter) or `{ "pattern": "<regex with one group>", "open": "index.html?join=$1" }`.
+- `coop: "relay"`: the game reads `window.__SOLO_COOP_URL` for its co-op relay, served by `relay/server.mjs` at `/coop`.
+- `nameKey` / `nameMax`: the localStorage key the game keeps the player's name in, so the hub fills it in.
+- `site`: an `https://` address instead of files, for a game that is only played on its own official site.
+- `credit`: one line naming the author and licence, shown on the card.
+
+These are listed under `more` in `games/index.json`, which hubs older than 1.0.6 ignore. `test/apps.mjs` covers them; the SDK checks in step 6 do not apply.
+
 ## What makes a game good here
 
 - Playable within five seconds of loading, explained by one line of controls on screen.
