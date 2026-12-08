@@ -26,7 +26,7 @@ jobs:
         shell: bash
         run: |
           VERSION=$(node -p "require('./package.json').version")
-          if gh release view "v$VERSION" >/dev/null 2>&1; then echo "exists=true" >> "$GITHUB_OUTPUT"; else echo "exists=false" >> "$GITHUB_OUTPUT"; fi
+          if gh release view "v$VERSION" --json assets --jq '.assets[].name' 2>/dev/null | grep -q "latest.yml"; then echo "exists=true" >> "$GITHUB_OUTPUT"; else echo "exists=false" >> "$GITHUB_OUTPUT"; fi
       - if: steps.check.outputs.exists == 'false'
         run: npm ci
       - if: steps.check.outputs.exists == 'false'
@@ -39,4 +39,8 @@ jobs:
         shell: bash
         run: |
           VERSION=$(node -p "require('./package.json').version")
-          gh release create "v$VERSION" dist/*.exe dist/*.blockmap dist/latest.yml --target "$GITHUB_SHA" --title "Solo Hub $VERSION" --notes "Download Solo-Hub-Setup-$VERSION.exe and run it. Installed copies update themselves."
+          if gh release view "v$VERSION" >/dev/null 2>&1; then
+            gh release upload "v$VERSION" dist/*.exe dist/*.blockmap dist/latest.yml --clobber
+          else
+            gh release create "v$VERSION" dist/*.exe dist/*.blockmap dist/latest.yml --target "$GITHUB_SHA" --title "Solo Hub $VERSION" --notes "Download Solo-Hub-Setup-$VERSION.exe and run it. Installed copies update themselves."
+          fi
