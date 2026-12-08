@@ -33,5 +33,5 @@ Read `SOLO_SDK.md` first. It is the whole contract between a game and the hub.
 
 - Do not change `main/`, `app/`, `relay/` or the workflows as part of adding a game.
 - Bump `version` in a game's `game.json` when changing it.
-- A new app version is released by bumping `version` in `package.json` and pushing a `v*` tag.
+- A new app version is released by bumping `version` in `package.json` and pushing to `main`. The Release workflow builds and publishes it.
 - `addons/zombies/coop.js` and `relay/src/bo1/` belong to another project and are fetched by `scripts/fetch-zombies.mjs`. Never commit them.

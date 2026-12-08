@@ -2,7 +2,10 @@ name: Release
 
 on:
   push:
-    tags: ["v*"]
+    branches: [main]
+    paths:
+      - "package.json"
+      - ".github/workflows/release.yml"
   workflow_dispatch:
 
 permissions:
@@ -11,15 +14,24 @@ permissions:
 jobs:
   windows:
     runs-on: windows-latest
+    env:
+      GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with:
           node-version: 22
           cache: npm
-      - run: npm ci
-      - run: node scripts/fetch-zombies.mjs addon
-      - run: node scripts/build-index.mjs
-      - run: npx electron-builder --win --publish always -c electron-builder.config.cjs
-        env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+      - id: check
+        shell: bash
+        run: |
+          VERSION=$(node -p "require('./package.json').version")
+          if gh release view "v$VERSION" >/dev/null 2>&1; then echo "exists=true" >> "$GITHUB_OUTPUT"; else echo "exists=false" >> "$GITHUB_OUTPUT"; fi
+      - if: steps.check.outputs.exists == 'false'
+        run: npm ci
+      - if: steps.check.outputs.exists == 'false'
+        run: node scripts/fetch-zombies.mjs addon
+      - if: steps.check.outputs.exists == 'false'
+        run: node scripts/build-index.mjs
+      - if: steps.check.outputs.exists == 'false'
+        run: npx electron-builder --win --publish always -c electron-builder.config.cjs

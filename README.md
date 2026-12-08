@@ -58,7 +58,7 @@ npm run bench        open http://127.0.0.1:7900/?game=blast-zone&n=4 to watch a 
 npm run dist         build the Windows installer into dist/
 ```
 
-To ship a new version of the app, change `version` in `package.json`, commit, then push a tag like `v1.0.1`. GitHub builds the installer and every hub updates itself.
+To ship a new version of the app, change `version` in `package.json` and push to `main`. GitHub builds the installer, publishes it as a release, and every hub updates itself.
 
 ## Credits
 
