@@ -1,0 +1,11 @@
+{
+  "name": "Four in a Row",
+  "description": "Take turns dropping discs. Line up four to win. Everyone else watches and plays the winner.",
+  "minPlayers": 2,
+  "maxPlayers": 8,
+  "controls": "Click a column on your turn",
+  "thumb": "thumb.svg",
+  "template": true,
+  "order": 70,
+  "version": "1.0.0"
+}

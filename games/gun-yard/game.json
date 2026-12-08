@@ -1,0 +1,10 @@
+{
+  "name": "Gun Yard",
+  "description": "Top-down deathmatch. Aim with the mouse, dash out of trouble, first to 15 kills wins.",
+  "minPlayers": 1,
+  "maxPlayers": 8,
+  "controls": "WASD move, mouse aim, click shoot, Space dash, R reload",
+  "thumb": "thumb.svg",
+  "order": 30,
+  "version": "1.0.0"
+}

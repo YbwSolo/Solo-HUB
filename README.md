@@ -1,0 +1,65 @@
+# Solo Hub
+
+A games launcher for me and my friends. Install it, start a party, send the code, play. It comes with a handful of multiplayer games, it can run Zombies Co-op, and anyone can make their own games for it.
+
+**[Download Solo Hub for Windows](https://github.com/YbwSolo/Solo-HUB/releases/latest)** and run `Solo-Hub-Setup`. Windows will warn about an unknown publisher the first time: click **More info**, then **Run anyway**.
+
+After that it keeps itself up to date. New games show up on their own, and new versions of the app download in the background and ask you to restart.
+
+## Playing
+
+1. Open **Settings** and set your name.
+2. One of you opens **Party** and presses **Create party**, then **Copy invite**.
+3. Everyone else pastes the invite into **Party** and presses **Join**. Up to 8 players.
+4. The host picks a game and presses **Start game**. It opens for everybody.
+
+Esc opens the menu in a game. F11 is full screen.
+
+## What is in it
+
+| Game | Players | What it is |
+| --- | --- | --- |
+| Blast Zone | 1 to 8 | Bombs, crates and power-ups. Last one standing wins the round. |
+| Turbo Ball | 1 to 8 | Car football. First team to five. |
+| Gun Yard | 1 to 8 | Top-down deathmatch. First to 15 kills. |
+| Zombies Co-op | 1 to 4 | Black Ops 1 Zombies in its own window, with co-op. |
+| Tag | 2 to 8 | Someone is it. Do not be it. |
+| Four in a Row | 2 to 8 | Winner stays on. |
+
+## Making a game
+
+Open **Create**, type a name, pick a starting point and press **Create game**. You get a folder with a working multiplayer game in it. Change the files in any editor and the game reloads when you save. **Test with 2 players** opens a second window so you can try it on one PC.
+
+When you start your game in a party, everyone in the party receives it automatically.
+
+Everything a game can do is in [SOLO_SDK.md](SOLO_SDK.md).
+
+Games in the `games` folder of this repo are sent to every Solo Hub. Add a folder there, push, and it appears in everyone's hub a few minutes later.
+
+## Playing over the internet
+
+Solo Hub needs a relay to pass messages between players. It runs free on Cloudflare.
+
+1. Install [Node.js](https://nodejs.org) and make a free [Cloudflare](https://dash.cloudflare.com/sign-up) account.
+2. Download this repo and double click `relay/Deploy relay.bat`. A browser opens, press **Allow**.
+3. Copy the `https://solo-hub-relay.....workers.dev` address it prints.
+4. Put it in `hub.json` in this repo as `"relay"` and push. Every hub picks it up.
+
+Without a relay you can still play on the same network: **Create party** hosts it on your PC and the invite carries your address. That also works over Tailscale or any other VPN.
+
+## Working on the app
+
+```
+npm install
+npm run zombies      get the zombies co-op add-on
+npm start            run the app
+npm test             relay and game checks
+npm run bench        open http://127.0.0.1:7900/?game=blast-zone&n=4 to watch a game with 4 fake players
+npm run dist         build the Windows installer into dist/
+```
+
+To ship a new version of the app, change `version` in `package.json`, commit, then push a tag like `v1.0.1`. GitHub builds the installer and every hub updates itself.
+
+## Credits
+
+Zombies Co-op uses the [BO1 Zombies Co-op](https://github.com/AllanLotta/bo1-zombies-coop) add-on by AllanLotta on top of [vel.gg](https://vel.gg/bsz) by MisaDev4. Solo Hub downloads the add-on from its own repo and is not affiliated with either project, or with Activision or Treyarch.

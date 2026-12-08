@@ -1,0 +1,14 @@
+{
+  "name": "solo-hub-relay",
+  "main": "src/index.js",
+  "compatibility_date": "2026-10-08",
+  "durable_objects": {
+    "bindings": [
+      { "name": "SOLO_ROOM", "class_name": "SoloRoom" },
+      { "name": "ROOM_RELAY", "class_name": "RoomRelay" },
+      { "name": "USAGE", "class_name": "UsageCounter" }
+    ]
+  },
+  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["SoloRoom", "RoomRelay", "UsageCounter"] }],
+  "vars": { "ALLOWED_ORIGINS": "https://vel.gg" }
+}

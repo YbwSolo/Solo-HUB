@@ -1,0 +1,10 @@
+{
+  "name": "Turbo Ball",
+  "description": "Car football. Two teams, one ball, boost into it. First to five goals wins.",
+  "minPlayers": 1,
+  "maxPlayers": 8,
+  "controls": "W/S drive, A/D steer, Shift boost",
+  "thumb": "thumb.svg",
+  "order": 20,
+  "version": "1.0.0"
+}

@@ -1,0 +1,104 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; img-src 'self' sologame: data:; style-src 'self' 'unsafe-inline'; connect-src ws: wss: http: https:; frame-src sologame:; font-src 'self'">
+<title>Solo Hub</title>
+<link rel="stylesheet" href="hub.css">
+</head>
+<body>
+<header class="top">
+  <div class="brand"><span id="brandLogo"></span><b>Hub</b></div>
+  <div class="top-right">
+    <button class="icon-btn" id="btnRefresh" title="Refresh games"></button>
+    <button class="top-link" id="btnParty"><i data-icon="users"></i><span id="partyChip">Party</span></button>
+    <button class="top-link" id="btnSettings"><i data-icon="gear"></i><span>Settings</span></button>
+    <span class="ver"><span id="verText"></span><i class="dot" id="netDot"></i></span>
+  </div>
+</header>
+
+<main>
+  <section class="view" id="view-home">
+    <div class="collage" id="collage"></div>
+    <div class="vignette"></div>
+    <div class="spot"></div>
+    <div class="hero">
+      <div class="mascot" id="mascot"></div>
+      <div class="hero-logo" id="heroLogo"></div>
+      <button class="pill" id="homePill"><i class="dot"></i><span id="homePillText">Ready to play</span></button>
+      <div class="made">
+        <span class="made-label">Play together</span>
+        <div class="made-icons" id="madeIcons"></div>
+        <span class="made-label">+ your own games</span>
+      </div>
+      <div class="made-sub"><span>Windows</span><i>/</i><span>Online + LAN</span><i>/</i><span>Up to 8 players</span></div>
+    </div>
+  </section>
+
+  <section class="view scroll" id="view-games" hidden>
+    <div class="page">
+      <div class="page-head">
+        <div><h1>All Games</h1><p>Every Solo Hub game. Play alone, or start a party and bring your friends.</p></div>
+        <button class="link" id="gamesRefresh">Refresh</button>
+      </div>
+      <div id="gamesBody"></div>
+    </div>
+  </section>
+
+  <section class="view scroll" id="view-party" hidden>
+    <div class="page">
+      <div class="page-head"><div><h1>Party</h1><p>One of you starts a party, everyone else joins with the code. The party stays together between games.</p></div></div>
+      <div id="partyBody"></div>
+    </div>
+  </section>
+
+  <section class="view scroll" id="view-create" hidden>
+    <div class="page">
+      <div class="page-head">
+        <div><h1>Create</h1><p>Make your own multiplayer games. Friends in your party get them automatically when you press start.</p></div>
+        <button class="link" id="createImport">Import .sologame</button>
+      </div>
+      <div id="createBody"></div>
+    </div>
+  </section>
+
+  <section class="view scroll" id="view-howto" hidden>
+    <div class="page narrow">
+      <div class="page-head"><div><h1>How to Play</h1><p>Two minutes and you are in a game together.</p></div></div>
+      <div id="howtoBody"></div>
+    </div>
+  </section>
+</main>
+
+<nav class="dock" id="dock">
+  <button data-view="home"><i data-icon="play"></i><span>Solo</span></button>
+  <button data-view="games"><i data-icon="layers"></i><span>All Games</span></button>
+  <button data-view="party"><i data-icon="users"></i><span>Party</span><em id="dockCount" hidden></em></button>
+  <button data-view="create"><i data-icon="tool"></i><span>Create</span></button>
+  <button data-view="howto"><i data-icon="help"></i><span>How to Play</span></button>
+</nav>
+
+<div class="game-layer" id="gameLayer" hidden>
+  <div class="game-bar">
+    <div class="game-bar-left"><span id="gameBarLogo"></span><b id="gameTitle"></b><span class="game-dots" id="gameDots"></span></div>
+    <div class="game-bar-right"><span id="gamePing"></span><button class="mini" id="gameMenuBtn">Menu <kbd>Esc</kbd></button></div>
+  </div>
+  <iframe id="gameFrame" sandbox="allow-scripts allow-same-origin allow-pointer-lock" allow="fullscreen; gamepad"></iframe>
+  <div class="game-wait" id="gameWait" hidden></div>
+  <div class="game-menu" id="gameMenu" hidden>
+    <div class="menu-card">
+      <h3 id="menuTitle">Paused</h3>
+      <p id="menuSub"></p>
+      <button class="btn primary" data-act="resume">Back to the game</button>
+      <button class="btn" data-act="fullscreen">Full screen <kbd>F11</kbd></button>
+      <button class="btn" data-act="lobby" id="menuLobby">End game, back to lobby</button>
+      <button class="btn danger" data-act="leave" id="menuLeave">Leave party</button>
+    </div>
+  </div>
+</div>
+
+<div class="modal" id="modal" hidden><div class="modal-card" id="modalCard"></div></div>
+<div class="toasts" id="toasts"></div>
+<script type="module" src="hub.js"></script>
+</body>
+</html>

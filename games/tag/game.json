@@ -1,0 +1,11 @@
+{
+  "name": "Tag",
+  "description": "One of you is it. Stay away, or pass it on. Least time being it after 60 seconds wins.",
+  "minPlayers": 2,
+  "maxPlayers": 8,
+  "controls": "WASD or arrows to move",
+  "thumb": "thumb.svg",
+  "template": true,
+  "order": 60,
+  "version": "1.0.0"
+}

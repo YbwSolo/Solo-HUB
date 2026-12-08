@@ -1,0 +1,9 @@
+{
+  "name": "My game",
+  "description": "A blank multiplayer game.",
+  "minPlayers": 1,
+  "maxPlayers": 8,
+  "controls": "WASD or arrows to move",
+  "thumb": "thumb.svg",
+  "version": "1.0.0"
+}

@@ -1,0 +1,10 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 640 400">
+<rect width="640" height="400" fill="#060d08"/>
+<g stroke="#0f2217" stroke-width="2"><path d="M0 80h640M0 160h640M0 240h640M0 320h640M80 0v400M160 0v400M240 0v400M320 0v400M400 0v400M480 0v400M560 0v400"/></g>
+<g fill="#141d17" stroke="#3dff8a" stroke-opacity=".45" stroke-width="3"><rect x="270" y="60" width="100" height="60" rx="8"/><rect x="90" y="210" width="60" height="120" rx="8"/><rect x="500" y="90" width="60" height="120" rx="8"/></g>
+<path d="M190 250 460 150" stroke="#ffd23d" stroke-width="5" stroke-linecap="round" stroke-dasharray="26 22"/>
+<g transform="rotate(-20 170 258)"><rect x="170" y="250" width="50" height="14" rx="5" fill="#e9f5ee"/><circle cx="170" cy="258" r="30" fill="#3dff8a"/><circle cx="170" cy="258" r="30" fill="none" stroke="#04100a" stroke-width="4"/></g>
+<g transform="rotate(160 480 142)"><rect x="480" y="135" width="50" height="14" rx="5" fill="#e9f5ee"/><circle cx="480" cy="142" r="30" fill="#ff5fa8"/><circle cx="480" cy="142" r="30" fill="none" stroke="#04100a" stroke-width="4"/></g>
+<circle cx="462" cy="150" r="16" fill="#fffbd0"/><g stroke="#fffbd0" stroke-width="4" stroke-linecap="round"><path d="M440 128l-12-12M446 174l-10 14M470 120l4-16"/></g>
+<text x="36" y="372" font-family="Poppins,Arial Black,sans-serif" font-weight="900" font-style="italic" font-size="54" fill="#fff" stroke="#04100a" stroke-width="10" paint-order="stroke">GUN YARD</text>
+</svg>

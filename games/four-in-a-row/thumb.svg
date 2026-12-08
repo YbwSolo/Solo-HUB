@@ -1,0 +1,7 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 640 400"><rect width="640" height="400" fill="#07120b"/>
+<rect x="150" y="40" width="340" height="270" rx="22" fill="#0f2a1a" stroke="#3dff8a" stroke-opacity=".5" stroke-width="4"/>
+<g fill="#06100a"><circle cx="200" cy="90" r="22"/><circle cx="260" cy="90" r="22"/><circle cx="320" cy="90" r="22"/><circle cx="380" cy="90" r="22"/><circle cx="440" cy="90" r="22"/><circle cx="200" cy="150" r="22"/><circle cx="260" cy="150" r="22"/><circle cx="440" cy="150" r="22"/><circle cx="200" cy="210" r="22"/><circle cx="440" cy="210" r="22"/></g>
+<g fill="#3dff8a"><circle cx="380" cy="150" r="22"/><circle cx="320" cy="210" r="22"/><circle cx="260" cy="270" r="22"/><circle cx="440" cy="90" r="22"/></g>
+<g fill="#ffd23d"><circle cx="320" cy="150" r="22"/><circle cx="260" cy="210" r="22"/><circle cx="380" cy="210" r="22"/><circle cx="320" cy="270" r="22"/><circle cx="380" cy="270" r="22"/><circle cx="200" cy="270" r="22"/><circle cx="440" cy="270" r="22"/></g>
+<path d="M252 278 448 82" stroke="#fff" stroke-width="7" stroke-linecap="round" opacity=".85"/>
+<text x="36" y="372" font-family="Poppins,Arial Black,sans-serif" font-weight="900" font-style="italic" font-size="50" fill="#fff" stroke="#07120b" stroke-width="10" paint-order="stroke">FOUR IN A ROW</text></svg>

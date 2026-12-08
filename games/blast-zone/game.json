@@ -1,0 +1,10 @@
+{
+  "name": "Blast Zone",
+  "description": "Drop bombs, break crates, grab power-ups. Last one standing takes the round.",
+  "minPlayers": 1,
+  "maxPlayers": 8,
+  "controls": "WASD or arrows to move, Space to drop a bomb",
+  "thumb": "thumb.svg",
+  "order": 10,
+  "version": "1.0.0"
+}

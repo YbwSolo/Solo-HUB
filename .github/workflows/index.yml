@@ -1,0 +1,26 @@
+name: Game index
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "games/**"
+      - "!games/index.json"
+
+permissions:
+  contents: write
+
+jobs:
+  index:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: node scripts/build-index.mjs
+      - run: |
+          git config user.name "solo-hub-bot"
+          git config user.email "solo-hub-bot@users.noreply.github.com"
+          git add games/index.json
+          git diff --cached --quiet || (git commit -m "Update game index" && git push)

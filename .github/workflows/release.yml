@@ -1,0 +1,25 @@
+name: Release
+
+on:
+  push:
+    tags: ["v*"]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  windows:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: node scripts/fetch-zombies.mjs addon
+      - run: node scripts/build-index.mjs
+      - run: npx electron-builder --win --publish always -c electron-builder.config.cjs
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}

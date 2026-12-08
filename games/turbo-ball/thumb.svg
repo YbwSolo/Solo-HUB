@@ -1,0 +1,10 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 640 400">
+<defs><linearGradient id="p" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#0b3a20"/><stop offset=".5" stop-color="#0d2a19"/><stop offset="1" stop-color="#0c2d3a"/></linearGradient></defs>
+<rect width="640" height="400" fill="#04100a"/><rect x="30" y="40" width="580" height="320" rx="28" fill="url(#p)" stroke="#3dff8a" stroke-opacity=".6" stroke-width="4"/>
+<path d="M320 40v320" stroke="#3dff8a" stroke-opacity=".4" stroke-width="3"/><circle cx="320" cy="200" r="60" fill="none" stroke="#3dff8a" stroke-opacity=".4" stroke-width="3"/>
+<rect x="14" y="150" width="20" height="100" rx="6" fill="#3dff8a"/><rect x="606" y="150" width="20" height="100" rx="6" fill="#3ad6ff"/>
+<g transform="rotate(-18 210 230)"><rect x="165" y="208" width="90" height="46" rx="14" fill="#3dff8a"/><rect x="215" y="214" width="26" height="34" rx="6" fill="#04100a" opacity=".6"/><path d="M165 220h-50M165 242h-70" stroke="#ffd23d" stroke-width="8" stroke-linecap="round" opacity=".9"/></g>
+<g transform="rotate(200 450 150)"><rect x="405" y="128" width="90" height="46" rx="14" fill="#3ad6ff"/><rect x="455" y="134" width="26" height="34" rx="6" fill="#04100a" opacity=".6"/></g>
+<circle cx="322" cy="196" r="30" fill="#fff"/><circle cx="312" cy="186" r="10" fill="#d7e6dc"/>
+<text x="36" y="372" font-family="Poppins,Arial Black,sans-serif" font-weight="900" font-style="italic" font-size="54" fill="#fff" stroke="#04100a" stroke-width="10" paint-order="stroke">TURBO BALL</text>
+</svg>

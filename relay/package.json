@@ -1,0 +1,8 @@
+{
+  "name": "solo-hub-relay",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "scripts": { "deploy": "wrangler deploy", "dev": "wrangler dev --port 8787 --ip 127.0.0.1" },
+  "devDependencies": { "wrangler": "^4.172.0" }
+}

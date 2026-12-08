@@ -1,0 +1,82 @@
+{
+  "v": 1,
+  "games": [
+    {
+      "id": "blast-zone",
+      "name": "Blast Zone",
+      "version": "1.0.0",
+      "order": 10,
+      "hash": "c5649fcfe1fe435d",
+      "files": [
+        "game.js",
+        "game.json",
+        "index.html",
+        "thumb.svg"
+      ]
+    },
+    {
+      "id": "turbo-ball",
+      "name": "Turbo Ball",
+      "version": "1.0.0",
+      "order": 20,
+      "hash": "6b18e7d40056e92a",
+      "files": [
+        "game.js",
+        "game.json",
+        "index.html",
+        "thumb.svg"
+      ]
+    },
+    {
+      "id": "gun-yard",
+      "name": "Gun Yard",
+      "version": "1.0.0",
+      "order": 30,
+      "hash": "4ac9b43e3ae52def",
+      "files": [
+        "game.js",
+        "game.json",
+        "index.html",
+        "thumb.svg"
+      ]
+    },
+    {
+      "id": "zombies",
+      "name": "Zombies Co-op",
+      "version": "1.0.0",
+      "order": 40,
+      "hash": "699c6d22d2a148a0",
+      "files": [
+        "game.json",
+        "index.html",
+        "thumb.svg"
+      ]
+    },
+    {
+      "id": "tag",
+      "name": "Tag",
+      "version": "1.0.0",
+      "order": 60,
+      "hash": "15266c40fe1df2f7",
+      "files": [
+        "game.js",
+        "game.json",
+        "index.html",
+        "thumb.svg"
+      ]
+    },
+    {
+      "id": "four-in-a-row",
+      "name": "Four in a Row",
+      "version": "1.0.0",
+      "order": 70,
+      "hash": "cf4248ddd3387490",
+      "files": [
+        "game.js",
+        "game.json",
+        "index.html",
+        "thumb.svg"
+      ]
+    }
+  ]
+}
