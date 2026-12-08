@@ -53,6 +53,24 @@ Solo Hub needs a relay to pass messages between players. It runs free on Cloudfl
 3. Copy the `https://solo-hub-relay.....workers.dev` address it prints.
 4. Put it in `hub.json` in this repo as `"relay"` and push. Every hub picks it up.
 
+### Or run the relay on your own server
+
+The same relay runs on any VPS with [Node.js](https://nodejs.org) 20 or newer. Download this repo onto the server, then:
+
+- **Windows server:** double click `relay/Start relay on this server.bat`.
+- **Linux server:**
+  ```
+  cd relay
+  npm install --omit=dev
+  node ../scripts/fetch-zombies.mjs relay
+  PORT=8080 node server.mjs
+  ```
+  Keep it running with `pm2 start server.mjs --name solo-relay` or a systemd service.
+
+Open the port (8080 unless you set `PORT`) in the server's firewall. Then put `"relay": "YOUR.SERVER.IP:8080"` in `hub.json` and push.
+
+That is enough for Solo Hub parties. Zombies Co-op only accepts a relay on `https://` with a real name, so for zombies give the server a domain: point a subdomain at it and put HTTPS in front, either with Cloudflare's proxy (orange cloud, SSL mode Flexible, relay on port 80) or with `caddy reverse-proxy --from relay.yourdomain.com --to :8080`. Then use `"relay": "https://relay.yourdomain.com"` in `hub.json`.
+
 Without a relay you can still play on the same network: **Create party** hosts it on your PC and the invite carries your address. That also works over Tailscale or any other VPN.
 
 ## Working on the app
