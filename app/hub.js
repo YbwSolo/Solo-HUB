@@ -415,7 +415,9 @@ function askName(then) {
     then?.();
   };
   $("#firstSave").onclick = save;
-  $("#firstName").onkeydown = (e) => e.key === "Enter" && save();
+  $("#firstName").addEventListener("keydown", (e) => {
+    if (e.key === "Enter") save();
+  });
 }
 
 function askZombiesLink() {

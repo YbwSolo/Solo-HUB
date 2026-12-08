@@ -1,0 +1,26 @@
+import assert from "node:assert/strict";
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
+import { _electron as electron } from "playwright-core";
+
+const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "solohub-t-"));
+const app = await electron.launch({ args: [".", "--no-sandbox"], env: { ...process.env, SOLO_USER_DATA: path.join(tmp, "data"), SOLO_GAMES_DIR: path.join(tmp, "games"), SOLO_CATALOG_URL: "http://127.0.0.1:9/" } });
+const page = await app.firstWindow();
+await page.waitForSelector("#firstName");
+await page.waitForTimeout(1200);
+await page.keyboard.type("Shay");
+await page.keyboard.press("Enter");
+await page.waitForFunction(() => document.querySelector("#modal").hidden);
+assert.equal((await page.evaluate(() => window.hub.settings.get())).name, "Shay");
+await page.click('#dock [data-view="party"]');
+await page.click("#joinInput");
+await page.keyboard.type("abc23");
+assert.equal(await page.$eval("#joinInput", (el) => el.value), "abc23");
+await page.click('#dock [data-view="create"]');
+await page.click("#newName");
+await page.keyboard.type("My Game");
+assert.equal(await page.$eval("#newName", (el) => el.value), "My Game");
+console.log("typing works in the name, join and new-game boxes");
+app.process().kill();
+process.exit(0);
