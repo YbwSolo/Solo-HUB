@@ -15,6 +15,10 @@ After that it keeps itself up to date. New games show up on their own, and new v
 
 Esc opens the menu in a game. F11 is full screen.
 
+## Friends
+
+Open **Friends**, copy your friend code and send it to someone. Once they add you and you accept, you can message each other and press **Invite** to pull them straight into your party. Messages sent while someone is offline arrive the next time they open Solo Hub. Friends needs the relay from the section below running on a server.
+
 ## Zombies
 
 Press **Install all maps** on the Zombies Co-op card once. It downloads every map (about 3.3 GB, 10 GB on disk) so nothing loads in while you play. You can close it and carry on later.
@@ -69,7 +73,9 @@ The same relay runs on any VPS with [Node.js](https://nodejs.org) 20 or newer. D
 
 Open the port (8080 unless you set `PORT`) in the server's firewall. Then put `"relay": "YOUR.SERVER.IP:8080"` in `hub.json` and push.
 
-That is enough for Solo Hub parties. Zombies Co-op only accepts a relay on `https://` with a real name, so for zombies give the server a domain: point a subdomain at it and put HTTPS in front, either with Cloudflare's proxy (orange cloud, SSL mode Flexible, relay on port 80) or with `caddy reverse-proxy --from relay.yourdomain.com --to :8080`. Then use `"relay": "https://relay.yourdomain.com"` in `hub.json`.
+That covers parties, friends and zombies. Zombies reaches the relay through a small forwarder inside Solo Hub, so a bare IP address is fine.
+
+The Windows start script checks this repo for a newer relay every time it starts, so closing the relay window and opening it again updates it.
 
 Without a relay you can still play on the same network: **Create party** hosts it on your PC and the invite carries your address. That also works over Tailscale or any other VPN.
 

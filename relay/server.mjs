@@ -1,8 +1,10 @@
 import http from "node:http";
 import https from "node:https";
 import fs from "node:fs";
+import { fileURLToPath } from "node:url";
 import { WebSocketServer } from "ws";
 import { RoomCore, CODE_PATTERN, MAX_FRAME } from "./src/room-core.js";
+import { createSocial } from "./social.mjs";
 
 const PORT = Number(process.env.PORT || process.argv[2] || 8080);
 const ALLOWED = String(process.env.ALLOWED_ORIGINS || "https://vel.gg").split(",").map((o) => o.trim()).filter(Boolean);
@@ -14,6 +16,7 @@ try {
   console.log("Zombies relay files not found. Run: node ../scripts/fetch-zombies.mjs relay");
 }
 
+const social = createSocial(process.env.SOCIAL_FILE || fileURLToPath(new URL("./data/social.json", import.meta.url)));
 const soloRooms = new Map();
 function soloRoom(code) {
   let room = soloRooms.get(code);
@@ -151,7 +154,7 @@ function handler(req, res) {
   const origin = req.headers.origin;
   const cors = { "content-type": "application/json", "access-control-allow-origin": origin && ALLOWED.includes(origin) ? origin : "*", vary: "Origin" };
   if (req.method === "OPTIONS") return res.writeHead(204, cors).end();
-  if (url.pathname === "/health") return res.writeHead(200, cors).end(JSON.stringify({ ok: true, solo: 1, zombies: Boolean(zombies), protocol: zombies?.PROTOCOL_VERSION ?? 3 }));
+  if (url.pathname === "/health") return res.writeHead(200, cors).end(JSON.stringify({ ok: true, solo: 1, social: true, zombies: Boolean(zombies), protocol: zombies?.PROTOCOL_VERSION ?? 3 }));
   if (url.pathname === "/usage") {
     const now = new Date();
     const resetsAt = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate() + 1)).toISOString();
@@ -166,6 +169,7 @@ const wss = new WebSocketServer({ server, maxPayload: MAX_FRAME + 1024 });
 wss.on("connection", (socket, req) => {
   socket.on("error", () => {});
   const url = new URL(req.url, "http://relay");
+  if (url.pathname === "/hub/social") return social.connect(socket, Object.fromEntries(url.searchParams));
   const solo = url.pathname.match(/^\/hub\/room\/([A-Z0-9]+)$/);
   if (solo && CODE_PATTERN.test(solo[1])) return joinSolo(socket, solo[1], Object.fromEntries(url.searchParams));
   const z = url.pathname.match(/^\/v1\/rooms\/([^/]+)$/);

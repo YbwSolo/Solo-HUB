@@ -35,11 +35,19 @@
     }
     let last = "";
     setInterval(() => {
+      let link = "";
       const s = window.__bo1Coop;
-      if (!s || s.mode !== "host" || !s.room) return;
-      const relay = s.relay && s.relay !== config.defaultRelay ? `&relay=${encodeURIComponent(s.relay)}` : "";
-      const link = `${location.origin}/bsz#coop=join&coopRoom=${s.room}${relay}`;
-      if (link === last) return;
+      if (s && s.mode === "host" && s.room) {
+        const loopback = /^http:\/\/(127\.0\.0\.1|localhost|\[::1\])/.test(s.relay || "");
+        const relay = !loopback && s.relay && s.relay !== config.defaultRelay ? `&relay=${encodeURIComponent(s.relay)}` : "";
+        link = `${location.origin}/bsz#coop=join&coopRoom=${s.room}${relay}`;
+      } else {
+        for (const input of document.querySelectorAll("input")) {
+          const value = String(input.value || "");
+          if (value.startsWith(`${location.origin}/`) && /[?&]room=[A-Za-z0-9-]{4,}/.test(value)) link = value;
+        }
+      }
+      if (!link || link === last) return;
       last = link;
       ipcRenderer.send("zombies:invite", link);
     }, 1500);

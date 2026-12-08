@@ -487,7 +487,7 @@ const handlers = {
 };
 
 app.whenReady().then(() => {
-  if (zChild) return runZombiesChild({ root, here, config: zConfig });
+  if (zChild) return void runZombiesChild({ root, here, config: zConfig });
   fsp.rm(path.join(app.getPath("userData"), "Partitions", "zombies"), { recursive: true, force: true }).catch(() => {});
   protocol.handle("solohub", (request) => {
     const url = new URL(request.url);

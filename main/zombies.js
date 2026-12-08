@@ -5,6 +5,7 @@ import fsp from "node:fs/promises";
 import net from "node:net";
 import crypto from "node:crypto";
 import { spawn } from "node:child_process";
+import { startForwarder } from "./forwarder.js";
 
 export const ZOMBIES_HOME = process.env.SOLO_ZOMBIES_URL || "https://vel.gg/bsz";
 const ORIGIN = new URL(ZOMBIES_HOME).origin;
@@ -48,8 +49,10 @@ export async function refreshZombiesAddon(dataDir, root, url) {
   } catch {}
 }
 
+const LOCAL = /^(localhost|127\.|10\.|192\.168\.|169\.254\.|172\.(1[6-9]|2\d|3[01])\.|\[)/;
+
 async function relaySupportsZombies(relay) {
-  if (!/^https:\/\//.test(relay)) return false;
+  if (!/^https?:\/\//.test(relay)) return false;
   try {
     const res = await fetch(`${relay}/health`, { signal: AbortSignal.timeout(4000) });
     return Boolean((await res.json()).zombies);
@@ -83,8 +86,11 @@ export function createZombiesHost({ root, onMessage, onClosed }) {
     if (starting) return starting;
     starting = (async () => {
       await refreshZombiesAddon(hubData, root, addonUrl);
-      let clean = String(relay || "").trim().replace(/^wss:/, "https:").replace(/\/+$/, "");
-      if (clean && !/^[a-z]+:\/\//.test(clean)) clean = `https://${clean}`;
+      let clean = String(relay || "").trim().replace(/\/+$/, "");
+      if (clean && !/^[a-z]+:\/\//i.test(clean)) clean = (LOCAL.test(clean) || /:\d+$/.test(clean) ? "http://" : "https://") + clean;
+      clean = clean.replace(/^wss:/i, "https:").replace(/^ws:/i, "http:");
+      const usable = clean ? await relaySupportsZombies(clean) : false;
+      const direct = usable && /^https:\/\/[^/]*\.[^/]*$/.test(clean) && !/^https:\/\/[\d.:]+$/.test(clean);
       const token = crypto.randomBytes(16).toString("hex");
       server = net.createServer((sock) => {
         let buffer = "";
@@ -124,7 +130,8 @@ export function createZombiesHost({ root, onMessage, onClosed }) {
         hubData,
         userData: path.join(hubData, "zombies-profile"),
         name: settings.name,
-        relay: (await relaySupportsZombies(clean)) ? clean : "",
+        relay: direct ? clean : "",
+        forward: usable && !direct ? clean.replace(/^http/, "ws") : "",
         uncapped: settings.zombiesUncapped !== false,
         url: target,
         install: Boolean(install),
@@ -180,6 +187,7 @@ function artCss(config, root) {
 export function prepareZombiesChild() {
   const config = JSON.parse(process.env.SOLO_Z || "{}");
   app.setPath("userData", config.userData);
+  app.commandLine.appendSwitch("disable-features", "LocalNetworkAccessChecks,PrivateNetworkAccessSendPreflights,PrivateNetworkAccessRespectPreflightResults");
   for (const flag of ["force_high_performance_gpu", "ignore-gpu-blocklist", "enable-gpu-rasterization", "enable-zero-copy", "disable-renderer-backgrounding", "disable-background-timer-throttling", "disable-backgrounding-occluded-windows"]) {
     app.commandLine.appendSwitch(flag);
   }
@@ -190,8 +198,32 @@ export function prepareZombiesChild() {
   return config;
 }
 
-export function runZombiesChild({ root, here, config }) {
+export async function runZombiesChild({ root, here, config }) {
   let win = null;
+  let local = "";
+  if (config.forward) {
+    try {
+      local = (await startForwarder(config.forward, ORIGIN)).url;
+    } catch {}
+  }
+  const landingPath = new URL(ZOMBIES_HOME).pathname.replace(/\/$/, "");
+  const route = (url) => {
+    if (!local) return url;
+    try {
+      const u = new URL(url);
+      if (u.pathname.replace(/\/$/, "") !== landingPath || u.search) return url;
+      const hash = u.hash.slice(1);
+      const params = new URLSearchParams(/(^|&)coop=/.test(hash) ? hash : "");
+      if (params.get("coopRelay") === local) return url;
+      if (!params.has("coop")) params.set("coop", "solo");
+      params.delete("relay");
+      params.set("coopRelay", local);
+      u.hash = params.toString();
+      return u.href;
+    } catch {
+      return url;
+    }
+  };
   let installing = false;
   let cancelled = false;
   const hub = net.connect(config.port, "127.0.0.1", () => hub.write(config.token + "\n"));
@@ -213,7 +245,7 @@ export function runZombiesChild({ root, here, config }) {
       if (m.t === "quit") app.quit();
       if (m.t === "open" && allowed(m.url) && win) {
         cancelled = true;
-        win.loadURL(m.url);
+        win.loadURL(route(m.url));
         if (win.isMinimized()) win.restore();
         win.focus();
       }
@@ -254,14 +286,21 @@ export function runZombiesChild({ root, here, config }) {
   win.maximize();
   const wc = win.webContents;
   wc.setUserAgent(wc.getUserAgent().replace(/\s(Electron|solo-hub|SoloHub|Solo Hub)\/\S+/gi, ""));
-  wc.session.setPermissionRequestHandler((contents, permission, done) => done(["pointerLock", "fullscreen", "clipboard-sanitized-write", "keyboardLock"].includes(permission)));
+  wc.session.setPermissionRequestHandler((contents, permission, done) => done(["pointerLock", "fullscreen", "clipboard-sanitized-write", "keyboardLock", "local-network-access", "local-network", "loopback-network"].includes(permission)));
   wc.setWindowOpenHandler(({ url }) => {
-    if (allowed(url)) wc.loadURL(url);
+    if (allowed(url)) wc.loadURL(route(url));
     else if (/^https:\/\//.test(url)) shell.openExternal(url);
     return { action: "deny" };
   });
   wc.on("will-navigate", (event, url) => {
-    if (allowed(url)) return;
+    if (allowed(url)) {
+      const better = route(url);
+      if (better !== url) {
+        event.preventDefault();
+        wc.loadURL(better);
+      }
+      return;
+    }
     event.preventDefault();
     if (/^https:\/\//.test(url)) shell.openExternal(url);
   });
@@ -364,7 +403,7 @@ export function runZombiesChild({ root, here, config }) {
     tell({ t: "install", finished: true, complete: finished && !failed.length, done, failed });
     if (finished) {
       try {
-        await wc.loadURL(ZOMBIES_HOME);
+        await wc.loadURL(route(ZOMBIES_HOME));
       } catch {}
       banner(failed.length ? `Installed ${done.length} of ${maps.length} maps. Not finished: ${failed.join(", ")}.` : `All ${maps.length} maps are installed. Pick one and play.`);
       setTimeout(() => run(`document.getElementById("solo-install")?.remove()`), 12000);
@@ -372,5 +411,5 @@ export function runZombiesChild({ root, here, config }) {
   }
 
   if (config.install) install();
-  else win.loadURL(config.url);
+  else win.loadURL(route(config.url));
 }

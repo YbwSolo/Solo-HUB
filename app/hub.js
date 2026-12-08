@@ -1,5 +1,6 @@
 import { RoomClient, randomCode, relayWs, relayLabel, isLocalRelay, parseInvite, checkRelay } from "./net.js";
 import { COLORS, logo, mascot, icons } from "./art.js";
+import { Social } from "./social.js";
 
 const hub = window.hub;
 const $ = (selector, el = document) => el.querySelector(selector);
@@ -21,6 +22,7 @@ const S = {
   zombiesInvite: null,
   zRunning: false,
   zInstall: null,
+  friend: "",
 };
 
 function toast(text, { bad = false, action = null, ms = 4500 } = {}) {
@@ -70,9 +72,11 @@ function render() {
   renderTop();
   if (S.view === "games") renderGames();
   if (S.view === "party") renderParty();
+  if (S.view === "friends") renderFriends();
   if (S.view === "create") renderCreate();
   if (S.view === "howto") renderHowto();
   renderGameBar();
+  social.setStatus(socialStatus());
 }
 
 function seatColors() {
@@ -341,9 +345,120 @@ function renderHowto() {
     ["Friends join", "They install Solo Hub, open <b>Party</b>, paste the invite and press <b>Join</b>. Up to 8 of you fit in one party."],
     ["Host picks the game", "The host picks a game and presses <b>Start game</b>. It opens for everybody at the same moment. <b>Esc</b> opens the menu, <b>F11</b> goes full screen."],
     ["Zombies Co-op", "Press <b>Install all maps</b> once so nothing loads in while you play. In a party, the first of you to press <b>Play</b> hosts and everyone else gets a <b>Join</b> button. Not in a party: host from the Co-op card in the corner, copy the link, and friends paste it into <b>Join with a link</b>. Up to 4 players."],
+    ["Friends", "Open <b>Friends</b>, copy your friend code and send it to a mate. Once they add you, you can message each other and press <b>Invite</b> to pull them straight into your party."],
     ["Make your own", "<b>Create</b> gives you a working multiplayer game to change. When you start it in a party, your friends receive it automatically."],
   ];
   $("#howtoBody").innerHTML = `<div class="steps">${steps.map(([title, text], i) => `<div class="step"><div class="n">${i + 1}</div><div><b>${title}</b><span>${text}</span></div></div>`).join("")}</div>`;
+}
+
+const social = new Social(
+  () => {
+    updateUnread();
+    if (S.view === "friends") renderFriends();
+  },
+  (event) => {
+    const name = event.friend?.name ?? "A friend";
+    if (event.kind === "request") toast(`${name} wants to be friends.`, { ms: 12000, action: { label: "Open", run: () => show("friends") } });
+    else if (event.kind === "friend") toast(`You and ${name} are friends now.`);
+    else if (event.kind === "sent") toast(`Friend request sent to ${name}.`);
+    else if (event.kind === "dm" && !(S.view === "friends" && S.friend === event.friend?.code)) toast(`${name}: ${String(event.text).slice(0, 120)}`, { action: { label: "Reply", run: () => openChat(event.friend.code) } });
+    else if (event.kind === "invite") toast(`${name} invited you to their party.`, { ms: 30000, action: { label: "Join", run: () => joinParty(event.party) } });
+    else if (event.kind === "error") toast({ no_user: "Nobody has that friend code. They need to open Solo Hub once first.", self: "That is your own code.", already: "You are already friends.", offline: "They are offline, so the invite was not sent." }[event.code] ?? "That did not work.", { bad: true });
+  },
+);
+
+function updateUnread() {
+  const badge = $("#dockUnread");
+  badge.hidden = !social.unreadTotal;
+  badge.textContent = social.unreadTotal || "";
+}
+
+function socialStatus() {
+  if (S.zRunning) return "In Zombies";
+  if (S.session) return `Playing ${S.session.game.name}`;
+  if (S.party) return `In a party (${S.party.players.size})`;
+  return "";
+}
+
+async function startSocial() {
+  const relay = myRelay();
+  const body = relay ? await checkRelay(relay) : null;
+  if (body?.social && S.settings.name) social.start(relay, S.settings.uid, S.settings.name);
+  else {
+    social.stop();
+    social.available = false;
+  }
+  if (S.view === "friends") renderFriends();
+}
+
+function openChat(code) {
+  S.friend = code;
+  social.read(code);
+  updateUnread();
+  show("friends");
+}
+
+async function inviteFriend(code) {
+  const party = S.party ?? (await createParty());
+  if (!party) return;
+  social.invite(code, `${party.code}@${party.label}`, party.room.game?.name ?? "");
+  toast(`Invite sent to ${social.friends.get(code)?.name ?? "your friend"}.`);
+}
+
+const pretty = (code) => `${code.slice(0, 4)}-${code.slice(4)}`;
+const clock = (at) => new Date(at).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
+
+function renderFriends() {
+  const body = $("#friendsBody");
+  if (!social.connected) {
+    body.innerHTML = `<div class="empty-note">${social.available ? "Connecting to the relay…" : "Friends need the online relay. Once Solo Hub is connected to it (the dot by the version number turns green), your friend code shows up here."}</div>`;
+    return;
+  }
+  const friends = [...social.friends.values()].sort((a, b) => Number(b.online) - Number(a.online) || a.name.localeCompare(b.name));
+  if (S.friend && !social.friends.has(S.friend)) S.friend = "";
+  const current = social.friends.get(S.friend);
+  if (current) social.read(current.code);
+  updateUnread();
+  const log = current ? social.chat(current.code) : [];
+  keepRender(
+    body,
+    `<div class="cols">
+      <div class="panel">
+        <h2>Your friend code</h2>
+        <div class="codebox"><div><b style="font-size:22px;letter-spacing:4px">${esc(pretty(social.code))}</b><small>Send this to a friend so they can add you</small></div><button class="btn primary sm" data-act="copycode" data-text="${esc(pretty(social.code))}">Copy</button></div>
+        <div class="inline" style="margin:16px 0 6px"><input class="input code" data-keep="addfriend" id="addFriend" placeholder="FRIEND CODE" maxlength="12" spellcheck="false"><button class="btn" data-act="addfriend">Add</button></div>
+        ${social.requests.length ? `<h2 style="margin-top:22px">Requests<small>${social.requests.length}</small></h2>${social.requests.map((r) => `<div class="friend" style="cursor:default"><span class="dot"></span><div class="who"><b>${esc(r.name)}</b><small>wants to be friends</small></div><button class="btn sm primary" data-act="accept" data-code="${esc(r.code)}">Accept</button><button class="btn sm" data-act="decline" data-code="${esc(r.code)}">No</button></div>`).join("")}` : ""}
+        <h2 style="margin-top:22px">Friends<small>${friends.filter((f) => f.online).length} online</small></h2>
+        ${
+          friends.length
+            ? friends
+                .map(
+                  (f) => `<div class="friend${f.code === S.friend ? " on" : ""}" data-act="chatwith" data-code="${esc(f.code)}"><span class="dot${f.online ? "" : " off"}"></span><div class="who"><b>${esc(f.name)}</b><small>${f.online ? esc(f.status || "Online") : "Offline"}</small></div>${social.unread[f.code] ? `<span class="n">${social.unread[f.code]}</span>` : ""}${f.online ? `<button class="btn sm" data-act="invitefriend" data-code="${esc(f.code)}">Invite</button>` : ""}</div>`,
+                )
+                .join("")
+            : `<div class="empty-note">No friends yet. Swap codes with someone and add them above.</div>`
+        }
+      </div>
+      <div class="panel">
+        ${
+          current
+            ? `<div class="inline" style="align-items:center;justify-content:space-between;margin-bottom:16px"><h2 style="margin:0">${esc(current.name)}<small>${current.online ? esc(current.status || "Online") : "Offline"}</small></h2><span style="display:flex;gap:6px">${current.online ? `<button class="btn sm primary" data-act="invitefriend" data-code="${esc(current.code)}">Invite to party</button>` : ""}<button class="btn sm danger" data-act="unfriend" data-code="${esc(current.code)}">Remove</button></span></div>
+          <div class="dmlog chat">${log.map((m) => `<div class="dm${m.from === "me" ? " me" : ""}">${m.invite ? `Invited you to a party${m.game ? ` playing ${esc(m.game)}` : ""}<br><button class="btn sm primary" data-act="joininvite" data-text="${esc(m.invite)}">Join</button>` : esc(m.text)}<small>${clock(m.at)}</small></div>`).join("") || '<span class="hint" style="margin:auto">Say hello.</span>'}</div>
+          <div class="inline"><input class="input" data-keep="dm" id="dmInput" placeholder="Message ${esc(current.name)}" maxlength="500"><button class="btn" data-act="senddm">Send</button></div>
+          ${current.online ? "" : '<p class="hint">They are offline. Messages are delivered when they next open Solo Hub.</p>'}`
+            : `<div class="empty-note">Pick a friend on the left to message them or invite them to your party.</div>`
+        }
+      </div>
+    </div>`,
+  );
+}
+
+function sendDm() {
+  const input = $("#dmInput");
+  const text = input?.value.trim();
+  if (!text || !S.friend) return;
+  input.value = "";
+  social.message(S.friend, text);
 }
 
 function renderGameBar() {
@@ -446,6 +561,7 @@ function askName(then) {
     S.settings = await hub.settings.set({ name });
     closeModal();
     render();
+    startSocial();
     then?.();
   };
   $("#firstSave").onclick = save;
@@ -484,6 +600,7 @@ async function refreshRelay() {
   const ws = myRelay();
   S.relayOk = ws ? Boolean(await checkRelay(ws)) : null;
   renderTop();
+  startSocial();
 }
 
 async function toggleLan() {
@@ -951,6 +1068,25 @@ document.addEventListener("click", async (event) => {
     if (act === "play") play(game);
     else if (act === "zjoin") askZombiesLink();
     else if (act === "zinstall") askZombiesInstall();
+    else if (act === "copycode") {
+      await hub.copy(target.dataset.text);
+      toast("Friend code copied.");
+    } else if (act === "addfriend") {
+      const code = $("#addFriend").value.toUpperCase().replace(/[^A-Z0-9]/g, "");
+      if (code.length !== 8) return toast("A friend code is 8 letters and numbers.", { bad: true });
+      social.send({ t: "add", code });
+      $("#addFriend").value = "";
+    } else if (act === "accept") social.send({ t: "accept", code: target.dataset.code });
+    else if (act === "decline") {
+      social.send({ t: "decline", code: target.dataset.code });
+      social.requests = social.requests.filter((r) => r.code !== target.dataset.code);
+      renderFriends();
+      updateUnread();
+    } else if (act === "invitefriend") inviteFriend(target.dataset.code);
+    else if (act === "chatwith") openChat(target.dataset.code);
+    else if (act === "unfriend") social.send({ t: "remove", code: target.dataset.code });
+    else if (act === "senddm") sendDm();
+    else if (act === "joininvite") joinParty(target.dataset.text);
     else if (act === "zparty") openZombies();
     else if (act === "uncap") {
       S.settings = await hub.settings.set({ zombiesUncapped: S.settings.zombiesUncapped === false });
@@ -1012,6 +1148,8 @@ function sendChat() {
 
 document.addEventListener("keydown", (event) => {
   if (event.key === "Enter" && event.target.id === "chatInput") sendChat();
+  if (event.key === "Enter" && event.target.id === "dmInput") sendDm();
+  if (event.key === "Enter" && event.target.id === "addFriend") $('[data-act="addfriend"]').click();
   if (event.key === "Enter" && event.target.id === "joinInput") joinParty(event.target.value);
   if (event.key === "Enter" && event.target.id === "newName") $('[data-act="newgame"]').click();
   if (event.key === "Escape") {

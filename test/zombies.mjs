@@ -7,7 +7,7 @@ import { _electron as electron } from "playwright-core";
 
 const reports = [];
 const LANDING = `<!doctype html><html><head><script>window.sawCoopFirst = typeof window.__bo1Coop; window.leaked = [typeof require, typeof process, typeof ipcRenderer].join(",");</script></head><body><canvas id="game"></canvas>
-<script>fetch("/report?first=" + sawCoopFirst + "&leaked=" + leaked + "&name=" + localStorage.getItem("bo1coop.name") + "&mode=" + window.__bo1Coop.mode + "&room=" + window.__bo1Coop.room + "&art=" + (document.getElementById("solo-art")?.textContent.length > 100000));</script></body></html>`;
+<script>fetch("/report?first=" + sawCoopFirst + "&leaked=" + leaked + "&name=" + localStorage.getItem("bo1coop.name") + "&mode=" + window.__bo1Coop.mode + "&room=" + window.__bo1Coop.room + "&relay=" + encodeURIComponent(window.__bo1Coop.relay) + "&art=" + (document.getElementById("solo-art")?.textContent.length > 100000));</script></body></html>`;
 const MAP = `<!doctype html><html><body><button id="play">go</button><div id="status"></div><div id="transfer-details"></div><script>
 const slug = location.pathname.split("/").pop();
 window.five = { events: [], screen: "landing" };
@@ -24,9 +24,10 @@ const web = http.createServer((req, res) => {
   res.writeHead(200, { "content-type": "text/html" }).end(url.pathname === "/bsz" ? LANDING : MAP);
 });
 await new Promise((r) => web.listen(7956, "127.0.0.1", r));
-const { LanRelay } = await import("../main/lan-relay.js");
-const relay = new LanRelay();
-await relay.start(7791);
+const { spawn } = await import("node:child_process");
+const relayProc = spawn("node", ["relay/server.mjs"], { env: { ...process.env, PORT: "7791" }, stdio: "ignore" });
+const relay = { stop: () => relayProc.kill() };
+await new Promise((r) => setTimeout(r, 1200));
 const until = async (fn, ms = 20000) => {
   const end = Date.now() + ms;
   while (Date.now() < end) {
@@ -74,6 +75,8 @@ assert.equal(first.first, "object");
 assert.equal(first.leaked, "undefined,undefined,undefined");
 assert.equal(first.name, "Shay");
 assert.equal(first.mode, "host");
+assert.match(first.relay, /^http:\/\/127\.0\.0\.1:\d+$/);
+assert.notEqual(first.relay, "http://127.0.0.1:7791");
 assert.equal(first.art, "true");
 assert.match(first.room, /^[0-9a-z]{4}(-[0-9a-z]{4}){3}$/);
 await b.page.waitForSelector('.zrow [data-act="zparty"]', { timeout: 15000 });
@@ -84,6 +87,10 @@ const joined = await until(() => reports.find((r) => r.first));
 assert.equal(joined.mode, "guest");
 assert.equal(joined.room, first.room);
 assert.equal(joined.name, "David");
+assert.match(joined.relay, /^http:\/\/127\.0\.0\.1:\d+$/);
+assert.notEqual(joined.relay, first.relay);
+assert.equal((await (await fetch(`${joined.relay}/health`)).json()).zombies, true);
+console.log("both players reach the relay through their own local forwarder");
 console.log("guest opened the same room:", joined.room);
 
 b.app.process().kill();

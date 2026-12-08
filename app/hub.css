@@ -67,7 +67,7 @@ h2 small{font-weight:500;color:var(--dim);margin-left:8px;font-size:11px}
 .made-sub i{font-style:normal;color:#5d6a62}
 
 .dock{position:fixed;left:50%;bottom:20px;transform:translateX(-50%);display:flex;gap:6px;padding:7px;border-radius:20px;background:rgba(9,12,10,.9);border:1px solid var(--line);backdrop-filter:blur(18px);z-index:6;box-shadow:0 18px 50px rgba(0,0,0,.6)}
-.dock button{position:relative;display:flex;align-items:center;gap:13px;padding:14px 26px;border-radius:14px;font-weight:600;font-size:11.5px;color:#aab5ae;transition:.15s;border:1px solid transparent}
+.dock button{position:relative;display:flex;align-items:center;gap:11px;padding:14px 20px;border-radius:14px;font-weight:600;font-size:11.5px;color:#aab5ae;transition:.15s;border:1px solid transparent}
 .dock button svg{width:23px;height:23px;flex:none}
 .dock button span{white-space:nowrap}
 .dock button:hover{color:#fff}
@@ -206,3 +206,15 @@ body.idle *,body.away *,body.playing main *{animation-play-state:paused!importan
 .zrow{display:flex;align-items:center;justify-content:space-between;gap:14px;padding:12px 16px;border-radius:12px;background:rgba(61,255,138,.07);border:1px solid var(--line2);margin-bottom:18px;font-size:11.5px}
 .zrow b{font-weight:600}
 .card .note{font-size:10.5px;color:var(--g);font-weight:600;margin:-6px 0 12px;min-height:0}
+.friend{display:flex;align-items:center;gap:12px;padding:10px 12px;border-radius:12px;background:#0a0e0b;border:1px solid var(--line);margin-bottom:8px;cursor:pointer;transition:.12s}
+.friend:hover{border-color:rgba(255,255,255,.16)}
+.friend.on{border-color:var(--g);background:rgba(61,255,138,.06)}
+.friend .who{flex:1;min-width:0}
+.friend .who b{display:block;font-weight:600;font-size:12.5px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.friend .who small{color:var(--dim);font-size:10.5px}
+.friend .n{font-size:10px;font-weight:700;background:var(--g);color:#03130a;border-radius:999px;padding:1px 7px}
+.dmlog{height:340px;overflow-y:auto;background:#070b08;border:1px solid var(--line);border-radius:12px;padding:14px;margin-bottom:10px;display:flex;flex-direction:column;gap:8px;user-select:text}
+.dm{max-width:76%;padding:8px 12px;border-radius:12px;background:#121a15;font-size:12px;line-height:1.5;align-self:flex-start;word-break:break-word}
+.dm.me{align-self:flex-end;background:rgba(61,255,138,.14);border:1px solid var(--line2)}
+.dm small{display:block;color:var(--dim);font-size:9.5px;margin-top:2px}
+.dm .btn{margin-top:6px}
