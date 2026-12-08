@@ -34,4 +34,9 @@ jobs:
       - if: steps.check.outputs.exists == 'false'
         run: node scripts/build-index.mjs
       - if: steps.check.outputs.exists == 'false'
-        run: npx electron-builder --win --publish always -c electron-builder.config.cjs
+        run: npx electron-builder --win --publish never -c electron-builder.config.cjs
+      - if: steps.check.outputs.exists == 'false'
+        shell: bash
+        run: |
+          VERSION=$(node -p "require('./package.json').version")
+          gh release create "v$VERSION" dist/*.exe dist/*.blockmap dist/latest.yml --target "$GITHUB_SHA" --title "Solo Hub $VERSION" --notes "Download Solo-Hub-Setup-$VERSION.exe and run it. Installed copies update themselves."
