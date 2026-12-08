@@ -21,6 +21,32 @@
     /*__COOP__*/
   }
 
+  function goOnline() {
+    const s = window.__bo1Coop;
+    if (!s || s.mode) return;
+    const alphabet = "0123456789abcdefghjkmnpqrstvwxyz";
+    const code = Array.from(crypto.getRandomValues(new Uint8Array(16)), (b) => alphabet[b & 31]).join("").match(/.{4}/g).join("-");
+    const target = new URL(`${location.origin}/bsz#coop=host&coopRoom=${code}${s.relayParam || ""}`);
+    location.assign(target.href);
+    if (target.pathname === location.pathname && target.search === location.search) location.reload();
+  }
+
+  window.addEventListener(
+    "click",
+    (event) => {
+      const button = event.target?.closest?.('#mode-choice [data-mode="multi"]');
+      if (!button) return;
+      event.preventDefault();
+      event.stopImmediatePropagation();
+      goOnline();
+    },
+    true,
+  );
+
+  try {
+    if (localStorage.getItem("bo1zm-mode") === "multi") localStorage.setItem("bo1zm-mode", "single");
+  } catch {}
+
   function boot() {
     if (config.css) {
       const style = document.createElement("style");

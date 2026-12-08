@@ -6,8 +6,10 @@ import http from "node:http";
 import { _electron as electron } from "playwright-core";
 
 const reports = [];
-const LANDING = `<!doctype html><html><head><script>window.sawCoopFirst = typeof window.__bo1Coop; window.leaked = [typeof require, typeof process, typeof ipcRenderer].join(",");</script></head><body><canvas id="game"></canvas>
-<script>fetch("/report?first=" + sawCoopFirst + "&leaked=" + leaked + "&name=" + localStorage.getItem("bo1coop.name") + "&mode=" + window.__bo1Coop.mode + "&room=" + window.__bo1Coop.room + "&relay=" + encodeURIComponent(window.__bo1Coop.relay) + "&art=" + (document.getElementById("solo-art")?.textContent.length > 100000));</script></body></html>`;
+const SETUP = `<div id="mode-choice"><button data-mode="single" onclick="window.picked='single'">Single</button><button data-mode="multi" onclick="window.picked='multi'">Multi</button></div>`;
+const LANDING = `<!doctype html><html><head><script>window.sawCoopFirst = typeof window.__bo1Coop; window.leaked = [typeof require, typeof process, typeof ipcRenderer].join(",");</script></head><body><canvas id="game"></canvas>${SETUP}
+<script>if (location.hash.includes("clickmulti") || new URLSearchParams(location.search).get("coop") === "solo") setTimeout(() => document.querySelector('[data-mode="multi"]').click(), 600);
+fetch("/report?first=" + sawCoopFirst + "&leaked=" + leaked + "&name=" + localStorage.getItem("bo1coop.name") + "&mode=" + window.__bo1Coop.mode + "&room=" + window.__bo1Coop.room + "&relay=" + encodeURIComponent(window.__bo1Coop.relay) + "&art=" + (document.getElementById("solo-art")?.textContent.length > 100000));</script></body></html>`;
 const MAP = `<!doctype html><html><body><button id="play">go</button><div id="status"></div><div id="transfer-details"></div><script>
 const slug = location.pathname.split("/").pop();
 window.five = { events: [], screen: "landing" };
@@ -94,6 +96,13 @@ console.log("both players reach the relay through their own local forwarder");
 console.log("guest opened the same room:", joined.room);
 
 b.app.process().kill();
+reports.length = 0;
+await a.page.evaluate(() => window.hub.zombies.open({}));
+const solo = await until(() => reports.find((r) => r.first && !r.mode.includes("host") && r.mode !== "guest"));
+const viaMulti = await until(() => reports.find((r) => r.mode === "host"));
+assert.match(viaMulti.room, /^[0-9a-z]{4}(-[0-9a-z]{4}){3}$/);
+assert.equal(viaMulti.relay, solo.relay);
+console.log("clicking MULTIPLAYER hosts a co-op room on the hub relay instead of the site's own lobby");
 reports.length = 0;
 const finished = a.page.evaluate(() => new Promise((resolve) => window.hub.zombies.onInstall((m) => m.finished && resolve(m))));
 await a.page.evaluate(() => window.hub.zombies.open({ install: true }));

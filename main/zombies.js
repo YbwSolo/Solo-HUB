@@ -6,6 +6,7 @@ import net from "node:net";
 import crypto from "node:crypto";
 import { spawn } from "node:child_process";
 import { startForwarder } from "./forwarder.js";
+import { skinAddon } from "./addon-skin.js";
 
 export const ZOMBIES_HOME = process.env.SOLO_ZOMBIES_URL || "https://vel.gg/bsz";
 const ORIGIN = new URL(ZOMBIES_HOME).origin;
@@ -262,7 +263,8 @@ export async function runZombiesChild({ root, here, config }) {
   const head = fs.readFileSync(path.join(here, "zombies-head.js"), "utf8");
   const preload = path.join(app.getPath("userData"), "zombies-preload.js");
   fs.mkdirSync(path.dirname(preload), { recursive: true });
-  fs.writeFileSync(preload, head.replace("/*__COOP__*/", () => addon.code));
+  const skinned = skinAddon(addon.code).code;
+  fs.writeFileSync(preload, head.replace("/*__COOP__*/", () => skinned));
 
   const css = artCss(config, root);
   ipcMain.on("zombies:config", (event) => {

@@ -25,6 +25,8 @@ Press **Install all maps** on the Zombies Co-op card once. It downloads every ma
 
 In a party, the first person to press **Play** on Zombies hosts and everyone else gets a **Join** button. Without a party, host from the Co-op card in the corner of the zombies window, copy the link, and friends paste it into **Join with a link**. Up to 4 players.
 
+Picking **MULTIPLAYER** on the game's own setup screen does the same thing: it hosts a co-op room through the hub. The panel in the top right of the zombies window shows the room and who is in it. Pausing pauses everyone.
+
 Zombies runs in its own window with its frame rate uncapped. You can turn that off in Settings.
 
 ## What is in it
