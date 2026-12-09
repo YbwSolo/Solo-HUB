@@ -33,6 +33,10 @@ A finished web game from somewhere else (its own menus, its own co-op) does not 
 
 These are listed under `more` in `games/index.json`, which hubs older than 1.0.6 ignore. `test/apps.mjs` covers them; the SDK checks in step 6 do not apply.
 
+## Changing Dead Ink
+
+`games/dead-ink/` is a build. Its source, with this hub's changes, is in `mods/dead-ink/` (MIT, by Ehsan Sarshar). To change the game: edit the source there, run `mods/dead-ink/solo-build.sh`, run `npm test` in that folder (the game's own checks must all pass), open it from the hub once to see it, then bump `version` in `games/dead-ink/game.json`, add a line to `games/dead-ink/SOLO_HUB.md` and rebuild the index. Co-op players must run the same build, so anything that changes what is sent between players needs everyone on the new version: it arrives by itself, but say so in the notes.
+
 ## Games that are real Windows programs
 
 A game with a `native` block in `game.json` is downloaded, checked and unpacked by the hub (`main/native.js`) into the player's data folder, then started as an ordinary program. The folder under `games/<id>/` holds only `game.json` and the thumb.

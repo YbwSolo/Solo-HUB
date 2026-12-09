@@ -3,7 +3,7 @@
   "description": "Round-based zombies drawn in ink on paper. Wall guns, mystery box, perks, a boss that hunts you. Co-op for up to 4.",
   "minPlayers": 1,
   "maxPlayers": 4,
-  "controls": "WASD, mouse, R reload, E use",
+  "controls": "WASD, mouse, R reload, E use, X / C lean, B inspect",
   "thumb": "thumb.jpg",
   "window": true,
   "entry": "index.html?mode=zombies",
@@ -13,7 +13,7 @@
   "coop": "relay",
   "credit": "Dead Ink by Ehsan Sarshar, MIT licence",
   "order": 41,
-  "version": "1.0.0",
+  "version": "1.1.0",
   "nameKey": "dead-ink-name",
   "nameMax": 16
 }
