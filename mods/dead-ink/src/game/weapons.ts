@@ -29,7 +29,7 @@ const AIM_LOWER_TIME = 0.18
 const SWAP_OUT = 0.1, SWAP_SETTLE = 0.42, SWITCH_TIME = 0.26
 const SWAP_DROP = 0.24
 /** A knife slash, from the gun dipping out to it coming back up. */
-const KNIFE_TIME = 0.36
+const KNIFE_TIME = 0.44
 /**
  * A throw (grenade, Ink Doll): the gun dips out, the hand comes up with it, winds back by the ear, throws
  * forward and lets go at THROW_RELEASE (when the mode should launch the real thing), then follows through.
@@ -87,11 +87,14 @@ type V3 = [number, number, number]
  * The slash, in camera space, as [time, grip position, grip rotation (YXZ)]: the knife comes up cocked
  * high on the right with its edge leading, cuts down and across to the lower left, then drops away.
  */
+// Solo Hub: a bigger, slightly longer cut than the original's, which was over before it read as a slash: it
+// cocks higher, reaches further forward and across, and follows through.
 const KNIFE_SLASH: [number, V3, V3][] = [
-  [0.06, [0.3, -0.3, -0.3], [-0.1, Math.PI + 0.25, 1.1]],
-  [0.12, [0.3, -0.04, -0.32], [-0.55, Math.PI + 0.15, 1.35]],
-  [0.25, [-0.22, -0.25, -0.43], [0.25, Math.PI + 1.05, 1.55]],
-  [KNIFE_TIME, [-0.02, -0.5, -0.34], [0.5, Math.PI + 0.9, 1.2]],
+  [0.06, [0.32, -0.28, -0.3], [-0.1, Math.PI + 0.25, 1.1]],
+  [0.15, [0.37, 0.07, -0.3], [-0.8, Math.PI + 0.05, 1.45]],
+  [0.24, [0.1, -0.06, -0.5], [-0.2, Math.PI + 0.7, 1.55]],
+  [0.33, [-0.32, -0.24, -0.5], [0.3, Math.PI + 1.25, 1.65]],
+  [KNIFE_TIME, [-0.1, -0.52, -0.34], [0.5, Math.PI + 0.9, 1.2]],
 ]
 const THROW_PATH: [number, V3, V3][] = [
   [0.06, [0.26, -0.28, -0.34], [0.1, Math.PI, 0]],

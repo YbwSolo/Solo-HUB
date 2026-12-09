@@ -173,7 +173,7 @@ test('No pad: nothing happens and the loop can sleep', () => {
   })
 }
 
-test('Sprint stamina: about 4.5 s, then a run until sprint is pressed again; recovers after 1 s', () => {
+test('Sprint stamina: a sprint of SPRINT.seconds, then a run until sprint is pressed again; recovers after a short breath', () => {
   const s = new SprintStamina()
   let winded = 0
   s.onWinded = () => winded++
@@ -187,11 +187,13 @@ test('Sprint stamina: about 4.5 s, then a run until sprint is pressed again; rec
   const fresh = new SprintStamina()
   for (let i = 0; i < 60; i++) fresh.update(1 / 60, true, true)
   const after = fresh.left
-  for (let i = 0; i < 54; i++) fresh.update(1 / 60, false, true)
-  assert.equal(fresh.left, after, 'nothing comes back in the first second')
-  let full = 0.9
+  const breath = Math.floor(SPRINT.recoverDelay * 60 * 0.9)
+  for (let i = 0; i < breath; i++) fresh.update(1 / 60, false, true)
+  assert.equal(fresh.left, after, 'nothing comes back before the breath is taken')
+  assert(SPRINT.seconds >= 8, 'a sprint is long enough to cross the yard')
+  let full = breath / 60
   while (fresh.left < SPRINT.seconds) { fresh.update(1 / 60, false, true); full += 1 / 60 }
-  assert(full > 1 && full < 3, `then it refills quickly (full after ${full.toFixed(1)} s)`)
+  assert(full > SPRINT.recoverDelay && full < 3, `then it refills quickly (full after ${full.toFixed(1)} s)`)
   const empty = new SprintStamina()
   while (empty.update(1 / 60, true, true));
   empty.update(1 / 60, false, false)

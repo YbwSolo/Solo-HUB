@@ -13,7 +13,12 @@ const LEAN_REACH = 0.46
  * crouch at a sprint starts a slide: `slideSeconds` long, from `slideFrom` to `slideTo` metres a second, with
  * the eye at `slideDrop`, and `cooldown` seconds before the next one.
  */
-export const STANCE = { drop: 0.6, pace: 0.55, slideDrop: 0.8, slideSeconds: 0.85, slideFrom: 9.8, slideTo: 3.4, cooldown: 0.9 } as const
+export const STANCE = { drop: 0.6, pace: 0.55, slideDrop: 0.8, slideSeconds: 0.85, slideFrom: 9.8, slideTo: 3.4, cooldown: 0.9,
+  /**
+   * Slide hopping: jump out of a slide and the speed is carried through the air; hold or press crouch as you
+   * land and the next slide starts at once, `hopGain` m/s faster than the last, up to `hopTop`.
+   */
+  hopGain: 0.9, hopTop: 13.5, hopKeep: 0.96 } as const
 const WALK_PACE = 4.2
 
 const movementKeys = ['KeyW', 'KeyA', 'KeyS', 'KeyD', 'ArrowUp', 'ArrowLeft', 'ArrowDown', 'ArrowRight', 'ShiftLeft', 'ShiftRight', 'Space']
@@ -64,10 +69,18 @@ export class FirstPersonController {
   /** Called as a slide starts (for its sound). */
   onSlide: () => void = () => {}
   private crouchHeld = false
+  /** How far crouch and lean lowered the camera last frame, to hand its true height back to its smoothing. */
+  private loweredBy = 0
   private crouchDrop = 0
   private slideLeft = 0
   private slideWait = 0
   private slideHeading = new THREE.Vector3()
+  /** The speed a jump out of a slide is carrying (0 when not hopping), and the speed the next slide starts at. */
+  private hopSpeed = 0
+  private nextSlide: number = STANCE.slideFrom
+  private wasGrounded = true
+  /** A moment after landing in which pressing crouch still counts as sliding straight out of the hop. */
+  private hopLand = 0
   /** How low the view is: 0 standing, 1 crouched, a little more in a slide. */
   get crouch() { return this.crouchDrop / STANCE.drop }
   /** Crouched or sliding this frame. */
@@ -307,26 +320,41 @@ export class FirstPersonController {
       if (!analog || this.direction.lengthSq() > 1) this.direction.normalize()
       const wantsCrouch = !!this.crouchKey && !this.crawling && (this.pressed.has(this.crouchKey) || this.padCrouch)
       this.slideWait = Math.max(0, this.slideWait - dt)
-      if (wantsCrouch && !this.crouchHeld && this.sprinting && this.body.grounded && this.slideWait <= 0 && this.direction.lengthSq() > 0.2) {
+      const landed = this.body.grounded && !this.wasGrounded
+      this.wasGrounded = this.body.grounded
+      // A slide starts on the press at a sprint, or as you land from a hop out of the last one (held or pressed).
+      this.hopLand = landed ? 0.22 : Math.max(0, this.hopLand - dt)
+      const hopIn = this.hopSpeed > 0 && this.body.grounded && wantsCrouch && (landed || this.hopLand > 0 && !this.crouchHeld)
+      if (hopIn || wantsCrouch && !this.crouchHeld && this.sprinting && this.body.grounded && this.slideWait <= 0 && this.direction.lengthSq() > 0.2) {
+        this.nextSlide = hopIn ? Math.min(STANCE.hopTop, Math.max(STANCE.slideFrom, this.hopSpeed) + STANCE.hopGain) : STANCE.slideFrom
         this.slideLeft = STANCE.slideSeconds
-        this.slideHeading.copy(this.direction).normalize()
+        if (!hopIn || this.slideHeading.lengthSq() < 0.5) this.slideHeading.copy(this.direction.lengthSq() > 0.01 ? this.direction : this.forward).normalize()
         this.onSlide()
       }
+      // Landing without sliding again, or slowing to a walk, ends the run of hops.
+      if (this.hopSpeed > 0 && this.body.grounded && !hopIn && this.hopLand <= 0) this.hopSpeed = 0
       this.crouchHeld = wantsCrouch
       if (this.slideLeft > 0) {
         this.slideLeft -= dt
-        const begun = this.slideLeft < STANCE.slideSeconds - 0.18
-        // Its time runs out, or a wall, a ledge or a jump ends it early.
-        if (this.slideLeft <= 0 || this.crawling || begun && (!this.body.grounded || Math.hypot(this.body.velocity.x, this.body.velocity.z) < 1.6)) {
-          this.slideLeft = 0
-          this.slideWait = STANCE.cooldown
-        }
+        const begun = this.slideLeft < STANCE.slideSeconds - 0.12
+        const pace = Math.hypot(this.body.velocity.x, this.body.velocity.z)
+        // A jump out of it carries its speed into the air: the hop.
+        if (begun && !this.body.grounded) { this.slideLeft = 0; this.hopSpeed = Math.max(pace, STANCE.slideTo); this.slideWait = 0 }
+        // Otherwise its time runs out, or a wall ends it early.
+        else if (this.slideLeft <= 0 || this.crawling || begun && pace < 1.6) { this.slideLeft = 0; this.slideWait = STANCE.cooldown; this.hopSpeed = 0 }
       }
       if (this.slideLeft > 0) {
         const done = 1 - this.slideLeft / STANCE.slideSeconds
         // It can be steered a little, like a slide on a wet floor.
         this.slideHeading.addScaledVector(this.direction, dt * 1.4).setY(0).normalize()
-        this.body.speedScale = THREE.MathUtils.lerp(STANCE.slideFrom, STANCE.slideTo, done * done) / WALK_PACE
+        this.body.speedScale = THREE.MathUtils.lerp(this.nextSlide, STANCE.slideTo, done * done) / WALK_PACE
+        this.body.update(dt, this.slideHeading, false)
+        this.stamina.update(dt, false, false)
+      } else if (this.hopSpeed > 0 && !this.body.grounded) {
+        // In the air out of a slide: keep nearly all of its speed, steering a little.
+        this.hopSpeed = Math.max(STANCE.slideTo, this.hopSpeed * Math.pow(STANCE.hopKeep, dt))
+        this.slideHeading.addScaledVector(this.direction, dt * 1.8).setY(0).normalize()
+        this.body.speedScale = this.hopSpeed / WALK_PACE
         this.body.update(dt, this.slideHeading, false)
         this.stamina.update(dt, false, false)
       } else {
@@ -334,8 +362,13 @@ export class FirstPersonController {
         this.body.speedScale = (this.crawling ? this.crawlScale : 1) * this.stanceScale * (wantsCrouch ? STANCE.pace : 1)
         this.body.update(dt, this.direction, this.stamina.update(dt, wantsSprint, this.direction.lengthSq() > 0.01))
       }
-    } else { this.stamina.update(dt, false, false); this.crouchHeld = false; this.slideLeft = 0 }
+    } else { this.stamina.update(dt, false, false); this.crouchHeld = false; this.slideLeft = 0; this.hopSpeed = 0 }
     if (this.body.position.y < -20 || Math.max(Math.abs(this.body.position.x), Math.abs(this.body.position.z)) > 1150) this.respawn()
+    // Take last frame's crouch and lean back off first. The camera smooths its own height from where it was, and
+    // gives up smoothing when that is more than 0.7 m out: fed the lowered height of a slide (0.8 m) it snapped up
+    // and down on alternate frames, which looked like double vision.
+    this.camera.active.position.y += this.loweredBy
+    this.loweredBy = 0
     this.actions.syncCamera(this.camera.active, dt)
     this.applyCrouch(dt)
     this.applyLean(dt)
@@ -365,6 +398,7 @@ export class FirstPersonController {
     this.crouchDrop = THREE.MathUtils.damp(this.crouchDrop, want, 13, dt)
     if (this.crouchDrop < 1e-3) { this.crouchDrop = 0; return }
     this.camera.active.position.y -= this.crouchDrop
+    this.loweredBy += this.crouchDrop
     this.invalidate()
   }
 
@@ -385,6 +419,7 @@ export class FirstPersonController {
     const shift = THREE.MathUtils.clamp(room, 0, reach)
     camera.position.addScaledVector(this.leanSide, shift)
     camera.position.y -= shift * 0.14
+    this.loweredBy += shift * 0.14
     this.invalidate()
   }
 

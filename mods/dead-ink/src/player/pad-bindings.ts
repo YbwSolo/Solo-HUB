@@ -48,9 +48,9 @@ export function padBindings(canvas: HTMLCanvasElement, player: FirstPersonContro
       // Dead Ink's Ink Doll; in the hostage mission B drops the weapon, as G does.
       case 'special': key(zombies ? 'KeyT' : 'KeyG'); break
       case 'switch': { const slot = nextSlot(); if (slot >= 0) key(`Digit${slot + 1}`); break }
-      case 'zoomIn': if (aiming()) key('KeyE'); break
+      case 'zoomIn': if (aiming()) key(zombies ? 'KeyX' : 'KeyE'); break
       // Q throws a grenade in Dead Ink unless a sniper is scoped: only ever send it to zoom.
-      case 'zoomOut': if (scoped() || (!zombies && aiming())) key('KeyQ'); break
+      case 'zoomOut': if (scoped() || (!zombies && aiming())) key(zombies ? 'KeyZ' : 'KeyQ'); break
       case 'map': if (!zombies) key('KeyM'); break
       // Pings (game/shared/pings.ts) listen for Z, or N in Dead Ink where Z leans.
       case 'ping': key(zombies ? 'KeyN' : 'KeyZ'); break

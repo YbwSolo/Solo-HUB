@@ -58,26 +58,33 @@ export const GUN_LADDER: readonly WeaponName[] = ['pistol', 'burst', 'smg', 'pdw
 export const FFA_PRIMARIES: readonly WeaponName[] = ['smg', 'ak', 'shotgun', 'pdw', 'lever', 'burst']
 
 /** 0 standing, 1 crouched, 2 sliding: how tall the target stands. */
-export type PvpTarget = { id: number; feet: THREE.Vector3; stance: 0 | 1 | 2 }
-export const BODY = { radius: 0.36, head: 0.21, heights: [1.86, 1.3, 1.0] } as const
+/** `head`: where their head is drawn right now (the stickman's own head bone), when it is known. */
+export type PvpTarget = { id: number; feet: THREE.Vector3; stance: 0 | 1 | 2; head?: THREE.Vector3 }
+/** The stickman's head is a big ball: `drawnHead` is its radius where the bone says it is, `head` the guess without. */
+// Measured on the stickman: its head is a ball 0.42 m across whose top is 1.74 m up when it stands. (The first
+// version had the head 12 cm higher than it is drawn, so a crosshair on the lower half of a head missed it.)
+export const BODY = { radius: 0.34, head: 0.21, drawnHead: 0.23, heights: [1.74, 1.52, 1.2] } as const
 export type PvpHit = { id: number; distance: number; head: boolean; point: THREE.Vector3 }
 
 const ray = new THREE.Ray(), low = new THREE.Vector3(), high = new THREE.Vector3(), crown = new THREE.Vector3(), onRay = new THREE.Vector3()
 
 /** The first player a shot meets within `reach` metres (the distance to the wall behind, or the gun's range). */
-export function pvpHit(origin: THREE.Vector3, direction: THREE.Vector3, reach: number, targets: readonly PvpTarget[]): PvpHit | null {
+export function pvpHit(origin: THREE.Vector3, direction: THREE.Vector3, reach: number, targets: readonly PvpTarget[], grow = 1): PvpHit | null {
   ray.origin.copy(origin); ray.direction.copy(direction).normalize()
   let best: PvpHit | null = null
   for (const target of targets) {
     const height = BODY.heights[target.stance] ?? BODY.heights[0]
-    crown.copy(target.feet).setY(target.feet.y + height - BODY.head)
+    // The head where it is drawn (it moves with a lean, a crouch and the walk), or where a head would be.
+    const size = (target.head ? BODY.drawnHead : BODY.head) * grow
+    if (target.head) crown.copy(target.head)
+    else crown.copy(target.feet).setY(target.feet.y + height - BODY.head)
     const along = crown.clone().sub(origin).dot(ray.direction)
     let found: { distance: number; head: boolean } | null = null
-    if (along > 0 && ray.distanceSqToPoint(crown) < BODY.head * BODY.head) found = { distance: along, head: true }
+    if (along > 0 && ray.distanceSqToPoint(crown) < size * size) found = { distance: along, head: true }
     else {
       low.copy(target.feet).setY(target.feet.y + BODY.radius * 0.6)
-      high.copy(target.feet).setY(target.feet.y + height - BODY.head * 2)
-      if (ray.distanceSqToSegment(low, high, onRay) < BODY.radius * BODY.radius) {
+      high.copy(target.feet).setY(Math.max(low.y, (target.head ? crown.y : target.feet.y + height - BODY.head) - size * 0.9))
+      if (ray.distanceSqToSegment(low, high, onRay) < BODY.radius * BODY.radius * grow * grow) {
         const distance = onRay.distanceTo(origin)
         if (distance > 0.05) found = { distance, head: false }
       }

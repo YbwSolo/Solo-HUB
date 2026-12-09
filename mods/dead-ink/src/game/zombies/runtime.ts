@@ -199,7 +199,7 @@ export const DEAD_INK_COPY: MenuCopy = {
   restartWarning: 'This game ends and a new one starts at round 1.',
   missionPage: false,
   modeLink: { label: 'Hostage mission', href: './' },
-  controls: [['Knife', 'V'], ['Grenade', 'Q or G'], ['Ink Doll', 'E'], ['Switch weapon', 'Wheel'], ['Crouch (at a sprint: slide)', 'C'], ['Lean left / right', 'Z / X'], ['Inspect weapon', 'B'], ['Third person / first person', 'H'], ['Ping (twice: danger)', 'Middle click or N']],
+  controls: [['Knife', 'V'], ['Grenade', 'G'], ['Ink Doll', 'T'], ['Switch weapon', 'Wheel'], ['Crouch (at a sprint: slide)', 'C'], ['Lean left / right', 'Q / E'], ['Slide again as you land from a jump to go faster', 'Space, C'], ['Sniper zoom out / in (scoped)', 'Z / X'], ['Inspect weapon', 'B'], ['Third person / first person', 'H'], ['Ping (twice: danger)', 'Middle click or N']],
   pages: [ARMORY_PAGE, SHOP_PAGE, CAREER_PAGE, RECORDS_PAGE], home: deadInkHome, mode: 'zombies', gameOver: DEAD_INK_GAME_OVER,
 }
 
@@ -449,7 +449,7 @@ export class ZombiesRuntime {
     this.seed = seed
     this.coop = new CoopLink(seed, message => this.coopMessage(message), status => this.coopStatusChanged(status), (id, joined) => this.coopPeer(id, joined))
     player.missionMode = true
-    player.leanKeys = ['KeyZ', 'KeyX']
+    player.leanKeys = ['KeyQ', 'KeyE']
     player.crouchKey = 'KeyC'
     player.onSlide = () => this.audio.play({ kind: 'slide' })
     player.canPlay = () => this.ready && this.state.phase === 'active'
@@ -836,23 +836,22 @@ export class ZombiesRuntime {
   private cancelInput() { this.aiming = false; this.weapons.cancel() }
 
   private keyDown = (event: KeyboardEvent) => {
-    const zoomKey = event.code === 'KeyQ' || event.code === 'KeyE'
+    // Q and E lean (the controller's keys). A scoped sniper zooms with Z and X.
+    const zoomKey = event.code === 'KeyZ' || event.code === 'KeyX'
     if (event.ctrlKey || event.metaKey || event.altKey || (event.repeat && !zoomKey) || !this.player.enabled || this.player.immersive) return
     if (event.target instanceof HTMLElement && event.target.closest('button,input,select,textarea,summary,[contenteditable="true"]')) return
     if (!this.isActive()) return
-    // Q zooms a scoped sniper; otherwise it throws a grenade (so does G). E zooms a scoped sniper in;
-    // otherwise it throws an Ink Doll (so does T, which the pad uses).
-    const scoped = this.aiming && this.weapons.current?.name === 'sniper'
-    if (event.code === 'KeyT' || (event.code === 'KeyE' && !scoped)) {
+    // G throws a grenade and T an Ink Doll.
+    if (event.code === 'KeyT') {
       if (!event.repeat && this.throwDoll()) { event.preventDefault(); this.invalidate() }
       return
     }
-    if ((event.code === 'KeyQ' && !scoped) || event.code === 'KeyG') {
+    if (event.code === 'KeyG') {
       if (!event.repeat && this.throwGrenade()) { event.preventDefault(); this.invalidate() }
       return
     }
     if (zoomKey) {
-      if (!this.aiming || !this.weapons.adjustScopeZoom(event.code === 'KeyE' ? 1 : -1)) return
+      if (!this.aiming || !this.weapons.adjustScopeZoom(event.code === 'KeyX' ? 1 : -1)) return
       event.preventDefault(); this.invalidate(); return
     }
     if (this.timers.deathMachine && ['KeyR', 'Digit1', 'Digit2', 'Digit3'].includes(event.code)) { event.preventDefault(); return }
@@ -2903,7 +2902,7 @@ export class ZombiesRuntime {
   /** Who my shots can hit: every standing player on another side. */
   private pvpTargets() {
     return this.matesHere().filter(mate => mate.state.dn === 0 && enemies(this.mode, this.coop.id, mate.id))
-      .map(mate => ({ id: mate.id, feet: mate.avatar.feet, stance: (mate.state.cr === 2 ? 2 : mate.state.cr ? 1 : 0) as 0 | 1 | 2 }))
+      .map(mate => ({ id: mate.id, feet: mate.avatar.feet, stance: (mate.state.cr === 2 ? 2 : mate.state.cr ? 1 : 0) as 0 | 1 | 2, head: mate.avatar.headBone() ?? undefined }))
   }
 
   /** A new match: the places to come back at, everyone's score to nothing, and into the fight. */
@@ -3576,7 +3575,10 @@ export class ZombiesRuntime {
     if (out.on || out.moving) {
       const hold = this.aiming || this.down !== 0 || deathVisible || !reactionActive
       out.apply(dt, this.camera.perspective, this.player.world, hold, (origin, direction) =>
-        Math.min(this.player.world.rayDistance(origin, direction, 90), this.director?.aimDistance(origin, direction, 90) ?? 90))
+        // What the shot would reach: a wall, a zombie, or a player (a generous one, so the crosshair settles on
+        // them before it is exactly on them; without this it stayed on the wall behind and the shot went wide).
+        Math.min(this.player.world.rayDistance(origin, direction, 90), this.director?.aimDistance(origin, direction, 90) ?? 90,
+          this.pvp ? pvpHit(origin, direction, 90, this.pvpTargets(), 1.8)?.distance ?? 90 : 90))
       if (out.outside && !this.selfAvatar) {
         this.selfAvatar = new PartnerAvatar(this.scene, PLAYER_COLORS[this.coop.id] ?? PLAYER_COLORS[0])
         this.selfAvatar.local = true

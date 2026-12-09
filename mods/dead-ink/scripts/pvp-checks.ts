@@ -32,7 +32,12 @@ assert.equal(pvpHit(eye, v(0, 0, 1), 50, [stand]), null, 'nobody behind you is h
 hit = pvpHit(eye, v(0, -0.05, -1).normalize(), 50, [{ id: 2, feet: v(0, 0, -20), stance: 0 }, stand])
 assert.equal(hit?.id, 1, 'the nearer player takes it')
 assert.equal(pvpHit(eye, ahead, 50, [{ ...stand, stance: 1 }]), null, 'a shot at standing head height passes over a crouched player')
-assert(pvpHit(v(0, 1.05, 0), ahead, 50, [{ ...stand, stance: 1 }])?.head, 'and a crouched head is lower')
+assert(pvpHit(v(0, 1.3, 0), ahead, 50, [{ ...stand, stance: 1 }])?.head, 'and a crouched head is lower')
+// The head is where the stickman's head is drawn: 1.53 m up at its middle, and a known head bone wins over the guess.
+assert(pvpHit(v(0, 1.4, 0), ahead, 50, [stand])?.head, 'the lower half of the head is the head')
+assert.equal(pvpHit(v(0, 1.85, 0), ahead, 50, [stand]), null, 'above the head is a miss')
+assert(pvpHit(v(0.5, 1.2, 0), ahead, 50, [{ ...stand, head: v(0.5, 1.2, -10) }])?.head, 'a leaning head is hit where it is')
+assert(pvpHit(v(0.5, 1.2, 0), ahead, 50, [stand]) === null && pvpHit(v(0.5, 1.2, 0), ahead, 50, [stand], 1.8), 'the generous test third person aims with catches a near miss')
 assert(BODY.heights[2] < BODY.heights[1] && BODY.heights[1] < BODY.heights[0])
 
 // Spawns: spread out, and you come back away from the others.

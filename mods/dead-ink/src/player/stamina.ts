@@ -4,7 +4,8 @@
  * to full in `refillSeconds`; a new sprint needs at least `restart` seconds of it. A perk (Stamin-Up) sets
  * `unlimited`.
  */
-export const SPRINT = { seconds: 4.5, recoverDelay: 1, refillSeconds: 2, restart: 0.4 } as const
+// Solo Hub: a longer sprint and a quicker breath than Call of Duty's 4.5 s, which ran out before you got anywhere.
+export const SPRINT = { seconds: 9, recoverDelay: 0.6, refillSeconds: 1.6, restart: 0.4 } as const
 
 export class SprintStamina {
   /** Seconds of sprint left. */

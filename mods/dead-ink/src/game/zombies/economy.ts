@@ -23,7 +23,8 @@ export function pointsForHit(hit: { lethal: boolean; zone?: HitZone; knife?: boo
 /** Weapons carried at once, as in Call of Duty. A perk (later) raises it to 3. */
 export const ZOMBIE_SLOTS = 2
 /** Spare magazines that come with a gun from a wall or the box. */
-export const RESERVE_MAGAZINES = 4
+// Solo Hub: six spare magazines, up from four, so a gun lasts a round or a few fights.
+export const RESERVE_MAGAZINES = 6
 /** The Ink Rocket carries rockets, not magazines: ten spare, sixteen for the Press Ram. */
 export const ROCKET_RESERVE = { fresh: 10, packed: 16 } as const
 

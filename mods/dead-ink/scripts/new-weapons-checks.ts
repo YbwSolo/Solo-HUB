@@ -42,7 +42,7 @@ test('Pack-a-Punch names and handling; labels, walls, box weights and camo chall
     assert(BOX_WEIGHTS[name] > 0, `${name} is in the box`)
     assert(CHALLENGE_WEAPONS.includes(name), `${name} has camo challenges`)
     assert(WEAPON_LABELS[name])
-    assert.equal(spareAmmo({ name }), WEAPON_RULES[name].capacity * 4)
+    assert.equal(spareAmmo({ name }), WEAPON_RULES[name].capacity * 6, 'six spare magazines')
     assert.equal(wallOffer(name, PRICES.wall[name as keyof typeof PRICES.wall], [null, null]).kind, 'buy')
   }
   assert(PRICES.wall.burst < PRICES.wall.pdw && PRICES.wall.pdw < PRICES.wall.lever, 'dearer as they get stronger')

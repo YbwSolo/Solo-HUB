@@ -66,17 +66,29 @@ try {
   check(peak.best > 7.6, `a slide is faster than a sprint (${peak.best.toFixed(1)} m/s)`);
   check(peak.sent === 2, "a slide is sent to teammates");
   check(peak.ended, "the slide ends by itself");
+  // Slide hopping: jump out of a slide holding crouch, and the next slide starts as you land, faster than the first.
+  for (const key of ["KeyC"]) await ink.keyboard.up(key);
+  await until(() => window.__deadInk.player.sprinting && !window.__deadInk.player.sliding && window.__deadInk.player.crouch < 0.2, 20000);
+  await ink.evaluate(() => { window.__deadInk.player.slideWait = 0; });
+  await ink.keyboard.down("KeyC");
+  const hopping = await until(() => window.__deadInk.player.sliding, 6000);
+  await ink.waitForTimeout(400);
+  await ink.keyboard.press("Space");
+  const carried = await until(() => window.__deadInk.player.hopSpeed > 0, 8000);
+  const again = await until(() => window.__deadInk.player.sliding && window.__deadInk.player.nextSlide > 10, 30000);
+  check(hopping && carried && again, `a jump out of a slide carries its speed, and the slide you land in is faster (${await ink.evaluate(() => window.__deadInk.player.nextSlide.toFixed(1))} m/s)`);
   for (const key of ["KeyC", "ShiftLeft", "KeyW"]) await ink.keyboard.up(key);
   await until(() => window.__deadInk.player.crouch < 0.05 && Math.hypot(window.__deadInk.player.body.velocity.x, window.__deadInk.player.body.velocity.z) < 0.3);
 
-  await ink.keyboard.down("KeyX");
-  check(await until(() => window.__deadInk.player.lean > 0.8), "X leans right");
+  await ink.keyboard.down("KeyE");
+  check(await until(() => window.__deadInk.player.lean > 0.8), "E leans right");
   now = await read();
   check(now.state.ln > 0.7, `the lean is sent to teammates (${now.state.ln})`);
-  await ink.keyboard.up("KeyX");
-  await ink.keyboard.down("KeyZ");
-  check(await until(() => window.__deadInk.player.lean < -0.8), "Z leans left");
-  await ink.keyboard.up("KeyZ");
+  await ink.keyboard.up("KeyE");
+  await ink.keyboard.down("KeyQ");
+  check(await until(() => window.__deadInk.player.lean < -0.8), "Q leans left");
+  await ink.keyboard.up("KeyQ");
+  check(await ink.evaluate(() => window.__deadInk.mission.grenadeCount) === await (async () => { await ink.keyboard.press("KeyQ"); await ink.waitForTimeout(300); return ink.evaluate(() => window.__deadInk.mission.grenadeCount); })(), "Q no longer throws a grenade");
   await until(() => Math.abs(window.__deadInk.player.lean) < 0.05);
 
   // Third person: the camera is out behind you while a frame is drawn, and back at your eye in between.

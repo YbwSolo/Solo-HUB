@@ -304,6 +304,16 @@ export class PartnerAvatar {
     if (Object.keys(fitted).length) mountAttachments(gun, name, fitted)
   }
 
+  /** Where their head is drawn right now, for telling a head shot from what is on screen. */
+  headBone(out = new THREE.Vector3()) {
+    const head = this.actor?.root.visible ? (this.actor.rig.bones as Record<string, THREE.Bone>).head : undefined
+    if (!head) return null
+    head.updateWorldMatrix(true, false)
+    // The bone is at the bottom of the head's ball; its middle is one radius (0.21 m) above.
+    head.getWorldPosition(out)
+    return out.setY(out.y + 0.21)
+  }
+
   /** They fired: the gun kicks in their hands and flashes. */
   fired() { this.actor?.shoot() }
 
