@@ -7,3 +7,5 @@ relay/.wrangler/
 .wrangler/
 *.log
 relay/data/
+relay/relay.log
+relay/relay-port.txt

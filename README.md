@@ -69,7 +69,7 @@ Solo Hub needs a relay to pass messages between players. It runs free on Cloudfl
 
 The same relay runs on any VPS with [Node.js](https://nodejs.org) 20 or newer. Download this repo onto the server, then:
 
-- **Windows server:** double click `relay/Start relay on this server.bat`.
+- **Windows server:** double click `relay/Start relay on this server.bat` to run it in a window. To keep it running for good, double click `relay/Keep relay always on.bat` instead: it sets the relay up as a scheduled task that starts with Windows, runs with nobody logged in, restarts if it stops, and updates itself. It writes to `relay/relay.log`. `relay/Stop always-on relay.bat` undoes it.
 - **Linux server:**
   ```
   cd relay
