@@ -22,7 +22,7 @@ try {
   await ink.waitForSelector("#walk-start", { state: "attached", timeout: 60000 });
   // The same page with the probe on, and a pistol dressed with parts.
   await ink.evaluate(() => {
-    localStorage.setItem("dead-ink-attachments", JSON.stringify({ pistol: { holo: 0.4, suppressor: 0, laser: 0 } }));
+    localStorage.setItem("dead-ink-attachments", JSON.stringify({ pistol: { "red-dot": 0.4, suppressor: 0, laser: 0 } }));
     localStorage.setItem("dead-ink-third-person", "0");
     location.href = location.href.replace(/\?.*$/, "") + "?mode=zombies&probe=1";
   });
@@ -41,7 +41,7 @@ try {
 
   let now = await read();
   check(now.crouch === 0 && !now.crouched && !now.state.cr && !now.state.ln, "standing: no crouch, no lean, nothing sent about either");
-  check(now.state.fit === "holo:0.4,suppressor:0,laser:0", `teammates are told the pistol's parts (${now.state.fit})`);
+  check(now.state.fit === "red-dot:0.4", `teammates are told the pistol's parts, and only the ones its level has opened (${now.state.fit})`);
 
   await ink.keyboard.down("KeyC");
   check(await until(() => window.__deadInk.player.crouch > 0.9), "C crouches: the eye comes down");

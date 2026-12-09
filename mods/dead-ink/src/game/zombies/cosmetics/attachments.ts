@@ -62,11 +62,39 @@ function load() {
   return store
 }
 
-export const fittedOn = (name: WeaponName): Fitted => load()[name] ?? {}
+/**
+ * Gun levels. Every kill with a gun counts toward that gun (zombies or players), a level every `kills` of them,
+ * and each attachment opens at a level: the first sight at once, the drum magazine last.
+ */
+export const GUN_LEVEL = { kills: 20, max: 25 } as const
+export const gunLevel = (kills: number) => Math.min(GUN_LEVEL.max, 1 + Math.floor(Math.max(0, Number.isFinite(kills) ? kills : 0) / GUN_LEVEL.kills))
+export const killsForLevel = (level: number) => (Math.max(1, level) - 1) * GUN_LEVEL.kills
+export const UNLOCK_LEVEL: Record<AttachmentId, number> = {
+  'red-dot': 1, laser: 2, 'extended-mag': 3, foregrip: 4, suppressor: 5, holo: 6, 'angled-grip': 8, brake: 10, acog: 12, 'drum-mag': 15,
+}
+/** Where a gun's kills are read from: the profile, once the game sets it. Until then (and in checks) nothing is locked. */
+let killsWith: (name: WeaponName) => number = () => Infinity
+export function setGunKills(read: (name: WeaponName) => number) { killsWith = read; refreshAttachments() }
+export const gunKills = (name: WeaponName) => { const kills = killsWith(name); return Number.isFinite(kills) ? Math.max(0, Math.floor(kills)) : Infinity }
+export const gunLevelOf = (name: WeaponName) => killsWith(name) === Infinity ? GUN_LEVEL.max : gunLevel(killsWith(name))
+export const attachmentUnlocked = (name: WeaponName, id: AttachmentId) => gunLevelOf(name) >= UNLOCK_LEVEL[id]
+/** What a level opens on this gun: the parts that suit it and unlock exactly then. */
+export const unlocksAt = (name: WeaponName, level: number) => ATTACHMENTS.filter(id => UNLOCK_LEVEL[id] === level && ATTACHMENT_INFO[id].guns.includes(name))
+/** A gun reached a new level, or the kills changed: work the handling out again and re-dress the gun in hand. */
+export function refreshAttachments() { effects.clear(); for (const listener of listeners) listener() }
+
+/** The parts on a gun that are in use: fitted, and unlocked for it. A part fitted before it was earned waits in the save. */
+export function fittedOn(name: WeaponName): Fitted {
+  const saved = load()[name]
+  if (!saved) return {}
+  const fitted: Fitted = {}
+  for (const id of ATTACHMENTS) if (id in saved && attachmentUnlocked(name, id)) fitted[id] = saved[id]
+  return fitted
+}
 
 /** Fit, move (a number, -1 to 1) or take off (null) one attachment on one gun. */
 export function setFitted(name: WeaponName, id: AttachmentId, place: number | null) {
-  if (!ATTACHMENT_INFO[id].guns.includes(name)) return
+  if (!ATTACHMENT_INFO[id].guns.includes(name) || (place !== null && !attachmentUnlocked(name, id))) return
   const all = load()
   const fitted = { ...all[name] }
   if (place === null) delete fitted[id]

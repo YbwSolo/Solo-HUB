@@ -7,7 +7,7 @@ import { playReelTick, playReelWin, synthContext } from '../../ui-slot-sound'
 import { tallySvg } from '../hud'
 import { CATALOGUE, cosmeticKey, type CamoId, type ChallengeCamoId, type CharmId, type CosmeticItem, type CosmeticKind, type EquippedCosmetics, type KnifeId } from './catalogue'
 import { ArmoryPreview } from './preview'
-import { ATTACHMENTS, ATTACHMENT_INFO, SLOT_LABELS, fittedOn, onAttachmentsChange, setFitted, type AttachmentId } from './attachments'
+import { ATTACHMENTS, ATTACHMENT_INFO, GUN_LEVEL, SLOT_LABELS, UNLOCK_LEVEL, attachmentUnlocked, fittedOn, gunKills, gunLevelOf, killsForLevel, onAttachmentsChange, setFitted, setGunKills, type AttachmentId } from './attachments'
 import { ACCOUNT_CHALLENGES, CHALLENGE_WEAPONS, WEAPON_LABELS, WEAPON_TIERS, accountProgress, masteredCount, tierProgress, weaponMastered, type ChallengeState } from './challenges'
 import { camoSwatch, cosmeticIcon } from './icons'
 import { LEVEL_UNLOCKS, levelOf, rankBadge, rankName } from './career'
@@ -236,7 +236,7 @@ class Armory {
     this.body.querySelector('.armory-hint')!.textContent = this.kind === 'camo'
       ? 'A camo covers one gun type. Challenge camos are earned per gun. Pack-a-Punched guns wear the Pack-a-Punch camo.'
       : this.kind === 'challenges' ? `Each gun's tiers unlock a camo for that gun, in order. Tier 4 on all ${CHALLENGE_WEAPONS.length} guns unlocks Diamond.`
-      : this.kind === 'attachments' ? 'Attachments are free and change how the gun handles. One part to each slot: fitting another sight swaps it. Slide a part where you like; it is saved for each gun.'
+      : this.kind === 'attachments' ? 'Attachments change how the gun handles. Each gun levels up with its kills (zombies or players), and levels open its parts. One part to each slot; slide a part where you like.'
       : this.kind === 'knife' ? 'Your knife slashes with V and shows off when you stand still.'
       : 'Click something you own to wear it; click again to take it off.'
     const grid = this.body.querySelector<HTMLElement>('.armory-grid')!, challenges = this.body.querySelector<HTMLElement>('.armory-challenges')!
@@ -246,12 +246,18 @@ class Armory {
       const fitted = fittedOn(this.gun)
       grid.hidden = challenges.hidden = true
       grid.innerHTML = ''
-      fittings.innerHTML = ATTACHMENTS.filter(id => ATTACHMENT_INFO[id].guns.includes(this.gun)).map(id => {
-        const info = ATTACHMENT_INFO[id], on = id in fitted
-        return `<div class="armory-fitting${on ? ' on' : ''}">
+      // The gun's own level, from its kills: it is what opens the parts below.
+      const level = gunLevelOf(this.gun), kills = gunKills(this.gun), top = level >= GUN_LEVEL.max
+      const into = top ? 1 : (kills - killsForLevel(level)) / GUN_LEVEL.kills
+      const head = `<div class="armory-gun-level"><strong>Level ${level}</strong><span>${top ? 'Top level' : `${(killsForLevel(level + 1) - kills).toLocaleString('en-GB')} kills to level ${level + 1}`}</span>
+        <i role="progressbar" aria-label="Progress to the next level" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${Math.round(into * 100)}"><b style="width:${Math.round(into * 100)}%"></b></i></div>`
+      fittings.innerHTML = head + ATTACHMENTS.filter(id => ATTACHMENT_INFO[id].guns.includes(this.gun)).map(id => {
+        const info = ATTACHMENT_INFO[id], on = id in fitted, open = attachmentUnlocked(this.gun, id)
+        return `<div class="armory-fitting${on ? ' on' : ''}${open ? '' : ' locked'}">
           <div><em>${SLOT_LABELS[info.slot]}</em><strong>${escape(info.label)}</strong><span>${escape(info.does)}</span><small>${escape(info.costs)}</small></div>
           ${on && info.movable ? `<label>Back<input type="range" min="-100" max="100" step="5" value="${Math.round((fitted[id] ?? 0) * 100)}" data-place="${id}" aria-label="Where the ${escape(info.label)} sits">Forward</label>` : '<span></span>'}
-          <button type="button" data-fit="${id}" aria-pressed="${on}">${on ? 'Take off' : 'Fit'}</button>
+          ${open ? `<button type="button" data-fit="${id}" aria-pressed="${on}">${on ? 'Take off' : 'Fit'}</button>`
+            : `<button type="button" disabled>Level ${UNLOCK_LEVEL[id]}</button>`}
         </div>`
       }).join('')
       return
@@ -432,6 +438,8 @@ export function deadInkHome(slot: HTMLElement) {
  */
 export function installCosmetics(weapons: { setCosmetics(cosmetics: EquippedCosmetics | null): void }) {
   applyDeadInkMenuSkin()
+  // A gun's level is its kills, which the profile keeps with the camo challenges.
+  setGunKills(name => loadProfile().challenges.weapons[name]?.kills ?? 0)
   weapons.setCosmetics(equippedCosmetics())
   const stop = onProfileChange(() => weapons.setCosmetics(equippedCosmetics()))
   // Fitting or moving an attachment re-dresses the gun in hand.

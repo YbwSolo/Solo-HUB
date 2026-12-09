@@ -1,4 +1,6 @@
 import type { WeaponName } from '../../types'
+import { WEAPON_LABELS } from './challenges'
+import { ATTACHMENT_INFO, gunLevel, refreshAttachments, unlocksAt } from './attachments'
 import { awardsFor, type AwardStats, type AwardValues, type PlayerAwards } from '../../shared/awards'
 import { countKill, settle, type ChallengeUnlock, type KillRecord } from './challenges'
 import { XP, levelOf, xpForRound, type LevelInfo } from './career'
@@ -75,10 +77,22 @@ function settleNow(save: boolean) {
 
 /** One kill by the player. `weapon` is the gun that made it (none for the knife, grenades or the Nuke). */
 export function recordKill(kill: KillRecord): ChallengeUnlock[] {
+  const stats = kill.weapon && !kill.special ? loadProfile().challenges.weapons[kill.weapon] : undefined
+  const before = stats ? gunLevel(stats.kills) : 0
   countKill(loadProfile().challenges, kill)
   if (kill.weapon && !kill.special) game.kills.set(kill.weapon, (game.kills.get(kill.weapon) ?? 0) + 1)
   earn(XP.kill + (kill.headshot ? XP.headshot : 0) + (kill.knife ? XP.knife : 0), 'Kills', false)
-  return settleNow(false)
+  const unlocked = settleNow(false)
+  // The gun itself levels with its kills, and a level can open an attachment (attachments.ts).
+  const after = stats ? gunLevel(stats.kills) : 0
+  if (stats && kill.weapon && after > before) {
+    const parts = unlocksAt(kill.weapon, after).map(id => ATTACHMENT_INFO[id].label)
+    unlocked.push({ id: `gun:${kill.weapon}:${after}`, kind: 'gun', weapon: kill.weapon,
+      title: `${WEAPON_LABELS[kill.weapon]} level ${after}${parts.length ? ` · ${parts.join(' and ')} unlocked` : ''}`,
+      detail: `${stats.kills.toLocaleString('en-GB')} kills with it` })
+    refreshAttachments()
+  }
+  return unlocked
 }
 
 /**

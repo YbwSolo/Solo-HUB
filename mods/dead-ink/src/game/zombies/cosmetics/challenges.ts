@@ -62,7 +62,7 @@ export type ChallengeState = {
 
 export type ChallengeUnlock = {
   id: string
-  kind: 'camo' | 'diamond' | 'account'
+  kind: 'camo' | 'diamond' | 'account' | 'gun'
   /** Short, for a toast: "AK Tier 2 · Blueprint camo". */
   title: string
   detail: string

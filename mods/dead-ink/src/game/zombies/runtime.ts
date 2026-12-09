@@ -2897,6 +2897,9 @@ export class ZombiesRuntime {
     if (head) this.state.headshots++
     this.award(PVP.killPoints)
     grantXp(XP.kill * 5, 'Player kill')
+    // A kill with a gun is a kill for that gun's level and its camo challenges, whoever it was.
+    const gun = this.weapons.slots.find(slot => slot && !slot.special && slot.name === weapon)
+    if (gun) this.toastUnlocks(recordKill({ weapon: gun.name, headshot: !!head, round: 0 }))
     this.audio.play({ kind: 'hit-confirm' })
     if (this.mode === 'gun') {
       this.pvpRung++

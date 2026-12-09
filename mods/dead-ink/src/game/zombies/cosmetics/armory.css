@@ -211,3 +211,10 @@ body[data-mission="true"] .walk-card .challenge-heading { margin: 10px 0 0; font
   color: inherit; font: inherit; font-weight: 700; cursor: pointer; }
 .armory-fitting.on button { background: #111; color: #fff; }
 .armory-fitting em { display: block; font-style: normal; font-size: 0.7em; letter-spacing: 0.08em; text-transform: uppercase; opacity: 0.55; }
+.armory-gun-level { display: grid; grid-template-columns: auto 1fr; gap: 4px 12px; align-items: baseline; margin: 0 0 10px; }
+.armory-gun-level strong { font-size: 1.1em; }
+.armory-gun-level span { opacity: 0.7; font-size: 0.9em; }
+.armory-gun-level i { grid-column: 1 / -1; display: block; height: 8px; border: 2px solid #111; border-radius: 5px; overflow: hidden; background: #fff; }
+.armory-gun-level b { display: block; height: 100%; background: #111; }
+.armory-fitting.locked > div { opacity: 0.5; }
+.armory-fitting button:disabled { opacity: 0.6; cursor: default; }

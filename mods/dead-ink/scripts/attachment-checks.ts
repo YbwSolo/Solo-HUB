@@ -7,7 +7,7 @@ import { createMissionGun } from '../src/game/weapon-models'
 // Attachments keep their state in localStorage; give Node one before the module loads.
 const saved = new Map<string, string>()
 Object.assign(globalThis, { localStorage: { getItem: (key: string) => saved.get(key) ?? null, setItem: (key: string, value: string) => { saved.set(key, value) } } })
-const { ATTACHMENTS, ATTACHMENT_INFO, attachmentEffects, fittedOn, mountAttachments, setFitted, unmountAttachments } = await import('../src/game/zombies/cosmetics/attachments')
+const { ATTACHMENTS, ATTACHMENT_INFO, GUN_LEVEL, UNLOCK_LEVEL, attachmentEffects, attachmentUnlocked, fittedOn, gunLevel, gunLevelOf, killsForLevel, mountAttachments, refreshAttachments, setFitted, setGunKills, unlocksAt, unmountAttachments } = await import('../src/game/zombies/cosmetics/attachments')
 
 // A bare gun is the gun the balance sheet describes.
 assert.equal(weaponRules({ name: 'pistol' }).capacity, WEAPON_RULES.pistol.capacity)
@@ -42,6 +42,27 @@ setFitted('ak', 'drum-mag', 0)
 assert.equal(weaponRules({ name: 'ak' }).capacity, WEAPON_RULES.ak.capacity * 2)
 setFitted('ak', 'extended-mag', 0)
 assert.equal(weaponRules({ name: 'ak' }).capacity, WEAPON_RULES.ak.capacity * 1.5)
+
+// Gun levels: a level every twenty kills, and parts wait for theirs. A part fitted before it is earned stays in the
+// save and comes into use the moment the gun reaches its level.
+assert.deepEqual([0, 19, 20, 99, 100, 100000].map(gunLevel), [1, 1, 2, 5, 6, GUN_LEVEL.max])
+assert.equal(killsForLevel(UNLOCK_LEVEL['drum-mag']), 280)
+for (const id of ATTACHMENTS) assert(UNLOCK_LEVEL[id] >= 1 && UNLOCK_LEVEL[id] <= GUN_LEVEL.max, `${id} unlocks within the levels`)
+setFitted('smg', 'red-dot', 0); setFitted('smg', 'foregrip', 0); setFitted('smg', 'drum-mag', 0)
+let smgKills = 0
+setGunKills(name => name === 'smg' ? smgKills : 100000)
+assert.deepEqual(Object.keys(fittedOn('smg')), ['red-dot'], 'a new gun has only the first sight')
+assert.equal(weaponRules({ name: 'smg' }).capacity, WEAPON_RULES.smg.capacity, 'a locked drum holds nothing extra')
+setFitted('smg', 'suppressor', 0)
+assert(!('suppressor' in fittedOn('smg')), 'a locked part cannot be fitted')
+smgKills = killsForLevel(UNLOCK_LEVEL.foregrip); refreshAttachments()
+assert.deepEqual(Object.keys(fittedOn('smg')), ['red-dot', 'foregrip'])
+assert.deepEqual([gunLevelOf('smg'), attachmentUnlocked('smg', 'foregrip'), attachmentUnlocked('smg', 'suppressor')], [4, true, false])
+assert.deepEqual(unlocksAt('smg', 4), ['foregrip'])
+smgKills = killsForLevel(UNLOCK_LEVEL['drum-mag']); refreshAttachments()
+assert.equal(weaponRules({ name: 'smg' }).capacity, WEAPON_RULES.smg.capacity * 2, 'the drum comes into use at its level')
+setGunKills(() => Infinity)
+for (const id of ['red-dot', 'foregrip', 'drum-mag'] as const) setFitted('smg', id, null)
 
 // Only parts that suit a gun can go on it, and what is fitted survives a reload of the page.
 setFitted('sniper', 'red-dot', 0)
