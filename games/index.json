@@ -111,7 +111,7 @@
       "name": "Dead Ink",
       "version": "1.7.0",
       "order": 41,
-      "hash": "58a59574a82d5cc3",
+      "hash": "0ed58b3df98b01db",
       "files": [
         "LICENSE",
         "SOLO_HUB.md",
@@ -120,8 +120,8 @@
         "assets/hang-B-LbNCYn.js",
         "assets/lab-CFXZ2LgX.js",
         "assets/lab-mr7LttxI.css",
-        "assets/main-BGzfrbWR.js",
-        "assets/main-CivMArdM.js",
+        "assets/main-BrrxFLw9.js",
+        "assets/main-CTtQMUup.js",
         "assets/main-D1LKNIfZ.css",
         "assets/panel-BZjnYbat.js",
         "assets/player-BMd5AKaj.js",
@@ -710,9 +710,9 @@
     {
       "id": "zombies-2",
       "name": "Zombies 2.0",
-      "version": "1.2.0",
+      "version": "1.2.1",
       "order": 44,
-      "hash": "7191128526a0f462",
+      "hash": "ae14f40ec318d1a1",
       "files": [
         "game.json",
         "thumb.jpg"

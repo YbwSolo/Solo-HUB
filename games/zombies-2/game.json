@@ -11,7 +11,7 @@
     "https://nzp-team.github.io"
   ],
   "native": {
-    "version": "2.0.0-indev-20261202",
+    "version": "2.0.0-indev-20261202b",
     "win32": {
       "url": "https://github.com/YbwSolo/Solo-HUB/releases/download/native-zombies-2/nzportable-win64.zip",
       "sha256": "344d3b0e0ccc22c7a2dd1d5ba48e49d5a9dec0dced1a7a51265b0334fff2b775",
@@ -40,12 +40,12 @@
     ],
     "darwin-arm64": {
       "url": "https://github.com/YbwSolo/Solo-HUB/releases/download/native-zombies-2-mac/nzportable-mac-arm64.zip",
-      "sha256": "60770ab8af41f9045203bfc8a416d79a68db8de4a32d9a30cfd5132f9e225b9b",
-      "size": 83298016,
+      "sha256": "7ffa1074bda87bd50d784a101ac596d8e8edb46531abb6eea77f84541ea2ae9e",
+      "size": 86019745,
       "exe": "nzportable"
     }
   },
   "credit": "Nazi Zombies: Portable by the NZ:P Team, GPL-2.0, art CC BY-SA 4.0. Source: github.com/nzp-team",
   "order": 44,
-  "version": "1.2.0"
+  "version": "1.2.1"
 }
