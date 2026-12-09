@@ -122,6 +122,19 @@ try {
   });
   check(ladder.seen.join() === "pistol,burst,smg,pdw,shotgun,ak,lever,lmg,magnum,sniper", `gun game walks the ladder (${ladder.seen.join(" > ")})`);
   check(ladder.rung === 10 && ladder.over, "the kill with the last gun wins the match");
+
+  // Paper Street, the second map: free-for-all there puts you in the block, on the ground, at a clear place.
+  const city = await ink.evaluate(() => {
+    const d = window.__deadInk, m = d.mission;
+    m.arena = "city"; m.mode = "ffa"; m.pvpBegin();
+    const at = d.player.body.position, clear = m.pvpSpawns.map((spawn) => d.player.world.floor(spawn.clone().setY(2), 0.3, 3));
+    const out = { built: m.cityBuilt, spawns: m.pvpSpawns.length, inside: Math.abs(at.x - 600) < 41 && Math.abs(at.z) < 29, y: at.y, blocked: clear.filter((y) => !(Math.abs(y) < 0.3)).length, hint: document.body.innerText.includes("power lever") };
+    m.arena = "compound"; m.mode = "zombies"; m.pvpBegin();
+    return out;
+  });
+  check(city.built && city.spawns === 14 && city.inside && Math.abs(city.y) < 0.3, `Paper Street: you start in the block, on the ground (${JSON.stringify(city)})`);
+  check(city.blocked === 0, "every place to come back at is clear ground");
+  check(!city.hint, "no quest hint during a fight between players");
 } catch (error) {
   console.log("FAIL", error.message);
   failed = true;

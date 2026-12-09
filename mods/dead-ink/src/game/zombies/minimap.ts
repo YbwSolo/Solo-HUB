@@ -376,8 +376,11 @@ export class Minimap {
    * Once a frame: you (feet and camera yaw), the stations, the buildable parts still lying about, your
    * teammates. `playing` false (paused, in a menu, dead) skips the drawing; the Mini map setting hides it.
    */
+  /** Put away where the map it draws is not the one being played (Paper Street). */
+  off = false
+
   update(dt: number, position: THREE.Vector3, yaw: number, stations: MinimapStations, parts: readonly MinimapPart[], mates: readonly MinimapMate[], playing: boolean) {
-    const on = getSettings().minimap
+    const on = getSettings().minimap && !this.off
     if (on === this.canvas.hidden) this.canvas.hidden = !on
     if (!on || !playing) { this.clock = REDRAW; return }
     this.clock += dt

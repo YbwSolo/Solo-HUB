@@ -1,0 +1,145 @@
+import * as THREE from 'three'
+import { Draft, wallText, type Fill } from '../../render/ink'
+
+/**
+ * Paper Street: an abandoned city block, Dead Ink's second map. A crossroads with a dry fountain, a corner
+ * shop with an alley behind it, a car park, an open garage, a market, a bus left across the road and a raised
+ * walkway along the south side. Built for the player-against-player modes: about 80 by 56 metres, cover at
+ * standing and crouching height everywhere, and sight lines broken every twenty metres or so.
+ *
+ * It stands in the same world as the compound, a long way east of it, so both are always there and a mode
+ * just puts its players in one or the other.
+ */
+export const CITY = { x: 600, z: 0, halfWidth: 41, halfDepth: 29 } as const
+export const CITY_BOUNDS = { minX: CITY.x - CITY.halfWidth, maxX: CITY.x + CITY.halfWidth, minZ: CITY.z - CITY.halfDepth, maxZ: CITY.z + CITY.halfDepth }
+/** Where players come into the block: round its edges and in its alleys, never in the open middle. */
+const SPAWNS: readonly [number, number][] = [[-36.5, -24.5], [-36.5, 25], [36.5, -25], [36.5, 25], [-37, 0], [37, 0], [0, -25.5], [0, 25.5],
+  [-20, -9], [20, 9], [-11, 24.5], [35, -9.5], [-36, -10], [12, -25.5]]
+export const citySpawns = () => SPAWNS.map(([x, z]) => new THREE.Vector3(CITY.x + x, 0, CITY.z + z))
+
+const part = (name: string, x: number, z: number, angle = 0) => new Draft(`Paper Street · ${name}`, CITY.x + x, CITY.z + z, angle)
+
+/** A parked car: a body and a cabin, low enough to shoot over standing and to hide behind crouched. */
+function car(x: number, z: number, angle: number, van = false) {
+  const g = part(van ? 'van' : 'car', x, z, angle)
+  const length = van ? 5.2 : 4.3, height = van ? 1.5 : 0.72
+  g.box(length, height, 1.85, 0, 0.32 + height / 2, 0, 'concrete')
+  if (!van) g.box(2.2, 0.62, 1.66, -0.25, 1.35, 0, 'glass')
+  else g.line([[1.4, 0.5, 0.94], [1.4, 1.75, 0.94]], 'detail')
+  for (const wx of [-length / 2 + 0.85, length / 2 - 0.85]) for (const side of [-1, 1]) {
+    g.ring(0.33, 0.33, wx, side * 0.94, 'detail', 20)
+    g.box(0.6, 0.5, 0.2, wx, 0.3, side * 0.84, 'roof', false)
+  }
+  return g.finish()
+}
+
+/** A facade's windows, drawn on the face of a wall that runs along x at `z`, facing `side`. */
+function windows(g: Draft, from: number, to: number, z: number, side: number, floors: number) {
+  for (let floor = 0; floor < floors; floor++) for (let x = from + 1.6; x < to - 1.6; x += 3.4) {
+    const y = 3.9 + floor * 2.9, face = z + side * 0.02
+    g.line([[x - 0.7, y - 0.9, face], [x + 0.7, y - 0.9, face], [x + 0.7, y + 0.9, face], [x - 0.7, y + 0.9, face]], 'detail', true)
+    g.line([[x, y - 0.9, face], [x, y + 0.9, face]], 'mesh')
+    // Some are boarded, some broken: nobody has lived here for a while.
+    if ((Math.round(x * 7) + floor * 3) % 4 === 0) g.line([[x - 0.7, y - 0.6, face], [x + 0.7, y + 0.5, face]], 'detail')
+  }
+}
+
+export function createCityBlock() {
+  const root = new THREE.Group()
+  root.name = 'Paper Street'
+  const W = CITY.halfWidth, D = CITY.halfDepth
+  const add = (draft: Draft) => root.add(draft.finish())
+
+  // The buildings that close the block in: four tall fronts, windows on the faces you can see.
+  const north = part('north terrace', 0, -D - 1); north.box(W * 2 + 4, 9.5, 2, 0, 4.75, 0); windows(north, -W, W, 1, 1, 2); add(north)
+  const south = part('south terrace', 0, D + 1); south.box(W * 2 + 4, 9.5, 2, 0, 4.75, 0); windows(south, -W, W, -1, -1, 2); add(south)
+  for (const side of [-1, 1]) {
+    const end = part(side < 0 ? 'west tenement' : 'east tenement', side * (W + 1), 0, Math.PI / 2)
+    end.box(D * 2, 9.5, 2, 0, 4.75, 0); windows(end, -D, D, side, side, 2); add(end)
+  }
+
+  // The roads: kerbs along both streets, a broken centre line, and the crossing's stripes.
+  const roads = part('roads', 0, 0)
+  for (const side of [-1, 1]) {
+    roads.line([[-W, 0.02, side * 5], [-5, 0.02, side * 5]], 'detail'); roads.line([[5, 0.02, side * 5], [W, 0.02, side * 5]], 'detail')
+    roads.line([[side * 5, 0.02, -D], [side * 5, 0.02, -5]], 'detail'); roads.line([[side * 5, 0.02, 5], [side * 5, 0.02, D]], 'detail')
+  }
+  for (let x = -W + 3; x < W - 3; x += 6) if (Math.abs(x) > 7) roads.line([[x, 0.02, 0], [x + 2.6, 0.02, 0]], 'mesh')
+  for (let z = -D + 3; z < D - 3; z += 6) if (Math.abs(z) > 7) roads.line([[0, 0.02, z], [0, 0.02, z + 2.6]], 'mesh')
+  for (let i = -3; i <= 3; i++) { roads.line([[i * 1.2, 0.02, 6], [i * 1.2, 0.02, 8.4]], 'mesh'); roads.line([[6, 0.02, i * 1.2], [8.4, 0.02, i * 1.2]], 'mesh') }
+  add(roads)
+
+  // The crossroads: a dry fountain to fight around, and road barriers somebody put out too late.
+  const fountain = part('fountain', 0, 0)
+  fountain.cylinder(3.1, 0.85, 0, 0.425, 0, 'concrete'); fountain.cylinder(0.5, 2.3, 0, 1.15, 0, 'concrete'); fountain.cylinder(1.2, 0.25, 0, 2.3, 0, 'concrete')
+  add(fountain)
+  for (const [x, z, angle] of [[-9, 2.5, 0.3], [9.5, -2.2, -0.2], [2.2, -9.5, 1.4], [-2.4, 10, 1.75], [-15, -2, 0], [16, 3, 0.1]] as const) {
+    const barrier = part('barrier', x, z, angle); barrier.box(2.6, 0.95, 0.5, 0, 0.475, 0, 'concrete'); barrier.line([[-1.2, 0.6, 0.26], [1.2, 0.6, 0.26]], 'mesh'); add(barrier)
+  }
+
+  // North-west: the corner shop, its awning and sign, and the alley behind with its bins.
+  const shop = part('corner shop', -25, -18)
+  shop.box(16, 5.2, 10, 0, 2.6, 0); shop.box(16.6, 0.3, 10.6, 0, 5.35, 0, 'roof')
+  shop.box(9, 0.16, 1.6, -2, 2.9, 5.8, 'roof')
+  shop.line([[-6, 0.1, 5.02], [-6, 2.6, 5.02], [2, 2.6, 5.02], [2, 0.1, 5.02]], 'detail'); shop.line([[4, 0.05, 5.02], [4, 2.3, 5.02], [5.4, 2.3, 5.02], [5.4, 0.05, 5.02]], 'detail')
+  shop.hatch([-5.8, 0.3, 5.03], [7.6, 0, 0], [0, 2.1, 0], { spacing: 0.3, inset: 0.05, seed: 4 })
+  add(shop)
+  const sign = wallText('NEWS & TOBACCO', [CITY.x - 27, 3.9, CITY.z - 12.96], 0.7); sign.userData.noCollision = true; root.add(sign)
+  for (const [x, z] of [[-30, -25.2], [-22, -25.4], [-37.4, -17]] as const) { const bin = part('bin', x, z); bin.box(1.9, 1.25, 1.1, 0, 0.625, 0, 'roof'); bin.line([[-0.95, 1.27, 0], [0.95, 1.27, 0]], 'detail'); add(bin) }
+
+  // North-east: the car park behind a low wall, with whatever was left in it.
+  const lot = part('car park wall', 22, -8)
+  lot.box(13, 0.95, 0.35, -8.5, 0.475, 0, 'concrete'); lot.box(11, 0.95, 0.35, 10.5, 0.475, 0, 'concrete')
+  add(lot)
+  for (const [x, angle, van] of [[11, 1.57, false], [15.5, 1.62, false], [20, 1.5, true], [28.5, 1.57, false]] as const) root.add(car(x, -19, angle, van))
+  root.add(car(31, -12.5, 0.2)); root.add(car(-14, 6.6, 0.05)); root.add(car(8, -6.4, 3.1, true))
+
+  // The bus, left across the main street: the block's biggest piece of cover, and you can see under it.
+  const bus = part('bus', 22, 1.2, 0.22)
+  bus.box(11, 2.5, 2.55, 0, 1.75, 0, 'concrete'); bus.box(11.1, 0.12, 2.6, 0, 3.05, 0, 'roof')
+  for (let x = -4.6; x <= 4.6; x += 1.55) for (const side of [-1, 1]) bus.line([[x - 0.6, 1.7, side * 1.29], [x + 0.6, 1.7, side * 1.29], [x + 0.6, 2.6, side * 1.29], [x - 0.6, 2.6, side * 1.29]], 'mesh', true)
+  for (const wx of [-3.6, 3.6]) for (const side of [-1, 1]) bus.box(1, 0.9, 0.3, wx, 0.45, side * 1.1, 'roof', false)
+  add(bus)
+
+  // South-west: a garage with its shutter up. Three walls and a roof, a back door, and crates to fight between.
+  const garage = part('garage', -24, 17)
+  const wall: Fill = 'paper'
+  garage.box(14, 3.8, 0.3, 0, 1.9, 5, wall); garage.box(0.3, 3.8, 10, -7, 1.9, 0, wall)
+  garage.box(0.3, 3.8, 3.6, 7, 1.9, -3.2, wall); garage.box(0.3, 3.8, 3.6, 7, 1.9, 3.2, wall); garage.box(0.3, 1.5, 2.8, 7, 3.05, 0, wall)
+  garage.box(14.6, 0.25, 10.6, 0, 3.92, 0, 'roof')
+  garage.box(3, 0.9, 0.3, -5.5, 3.3, -5, wall); garage.box(3, 0.9, 0.3, 5.5, 3.3, -5, wall); garage.box(8, 0.5, 0.3, 0, 3.55, -5, wall)
+  garage.box(1.4, 1.1, 1.4, -4.6, 0.55, 2.6, 'roof'); garage.box(1.2, 0.9, 1.2, -3.2, 0.45, 3.4, 'roof'); garage.box(2.4, 1.0, 1.1, 3.4, 0.5, 3.6, 'concrete')
+  garage.hatch([-6.8, 0.3, 4.83], [5, 0, 0], [0, 1.6, 0], { spacing: 0.28, inset: 0.04, seed: 9 })
+  add(garage)
+  const repairs = wallText('REPAIRS', [CITY.x - 24, 4.4, CITY.z + 11.84], 0.6); repairs.userData.noCollision = true; root.add(repairs)
+
+  // South-east: the market. Stalls you can crouch behind and shoot over, a kiosk, and crates.
+  for (const [x, z] of [[13, 13], [19.5, 13.4], [26, 12.8], [16, 20], [23.5, 20.4]] as const) {
+    const stall = part('market stall', x, z)
+    stall.box(3.6, 0.12, 1.7, 0, 1.0, 0, 'roof'); stall.box(3.4, 0.9, 0.12, 0, 0.5, -0.75, 'paper')
+    for (const sx of [-1.7, 1.7]) for (const sz of [-0.75, 0.75]) stall.beam([sx, 0, sz], [sx, 2.5, sz], 0.08)
+    stall.box(4, 0.08, 2.1, 0, 2.55, 0, 'paper')
+    stall.hatch([-1.9, 2.6, -1], [3.8, 0, 0], [0, 0, 2], { spacing: 0.4, inset: 0.05, seed: Math.round(x) })
+    add(stall)
+  }
+  const kiosk = part('kiosk', 31.5, 18); kiosk.box(3, 2.9, 3, 0, 1.45, 0); kiosk.box(3.5, 0.2, 3.5, 0, 3, 0, 'roof'); kiosk.line([[-1.52, 1.1, -0.9], [-1.52, 2.1, -0.9], [-1.52, 2.1, 0.9], [-1.52, 1.1, 0.9]], 'detail', true); add(kiosk)
+  for (const [x, z, w, h] of [[9, 22.5, 1.3, 1.1], [10.4, 23, 1.1, 0.8], [-9.5, -22, 1.4, 1.2], [-8.2, -23.2, 1.1, 0.8], [30, 6.5, 1.3, 1.0]] as const) {
+    const crate = part('crate', x, z, (x + z) % 1.3); crate.box(w, h, w, 0, h / 2, 0, 'roof'); crate.line([[-w / 2, h + 0.01, -w / 2], [w / 2, h + 0.01, w / 2]], 'mesh'); add(crate)
+  }
+
+  // The raised walkway along the south side, up a flight of steps at its west end: the high ground.
+  const walk = part('walkway', -2, D - 2.2)
+  walk.box(26, 0.3, 3, 4, 2.75, 0, 'concrete')
+  for (let x = -8; x <= 16; x += 6) walk.beam([x, 0, -1.3], [x, 2.6, -1.3], 0.22, 'concrete')
+  walk.box(26, 0.9, 0.12, 4, 3.35, -1.44, 'paper'); walk.line([[-9, 3.82, -1.44], [17, 3.82, -1.44]], 'detail')
+  for (let i = 0; i < 11; i++) walk.box(0.6, 0.264 * (i + 1), 3, -15.6 + i * 0.6, 0.132 * (i + 1), 0, 'concrete')
+  add(walk)
+
+  // Street lamps, most of them still standing.
+  for (const [x, z] of [[-12, -6.2], [12, 6.2], [-30, 6.2], [30, -6.2], [6.2, -18], [-6.2, 18]] as const) {
+    const lamp = part('street lamp', x, z)
+    lamp.cylinder(0.09, 5.2, 0, 2.6, 0, 'roof'); lamp.beam([0, 5.1, 0], [1.2, 5.25, 0], 0.07, 'roof'); lamp.box(0.6, 0.14, 0.3, 1.3, 5.2, 0, 'paper')
+    add(lamp)
+  }
+  return root
+}

@@ -16,6 +16,7 @@ import { MissionImpacts } from '../impacts'
 import { PlayerHitReactions } from '../player-hit-reactions'
 import { ViewFeel } from '../view-feel'
 import { ThirdPersonView } from '../third-person'
+import { CITY_BOUNDS, citySpawns, createCityBlock } from './city'
 import { FFA_PRIMARIES, GUN_LADDER, MODES, MODE_KEY, PVP, TEAMS, enemies, isMode, isRoundMode, isTeamMode, pickSpawn as pickPvpSpawn, pvpDamage, pvpHit, pvpLine, pvpWinner, roundSpawns, roundWinner, sideName, sideOf, spreadSpawns, teamOf, type GameMode, type PvpScore } from './pvp'
 import { PlayerDeathSequence } from '../player-death'
 import type { MenuCopy } from '../menu'
@@ -169,6 +170,10 @@ function inkSkull() {
 
 /** A zombie's body is this wide to a player walking into it (the Brute's scales with it). */
 const ZOMBIE_BODY = 0.34, PLAYER_BODY = 0.3
+function savedArena(): 'compound' | 'city' {
+  try { return localStorage.getItem('dead-ink-arena') === 'city' ? 'city' : 'compound' } catch { return 'compound' }
+}
+
 function savedMode(): GameMode {
   try { const saved = localStorage.getItem(MODE_KEY); return isMode(saved) ? saved : 'zombies' } catch { return 'zombies' }
 }
@@ -220,6 +225,13 @@ export class ZombiesRuntime {
   mode: GameMode = savedMode()
   get pvp() { return this.mode !== 'zombies' }
   private modeSelect: HTMLSelectElement | null = null
+  /** The map for player against player: the compound's starting yard, or Paper Street (city.ts). The host's choice. */
+  arena: 'compound' | 'city' = savedArena()
+  private arenaSelect: HTMLSelectElement | null = null
+  private cityBuilt = false
+  private farDefault: number | undefined
+  /** Playing on Paper Street right now. */
+  private get inCity() { return this.pvp && this.arena === 'city' }
   private pvpBar = document.createElement('div')
   private pvpSpawns: THREE.Vector3[] = []
   /** Seconds until you are back after a death; the gun game's rung; deaths this match; who hit you last. */
@@ -1191,6 +1203,8 @@ export class ZombiesRuntime {
 
   /** The quest line, spelling out the power step: find the lever, fit it, pull it. */
   private questLine(souls: number) {
+    // No quest in a fight between players.
+    if (this.pvp) return null
     if (this.questStep === 'power' && this.powerSwitch) {
       if (this.powerSwitch.state === 'ready') return 'Pull the power switch'
       return this.carried.has('lever') ? 'Fit the lever on the power switch' : 'Find the power lever (it glints)'
@@ -1354,7 +1368,7 @@ export class ZombiesRuntime {
   private sendSync(to?: number) {
     if (this.coop.role !== 'host' || !this.paired) return
     this.coop.send({ t: 'sync', gates: (this.zones?.gates ?? []).filter(g => g.state !== 'closed').map(g => g.spec.id), power: this.power,
-      box: this.box ? this.boxSpots.indexOf(this.box.spot) : 0, seed: this.seed, difficulty: this.difficulty, gm: this.mode }, to === undefined ? undefined : { to })
+      box: this.box ? this.boxSpots.indexOf(this.box.spot) : 0, seed: this.seed, difficulty: this.difficulty, gm: this.mode, mp: this.arena }, to === undefined ? undefined : { to })
   }
 
   /** In a round: power-ups teammates walk into, bleeding out, reviving, the last stand's bar, and the game's end. */
@@ -1572,6 +1586,7 @@ export class ZombiesRuntime {
     switch (m.t) {
       // ---- on the guest
       case 'sync': {
+        if (m.mp === 'city' || m.mp === 'compound') this.setArena(m.mp, false)
         if (isMode(m.gm)) this.setMode(m.gm, false)
         for (const gate of this.zones?.gates ?? []) if (m.gates.includes(gate.spec.id) && gate.state === 'closed') this.zones!.open(gate)
         if (m.power !== this.power) this.setPower(m.power, false)
@@ -1825,8 +1840,35 @@ export class ZombiesRuntime {
     label.append(select)
     slot.append(label)
     this.modeSelect = select
-    this.abort.signal.addEventListener('abort', () => label.remove())
+    // The map, for the player-against-player modes (zombies is played on the compound).
+    const mapLabel = document.createElement('label')
+    mapLabel.className = 'dead-ink-mode'
+    mapLabel.textContent = 'PvP map '
+    const maps = document.createElement('select')
+    for (const [value, text] of [['compound', 'The Compound: the yard where zombies starts'], ['city', 'Paper Street: an abandoned city block']]) {
+      const option = document.createElement('option')
+      option.value = value; option.textContent = text
+      maps.append(option)
+    }
+    maps.value = this.arena
+    maps.addEventListener('change', () => this.setArena(maps.value === 'city' ? 'city' : 'compound', true), { signal: this.abort.signal })
+    mapLabel.append(maps)
+    slot.append(mapLabel)
+    this.arenaSelect = maps
+    this.abort.signal.addEventListener('abort', () => { label.remove(); mapLabel.remove() })
     this.renderCoopPanel()
+  }
+
+  /** Change the PvP map, as the mode is changed: the host's choice, followed by the guests, and a new match if one is on. */
+  private setArena(arena: 'compound' | 'city', mine: boolean) {
+    if (mine && this.isGuest) { if (this.arenaSelect) this.arenaSelect.value = this.arena; return }
+    const changed = arena !== this.arena
+    this.arena = arena
+    if (this.arenaSelect) { this.arenaSelect.value = arena; this.arenaSelect.disabled = this.isGuest }
+    if (mine) { try { localStorage.setItem('dead-ink-arena', arena) } catch { /* not saved */ } }
+    if (!changed) return
+    if (mine) this.sendSync()
+    if (this.pvp && this.player.hasStarted && this.state.phase === 'active') { if (mine) this.restart(); else this.pvpBegin() }
   }
 
   /** Change the mode. The host's change goes to the guests and, mid-game, starts the new mode for everyone. */
@@ -2873,7 +2915,18 @@ export class ZombiesRuntime {
     if (!this.pvp) { this.pvpBar.hidden = true; return }
     this.state.kills = 0; this.state.headshots = 0
     this.director?.clear()
-    if (this.graph) {
+    this.zombieHud.quest(null)
+    if (this.arenaSelect) { this.arenaSelect.value = this.arena; this.arenaSelect.disabled = this.isGuest }
+    if (this.arena === 'city') {
+      // Paper Street is drawn the first time anyone plays on it, and is solid from then on.
+      if (!this.cityBuilt) {
+        const city = createCityBlock()
+        this.scene.add(city)
+        this.player.world.addObject(city)
+        this.cityBuilt = true
+      }
+      this.pvpSpawns = citySpawns()
+    } else if (this.graph) {
       // Everywhere you can walk to from the start with the gates shut: the arena. A dozen places spread over it,
       // the same on every player's game, so the host can name a place by its number.
       this.graph.flow([this.spawn])
@@ -3278,7 +3331,7 @@ export class ZombiesRuntime {
     if ((active || this.hostMenuKeepsWorld()) && this.director) {
       this.state.elapsed += dt
       const body = this.player.body
-      const b = this.world.bounds
+      const b = this.inCity ? CITY_BOUNDS : this.world.bounds
       if (body.position.y < -12 || body.position.x < b.minX || body.position.x > b.maxX || body.position.z < b.minZ || body.position.z > b.maxZ) {
         body.teleport(this.safePosition); this.player.actions.syncCamera(this.camera.perspective)
         this.hud.notify('That is the edge of the map.', 3)
@@ -3402,6 +3455,11 @@ export class ZombiesRuntime {
       const wide = getSettings().fov * (1 + this.viewFeel.slideAmount * 0.07)
       const fov = sight > 1.001 ? THREE.MathUtils.radToDeg(2 * Math.atan(Math.tan(THREE.MathUtils.degToRad(wide) / 2) / sight)) : wide
       const cam = this.camera.perspective
+      // On Paper Street nothing is further than the far end of the block. Drawing no further keeps the compound,
+      // half a kilometre west, from being drawn every time you look that way.
+      this.farDefault ??= cam.far
+      const far = this.inCity ? 190 : this.farDefault
+      if (cam.far !== far) { cam.far = far; cam.updateProjectionMatrix() }
       if (this.player.playing && !this.weapons.scoped && cam.fov !== fov) { cam.fov = fov; cam.updateProjectionMatrix() }
       this.reviveGrace = Math.max(0, this.reviveGrace - dt)
       if (this.revive.active) {
@@ -3548,6 +3606,8 @@ export class ZombiesRuntime {
     this.zombieHud.boss(boss ? boss.health / boss.maxHealth : null, boss?.brute?.editor ? 'THE EDITOR' : 'THE BRUTE', !!boss?.brute?.enraged)
     this.zombieHud.grenades(this.grenadeCount, this.dollCount)
     // Mini map: you, the stations (this runtime's perk machines, box, Pack-a-Punch, power, gates), parts, teammates.
+    // The mini map is the compound's: no use on Paper Street.
+    if (this.minimap) this.minimap.off = this.inCity
     this.minimap?.update(dt, this.player.body.position, yaw, this, this.parts, this.minimapMates(), this.player.playing)
     this.updateMusic()
     // The heart shows health as a share of your maximum, which Thick Ink raises.
