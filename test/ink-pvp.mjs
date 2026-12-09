@@ -46,14 +46,26 @@ try {
   const host = await player("Shay", { "dead-ink-mode": "ffa" });
   const guest = await player("David", { "dead-ink-mode": "zombies" });
   await probe(host, (await host.evaluate(() => location.href)).replace(/\?.*$/, "") + "?mode=zombies&probe=1");
-  check(await host.evaluate(() => window.__deadInk.mission.mode === "ffa" && document.querySelector(".dead-ink-mode select")?.value === "ffa"), "the host's mode picker says free-for-all");
+  check(await host.evaluate(() => window.__deadInk.mission.mode === "zombies" && !!document.querySelector("#walk-start")?.parentElement?.querySelector(".dead-ink-game select")), "a visit starts on Zombies, with the game picker by the Start button");
+  await host.evaluate(() => { const select = document.querySelector(".dead-ink-mode select"); select.value = "ffa"; select.dispatchEvent(new Event("change")); });
+  check(await host.evaluate(() => window.__deadInk.mission.mode === "ffa"), "the host picks free-for-all");
   let link = "";
   for (let attempt = 1; attempt <= 6 && !link; attempt++) {
     await host.evaluate(() => document.querySelector(".coop-invite")?.click());
     link = await host.waitForFunction(() => document.querySelector(".coop-link input")?.value, null, { timeout: 5000 }).then((h) => h.jsonValue()).catch(() => "");
   }
   check(/join=[A-Z0-9]{5}/.test(link), "the host has an invite link");
+  // Public games: the host lists the game and sets a custom rule; the guest sees it in the list with a Join button.
+  const code = link.match(/join=([A-Z0-9]+)/)[1];
+  await guest.evaluate(() => document.querySelector(".mp-refresh").click());
+  check(await until(guest, () => /No public games/.test(document.querySelector(".mp-panel")?.textContent ?? ""), null, 15000), "a private game is not in the public list");
+  await host.evaluate(() => { const box = document.querySelector(".mp-public input"); box.checked = true; box.dispatchEvent(new Event("change")); const goal = document.querySelector(".mp-rules select"); goal.value = "20"; goal.dispatchEvent(new Event("change")); });
+  await guest.waitForTimeout(800);
+  await guest.evaluate(() => document.querySelector(".mp-refresh").click());
+  check(await until(guest, (code) => !!document.querySelector(`.mp-room button[data-join="${code}"]`), code, 15000), "ticked Public, it is listed for others with a Join button");
+  check(await guest.evaluate(() => /Shay's game/.test(document.querySelector(".mp-room")?.textContent ?? "") && /Free-for-all/.test(document.querySelector(".mp-room")?.textContent ?? "") && /1 \/ 4/.test(document.querySelector(".mp-room")?.textContent ?? "")), "with the host's name, the mode and the player count");
   await probe(guest, link + "&probe=1");
+  check(await until(guest, () => document.querySelector(".mp-rules select")?.value === "20" && document.querySelector(".mp-rules select").disabled, null, 30000), "the guest sees the host's custom rule, and cannot change it");
   check(await until(host, () => window.__deadInk.mission.coop.paired), "the guest joined the host's room");
 
   await host.click("#walk-start");
@@ -66,6 +78,9 @@ try {
   const quiet = await host.evaluate(() => { const m = window.__deadInk.mission; return { zombies: m.director.snapshot().length, round: m.rounds.round }; });
   check(quiet.zombies === 0 && quiet.round === 0, `no zombies and no rounds (${JSON.stringify(quiet)})`);
   check(await until(host, () => window.__deadInk.mission.mates.get(1)?.state?.dn === 0) && await until(guest, () => window.__deadInk.mission.mates.get(0)?.state?.dn === 0), "each sees the other standing");
+  const about = (ink) => ink.evaluate(() => { const d = window.__deadInk, m = d.mission; return JSON.stringify({ playing: d.player.playing, started: d.player.hasStarted, mode: m.mode, arena: m.arena, spawns: m.pvpSpawns.length, dead: +m.pvpDead.toFixed(1), out: m.pvpOut, over: +m.pvpOver.toFixed(1), mates: [...m.mates].map(([id, mate]) => [id, mate.state?.dn, mate.state?.ps]) }); });
+  console.log("host", await about(host)); console.log("guest", await about(guest));
+  if (process.env.INK_PVP_STOP) throw new Error("stopping early, as asked");
 
   // Stand them face to face in the open, three metres apart, then the host shoots the guest as it sees them.
   const stand = async () => {
@@ -100,10 +115,10 @@ try {
   check(await until(host, () => window.__deadInk.mission.state.health === 60), "a guest's hit reaches the host");
 
   // The fifteenth kill wins, and the next match starts with everyone back at nothing.
-  await host.evaluate(() => { window.__deadInk.mission.state.kills = 14; });
+  await host.evaluate(() => { window.__deadInk.mission.state.kills = 19; });
   await stand();
   for (let i = 0; i < 10 && !(await guest.evaluate(() => window.__deadInk.mission.pvpDeaths === 2)); i++) { await guest.evaluate(() => { window.__deadInk.mission.reviveGrace = 0; }); await shoot(); await guest.waitForTimeout(400); }
-  check(await until(host, () => window.__deadInk.mission.pvpOver > 0), "fifteen kills: the host calls the match");
+  check(await until(host, () => window.__deadInk.mission.pvpOver > 0), "the custom twenty kills: the host calls the match");
   check(await until(guest, () => window.__deadInk.mission.pvpOver > 0), "the guest is told who won");
   // The result stays up for eight seconds of play; this machine draws a frame a second, so hurry the host's count along.
   await host.evaluate(() => { const m = window.__deadInk.mission; m.pvpOver = Math.min(m.pvpOver, 0.3); });

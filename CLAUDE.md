@@ -26,7 +26,7 @@ A finished web game from somewhere else (its own menus, its own co-op) does not 
 
 - `entry`: the page to open (default `index.html`). All paths in the game must be relative.
 - `invite`: how the hub spots the game's own invite link so the party gets a Join button. Either `{ "param": "join" }` (the link is this page with that query parameter) or `{ "pattern": "<regex with one group>", "open": "index.html?join=$1" }`.
-- `coop: "relay"`: the game reads `window.__SOLO_COOP_URL` for its co-op relay, served by `relay/server.mjs` at `/coop`.
+- `coop: "relay"`: the game reads `window.__SOLO_COOP_URL` for its co-op relay, served by `relay/server.mjs` at `/coop`. The relay also keeps Dead Ink's public games list: a host's `lobby` message says whether its room is listed, and `/coop?list=1` answers with the list (`test/relay-rooms.test.mjs`).
 - `nameKey` / `nameMax`: the localStorage key the game keeps the player's name in, so the hub fills it in.
 - `site`: an `https://` address instead of files, for a game that is only played on its own official site.
 - `credit`: one line naming the author and licence, shown on the card.

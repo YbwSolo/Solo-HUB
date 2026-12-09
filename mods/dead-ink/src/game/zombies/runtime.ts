@@ -17,7 +17,8 @@ import { PlayerHitReactions } from '../player-hit-reactions'
 import { ViewFeel } from '../view-feel'
 import { ThirdPersonView } from '../third-person'
 import { CITY_BOUNDS, citySpawns, createCityBlock } from './city'
-import { FFA_PRIMARIES, GUN_LADDER, MODES, MODE_KEY, PVP, TEAMS, enemies, isMode, isRoundMode, isTeamMode, pickSpawn as pickPvpSpawn, pvpDamage, pvpHit, pvpLine, pvpWinner, roundSpawns, roundWinner, sideName, sideOf, spreadSpawns, teamOf, type GameMode, type PvpScore } from './pvp'
+import { MultiplayerPanel } from './multiplayer'
+import { FFA_PRIMARIES, GUN_LADDER, MODES, PVP, TEAMS, enemies, isMode, isRoundMode, isTeamMode, pickSpawn as pickPvpSpawn, pvpDamage, pvpHit, pvpLine, pvpWinner, roundSpawns, roundWinner, sideName, sideOf, spreadSpawns, teamOf, pvpRules, setPvpRules, type GameMode, type PvpScore } from './pvp'
 import { PlayerDeathSequence } from '../player-death'
 import type { MenuCopy } from '../menu'
 import type { MissionWorld, Shot, SoundEvent, WeaponItem, WeaponName, WeaponSnapshot } from '../types'
@@ -174,9 +175,11 @@ function savedArena(): 'compound' | 'city' {
   try { return localStorage.getItem('dead-ink-arena') === 'city' ? 'city' : 'compound' } catch { return 'compound' }
 }
 
-function savedMode(): GameMode {
-  try { const saved = localStorage.getItem(MODE_KEY); return isMode(saved) ? saved : 'zombies' } catch { return 'zombies' }
-}
+/**
+ * Every visit starts on Zombies. A player-against-player mode is picked each time, by the Start button: a mode
+ * remembered from last time dropped people into a free-for-all on their own.
+ */
+function savedMode(): GameMode { return 'zombies' }
 
 /** The chosen difficulty is remembered in this browser; storage can be missing or blocked. */
 const DIFFICULTY_KEY = 'dead-ink-difficulty'
@@ -229,6 +232,10 @@ export class ZombiesRuntime {
   arena: 'compound' | 'city' = savedArena()
   private arenaSelect: HTMLSelectElement | null = null
   private cityBuilt = false
+  /** The Multiplayer page's public list and custom rules, whether this game is on the list, and when the relay was last told. */
+  private multiplayer: MultiplayerPanel | null = null
+  private publicGame = (() => { try { return localStorage.getItem('dead-ink-public') === '1' } catch { return false } })()
+  private lobbyTold = 0
   private farDefault: number | undefined
   /** Playing on Paper Street right now. */
   private get inCity() { return this.pvp && this.arena === 'city' }
@@ -486,7 +493,7 @@ export class ZombiesRuntime {
       restart: () => { this.restart(); void this.audio.unlock(); this.player.requestControl() },
       volume: () => this.applySettings(),
       mute: () => this.applySettings() }, { ...DEAD_INK_COPY, pages: [...(DEAD_INK_COPY.pages ?? []),
-        { id: 'coop', label: 'Co-op', title: 'Play with a friend', build: body => this.buildCoopPanel(body), show: () => this.renderCoopPanel() }] })
+        { id: 'coop', label: 'Multiplayer', title: 'Play with friends', build: body => this.buildCoopPanel(body), show: () => this.renderCoopPanel() }] })
     this.stopSettings = subscribeSettings(() => this.applySettings())
     this.applySettings()
     document.querySelector('#world')?.setAttribute('aria-label', 'Dead Ink, round-based zombies. Mouse to look, WASD move, left click fire, right click aim, mouse wheel switch weapon, V knife, F buy or use, R reload, Escape pause.')
@@ -1367,7 +1374,7 @@ export class ZombiesRuntime {
   private sendSync(to?: number) {
     if (this.coop.role !== 'host' || !this.paired) return
     this.coop.send({ t: 'sync', gates: (this.zones?.gates ?? []).filter(g => g.state !== 'closed').map(g => g.spec.id), power: this.power,
-      box: this.box ? this.boxSpots.indexOf(this.box.spot) : 0, seed: this.seed, difficulty: this.difficulty, gm: this.mode, mp: this.arena }, to === undefined ? undefined : { to })
+      box: this.box ? this.boxSpots.indexOf(this.box.spot) : 0, seed: this.seed, difficulty: this.difficulty, gm: this.mode, mp: this.arena, cfg: [pvpRules.goal, pvpRules.rounds, pvpRules.respawn] }, to === undefined ? undefined : { to })
   }
 
   /** In a round: power-ups teammates walk into, bleeding out, reviving, the last stand's bar, and the game's end. */
@@ -1439,6 +1446,9 @@ export class ZombiesRuntime {
     this.zombieHud.scoreboard(paired ? [{ name: this.playerName, points: pvp ? this.state.kills : this.state.points, me: true, down: !!this.down || this.pvpDead > 0 || this.pvpOut, color: PLAYER_CSS[this.coop.id] },
       ...this.matesHere().sort((a, b) => a.id - b.id).map(mate => ({ name: mate.state.name, points: pvp ? mate.state.kills : mate.state.pts, me: false, down: !!mate.state.dn, color: mate.css }))] : null)
     this.pvpFrame(dt)
+    // Keep the relay's public list true to this game: every few seconds, and at once when something changes.
+    this.lobbyTold -= dt
+    if (this.lobbyTold <= 0) this.tellLobby()
     this.renderLobby()
     if (!paired || (this.sendTimer -= dt) > 0) return
     this.sendTimer = 1 / COOP.sendRate
@@ -1585,6 +1595,7 @@ export class ZombiesRuntime {
     switch (m.t) {
       // ---- on the guest
       case 'sync': {
+        if (Array.isArray(m.cfg)) { setPvpRules({ goal: m.cfg[0], rounds: m.cfg[1], respawn: m.cfg[2] }); this.multiplayer?.sync() }
         if (m.mp === 'city' || m.mp === 'compound') this.setArena(m.mp, false)
         if (isMode(m.gm)) this.setMode(m.gm, false)
         for (const gate of this.zones?.gates ?? []) if (m.gates.includes(gate.spec.id) && gate.state === 'closed') this.zones!.open(gate)
@@ -1827,24 +1838,23 @@ export class ZombiesRuntime {
     // The game mode, under the invite: the host's to choose, shown to guests as the host set it.
     const label = document.createElement('label')
     label.className = 'dead-ink-mode'
-    label.textContent = 'Game mode '
+    label.textContent = 'Game '
     const select = document.createElement('select')
     for (const [value, info] of Object.entries(MODES)) {
       const option = document.createElement('option')
-      option.value = value; option.textContent = `${info.label}: ${info.blurb}`
+      option.value = value; option.textContent = info.label; option.title = info.blurb
       select.append(option)
     }
     select.value = this.mode
     select.addEventListener('change', () => { if (isMode(select.value)) this.setMode(select.value, true) }, { signal: this.abort.signal })
     label.append(select)
-    slot.append(label)
     this.modeSelect = select
     // The map, for the player-against-player modes (zombies is played on the compound).
     const mapLabel = document.createElement('label')
     mapLabel.className = 'dead-ink-mode'
-    mapLabel.textContent = 'PvP map '
+    mapLabel.textContent = 'Map '
     const maps = document.createElement('select')
-    for (const [value, text] of [['compound', 'The Compound: the yard where zombies starts'], ['city', 'Paper Street: an abandoned city block']]) {
+    for (const [value, text] of [['compound', 'The Compound'], ['city', 'Paper Street (player against player)']]) {
       const option = document.createElement('option')
       option.value = value; option.textContent = text
       maps.append(option)
@@ -1852,44 +1862,78 @@ export class ZombiesRuntime {
     maps.value = this.arena
     maps.addEventListener('change', () => this.setArena(maps.value === 'city' ? 'city' : 'compound', true), { signal: this.abort.signal })
     mapLabel.append(maps)
-    slot.append(mapLabel)
+    // What Start starts, chosen where Start is pressed: the game, then its map, as Call of Duty asks it.
+    const choice = document.createElement('div')
+    choice.className = 'dead-ink-game'
+    choice.append(label, mapLabel)
+    const start = document.querySelector('#walk-start')
+    if (start?.parentElement) start.insertAdjacentElement('beforebegin', choice)
+    else slot.append(choice)
+    this.abort.signal.addEventListener('abort', () => choice.remove())
     this.arenaSelect = maps
+    this.syncPickers()
     this.abort.signal.addEventListener('abort', () => { label.remove(); mapLabel.remove() })
+    this.multiplayer = new MultiplayerPanel(slot, {
+      join: code => { location.href = `${location.pathname}?mode=zombies&join=${encodeURIComponent(code)}` },
+      canHost: () => !this.isGuest,
+      mode: () => this.mode,
+      isPublic: () => this.publicGame,
+      setPublic: on => { this.publicGame = on; try { localStorage.setItem('dead-ink-public', on ? '1' : '0') } catch { /* not saved */ } this.tellLobby() },
+      rulesChanged: () => this.sendSync(),
+      ownCode: () => this.coop.code,
+    }, this.abort.signal)
     this.renderCoopPanel()
+  }
+
+  /** The two pickers by the Start button show what will be played. Zombies has one map so far; a guest follows the host. */
+  private syncPickers() {
+    if (this.modeSelect) { this.modeSelect.value = this.mode; this.modeSelect.disabled = this.isGuest }
+    if (this.arenaSelect) { this.arenaSelect.value = this.pvp ? this.arena : 'compound'; this.arenaSelect.disabled = this.isGuest || !this.pvp }
+  }
+
+  /** Tell the relay what this game is, for the public list (or that it is not on it). Only a host's word counts there. */
+  private tellLobby() {
+    this.lobbyTold = 8
+    this.coop.describe({ public: this.publicGame, name: this.playerName, mode: MODES[this.mode].label,
+      map: this.inCity ? 'Paper Street' : 'The Compound', started: this.player.hasStarted && this.state.phase === 'active' })
   }
 
   /** Change the PvP map, as the mode is changed: the host's choice, followed by the guests, and a new match if one is on. */
   private setArena(arena: 'compound' | 'city', mine: boolean) {
-    if (mine && this.isGuest) { if (this.arenaSelect) this.arenaSelect.value = this.arena; return }
+    if (mine && this.isGuest) { this.syncPickers(); return }
     const changed = arena !== this.arena
     this.arena = arena
-    if (this.arenaSelect) { this.arenaSelect.value = arena; this.arenaSelect.disabled = this.isGuest }
+    this.syncPickers()
     if (mine) { try { localStorage.setItem('dead-ink-arena', arena) } catch { /* not saved */ } }
     if (!changed) return
     if (mine) this.sendSync()
-    if (this.pvp && this.player.hasStarted && this.state.phase === 'active') { if (mine) this.restart(); else this.pvpBegin() }
+    // The host's own change sets the whole game up again for it, started or still at the menu (Start then begins
+    // the game that was chosen); a guest already playing is moved across.
+    if (this.pvp && this.ready && this.state.phase === 'active' && (mine || this.player.hasStarted)) { if (mine) this.restart(); else this.pvpBegin() }
   }
 
   /** Change the mode. The host's change goes to the guests and, mid-game, starts the new mode for everyone. */
   private setMode(mode: GameMode, mine: boolean) {
-    if (mine && this.isGuest) { if (this.modeSelect) this.modeSelect.value = this.mode; return }
+    if (mine && this.isGuest) { this.syncPickers(); return }
     const changed = mode !== this.mode
     this.mode = mode
-    if (this.modeSelect) { this.modeSelect.value = mode; this.modeSelect.disabled = this.isGuest }
-    if (mine) { try { localStorage.setItem(MODE_KEY, mode) } catch { /* not saved */ } }
+    this.syncPickers()
     if (!changed) return
     if (mine) this.sendSync()
-    if (this.player.hasStarted && this.state.phase === 'active') { if (mine) this.restart(); else this.pvpBegin() }
+    if (this.ready && this.state.phase === 'active' && (mine || this.player.hasStarted)) { if (mine) this.restart(); else this.pvpBegin() }
   }
 
   private renderCoopPanel() {
     const panel = this.coopPanel
     if (!panel) return
+    this.multiplayer?.sync()
+    void this.multiplayer?.refresh()
+    this.tellLobby()
     const s = this.coopStatus
     const name = `<label class="coop-name">Your name <input maxlength="16" value="${this.playerName.replace(/"/g, '')}" aria-label="Your name"></label>`
     const escapeHtml = (text: string) => text.replace(/[<>&"]/g, c => ({ '<': '&lt;', '>': '&gt;', '&': '&amp;', '"': '&quot;' })[c]!)
     let body: string
-    if (s.kind === 'idle') body = `<button type="button" class="coop-invite">Play with a friend</button><p>Send them a link: they play in their browser, nothing to install.</p>`
+    if (s.kind === 'idle') body = `<button type="button" class="coop-invite">Open a game</button><p>You get a link to send to friends. In Solo Hub your party gets a Join button by itself.</p>`
     else if (s.kind === 'connecting') body = '<p>Connecting…</p>'
     else if (s.kind === 'waiting') body = `<p><strong>Send this link to your friend:</strong></p><div class="coop-link"><input readonly value="${escapeHtml(s.link)}" aria-label="Invite link"><button type="button" class="coop-copy">Copy</button></div><p>Waiting for them to open it… <button type="button" class="coop-cancel">Cancel</button></p>`
     else if (s.kind === 'paired') body = (s.role === 'host'
@@ -1897,7 +1941,7 @@ export class ZombiesRuntime {
       : '<div class="coop-players"></div><p class="coop-wait"></p><button type="button" class="coop-start" hidden>Join the game</button>')
     else if (s.kind === 'alone') body = '<p>Joined. Waiting for your friend\'s game…</p>'
     else body = `<p class="coop-error">${escapeHtml(s.reason)}</p><button type="button" class="coop-invite">Try again</button>`
-    panel.innerHTML = `<h3>Co-op</h3>${name}${body}`
+    panel.innerHTML = `<h3>Your game</h3>${name}${body}`
     this.lobbyKey = ''
     this.renderLobby()
     panel.querySelector<HTMLInputElement>('.coop-name input')?.addEventListener('change', event => {
@@ -2910,12 +2954,11 @@ export class ZombiesRuntime {
     this.pvpDead = 0; this.pvpOver = 0; this.pvpRung = 0; this.pvpDeaths = 0; this.pvpLast = null
     this.pvpRound = 0; this.pvpWins = {}; this.pvpIn = []; this.pvpOut = false; this.pvpPhase = 'wait'; this.pvpClock = 1.5
     this.player.movementLocked = false
-    if (this.modeSelect) { this.modeSelect.value = this.mode; this.modeSelect.disabled = this.isGuest }
+    this.syncPickers()
     if (!this.pvp) { this.pvpBar.hidden = true; return }
     this.state.kills = 0; this.state.headshots = 0
     this.director?.clear()
     this.zombieHud.quest(null)
-    if (this.arenaSelect) { this.arenaSelect.value = this.arena; this.arenaSelect.disabled = this.isGuest }
     if (this.arena === 'city') {
       // Paper Street is drawn the first time anyone plays on it, and is solid from then on.
       if (!this.cityBuilt) {
@@ -2983,7 +3026,7 @@ export class ZombiesRuntime {
     this.pvpLast = null
     // One life a round in the round modes: out until the next. Otherwise back in a few seconds.
     if (isRoundMode(this.mode)) this.pvpOut = true
-    else this.pvpDead = PVP.respawn
+    else this.pvpDead = Math.max(0.05, pvpRules.respawn)
     this.pvpDeaths++
     this.player.movementLocked = true
     this.aiming = false
@@ -3079,7 +3122,7 @@ export class ZombiesRuntime {
       this.pvpRoundEnd(side, wins())
     } else {
       const best = Object.entries(this.pvpWins).sort((a, b) => b[1] - a[1])[0]
-      if (best && best[1] >= PVP.rounds) { this.coop.send({ t: 'pvp-over', win: Number(best[0]) }); this.pvpEnd(Number(best[0])) }
+      if (best && best[1] >= pvpRules.rounds) { this.coop.send({ t: 'pvp-over', win: Number(best[0]) }); this.pvpEnd(Number(best[0])) }
       else start()
     }
   }

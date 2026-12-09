@@ -65,10 +65,28 @@ function joinSolo(socket, code, query) {
 }
 
 const inkRooms = new Map();
-function joinInk(ws, requested) {
+// A short, plain piece of text from a player, for showing to other players.
+const inkText = (value, max) => String(value ?? "").replace(/[^\p{L}\p{N} ._'&!?:+-]/gu, "").trim().slice(0, max);
+
+// The public games: rooms whose host chose to be listed, that have a place free.
+function inkPublicRooms() {
+  const rooms = [];
+  for (const room of inkRooms.values()) {
+    if (!room.info?.public || room.guests.size >= 3 || room.host.readyState !== 1) continue;
+    rooms.push({ code: room.code, name: room.info.name, mode: room.info.mode, map: room.info.map, started: room.info.started, players: 1 + room.guests.size, max: 4 });
+  }
+  return rooms.slice(0, 40);
+}
+
+function joinInk(ws, requested, list) {
   const say = (socket, message) => {
     if (socket?.readyState === 1) socket.send(typeof message === "string" ? message : JSON.stringify(message));
   };
+  // Just looking: the list of public games, and goodbye.
+  if (list) {
+    say(ws, { t: "rooms", rooms: inkPublicRooms() });
+    return ws.close();
+  }
   let room;
   let id;
   if (requested) {
@@ -110,6 +128,16 @@ function joinInk(ws, requested) {
       if (!message || typeof message !== "object") return;
       message.from = id;
       return say(room.host, message);
+    }
+    // The host describing its game for the public list (or taking it off): kept here, not passed on.
+    if (text.startsWith('{"t":"lobby"')) {
+      try {
+        const info = JSON.parse(text);
+        room.info = { public: info.public === true, name: inkText(info.name, 24) || "Game", mode: inkText(info.mode, 24), map: inkText(info.map, 24), started: info.started === true };
+      } catch {
+        // Not a description: ignore it.
+      }
+      return;
     }
     let to;
     let skip;
@@ -244,7 +272,7 @@ const wss = new WebSocketServer({ server, maxPayload: MAX_FRAME + 1024 });
 wss.on("connection", (socket, req) => {
   socket.on("error", () => {});
   const url = new URL(req.url, "http://relay");
-  if (url.pathname === "/coop") return joinInk(socket, url.searchParams.get("room"));
+  if (url.pathname === "/coop") return joinInk(socket, url.searchParams.get("room"), url.searchParams.has("list"));
   if (url.pathname === "/hub/social") socket.social = true;
   if (url.pathname === "/hub/social") return social.connect(socket, Object.fromEntries(url.searchParams));
   const solo = url.pathname.match(/^\/hub\/room\/([A-Z0-9]+)$/);

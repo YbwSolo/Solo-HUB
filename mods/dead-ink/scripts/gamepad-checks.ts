@@ -160,10 +160,10 @@ test('No pad: nothing happens and the loop can sleep', () => {
     assert.deepEqual(keys(), ['KeyC', 'KeyH', 'KeyG', 'KeyM'], 'hostage: the knife button crouches (C), the grenade button tells the hostage to wait or follow (H); B drops the weapon (G); View opens the map')
     sent.length = 0
     zombie.action('zoomOut', true)
-    assert.deepEqual(keys(), [], 'Q is never sent unscoped in Dead Ink (it would throw a grenade)')
+    assert.deepEqual(keys(), [], 'no zoom key is sent unscoped in Dead Ink')
     mission.aiming = true; mission.weapons.current = guns[2]
     zombie.action('zoomOut', true); zombie.action('zoomIn', true)
-    assert.deepEqual(keys(), ['KeyQ', 'KeyE'], 'scoped, the D-pad zooms')
+    assert.deepEqual(keys(), ['KeyZ', 'KeyX'], 'scoped, the D-pad zooms (Z and X in Dead Ink, where Q and E lean)')
     mission.aiming = false; mission.weapons.current = guns[0]
     sent.length = 0
     zombie.action('jump', true); zombie.action('sprint', true)

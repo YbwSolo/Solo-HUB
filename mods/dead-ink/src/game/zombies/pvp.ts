@@ -120,7 +120,19 @@ export function pickSpawn(spawns: readonly THREE.Vector3[], others: readonly THR
 }
 
 export type PvpScore = { id: number; kills: number; rung: number }
-const goalOf = (mode: GameMode) => mode === 'tdm' ? PVP.tdmGoal : mode === 'snipe' ? PVP.snipeGoal : mode === 'gun' ? GUN_LADDER.length : PVP.ffaGoal
+/**
+ * A custom game's rules, the host's to set (multiplayer.ts): kills to win (0: each mode's own), rounds to win
+ * a round mode, and seconds before you are back.
+ */
+export const pvpRules = { goal: 0, rounds: PVP.rounds as number, respawn: PVP.respawn as number }
+export function setPvpRules(rules: Partial<typeof pvpRules>) {
+  const whole = (value: unknown, low: number, high: number, otherwise: number) => Number.isFinite(Number(value)) ? Math.min(high, Math.max(low, Math.round(Number(value)))) : otherwise
+  if (rules.goal !== undefined) pvpRules.goal = whole(rules.goal, 0, 100, 0)
+  if (rules.rounds !== undefined) pvpRules.rounds = whole(rules.rounds, 1, 20, PVP.rounds)
+  if (rules.respawn !== undefined) pvpRules.respawn = whole(rules.respawn, 0, 30, PVP.respawn)
+}
+export const goalOf = (mode: GameMode) => mode === 'gun' ? GUN_LADDER.length : pvpRules.goal > 0 ? pvpRules.goal
+  : mode === 'tdm' ? PVP.tdmGoal : mode === 'snipe' ? PVP.snipeGoal : PVP.ffaGoal
 /** Each side's score: kills (a team's are its players' together), or the gun game's rung. */
 export function sideScores(mode: GameMode, players: readonly PvpScore[]) {
   const scores = new Map<number, number>()
@@ -175,11 +187,11 @@ export function pvpLine(mode: GameMode, me: PvpScore, players: readonly PvpScore
   const mine = sideOf(mode, me.id)
   if (isRoundMode(mode)) {
     const other = Math.max(0, ...Object.entries(wins).filter(([side]) => Number(side) !== mine).map(([, won]) => won))
-    return `${MODES[mode].label} · round ${Math.max(1, round)} · you ${wins[mine] ?? 0} – ${other} · first to ${PVP.rounds}`
+    return `${MODES[mode].label} · round ${Math.max(1, round)} · you ${wins[mine] ?? 0} – ${other} · first to ${pvpRules.rounds}`
   }
   const scores = sideScores(mode, players)
   const top = Math.max(0, ...[...scores].filter(([side]) => side !== mine).map(([, score]) => score))
   if (mode === 'gun') return `Gun game · gun ${Math.min(me.rung + 1, GUN_LADDER.length)} / ${GUN_LADDER.length} · best other ${Math.min(top + 1, GUN_LADDER.length)}`
-  if (mode === 'tdm') return `Team deathmatch · ${TEAMS[mine].name} ${scores.get(mine) ?? 0} – ${top} · first to ${PVP.tdmGoal}`
+  if (mode === 'tdm') return `Team deathmatch · ${TEAMS[mine].name} ${scores.get(mine) ?? 0} – ${top} · first to ${goalOf(mode)}`
   return `${MODES[mode].label} · ${me.kills} / ${goalOf(mode)} · best other ${top}`
 }

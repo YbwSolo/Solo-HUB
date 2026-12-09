@@ -187,3 +187,26 @@ body[data-reduced-motion='true'] .build-guide-marker { animation: none; }
   border: 2px solid #111; border-radius: 6px; font-weight: 700; font-size: 14px; letter-spacing: 0.02em; pointer-events: none; white-space: nowrap; z-index: 4; }
 .dead-ink-mode { display: block; margin-top: 12px; font-weight: 700; }
 .dead-ink-mode select { margin-left: 6px; max-width: 100%; font: inherit; font-weight: 400; padding: 4px 6px; }
+
+/* The Multiplayer page: public games and custom rules, as cards under your own game. */
+.mp-panel { display: grid; gap: 14px; margin-top: 16px; }
+.mp-card { border: 2px solid #111; border-radius: 8px; padding: 12px 14px; background: #fff; }
+.mp-card h3 { margin: 0 0 6px; font-size: 1.05em; letter-spacing: 0.04em; text-transform: uppercase; }
+.mp-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.mp-hint { margin: 4px 0 8px; opacity: 0.7; font-size: 0.9em; }
+.mp-rooms { display: grid; gap: 6px; }
+.mp-room { display: grid; grid-template-columns: 1fr auto auto; align-items: center; gap: 12px; padding: 8px 10px; border: 1.5px solid #111; border-radius: 6px; }
+.mp-room strong { display: block; }
+.mp-room span { font-size: 0.88em; opacity: 0.75; }
+.mp-room em { font-style: normal; font-weight: 700; font-variant-numeric: tabular-nums; }
+.mp-room button, .mp-refresh { font: inherit; font-weight: 700; padding: 5px 14px; border: 2px solid #111; border-radius: 6px; background: #111; color: #fff; cursor: pointer; }
+.mp-refresh { background: #fff; color: #111; }
+.mp-rules { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 10px; margin-bottom: 10px; }
+.mp-rules label { display: grid; gap: 4px; font-weight: 700; font-size: 0.9em; }
+.mp-rules select { font: inherit; font-weight: 400; padding: 4px 6px; }
+.mp-public { display: block; font-weight: 700; }
+
+/* What Start starts: the game and its map, beside the Start button. */
+.dead-ink-game { display: grid; grid-template-columns: 1fr 1fr; gap: 8px 12px; margin: 0 0 12px; }
+.dead-ink-game .dead-ink-mode { margin-top: 0; display: grid; gap: 4px; min-width: 0; }
+.dead-ink-game select { margin-left: 0; padding: 6px 8px; font-weight: 700; width: 100%; min-width: 0; }

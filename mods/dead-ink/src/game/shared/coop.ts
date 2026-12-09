@@ -157,6 +157,11 @@ export class CoopLink<Out extends CoopEnvelope, In extends CoopEnvelope = Out & 
     if (this.socket?.readyState === WebSocket.OPEN && this.paired) this.socket.send(JSON.stringify(route ? { ...message, ...route } : message))
   }
 
+  /** The host describing its game to the relay for the public list (it goes no further than the relay). */
+  describe(info: { public: boolean; name: string; mode: string; map: string; started: boolean }) {
+    if (this.socket?.readyState === WebSocket.OPEN && this.role === 'host') this.socket.send(JSON.stringify({ t: 'lobby', ...info }))
+  }
+
   close() {
     this.closed = true
     for (const id of [...this.peers]) { this.peers.delete(id); this.onPeer(id, false) }
