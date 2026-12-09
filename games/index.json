@@ -704,18 +704,19 @@
         "game.json",
         "thumb.jpg"
       ]
-    },
+    }
+  ],
+  "native": [
     {
       "id": "zombies-2",
       "name": "Zombies 2.0",
-      "version": "1.0.0",
+      "version": "1.1.0",
       "order": 44,
-      "hash": "31292105248bec32",
+      "hash": "00c49f5ffa64122d",
       "files": [
         "game.json",
         "thumb.jpg"
       ]
     }
-  ],
-  "native": []
+  ]
 }

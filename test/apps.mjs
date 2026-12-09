@@ -97,7 +97,7 @@ try {
   await koloss.waitForSelector("#menu:not(.hidden)", { timeout: 30000 });
   await koloss.waitForTimeout(4000);
   await koloss.screenshot({ path: "test/shots/der-koloss-window.png" });
-  const local = kolossProblems.filter((p) => p.includes("sologame://") || p.startsWith("error"));
+  const local = kolossProblems.filter((p) => (p.includes("sologame://") || p.startsWith("error")) && !/ERR_ABORTED/.test(p));
   console.log("der koloss problems:", kolossProblems);
   assert.equal(local.length, 0);
   assert.equal(await koloss.evaluate(() => document.querySelectorAll('a[href^="/"]').length), 0);

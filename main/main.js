@@ -202,7 +202,7 @@ async function readGame(source, folder, dir) {
     entry: typeof meta.entry === "string" ? meta.entry : "index.html",
     invite: meta.invite && typeof meta.invite === "object" ? meta.invite : null,
     coop: meta.coop ?? null,
-    credit: String(meta.credit ?? "").slice(0, 80),
+    credit: String(meta.credit ?? "").slice(0, 110),
     native: source === "builtin" || source === "online" ? await nativeView(id, meta) : null,
     nameKey: typeof meta.nameKey === "string" && /^[\w.:-]{1,40}$/.test(meta.nameKey) ? meta.nameKey : null,
     nameMax: Math.min(24, Number(meta.nameMax) || 16),
@@ -277,7 +277,7 @@ function closeTunnel() {
   tunnel = null;
 }
 
-async function nativePlay({ key, join }) {
+async function nativePlay({ key, join, host: hosting }) {
   const game = await nativeGame(key);
   const pack = game.native.pack;
   if (!game.native.installed) throw new Error(`${game.name} is not installed yet.`);
@@ -294,17 +294,18 @@ async function nativePlay({ key, join }) {
   let child;
   if (seat >= 1 && seat <= 8 && pack.joinArgs.length) {
     closeTunnel();
-    const guest = await createTunnelGuest({ send: (data) => win?.webContents.send("tunnel:out", { to: seat, d: data.toString("base64") }) });
+    const guest = await createTunnelGuest({ protocol: pack.tunnel, send: (data) => win?.webContents.send("tunnel:out", { to: seat, d: data.toString("base64") }) });
     tunnel = { id: game.id, guest, seat };
     child = launchNative(pack, nativeDir(game.id), { name, port: guest.port, join: true });
   } else {
-    child = launchNative(pack, nativeDir(game.id), { name });
-    if (pack.hostPort) {
+    child = launchNative(pack, nativeDir(game.id), { name, host: Boolean(hosting) });
+    if (pack.hostPort && hosting) {
       closeTunnel();
       const host = createTunnelHost({
         port: pack.hostPort,
+        protocol: pack.tunnel,
         send: (to, data) => win?.webContents.send("tunnel:out", { to, d: data.toString("base64") }),
-        onUp: (up) => win?.webContents.send("native:hosting", { id: game.id, up }),
+        onUp: (up, info) => win?.webContents.send("native:hosting", { id: game.id, up, info }),
       });
       tunnel = { id: game.id, host };
     }
@@ -673,7 +674,7 @@ const handlers = {
     await fsp.rm(nativeDir(game.id), { recursive: true, force: true });
     return true;
   },
-  "native:play": (options) => nativePlay({ key: String(options?.key ?? ""), join: options?.join }),
+  "native:play": (options) => nativePlay({ key: String(options?.key ?? ""), join: options?.join, host: options?.host }),
   "native:folder": async ({ key }) => {
     const game = await nativeGame(String(key));
     if (game.native.installed) shell.openPath(nativeDir(game.id));

@@ -1,6 +1,6 @@
 {
   "name": "Zombies 2.0",
-  "description": "Nazi Zombies: Portable, the free classic-zombies remake. Opens the official web version in its own window.",
+  "description": "Nazi Zombies: Portable, the free classic-zombies remake, installed as a full Windows game. Party co-op for up to 4 is experimental.",
   "minPlayers": 1,
   "maxPlayers": 4,
   "controls": "WASD, mouse, R reload, F use",
@@ -10,7 +10,36 @@
   "siteOrigins": [
     "https://nzp-team.github.io"
   ],
-  "credit": "Nazi Zombies: Portable by the NZ:P Team, GPL-2.0, art CC BY-SA 4.0",
+  "native": {
+    "version": "2.0.0-indev-20261202",
+    "win32": {
+      "url": "https://github.com/YbwSolo/Solo-HUB/releases/download/native-zombies-2/nzportable-win64.zip",
+      "sha256": "344d3b0e0ccc22c7a2dd1d5ba48e49d5a9dec0dced1a7a51265b0334fff2b775",
+      "size": 86358343,
+      "exe": "nzportable.exe"
+    },
+    "args": [
+      "+name",
+      "{name}"
+    ],
+    "hostArgs": [
+      "-listen",
+      "4",
+      "+coop",
+      "1"
+    ],
+    "joinArgs": [
+      "+connect",
+      "127.0.0.1:{port}"
+    ],
+    "hostPort": 26000,
+    "tunnel": "netquake",
+    "hostHelp": "Start a map from Solo. Your party gets a Join button as soon as it loads.",
+    "keep": [
+      "nzp/config.cfg"
+    ]
+  },
+  "credit": "Nazi Zombies: Portable by the NZ:P Team, GPL-2.0, art CC BY-SA 4.0. Source: github.com/nzp-team",
   "order": 44,
-  "version": "1.0.0"
+  "version": "1.1.0"
 }

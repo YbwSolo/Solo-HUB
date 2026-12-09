@@ -43,7 +43,10 @@ A game with a `native` block in `game.json` is downloaded, checked and unpacked 
   "win32": { "url": "https://github.com/YbwSolo/Solo-HUB/releases/download/<tag>/<file>.zip", "sha256": "<64 hex>", "size": 123456789, "exe": "game.exe" },
   "args": ["+name", "{name}"],
   "joinArgs": ["+connect", "127.0.0.1:{port}"],
+  "hostArgs": ["-listen", "4"],
   "hostPort": 27500,
+  "tunnel": "quakeworld",
+  "keep": ["game/config.cfg"],
   "hostHelp": "One line telling the host how to open a co-op game."
 }
 ```
@@ -51,7 +54,10 @@ A game with a `native` block in `game.json` is downloaded, checked and unpacked 
 - The package must be a zip attached to a release of this repo, marked as a pre-release so it never becomes the app's "latest" release. The hub refuses any other address, and refuses a download whose SHA-256 does not match.
 - Only ship a program whose licence allows passing it on, and say where its source is in `credit`.
 - `hostPort` is the UDP port the game's own server listens on. With it, a party member who hosts gets a Join button for the others, and their traffic is carried through the party connection, so nobody forwards ports. `{port}` in `joinArgs` is the local port a joining player connects to.
-- A game whose server hands each player a new port (classic NetQuake) will not work through the tunnel as it is.
+- `hostArgs` are added when the player starts the game while in a party, so the game opens ready to host.
+- `tunnel` is `"quakeworld"` (one port for everyone, the default) or `"netquake"` (the server hands each player a new port; the tunnel follows it). Zombies 2.0 uses `"netquake"` on port 26000.
+- `keep` lists files the game rewrites itself, such as its settings, so an update does not reset them.
+- A game with both `native` and `site` gets a "Web version" button next to Install.
 - Bump `native.version` to offer players an update. Their own files in the game folder are kept.
 - These are listed under `native` in `games/index.json`, which hubs older than 1.0.7 ignore. `test/native.test.mjs` and `test/native.mjs` cover the installer and the tunnel with a stand-in game.
 

@@ -123,7 +123,8 @@ function gameCard(game) {
       : game.source === "shared"
         ? `<button class="btn sm danger" data-act="remove" data-source="shared" data-folder="${esc(game.folder)}">Remove</button>`
         : "";
-  const playLabel = !game.native ? "Play" : !game.native.supported ? "Windows only" : game.native.job ? "Installing" : !game.native.installed ? `Install · ${sizeText(game.native.size)}` : game.native.running ? "Running" : "Play";
+  const theirs = S.party && S.appInvites.get(game.id) && S.appInvites.get(game.id).from !== S.party.you;
+  const playLabel = theirs && (!game.native || game.native.installed) && !game.native?.job ? "Join" : !game.native ? "Play" : !game.native.supported ? "Windows only" : game.native.job ? "Installing" : !game.native.installed ? `Install · ${sizeText(game.native.size)}` : game.native.running ? "Running" : "Play";
   return `<div class="card" data-key="${esc(game.source)}:${esc(game.folder)}">
     <div class="thumb" data-act="play"><img src="${esc(thumbOf(game))}" alt="">${tag ? `<span class="tag">${tag}</span>` : ""}</div>
     <h3>${esc(game.name)}</h3><p>${esc(game.description)}</p>${game.web && zNote() ? `<p class="note">${esc(zNote())}</p>` : ""}${(game.window || game.native) && aNote(game) ? `<p class="note">${esc(aNote(game))}</p>` : ""}
@@ -135,9 +136,10 @@ const sizeText = (bytes) => (bytes >= 1024 ** 3 ? `${(bytes / 1024 ** 3).toFixed
 
 function nativeButtons(game) {
   const n = game.native;
-  if (!n.supported) return "";
+  const web = game.site ? '<button class="btn sm" data-act="webplay">Web version</button>' : "";
+  if (!n.supported) return web;
   if (n.job) return `<button class="btn sm" data-act="ncancel" data-id="${esc(game.id)}">Cancel</button>`;
-  if (!n.installed) return "";
+  if (!n.installed) return web;
   return `${n.current ? "" : '<button class="btn sm" data-act="nupdate">Update</button>'}<button class="btn sm" data-act="nmore">Manage</button>`;
 }
 
@@ -155,7 +157,8 @@ function nativeNote(game) {
 function aNote(game) {
   if (game.native && nativeNote(game)) return nativeNote(game);
   const invite = S.appInvites.get(game.id);
-  if (invite && S.party) return invite.from === S.party.you ? "Your party can join your game." : `${invite.name} is hosting. Press Play to join.`;
+  if (invite && S.party) return invite.from === S.party.you ? `Your party can join your game${invite.info ? ` (${invite.info})` : ""}.` : `${invite.name} is hosting${invite.info ? ` ${invite.info}` : ""}. Press Join.`;
+  if (game.native?.hosts && game.native.installed && S.party && !game.native.running) return "You are in a party: Play hosts a game your friends can join.";
   return game.credit || "";
 }
 
@@ -167,11 +170,11 @@ async function playNative(game) {
   const join = invite && invite.from !== S.party.you ? invite.from : undefined;
   if (n.running && !join) return toast(`${game.name} is already open.`);
   try {
-    await hub.native.play({ key: `${game.source}:${game.folder}`, join });
+    await hub.native.play({ key: `${game.source}:${game.folder}`, join, host: !join && Boolean(S.party) });
     S.appsOpen.add(game.id);
     trackStart(game.id);
     document.body.classList.add("away");
-    if (!join && S.party && S.party.players.size > 1 && n.hosts) toast(n.hostHelp || `Host a co-op game in ${game.name} and your party gets a Join button.`, { ms: 10000 });
+    if (!join && S.party && n.hosts) toast(n.hostHelp || `Host a co-op game in ${game.name} and your party gets a Join button.`, { ms: 10000 });
     await refreshGames();
   } catch (error) {
     toast(cleanError(error) || "Could not start that game.", { bad: true });
@@ -211,8 +214,8 @@ function manageNative(game) {
   };
 }
 
-function openApp(game) {
-  if (game.native) return void playNative(game);
+function openApp(game, web = false) {
+  if (game.native && !web) return void playNative(game);
   const invite = S.party ? S.appInvites.get(game.id) : null;
   S.appsOpen.add(game.id);
   trackStart(game.id);
@@ -426,7 +429,7 @@ function renderParty() {
       </div>
       <div class="panel">
         ${S.zombiesInvite ? `<div class="zrow"><span><b>${S.zombiesInvite.from === party.you ? "You are" : `${esc(S.zombiesInvite.name)} is`} hosting Zombies Co-op</b></span>${S.zombiesInvite.from === party.you ? "" : '<button class="btn primary sm" data-act="zparty">Join</button>'}</div>` : ""}
-        ${[...S.appInvites].map(([id, invite]) => `<div class="zrow"><span><b>${invite.from === party.you ? "You are" : `${esc(invite.name)} is`} hosting ${esc(S.games.find((g) => g.id === id)?.name || id)}</b></span>${invite.from === party.you ? "" : `<button class="btn primary sm" data-act="aparty" data-id="${esc(id)}">Join</button>`}</div>`).join("")}
+        ${[...S.appInvites].map(([id, invite]) => `<div class="zrow"><span><b>${invite.from === party.you ? "You are" : `${esc(invite.name)} is`} hosting ${esc(S.games.find((g) => g.id === id)?.name || id)}</b>${invite.info ? ` ${esc(invite.info)}` : ""}</span>${invite.from === party.you ? "" : `<button class="btn primary sm" data-act="aparty" data-id="${esc(id)}">Join</button>`}</div>`).join("")}
         <h2>${isHost ? "Pick a game" : "Up next"}</h2>
         ${now}${picker}
         <div class="inline" style="align-items:center;justify-content:space-between;margin-bottom:22px"><span class="hint" style="margin:0">${esc(status)}</span>${action}</div>
@@ -900,7 +903,7 @@ function onControl(m) {
     party.players.set(m.p.seat, m.p);
     if (!m.again) systemChat(`${m.p.name} joined.`);
     if (S.zombiesInvite?.from === party.you) party.client.send(String(m.p.seat), "H" + JSON.stringify({ t: "zinvite", url: S.zombiesInvite.url }));
-    for (const [id, invite] of S.appInvites) if (invite.from === party.you) party.client.send(String(m.p.seat), "H" + JSON.stringify(invite.rel ? { t: "ainvite", id, rel: invite.rel } : { t: "ninvite", id }));
+    for (const [id, invite] of S.appInvites) if (invite.from === party.you) party.client.send(String(m.p.seat), "H" + JSON.stringify(invite.rel ? { t: "ainvite", id, rel: invite.rel } : { t: "ninvite", id, info: invite.info || "" }));
   } else if (m.t === "leave") {
     const gone = party.players.get(m.seat);
     party.players.delete(m.seat);
@@ -994,7 +997,7 @@ function onFrame(from, body) {
     const game = S.games.find((g) => g.id === m.id && g.native);
     if (game) {
       const fresh = S.appInvites.get(m.id)?.from !== from;
-      S.appInvites.set(m.id, { rel: "", from, name: sender.name });
+      S.appInvites.set(m.id, { rel: "", from, name: sender.name, info: typeof m.info === "string" ? m.info.replace(/[^\w ,/-]/g, "").slice(0, 40) : "" });
       if (fresh) {
         systemChat(`${sender.name} is hosting ${game.name}.`);
         toast(`${sender.name} is hosting ${game.name}.`, { ms: 30000, action: { label: game.native.installed ? "Join" : "Install", run: () => openApp(game) } });
@@ -1253,6 +1256,7 @@ document.addEventListener("click", async (event) => {
       S.filter = target.dataset.filter;
       renderGames();
     } else if (act === "nmore") manageNative(game);
+    else if (act === "webplay") openApp(game, true);
     else if (act === "nupdate") askNativeInstall(game);
     else if (act === "ncancel") hub.native.cancel({ id: target.dataset.id });
     else if (act === "zinstall") askZombiesInstall();
@@ -1435,15 +1439,19 @@ hub.native.onProgress(async (m) => {
   else render();
 });
 
-hub.native.onHosting(({ id, up }) => {
+hub.native.onHosting(({ id, up, info }) => {
   const game = S.games.find((g) => g.id === id);
   if (!S.party || !game) return;
-  const mine = S.appInvites.get(id)?.from === S.party.you;
-  if (up && !mine) {
-    S.appInvites.set(id, { rel: "", from: S.party.you, name: S.settings.name });
-    S.party.client.send("*", "H" + JSON.stringify({ t: "ninvite", id }));
-    systemChat(`Your party got a join button for your ${game.name} game.`);
-    toast(`Your party got a join button for your ${game.name} game.`);
+  const had = S.appInvites.get(id);
+  const mine = had?.from === S.party.you;
+  const text = info?.map ? `on ${info.map}, ${info.players} of ${info.max} in` : "";
+  if (up && (!mine || had.info !== text)) {
+    S.appInvites.set(id, { rel: "", from: S.party.you, name: S.settings.name, info: text });
+    S.party.client.send("*", "H" + JSON.stringify({ t: "ninvite", id, info: text }));
+    if (!mine) {
+      systemChat(`Your party got a join button for your ${game.name} game.`);
+      toast(`Your party got a join button for your ${game.name} game.`);
+    }
   } else if (!up && mine) {
     S.appInvites.delete(id);
     S.party.client.send("*", "H" + JSON.stringify({ t: "nclose", id }));
@@ -1522,6 +1530,11 @@ setInterval(() => {
 }, 10000);
 
 const NOTES = {
+  "1.0.8": [
+    "Zombies 2.0 now installs as a full Windows game from its card. The web version is still one click away.",
+    "Experimental party co-op for Zombies 2.0: start it while in a party, load a map, and your friends get a Join button.",
+    "New party game: Sumo Ring. Shove everyone off a shrinking ring.",
+  ],
   "1.0.7": [
     "New party game: Quick Draw. One of you draws a secret word, everyone else races to guess it.",
     "Zombies 2.0 (Nazi Zombies: Portable) joins the list and opens in its own window.",
