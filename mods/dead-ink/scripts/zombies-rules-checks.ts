@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict'
-import { MAX_ALIVE, POINTS, PRICES, POWERUPS, ZOMBIE_DAMAGE_SCALE, movementMix, spawnDelay, wallAmmoPrice, zombieHealth, zombiesInRound } from '../src/game/zombies/rules'
+import { MAX_ALIVE, POINTS, PRICES, POWERUPS, ZOMBIE_DAMAGE_SCALE, movementMix, spawnDelay, wallAmmoPrice, zombieHealth, zombiesInRound, earlyHitScale, PLAYER_HEALTH } from '../src/game/zombies/rules'
 import { WEAPON_RULES, HIT_MULTIPLIERS } from '../src/game/balance'
 
 // Health: the published progression, point by point.
@@ -38,6 +38,12 @@ for (let r = 1; r <= 60; r++) {
   assert(Math.abs(m.walk + m.run + m.sprint - 1) < 1e-9 && m.walk >= 0 && m.run >= 0 && m.sprint >= 0, `round ${r} mix is a distribution`)
 }
 assert.equal(movementMix(1).walk, 1, 'round 1 zombies all walk')
+// Solo Hub's easier start: nothing but walkers for three rounds, and hits that build up to the full one by round 7.
+assert.deepEqual([1, 2, 3].map(r => movementMix(r).walk), [1, 1, 1])
+assert(movementMix(4).run > 0)
+assert.deepEqual([1, 2, 3, 4, 5, 6, 7, 30].map(earlyHitScale), [0.5, 0.5, 0.6, 0.6, 0.8, 0.8, 1, 1])
+assert.equal(Math.ceil(PLAYER_HEALTH.base / (PLAYER_HEALTH.zombieHit * earlyHitScale(1))), 4, 'four hits to go down on round 1')
+assert.equal(Math.ceil(PLAYER_HEALTH.base / (PLAYER_HEALTH.zombieHit * earlyHitScale(7))), 2, 'two from round 7, as in Call of Duty')
 assert(movementMix(20).sprint > movementMix(10).sprint)
 
 // Economy.

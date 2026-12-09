@@ -57,7 +57,10 @@ async function animations(rig: Rig): Promise<Library> {
 export class EnemyActor {
   readonly root: THREE.Group
   readonly player: Player
-  readonly gun: Gun
+  /** The gun in hand; setWeapon() swaps it. */
+  gun: Gun
+  /** A player's body keeps its gun up and aimed while it walks and runs; a guard lowers his to move. */
+  holdAim = false
   private material: THREE.MeshBasicMaterial
   private outlineMaterials: THREE.Material[] = []
   private mode = ''
@@ -85,7 +88,7 @@ export class EnemyActor {
   private readonly arms: THREE.Bone[]
   deathClip = 'dieBody'
 
-  private constructor(readonly rig: Rig, private lib: Library, readonly weapon: WeaponName) {
+  private constructor(readonly rig: Rig, private lib: Library, public weapon: WeaponName) {
     this.root = rig.root
     this.root.name = 'Black stickman guard'
     this.root.userData.actor = true
@@ -167,7 +170,7 @@ export class EnemyActor {
     this.scanBlend = THREE.MathUtils.lerp(this.scanBlend, scanning ? 1 : 0, 1 - Math.exp(-Math.max(0, dt) / 0.1))
     // Tracking a target requires small turns; keep the gun raised through them.
     // Otherwise every steering correction toggles the arms between aim and carry.
-    const aimed = !moving && (state === 'combat' || this.bodyPosture === 'prone' || state === 'suspicious' && !scanning)
+    const aimed = (!moving || this.holdAim) && (state === 'combat' || this.bodyPosture === 'prone' || state === 'suspicious' && !scanning)
     const ready = !aimed && (scanning || state === 'search' || state === 'investigate')
     const looking = !scanning && ['guard', 'idle', 'patrol', 'search', 'investigate'].includes(state)
     const mode = this.bodyPosture !== 'stand' ? `posture_${this.bodyPosture}` : moving ? (speed >= 1.8 ? 'run' : 'walk') : turning ? (yawDelta > 0 ? 'turnL' : 'turnR') : looking ? 'lookRelaxed' : 'idle'
@@ -359,6 +362,27 @@ export class EnemyActor {
   }
 
   shoot() { this.kick = 0.11 }
+
+  /**
+   * Put a different gun in the hands (a player's body changes guns as they do). The arms are posed again for
+   * it: one hand for a pistol, both for a long gun, the support hand on its fore-end.
+   */
+  setWeapon(weapon: WeaponName) {
+    const old = this.gun
+    this.weapon = weapon
+    this.gun = createMissionGun(weapon)
+    this.gun.position.copy(old.position)
+    this.gun.quaternion.copy(old.quaternion)
+    this.gun.visible = old.visible
+    this.flash.removeFromParent()
+    this.flash.position.copy(this.gun.userData.muzzle)
+    this.gun.add(this.flash)
+    old.parent?.add(this.gun)
+    old.removeFromParent()
+    disposeGun(old)
+    this.lastPitch = Infinity
+    return this.gun
+  }
 
   /** A non-lethal flinch interrupts locomotion for the clip's length; a lethal clip name is used by the next dead update. */
   react(clip: string, lethal: boolean, direction?: THREE.Vector3, travelScale = 1) {

@@ -41,7 +41,8 @@ class Run {
   get actor() { return this.avatar.actor! }
   get poses() { return this.avatar.poses }
   get bones() { return this.actor.rig.bones }
-  get gun() { return this.bones['hand.R'].children.find(child => child.name.startsWith('gun:') && child !== this.actor.gun)! }
+  // The stickman's own gun: a player's body is handed each gun they hold (EnemyActor.setWeapon).
+  get gun() { return this.actor.gun }
   async load() { await this.avatar.load() }
 
   step(seconds: number, each?: () => void) {

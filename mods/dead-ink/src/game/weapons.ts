@@ -11,7 +11,7 @@ import { RARITY_INFO, weaponRules } from './loot'
 import { createRarityBeam } from '../render/ink'
 import type { EquippedCosmetics, KnifeId } from './zombies/cosmetics/catalogue'
 import { CHARM_ANCHORS, CHARM_LENGTH, KNIFE_BUILDERS, animateCosmetics, applyCamo, buildCharm, buildWatch, removeCamo } from './zombies/cosmetics/models'
-import { attachmentEffects, mountAttachments, unmountAttachments, fittedCode } from './zombies/cosmetics/attachments'
+import { attachmentEffects, mountAttachments, unmountAttachments, fittedCode, sightOn } from './zombies/cosmetics/attachments'
 import { applyDragonSkin, removeDragonSkin } from './zombies/mythic'
 import { Offhand, firingHand, isAkimbo, type Kick } from './akimbo'
 export { WEAPON_RULES } from './balance'
@@ -170,6 +170,8 @@ export class FirstPersonWeapons {
   private time = 0
   private aim = 0
   private aimedGripY = 0
+  /** The aim height over the gun's own sights, kept for when a fitted sight comes off. */
+  private ironsGripY = 0
   private lower = 0
   private obstructed = false
   private disposed = false
@@ -234,7 +236,12 @@ export class FirstPersonWeapons {
   get blocked() { return this.obstructed }
   get selected() { return this.slot }
   get scoped() { return this.scopeActive }
-  get canAim() { const name = this.current?.name; return name === 'ak' || name === 'smg' || name === 'sniper' || name === 'lmg' || name === 'pdw' || name === 'lever' }
+  get canAim() {
+    const item = this.current, name = item?.name
+    if (name === 'ak' || name === 'smg' || name === 'sniper' || name === 'lmg' || name === 'pdw' || name === 'lever') return true
+    // A sight is there to be looked through: fit one and a pistol, a shotgun or a magnum can be aimed too.
+    return !!item && !item.special && !this.offhand && name !== 'rocket' && !!sightOn(item.name)
+  }
   /** How charged the shot being held is, 0 to 1 (0 when not charging): the Ink Cannon's HUD meter reads it. */
   get chargeLevel() { return this.charge === null ? 0 : Math.min(1, this.charge / CHARGE_TIME) }
   get scopeMagnification() { return this.scopeZoom }
@@ -334,7 +341,7 @@ export class FirstPersonWeapons {
       // A slight muzzle-up tilt reveals the top of the barrel while aiming.
       // Measure that pose before parenting so its sights stay below the reticle.
       this.model.rotation.x = AIM_PITCH
-      this.aimedGripY = -new THREE.Box3().setFromObject(this.model).max.y - 0.008
+      this.aimedGripY = this.ironsGripY = -new THREE.Box3().setFromObject(this.model).max.y - 0.008
       this.model.rotation.x = 0
       this.mount.add(this.model)
       for (const part of Object.values(this.model.userData.parts)) {
@@ -370,6 +377,7 @@ export class FirstPersonWeapons {
     const item = this.current
     if (!item || item.special) return null
     const camo = this.cosmetics?.camos[item.name]
+    if (item.wonder) return { camo: 'last-word', fit: '' }
     return { camo: camo && item.rarity !== 'mythic' && !upgraded(item) ? camo : null, fit: fittedCode(item.name) }
   }
 
@@ -382,6 +390,8 @@ export class FirstPersonWeapons {
     removeCamo(model)
     removeDragonSkin(model)
     // A Mythic wears its dragon over any camo; upgraded, the dragon shimmers in Pack-a-Punch colours.
+    // The Last Word wears its own skin and nothing else: no camo, no parts.
+    if (item.wonder) { applyCamo(model, 'last-word'); return }
     const mythic = item.rarity === 'mythic' && !item.special
     if (mythic) applyDragonSkin(model, upgraded(item))
     const cosmetics = this.cosmetics
@@ -390,6 +400,9 @@ export class FirstPersonWeapons {
     if (camo && !mythic && !upgraded(item) && !item.special) applyCamo(model, camo)
     // After the camo, so the parts stay plain ink on a painted gun.
     if (!item.special) mountAttachments(model, item.name)
+    // Aimed, the eye sits behind the fitted sight's dot (its place in the gun's space, with the aim's slight tilt).
+    const eye = model.userData.sightEye as THREE.Vector3 | undefined
+    this.aimedGripY = eye ? -(eye.y * Math.cos(AIM_PITCH) - eye.z * Math.sin(AIM_PITCH)) : this.ironsGripY
     if (cosmetics.charm) {
       const pivot = new THREE.Group()
       pivot.name = 'Gun charm pivot'

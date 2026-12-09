@@ -58,7 +58,8 @@ export const ROUND_BREAK = 10
 export function movementMix(round: number) {
   const r = Math.max(1, Math.floor(round))
   const sprint = Math.min(0.7, Math.max(0, (r - 7) * 0.08))
-  const run = Math.min(1 - sprint, Math.max(0, (r - 2) * 0.18))
+  // Solo Hub: the first three rounds only shamble, so a new player has time to learn the map.
+  const run = Math.min(1 - sprint, Math.max(0, (r - 3) * 0.18))
   return { walk: Math.max(0, 1 - run - sprint), run, sprint }
 }
 
@@ -112,6 +113,14 @@ export const PLAYER_HEALTH = { base: 100, thickInk: 250, zombieHit: 50, regenDel
  * about two AK body shots or one headshot, as in Call of Duty. Tuned by play, not taken from a source.
  */
 export const ZOMBIE_DAMAGE_SCALE = 3.5
+/**
+ * Solo Hub: the early rounds hit softer. Call of Duty's two-hit down from round 1 is hard on anyone new, so a
+ * hit does half on rounds 1 and 2 (four to go down), a little more each round after, and the full hit from round 7.
+ */
+export function earlyHitScale(round: number) {
+  const r = Math.max(1, Math.floor(round))
+  return r <= 2 ? 0.5 : r <= 4 ? 0.6 : r <= 6 ? 0.8 : 1
+}
 
 /**
  * The Brute, Dead Ink's boss: every fifth round it climbs out of the ground partway into the round,

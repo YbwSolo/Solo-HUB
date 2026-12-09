@@ -109,9 +109,9 @@
     {
       "id": "dead-ink",
       "name": "Dead Ink",
-      "version": "1.8.0",
+      "version": "1.9.0",
       "order": 41,
-      "hash": "e391f6c0c693ed43",
+      "hash": "d971afae5e25d82c",
       "files": [
         "LICENSE",
         "SOLO_HUB.md",
@@ -120,9 +120,9 @@
         "assets/hang-B-LbNCYn.js",
         "assets/lab-CFXZ2LgX.js",
         "assets/lab-mr7LttxI.css",
-        "assets/main-BrrxFLw9.js",
-        "assets/main-CTtQMUup.js",
+        "assets/main-Bg3tA14G.js",
         "assets/main-D1LKNIfZ.css",
+        "assets/main-l5LMVyDS.js",
         "assets/panel-BZjnYbat.js",
         "assets/player-BMd5AKaj.js",
         "assets/postures-D50iCRpn.js",

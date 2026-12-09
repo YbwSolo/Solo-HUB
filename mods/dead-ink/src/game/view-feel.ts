@@ -50,18 +50,19 @@ export class ViewFeel {
     const moving = input.grounded ? THREE.MathUtils.clamp(speed / WALK_SPEED, 0, 1.6) : 0
     this.amount = THREE.MathUtils.damp(this.amount, moving, 8, step)
     this.stride += step * (input.sprinting ? 11.5 : 8.2) * Math.max(0.35, Math.min(moving, 1.3))
-    const size = this.amount * calm * (input.sprinting ? 1.5 : 1)
+    // No stride in a slide: you are on the floor, not stepping.
+    const size = this.amount * calm * (input.sprinting ? 1.5 : 1) * (1 - this.slide)
     out.position.y += Math.sin(this.stride * 2) * 0.011 * size
     out.position.x += Math.cos(this.stride) * 0.007 * size
     out.rotation.z += Math.cos(this.stride) * 0.0045 * size
     out.rotation.x += Math.sin(this.stride * 2 + 0.6) * 0.0022 * size
 
-    // A slide: lean back into it and roll to one side, with the floor's rumble under you.
-    this.slide = THREE.MathUtils.damp(this.slide, input.sliding ? 1 : 0, input.sliding ? 14 : 7, step)
+    // A slide: lean back into it and roll a little to one side. Smooth, with no shake: a camera that
+    // trembles this fast reads as double vision.
+    this.slide = THREE.MathUtils.damp(this.slide, input.sliding ? 1 : 0, input.sliding ? 12 : 7, step)
     if (this.slide > 0.002) {
-      out.rotation.z += this.slide * 0.05
-      out.rotation.x += this.slide * 0.022
-      out.position.y += Math.sin(this.stride * 9) * 0.004 * this.slide
+      out.rotation.z += this.slide * 0.035
+      out.rotation.x += this.slide * 0.018
     }
 
     // Strafing tips the view a little into the direction of travel.

@@ -43,6 +43,29 @@ assert.equal(weaponRules({ name: 'ak' }).capacity, WEAPON_RULES.ak.capacity * 2)
 setFitted('ak', 'extended-mag', 0)
 assert.equal(weaponRules({ name: 'ak' }).capacity, WEAPON_RULES.ak.capacity * 1.5)
 
+// The add-on magazines are joined to the gun: the extension laps over the magazine's foot along most of its length,
+// and the drum hangs centred under the gun, no bigger than a drum can be.
+for (const id of ['extended-mag', 'drum-mag'] as const) for (const name of ATTACHMENT_INFO[id].guns) {
+  const bare = createMissionGun(name)
+  bare.updateWorldMatrix(true, true)
+  const magazine = new THREE.Box3().setFromObject(bare.userData.parts.magazine)
+  const gun = createMissionGun(name)
+  mountAttachments(gun, name, { [id]: 0 })
+  gun.updateWorldMatrix(true, true)
+  let part: THREE.Object3D | null = null
+  gun.traverse(object => { if (object.name === `Attachment: ${id}`) part = object })
+  assert(part, `${name}: the ${id} is on the gun`)
+  const box = new THREE.Box3().setFromObject(part!), size = box.getSize(new THREE.Vector3())
+  assert(box.intersectsBox(magazine), `${name}: the ${id} touches where the magazine is`)
+  if (id === 'extended-mag') {
+    assert(box.max.y - magazine.min.y >= 0.004, `${name}: the extension laps over the magazine's foot`)
+    assert(size.z >= 0.03, `${name}: the extension is a boot, not a sliver (${size.z.toFixed(3)} m)`)
+  } else {
+    assert(Math.abs((box.min.x + box.max.x) / 2 - (magazine.min.x + magazine.max.x) / 2) < 0.012, `${name}: the drum is centred under the gun`)
+    assert(Math.max(size.y, size.z) <= 0.11 && size.x <= 0.06, `${name}: the drum is drum-sized`)
+  }
+}
+
 // Gun levels: a level every twenty kills, and parts wait for theirs. A part fitted before it is earned stays in the
 // save and comes into use the moment the gun reaches its level.
 assert.deepEqual([0, 19, 20, 99, 100, 100000].map(gunLevel), [1, 1, 2, 5, 6, GUN_LEVEL.max])

@@ -244,6 +244,7 @@ function meet(model: THREE.Object3D, faces: THREE.Mesh[], from: THREE.Vector3, t
 }
 
 export function unmountAttachments(model: THREE.Object3D) {
+  delete model.userData.sightEye
   const stale: THREE.Object3D[] = []
   model.traverse(object => {
     if (object.name === GROUP) stale.push(object)
@@ -278,6 +279,11 @@ export function fittedFromCode(code: unknown, name: WeaponName): Fitted {
   return fitted
 }
 
+/** How far above its foot each sight's dot, ring or tube sits. */
+const SIGHT_EYE = { 'red-dot': 0.018, holo: 0.022, acog: 0.027 } as const
+/** The sight fitted (and unlocked) on this gun, if any: with one, any gun can be aimed. */
+export const sightOn = (name: WeaponName) => ATTACHMENTS.find(id => ATTACHMENT_INFO[id].slot === 'sight' && id in fittedOn(name)) ?? null
+
 export function mountAttachments(model: Gun, name: WeaponName, fitted: Fitted = fittedOn(name)) {
   unmountAttachments(model)
   const ids = ATTACHMENTS.filter(id => id in fitted && ATTACHMENT_INFO[id].guns.includes(name))
@@ -307,6 +313,8 @@ export function mountAttachments(model: Gun, name: WeaponName, fitted: Fitted = 
       const seat = meet(model, faces, new THREE.Vector3(0, bounds.max.y + 0.3, z), new THREE.Vector3(0, -1, 0)) ??
         meet(model, faces, new THREE.Vector3(0.004, bounds.max.y + 0.3, z), new THREE.Vector3(0, -1, 0))
       part.position.set(0, seat ? seat.y : bounds.max.y, z)
+      // Where the eye goes to look through it (weapons.ts lines the view up with this when you aim).
+      model.userData.sightEye = new THREE.Vector3(0, part.position.y + SIGHT_EYE[id], z)
     } else if (id === 'foregrip' || id === 'angled-grip') {
       const z = along(0.7, 0.14, place)
       const seat = meet(model, faces, new THREE.Vector3(0, bounds.min.y - 0.3, z), new THREE.Vector3(0, 1, 0))
@@ -329,24 +337,27 @@ export function mountAttachments(model: Gun, name: WeaponName, fitted: Fitted = 
         for (let i = 0; i < positions.count; i++) corners.push(new THREE.Vector3().fromBufferAttribute(positions, i).applyMatrix4(toLocal))
       })
       if (!corners.length) continue
-      const floor = Math.min(...corners.map(corner => corner.y))
-      const foot = new THREE.Box3().setFromPoints(corners.filter(corner => corner.y < floor + 0.006))
+      const floor = Math.min(...corners.map(corner => corner.y)), roof = Math.max(...corners.map(corner => corner.y))
+      const whole = new THREE.Box3().setFromPoints(corners)
+      // Its foot is the lowest third, not a sliver: a curved or slanted magazine's very bottom is one thin corner,
+      // and a part hung from that corner alone looks like it is floating.
+      const foot = new THREE.Box3().setFromPoints(corners.filter(corner => corner.y < floor + Math.max(0.006, (roof - floor) * 0.3)))
       const size = foot.getSize(new THREE.Vector3())
       if (id === 'drum-mag') {
-        // As wide as it is tall, and a good deal fatter than the magazine it hangs from.
-        // The drum takes the magazine's place: it hangs from where the magazine meets the gun, and the magazine itself is put away.
-        const roof = Math.max(...corners.map(corner => corner.y))
+        // The drum takes the magazine's place: it hangs from where the magazine meets the gun, centred under it,
+        // and the magazine itself is put away. Sized to the gun, within what a drum can be.
         const neck = new THREE.Box3().setFromPoints(corners.filter(corner => corner.y > roof - 0.012))
-        const across = Math.max(0.058, Math.max(size.x, 0.012) * 2.8)
-        part.scale.set(Math.max(0.02, size.x) * 1.5, across, across)
-        part.position.set((neck.min.x + neck.max.x) / 2, roof - across * 0.55, (neck.min.z + neck.max.z) / 2)
+        const across = THREE.MathUtils.clamp(Math.max(size.x, 0.012) * 2.8, 0.07, 0.105)
+        part.scale.set(THREE.MathUtils.clamp(size.x * 1.4, 0.03, 0.055), across, across)
+        part.position.set((whole.min.x + whole.max.x) / 2, roof - across * 0.55, THREE.MathUtils.clamp((neck.min.z + neck.max.z) / 2, whole.min.z, whole.max.z))
         magazine.traverse(object => {
           if ((object instanceof THREE.Mesh || object instanceof THREE.Line) && object.visible) { object.visible = false; object.userData.putAway = true }
         })
       } else {
-        const drop = 0.03
-        part.scale.set(Math.max(0.012, size.x) * 1.1, drop, Math.max(0.016, size.z) * 1.08)
-        part.position.set((foot.min.x + foot.max.x) / 2, floor - drop / 2, (foot.min.z + foot.max.z) / 2)
+        // A boot over the magazine's foot: it reaches up over the last of the magazine, so it is always joined on.
+        const drop = 0.03, lap = Math.min(0.014, (roof - floor) * 0.2)
+        part.scale.set(Math.max(0.012, size.x) * 1.12, drop + lap, Math.max(0.016, size.z) * 1.06)
+        part.position.set((foot.min.x + foot.max.x) / 2, floor - drop / 2 + lap / 2, (foot.min.z + foot.max.z) / 2)
       }
       const own = new THREE.Group()
       own.name = GROUP

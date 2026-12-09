@@ -31,7 +31,7 @@ import { NavGraph, geometryHash, type NavData } from './navgraph'
 import { pickSpawn } from './spawn'
 import { findWallSpots, type WallSpot } from './placement'
 import { newGame, returnSpawns, stepRounds, type RoundState } from './rounds'
-import { BOSS, DIFFICULTY, MAX_ALIVE, PLAYER_HEALTH, POWERUPS, PRICES, STARTING_POINTS, STORM, ZOMBIE_DAMAGE_SCALE, isStormRound, movementMix, zombieHealth, type Difficulty, type PowerupKind } from './rules'
+import { BOSS, DIFFICULTY, MAX_ALIVE, PLAYER_HEALTH, POWERUPS, PRICES, STARTING_POINTS, STORM, ZOMBIE_DAMAGE_SCALE, isStormRound, movementMix, zombieHealth, type Difficulty, type PowerupKind, earlyHitScale } from './rules'
 import { BOX_WEIGHTS, WALL_WEAPONS, ZOMBIE_SLOTS, freshWeapon, pointsForHit, rollBox, spareAmmo, startingPistol, wallOffer, RESERVE_MAGAZINES } from './economy'
 import { MysteryBox, WallBuy } from './stations'
 import { ZombieHud } from './hud'
@@ -558,7 +558,7 @@ export class ZombiesRuntime {
       this.graph = graph
       this.director = new ZombieDirector({ scene: this.scene, world: this.player.world, doors: doors.filter(door => !door.userData.missionLocked), graph, emit: event => this.emit(event),
         damagePlayer: (id, amount, source, knock) => {
-          const n = Math.round(amount * DIFFICULTY[this.difficulty].damage)
+          const n = Math.round(amount * DIFFICULTY[this.difficulty].damage * earlyHitScale(this.rounds.round))
           // Targets are p1 for the host, p2 to p4 for guests 1 to 3.
           const player = Number(id.slice(1)) - 1
           if (player === 0) this.damage(n, 'zombie', source, knock)
@@ -1253,9 +1253,21 @@ export class ZombiesRuntime {
     this.dropPowerup('maxAmmo', at)
     if (!this.hud.reducedMotion) this.zombieHud.flash()
     this.shout('The Last Edition is printed', 6, 'powerup')
-    this.hud.notify('You finished Dead Ink\'s story. Every perk is yours.', 6)
+    this.hud.notify('You finished Dead Ink\'s story. Every perk is yours, and so is The Last Word.', 7)
+    this.giveLastWord()
     this.sting('song')
     this.toastUnlocks(recordQuestComplete())
+  }
+
+  /**
+   * The quest's reward, The Last Word: a machine gun whose every round kills what it hits and goes on through
+   * the four behind, in a skin no other gun has. It takes the place of the gun in hand.
+   */
+  private giveLastWord() {
+    if (this.pvp || this.weapons.slots.some(slot => slot?.wonder)) return
+    const item = freshWeapon(`last-word-${Math.floor(this.state.elapsed * 1000)}`, 'lmg')
+    this.weapons.give({ ...item, wonder: 'lastWord', reserve: 900 })
+    this.zombieHud.announce('The Last Word', 4, 'powerup')
   }
 
   // ---------------------------------------------------------------- co-op
@@ -1539,6 +1551,8 @@ export class ZombiesRuntime {
     if (power && power.state !== w.power) { if (w.power !== 'broken') power.repair(); if (w.power === 'on') power.turnOn() }
     this.shieldOnBench = !!w.shieldOnBench
     w.traps.forEach(([state, timer], i) => { const trap = this.traps[i]; if (trap && trap.state !== state) { trap.state = state; trap.timer = timer } })
+    // The quest was finished while this player was a guest: the reward is theirs too.
+    if (w.quest === 'done' && this.questStep !== 'done' && this.player.hasStarted) this.giveLastWord()
     this.questStep = w.quest as QuestStep
     w.wells.forEach(([awake, souls, taken], i) => {
       const well = this.wells[i]
@@ -1690,7 +1704,9 @@ export class ZombiesRuntime {
         else if (m.w === 'cannon') this.blobs.fire(o, e.clone().sub(o), m.c ?? 0, !!m.pk, true)
         else this.bulletTrails.emit(o, e, ray ? 'pistol' : m.w as WeaponName, undefined, undefined, m.pk ? PACKED_TRACER : ray ? RAY_TRACER : undefined)
         this.audio.play({ kind: ray ? 'shot-raygun' : `shot-${m.w}`, position: o, radius: 55, packed: m.pk })
-        if (this.coop.role === 'host' && m.from !== undefined) this.coop.send({ t: 'fire', o: m.o, e: m.e, w: m.w, pk: m.pk, c: m.c }, { skip: m.from })
+        if (this.coop.role === 'host' && m.from !== undefined) this.coop.send({ t: 'fire', by: m.from, o: m.o, e: m.e, w: m.w, pk: m.pk, c: m.c }, { skip: m.from })
+        // Their stickman's gun kicks and flashes.
+        this.mates.get(this.coop.role === 'host' ? from : m.by ?? 0)?.avatar.fired()
         break
       }
       case 'soul': {
@@ -2557,7 +2573,7 @@ export class ZombiesRuntime {
   private shot(shot: Shot) {
     if (!this.isActive() || !this.director) return
     // One burst per trigger pull, not one per shotgun pellet.
-    if (!shot.pelletIndex) { this.shotsFired++; this.pullHit = false }
+    if (!shot.pelletIndex) { this.shotsFired++; this.pullHit = false; if (this.thirdPerson.outside) this.selfAvatar?.fired() }
     if (!shot.pelletIndex) this.sparks.emit(shot.origin, shot.direction, this.weapons.current?.special ? 2 : 4)
     const surface = this.player.world.raySurface(shot.origin, shot.direction, shot.range)
     const distance = surface?.distance ?? shot.range
@@ -2567,7 +2583,7 @@ export class ZombiesRuntime {
     // Teammates see the tracer and hear the gun (a guest's goes through the host to the others).
     if (this.paired && !shot.pelletIndex) {
       const end = shot.origin.clone().addScaledVector(shot.direction, Math.min(distance, 60))
-      this.coop.send({ t: 'fire', o: vec(shot.origin), e: vec(end), w: held?.special === 'rayGun' ? 'raygun' : shot.weapon ?? held?.name ?? 'pistol',
+      this.coop.send({ t: 'fire', by: this.coop.id, o: vec(shot.origin), e: vec(end), w: held?.special === 'rayGun' ? 'raygun' : shot.weapon ?? held?.name ?? 'pistol',
         pk: held?.packed ? held.packLevel ?? 1 : 0, ...(held?.special === 'inkCannon' ? { c: Math.round((shot.charge ?? 0) * 100) / 100 } : {}) })
     }
     // The Ink Cannon: a blob of ink lobbed in an arc; it bursts where it lands (ink-cannon.ts).
@@ -2593,7 +2609,7 @@ export class ZombiesRuntime {
         this.audio.play({ kind: 'hit-confirm' })
       }
       const end = struck?.point ?? shot.origin.clone().addScaledVector(shot.direction, distance)
-      this.bulletTrails.emit(shot.origin, end, shot.weapon, undefined, !struck && surface ? () => {
+      this.bulletTrails.emit(this.trailStart(shot.origin), end, shot.weapon, undefined, !struck && surface ? () => {
         this.audio.play({ kind: 'impact', position: end, radius: 18 })
         this.impacts.emit(end, shot.direction, surface, shot.weapon)
       } : undefined)
@@ -2601,7 +2617,8 @@ export class ZombiesRuntime {
     }
     if (this.isGuest) {
       // The host has the real zombies: it works the shot out and sends back hits and points.
-      this.coop.send({ t: 'shot', o: vec(shot.origin), d: vec(shot.direction), range: shot.range, damage: shot.damage, weapon: shot.weapon ?? held?.name ?? 'pistol',
+      // A guest's Last Word kills as surely: the host has the zombies, so the shot carries the force for it.
+      this.coop.send({ t: 'shot', o: vec(shot.origin), d: vec(shot.direction), range: shot.range, damage: shot.damage * (held?.wonder ? 1000 : 1), weapon: shot.weapon ?? held?.name ?? 'pistol',
         scale, pierce: held ? pierceOf(held) : 1, pellet: shot.pelletIndex })
       if (explosive) {
         const body = this.director.aimDistance(shot.origin, shot.direction, distance)
@@ -2609,7 +2626,7 @@ export class ZombiesRuntime {
       }
       return
     }
-    const struck = this.director.hitAll(shot, distance, scale, !!this.timers.instaKill, held ? pierceOf(held) : 1)
+    const struck = this.director.hitAll(shot, distance, scale, !!this.timers.instaKill || !!held?.wonder, held ? pierceOf(held) : 1)
     if (struck.length && !this.pullHit) { this.shotsHit++; this.pullHit = true }
     const hit = struck[0] ?? null
     for (const each of struck) {
@@ -2624,8 +2641,14 @@ export class ZombiesRuntime {
       this.impacts.emit(end, shot.direction, surface, shot.weapon)
     } : undefined
     // An upgraded gun's rounds fly red, as Pack-a-Punched rounds glow in Call of Duty.
-    this.bulletTrails.emit(shot.origin, end, shot.weapon, undefined, impact, held?.packed ? PACKED_TRACER : undefined)
+    this.bulletTrails.emit(this.trailStart(shot.origin), end, shot.weapon, undefined, impact, held?.packed ? PACKED_TRACER : undefined)
     if (explosive && (hit || surface)) this.roundBurst(end, shot.direction, explosive)
+  }
+
+  /** Where a shot's trail is drawn from: your eyes, or in third person the gun your body is holding. */
+  private trailStart(origin: THREE.Vector3) {
+    const actor = this.thirdPerson.outside ? this.selfAvatar?.actor : null
+    return actor && actor.gun.visible ? actor.muzzle() : origin
   }
 
   /** A Deadline round goes off where it struck: a small splash that gibs and cripples, and stings you close up. */
@@ -3368,7 +3391,7 @@ export class ZombiesRuntime {
       this.blockByZombies()
       // One swipe from going down, the whole screen goes red, as in Call of Duty; otherwise the ink creeps
       // in with the health you have left.
-      const oneHit = this.state.phase === 'active' && this.state.health > 0 && this.state.health <= PLAYER_HEALTH.zombieHit * DIFFICULTY[this.difficulty].damage
+      const oneHit = this.state.phase === 'active' && this.state.health > 0 && this.state.health <= PLAYER_HEALTH.zombieHit * DIFFICULTY[this.difficulty].damage * earlyHitScale(this.rounds.round)
       this.lowHealth.update(this.player.playing ? dt : 0, this.state.phase !== 'active' ? 1 : oneHit ? Math.min(0.06, this.state.health / this.maxHealth()) : this.state.health / this.maxHealth())
       if (oneHit !== (document.body.dataset.deadInkOneHit === 'true')) {
         if (oneHit) document.body.dataset.deadInkOneHit = 'true'; else delete document.body.dataset.deadInkOneHit

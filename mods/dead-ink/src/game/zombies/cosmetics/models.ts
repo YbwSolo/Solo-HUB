@@ -360,13 +360,15 @@ export const buildCharm = (id: CharmId) => charm(id)
 
 // ---------------------------------------------------------------- camos
 
-const CAMO_CODE: Record<CamoId, number> = { stripes: 0, woodland: 1, digital: 2, obsidian: 3, gold: 4,
+/** The Last Word's own skin (the quest's reward): never in the Armory, only on that gun. */
+export type GunSkin = CamoId | 'last-word'
+const CAMO_CODE: Record<GunSkin, number> = { 'last-word': 25, stripes: 0, woodland: 1, digital: 2, obsidian: 3, gold: 4,
   crosshatch: 5, blueprint: 6, 'red-ink': 7, 'black-gold': 8, diamond: 9, nebula: 10,
   'ink-wash': 11, newsprint: 12, topo: 13, 'love-letter': 14, circuit: 15, molten: 16,
   tide: 17, static: 18, ember: 19, aurora: 20, toxic: 21, storm: 22, holo: 23, plasma: 24 }
 /** Camos that move: their shared clock runs while one is drawn. */
-const ANIMATED_CAMOS: readonly CamoId[] = ['diamond', 'nebula', 'circuit', 'molten', 'tide', 'static', 'ember', 'aurora', 'toxic', 'storm', 'holo', 'plasma']
-const camoMaterials = new Map<CamoId, THREE.MeshBasicMaterial>()
+const ANIMATED_CAMOS: readonly GunSkin[] = ['last-word', 'diamond', 'nebula', 'circuit', 'molten', 'tide', 'static', 'ember', 'aurora', 'toxic', 'storm', 'holo', 'plasma']
+const camoMaterials = new Map<GunSkin, THREE.MeshBasicMaterial>()
 /**
  * Seconds for the animated camos (Diamond's glints), shared by every copy. Advanced as the material draws,
  * so it costs nothing while no Diamond gun is on screen; held still under reduced motion.
@@ -378,7 +380,7 @@ const reducedMotion = () => typeof document !== 'undefined' && document.body?.da
  * A camo replaces a gun's paper faces. Batched gun faces carry no UVs, so the pattern is projected from
  * gun-space position on the three axes (like the pen hatching) and never stretches along a barrel.
  */
-export function camoMaterial(id: CamoId) {
+export function camoMaterial(id: GunSkin) {
   const cached = camoMaterials.get(id)
   if (cached) return cached
   const material = metal.clone()
@@ -543,6 +545,18 @@ export function camoMaterial(id: CamoId) {
             vec3 crust = vec3(0.025, 0.018, 0.016) + vec3(0.05, 0.035, 0.03) * camoNoise(p * 70.0);
             vec3 hot = mix(vec3(0.85, 0.22, 0.02), camoGold * 1.35, smoothstep(0.35, 0.75, n));
             return mix(crust, hot, lava) + hot * 0.12 * pow(n, 3.0);
+          #elif CAMO == 25
+            // The Last Word: black glass with gold fire racing through its veins, a white-hot pulse running down
+            // the barrel with a pink one on its heels, and sparks of every colour where the veins cross.
+            float t = camoTime;
+            float vein = abs(camoFbm(p * 22.0 + vec2(t * 0.5, -t * 0.3)) - 0.5);
+            float cross = abs(camoFbm(p * 31.0 - vec2(t * 0.4, t * 0.6) + 5.0) - 0.5);
+            float fire = 1.0 - smoothstep(0.01, 0.07, vein);
+            vec3 c = vec3(0.008, 0.006, 0.014) + camoGold * 1.45 * fire;
+            float run = p.x * 14.0 - t * 5.0;
+            c += vec3(1.0, 0.95, 0.8) * pow(max(0.0, sin(run)), 12.0) * 0.85 + vec3(0.95, 0.2, 0.6) * pow(max(0.0, sin(run + 1.0)), 12.0) * 0.5;
+            float spark = fire * (1.0 - smoothstep(0.01, 0.05, cross));
+            return c + (0.5 + 0.5 * cos(6.2831 * (camoHash(floor(p / 0.01)) + t * 0.3 + vec3(0.0, 0.33, 0.67)))) * spark * 1.6;
           #elif CAMO == 17
             // High Tide: a deep blue swell rolling along the gun, with foam breaking on each crest.
             float t = camoTime * 0.5;
@@ -702,7 +716,7 @@ export function animateCosmetics(seconds: number, models: readonly (THREE.Object
 }
 
 /** Paint a gun's paper faces with a camo. Returns false when the gun has no plain paper to paint. */
-export function applyCamo(model: THREE.Object3D, id: CamoId) {
+export function applyCamo(model: THREE.Object3D, id: GunSkin) {
   const camo = camoMaterial(id)
   let painted = false
   model.traverse(object => {

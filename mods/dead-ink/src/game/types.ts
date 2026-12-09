@@ -7,7 +7,7 @@ export type Vec3 = [number, number, number]
  * and `cannon` (the Ink Cannon, a wonder weapon from the Mystery Box); the hostage mission's guards never carry those.
  */
 export type WeaponName = 'pistol' | 'ak' | 'smg' | 'shotgun' | 'sniper' | 'magnum' | 'lmg' | 'rocket' | 'burst' | 'pdw' | 'lever' | 'cannon'
-export type WeaponItem = { id: string; name: WeaponName; magazine: number; reserve: number; position?: Vec3; rarity?: import('./loot').Rarity; special?: 'deathMachine' | 'rayGun' | 'inkCannon'; packed?: boolean; packLevel?: number; suppressed?: boolean }
+export type WeaponItem = { id: string; name: WeaponName; magazine: number; reserve: number; position?: Vec3; rarity?: import('./loot').Rarity; special?: 'deathMachine' | 'rayGun' | 'inkCannon'; /** Dead Ink's quest reward, The Last Word: every round kills, and it wears a skin of its own. */ wonder?: 'lastWord'; packed?: boolean; packLevel?: number; suppressed?: boolean }
 export type SoundEvent = { kind: string; position?: THREE.Vector3; source?: THREE.Vector3; intensity?: number; radius?: number; text?: string; voice?: string; speaker?: number; weapon?: WeaponName; zone?: import('./hit-reactions').HitZone; volume?: number; packed?: number; duration?: number }
 export type EmitSound = (event: SoundEvent) => void
 /** What a hostage-mission guard can carry: never Dead Ink's own guns (the Ink Rocket, the Ink Cannon and the later wall guns). */

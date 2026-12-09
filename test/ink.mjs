@@ -97,6 +97,17 @@ try {
   await ink.keyboard.press("KeyH");
   check(await until(() => !window.__deadInk.mission.thirdPerson.outside && window.__deadInk.mission.weapons.root.visible), "H again returns to first person");
 
+  // The quest's reward: The Last Word takes the gun in hand, wears its own skin, and a sight lets a pistol aim.
+  const word = await ink.evaluate(() => {
+    const m = window.__deadInk.mission;
+    const before = m.weapons.canAim;
+    m.giveLastWord(); m.giveLastWord();
+    return { pistolAims: before, wonders: m.weapons.slots.filter((s) => s?.wonder).length, worn: m.weapons.worn?.camo, name: [...document.querySelectorAll("*")].some((n) => n.children.length === 0 && n.textContent === "The Last Word") };
+  });
+  check(word.pistolAims, "a pistol with a red dot fitted can be aimed");
+  check(word.wonders === 1 && word.worn === "last-word", "finishing the quest hands over The Last Word, once");
+  check(word.name, "and the hotbar names it");
+
   // Gun game, alone: each kill hands you the next gun on the ladder, and the last one wins the match.
   const ladder = await ink.evaluate(() => {
     const m = window.__deadInk.mission, seen = [];

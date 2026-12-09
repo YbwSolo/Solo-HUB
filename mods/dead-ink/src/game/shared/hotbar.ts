@@ -50,7 +50,7 @@ export class Hotbar {
       const icon = cell.querySelector<HTMLElement>('.hud-slot-icon-slot')!
       icon.innerHTML = item?.special ? ICONS[item.special] ?? '' : ''
       icon.style.setProperty('--cannon-ink', item?.packed ? '#d4332a' : '#3b2bd6')
-      name.textContent = item ? item.special === 'deathMachine' ? 'Death Machine' : item.special === 'rayGun' ? item.packed ? 'Ink Ray X2' : 'Ink Ray'
+      name.textContent = item ? item.wonder ? 'The Last Word' : item.special === 'deathMachine' ? 'Death Machine' : item.special === 'rayGun' ? item.packed ? 'Ink Ray X2' : 'Ink Ray'
         : item.special === 'inkCannon' ? item.packed ? PACKED_NAMES.cannon : 'Ink Cannon'
         : `${mythic ? 'Mythic ' : ''}${item.packed ? PACKED_NAMES[item.name] : SHORT[item.name]}` : ''
       name.style.backgroundImage = mythic ? MYTHIC_TEXT : ''

@@ -64,7 +64,7 @@ export type CoopMessage =
   | { t: 'boom'; p: [number, number, number]; r: number; k?: BlastKind }
   | { t: 'soul'; p: [number, number, number]; i: number }
   /** A teammate fired: the tracer from `o` to `e`, the gun (`raygun` for the Ink Ray) and its Pack-a-Punch level, to see and hear. */
-  | { t: 'fire'; o: [number, number, number]; e: [number, number, number]; w: string; pk?: number; /** The Ink Cannon's charge, 0 to 1. */ c?: number }
+  | { t: 'fire'; /** Who fired (the host fills it in when passing a guest's shot on). */ by?: number; o: [number, number, number]; e: [number, number, number]; w: string; pk?: number; /** The Ink Cannon's charge, 0 to 1. */ c?: number }
   | { t: 'gameover' }
   | { t: 'start' }
   // Player against player (pvp.ts). A hit goes from the shooter to the one hit (through the host); a death is

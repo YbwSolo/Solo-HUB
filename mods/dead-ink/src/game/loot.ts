@@ -77,6 +77,8 @@ export const PACKED = { damage: [2, 3.2, 4.8] } as const
  */
 export function pierceOf(item: { name: WeaponName; special?: string; packLevel?: number; packed?: boolean }) {
   if (item.special === 'deathMachine') return 2
+  // The Last Word goes through a whole line of them.
+  if ((item as { wonder?: string }).wonder) return 5
   const level = item.packLevel ?? (item.packed ? 1 : 0)
   // The Deadline's rounds are explosive: each bursts in the first body it strikes (Mustang & Sally).
   if (item.name === 'magnum' && level > 0) return 1

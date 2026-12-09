@@ -1,8 +1,6 @@
 import * as THREE from 'three'
 import { EnemyActor } from '../actors'
 import { HOSTAGE_INK } from '../hostage-actor'
-import { createMissionGun } from '../weapon-models'
-import { disposeGun } from '../../lab/weapons/models'
 import { PartnerPoses } from '../zombies/partner-poses'
 import { applyCamo } from '../zombies/cosmetics/models'
 import { CAMOS, type CamoId } from '../zombies/cosmetics/catalogue'
@@ -182,12 +180,13 @@ export class PartnerAvatar {
   private goal = new THREE.Vector3()
   private yaw = 0
   private look = ''
+  /** They have a gun in hand (the poses put it away while they are down and bring it back). */
+  private armed = false
   private lean = 0
   private low = 0
   private side = new THREE.Vector3()
   /** Your own body, for the third-person view: it is exactly where you are, with no easing behind. */
   local = false
-  private gun: ReturnType<typeof createMissionGun> | null = null
   private loading: Promise<void> | null = null
   /** Going down, last stand, crawling, getting up, reviving, bled out (partner-poses.ts). */
   readonly poses = new PartnerPoses()
@@ -204,6 +203,8 @@ export class PartnerAvatar {
       body.color.setHex(this.color)
       actor.root.visible = false
       actor.gun.visible = false
+      actor.holdAim = true
+      this.look = ''
       this.scene.add(actor.root)
     })
     return this.loading
@@ -236,14 +237,14 @@ export class PartnerAvatar {
     if (look !== this.look) { this.look = look; this.swapGun(state.w, state) }
     actor.root.position.copy(this.feet)
     // Down, getting up, reviving or bled out: partner-poses.ts owns the stickman until they stand again.
-    if (this.poses.update(dt, actor, state, this.yaw, this.gun)) { this.lean = this.low = 0; return }
+    if (this.poses.update(dt, actor, state, this.yaw, this.armed ? actor.gun : null)) { this.lean = this.low = 0; return }
     this.lean = THREE.MathUtils.damp(this.lean, THREE.MathUtils.clamp(Number(state.ln) || 0, -1, 1), 10, dt)
     this.low = THREE.MathUtils.damp(this.low, state.cr === 2 ? 2 : state.cr ? 1 : 0, 11, dt)
     // A lean tips the whole body over toward that side and carries it across, as the player's own eye moves.
     actor.root.rotation.set(0, this.yaw, this.lean * 0.3, 'YXZ')
     actor.root.position.addScaledVector(this.side.set(Math.cos(state.yaw), 0, -Math.sin(state.yaw)), this.lean * 0.3)
     const aim = this.feet.clone().add(new THREE.Vector3(-Math.sin(state.yaw) * Math.cos(state.pitch), 1.5 + Math.sin(state.pitch), -Math.cos(state.yaw) * Math.cos(state.pitch)).multiplyScalar(1).setLength(10)).setY(this.feet.y + 1.5 + Math.sin(state.pitch) * 10)
-    actor.update(dt, state.mv ? 'patrol' : 'combat', !!state.mv, state.mv ? undefined : aim, state.mv ? 3.2 : 0)
+    actor.update(dt, 'combat', !!state.mv, aim, state.mv ? 3.2 : 0)
     this.stoop(actor)
   }
 
@@ -289,24 +290,25 @@ export class PartnerAvatar {
     if (!on) { this.bent.clear(); this.sunk = null }
   }
 
-  /** Put their gun in the stickman's hand, where the guard's gun sits. */
+  /** Their gun in the stickman's hands, held as that gun is held, with their camo and attachments on it. */
   private swapGun(name: WeaponName | null, state?: PlayerState) {
     const actor = this.actor!
-    if (this.gun) { this.gun.removeFromParent(); disposeGun(this.gun); this.gun = null }
-    if (!name) return
-    this.gun = createMissionGun(name)
-    // Their camo and their attachments, as they fitted them (only ones that exist: this comes from another player).
-    if (state?.cm && (CAMOS as readonly string[]).includes(state.cm)) applyCamo(this.gun, state.cm as CamoId)
+    this.armed = !!name
+    if (!name) { actor.gun.visible = false; return }
+    const gun = actor.setWeapon(name)
+    gun.visible = true
+    // Only camos and parts that exist: this comes from another player.
+    if (state?.cm === 'last-word') applyCamo(gun, 'last-word')
+    else if (state?.cm && (CAMOS as readonly string[]).includes(state.cm)) applyCamo(gun, state.cm as CamoId)
     const fitted = fittedFromCode(state?.fit, name)
-    if (Object.keys(fitted).length) mountAttachments(this.gun, name, fitted)
-    this.gun.position.copy(actor.gun.position)
-    this.gun.quaternion.copy(actor.gun.quaternion)
-    actor.gun.parent?.add(this.gun)
+    if (Object.keys(fitted).length) mountAttachments(gun, name, fitted)
   }
+
+  /** They fired: the gun kicks in their hands and flashes. */
+  fired() { this.actor?.shoot() }
 
   dispose() {
     this.poses.dispose()
-    if (this.gun) disposeGun(this.gun)
     this.actor?.root.removeFromParent()
     this.actor?.dispose()
     this.actor = null
