@@ -434,6 +434,21 @@ export class MissionAudio {
    * pulsed by its wheels under a thin cable whine that climbs as it gathers speed, and a thump and clank
    * as you land. The rider's own sound, so it is not placed in the world.
    */
+  /** A slide: cloth and boot leather dragged over the floor, loud at first and fading as the slide runs out. */
+  private slide() {
+    const context = this.context!, noise = this.noise
+    if (!noise) return
+    const t = context.currentTime, length = 0.75
+    const { gain } = this.output({ kind: 'slide' })
+    const scrape = context.createBufferSource(), band = context.createBiquadFilter()
+    scrape.buffer = noise; scrape.loop = true
+    band.type = 'bandpass'; band.Q.value = 0.9
+    band.frequency.setValueAtTime(2600, t); band.frequency.exponentialRampToValueAtTime(700, t + length)
+    gain.gain.setValueAtTime(0.0001, t); gain.gain.exponentialRampToValueAtTime(0.32, t + 0.04); gain.gain.exponentialRampToValueAtTime(0.0001, t + length)
+    scrape.connect(band).connect(gain)
+    this.track(scrape, [band, gain]); scrape.start(t); scrape.stop(t + length + 0.02)
+  }
+
   private zipline(seconds: number) {
     const context = this.context!, noise = this.noise
     if (!noise) return
@@ -496,6 +511,7 @@ export class MissionAudio {
     }
     if (event.kind === 'horn' && this.alarmSource) return
     if (event.kind === 'zipline') { if (this.sources.size < SOURCE_LIMIT) this.zipline(event.duration ?? 3); return }
+    if (event.kind === 'slide') { if (this.sources.size < SOURCE_LIMIT) this.slide(); return }
     const distance = event.kind === 'bullet-hit' ? 0 : event.position?.distanceTo(this.listenerPosition) ?? 0
     if (distance > (event.radius ?? 60)) return
     if (event.kind === 'enemy-bullet-whiz' || event.kind === 'bullet-hit') {

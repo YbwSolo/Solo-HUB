@@ -65,6 +65,8 @@ const mission = !missionWorld ? null : zombies
   // A co-op invite carries the host's world seed, so both players' stations stand in the same places.
   ? new ZombiesRuntime(scene, camera, player, missionWorld, invalidate, Number(new URLSearchParams(location.search).get('seed')) || undefined)
   : new MissionRuntime(scene, camera, player, missionWorld, invalidate)
+// ?probe hands the running game to the page, for Solo Hub's automated checks (test/ink.mjs in the hub).
+if (new URLSearchParams(location.search).has('probe')) Object.assign(window, { __deadInk: { mission, player, camera, scene } })
 // Xbox and PlayStation controllers, laid out as Call of Duty's (src/player/gamepad.ts).
 const gamepad = new GamepadInput(padBindings(canvas, player, mission, zombies))
 gamepad.start()

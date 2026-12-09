@@ -18,6 +18,8 @@ export type ViewFeelInput = {
   sprinting: boolean
   aiming: boolean
   reducedMotion: boolean
+  /** In a slide: the view tips back and rolls a little, and shakes with the floor. */
+  sliding?: boolean
 }
 
 const LEAN_ROLL = 0.17
@@ -31,6 +33,7 @@ export class ViewFeel {
   private dipVelocity = 0
   private wasGrounded = true
   private fallSpeed = 0
+  private slide = 0
 
   /** Write this frame's view movement into `out` (see PlayerHitReactions.feel). */
   update(dt: number, input: ViewFeelInput, out: { position: THREE.Vector3; rotation: THREE.Vector3 }) {
@@ -53,6 +56,14 @@ export class ViewFeel {
     out.rotation.z += Math.cos(this.stride) * 0.0045 * size
     out.rotation.x += Math.sin(this.stride * 2 + 0.6) * 0.0022 * size
 
+    // A slide: lean back into it and roll to one side, with the floor's rumble under you.
+    this.slide = THREE.MathUtils.damp(this.slide, input.sliding ? 1 : 0, input.sliding ? 14 : 7, step)
+    if (this.slide > 0.002) {
+      out.rotation.z += this.slide * 0.05
+      out.rotation.x += this.slide * 0.022
+      out.position.y += Math.sin(this.stride * 9) * 0.004 * this.slide
+    }
+
     // Strafing tips the view a little into the direction of travel.
     this.roll = THREE.MathUtils.damp(this.roll, THREE.MathUtils.clamp(input.strafe / WALK_SPEED, -1.4, 1.4) * -0.022 * calm, 9, step)
     out.rotation.z += this.roll
@@ -71,5 +82,8 @@ export class ViewFeel {
     out.rotation.x += this.dip * 0.5
   }
 
-  reset() { this.stride = this.amount = this.roll = this.dip = this.dipVelocity = this.fallSpeed = 0; this.wasGrounded = true }
+  /** How far into a slide the view is, 0 to 1 (for the wider view a slide gets). */
+  get slideAmount() { return this.slide }
+
+  reset() { this.stride = this.amount = this.roll = this.dip = this.dipVelocity = this.fallSpeed = this.slide = 0; this.wasGrounded = true }
 }

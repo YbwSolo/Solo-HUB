@@ -146,6 +146,31 @@ Object.assign(CAMOS, {
   molten: `<defs><clipPath id="camo-m"><rect x="4" y="8" width="40" height="32" rx="3"/></clipPath></defs><g clip-path="url(#camo-m)"><rect x="4" y="8" width="40" height="32" fill="#0b0807"/>
     <path d="M4 20c6 2 8-4 14-2s6 8 12 6 8-8 14-6M12 40c2-6 8-6 10-12M30 8c-2 6 2 10 0 16" fill="none" stroke="#e8761b" stroke-width="3" stroke-linecap="round"/>
     <path d="M4 20c6 2 8-4 14-2s6 8 12 6 8-8 14-6M12 40c2-6 8-6 10-12M30 8c-2 6 2 10 0 16" fill="none" stroke="${GOLD}" stroke-width="1.2" stroke-linecap="round" class="camo-glint"/></g>`,
+  tide: `<rect x="4" y="8" width="40" height="32" rx="3" fill="#052a55"/>
+    <path d="M4 18c5-4 8 4 13 0s8 4 13 0 9 4 14 0M4 28c5-4 8 4 13 0s8 4 13 0 9 4 14 0M4 36c5-3 8 3 13 0s8 3 13 0 9 3 14 0" fill="none" stroke="#1c7fc4" stroke-width="3"/>
+    <path d="M4 18c5-4 8 4 13 0s8 4 13 0 9 4 14 0M4 28c5-4 8 4 13 0s8 4 13 0 9 4 14 0" fill="none" stroke="#eaf8ff" stroke-width="1" class="camo-glint"/>`,
+  static: `<rect x="4" y="8" width="40" height="32" rx="3" fill="#777"/>
+    <g fill="#1c1c1c"><rect x="6" y="10" width="4" height="2"/><rect x="14" y="13" width="6" height="2"/><rect x="26" y="11" width="3" height="2"/><rect x="34" y="14" width="7" height="2"/><rect x="8" y="19" width="5" height="2"/><rect x="20" y="20" width="4" height="2"/><rect x="30" y="18" width="6" height="2"/><rect x="12" y="31" width="7" height="2"/><rect x="24" y="33" width="4" height="2"/><rect x="33" y="30" width="6" height="2"/><rect x="7" y="36" width="5" height="2"/></g>
+    <g fill="#e8e8e8"><rect x="10" y="16" width="3" height="2"/><rect x="22" y="15" width="5" height="2"/><rect x="36" y="21" width="4" height="2"/><rect x="18" y="35" width="4" height="2"/></g>
+    <rect x="4" y="24" width="40" height="4" fill="#14f2d9" class="camo-glint"/><rect x="14" y="27" width="30" height="2" fill="#ff1480"/>`,
+  ember: `<rect x="4" y="8" width="40" height="32" rx="3" fill="#0d0a09"/>
+    <path d="M6 34c6-6 12 2 18-4s10 0 18-6" fill="none" stroke="#b9300a" stroke-width="5" stroke-linecap="round" opacity="0.85"/>
+    <g class="camo-glint" fill="#ffa62b"><circle cx="12" cy="24" r="1.6"/><circle cx="20" cy="15" r="1.3"/><circle cx="29" cy="22" r="1.7"/><circle cx="36" cy="13" r="1.2"/><circle cx="25" cy="31" r="1.4"/></g>`,
+  aurora: `<rect x="4" y="8" width="40" height="32" rx="3" fill="#03061a"/>
+    <path d="M6 34c4-14 8-4 12-18s8 2 12-6 8 6 12-2" fill="none" stroke="#1ef08a" stroke-width="6" stroke-linecap="round" opacity="0.8" class="camo-glint"/>
+    <path d="M8 38c4-10 9-2 13-12s9 0 13-8" fill="none" stroke="#8a3ff0" stroke-width="3" stroke-linecap="round" opacity="0.8"/>
+    <g fill="#fff"><circle cx="10" cy="13" r="0.9"/><circle cx="38" cy="30" r="0.9"/><circle cx="33" cy="36" r="0.8"/></g>`,
+  toxic: `<rect x="4" y="8" width="40" height="32" rx="3" fill="#020705"/>
+    <g fill="#2dff6a" class="camo-glint"><path d="M10 8h3v14a2.6 2.6 0 1 1-3 0z"/><path d="M20 8h2v22a2.4 2.4 0 1 1-2 0z"/><path d="M29 8h3v9a2.6 2.6 0 1 1-3 0z"/><path d="M38 8h2v18a2.4 2.4 0 1 1-2 0z"/></g>`,
+  storm: `<rect x="4" y="8" width="40" height="32" rx="3" fill="#10131f"/>
+    <path d="M4 16c6-4 10 2 16-2s12 4 24-2v10c-8 6-16-2-24 2s-10-2-16 2z" fill="#3a3f55"/>
+    <path d="M27 9l-6 13h6l-5 17 12-20h-7l5-10z" fill="#dbe8ff" stroke="#8fb0ff" stroke-width="0.8" class="camo-glint"/>`,
+  holo: `<defs><linearGradient id="camo-h" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#ff7ad9"/><stop offset="0.35" stop-color="#ffe66b"/><stop offset="0.65" stop-color="#6bffd0"/><stop offset="1" stop-color="#7a9bff"/></linearGradient></defs>
+    <rect x="4" y="8" width="40" height="32" rx="3" fill="url(#camo-h)"/>
+    <path d="M4 24l10-10 10 10 10-10 10 10M4 24l10 10 10-10 10 10 10-10M14 8v32M24 8v32M34 8v32" fill="none" stroke="#fff" stroke-width="0.9" opacity="0.75" class="camo-glint"/>`,
+  plasma: `<rect x="4" y="8" width="40" height="32" rx="3" fill="#12003f"/>
+    <path d="M4 30c8-10 12 6 20-4s12 4 20-8" fill="none" stroke="#12d9ff" stroke-width="7" stroke-linecap="round" opacity="0.85"/>
+    <path d="M4 20c8-8 12 6 20-2s12 2 20-6M4 37c8-8 14 4 22-3s10 1 18-5" fill="none" stroke="#ff40cc" stroke-width="1.6" stroke-linecap="round" class="camo-glint"/>`,
 })
 
 /** Glove icons: a mitten and cuff in the glove's colours, 48 x 48. */

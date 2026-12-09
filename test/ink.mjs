@@ -1,0 +1,106 @@
+// Dead Ink, played from the hub: crouch, slide, lean, the third-person view and what co-op teammates are told.
+// Run with: xvfb-run -a -s "-screen 0 1400x950x24" node test/ink.mjs
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
+import { _electron as electron } from "playwright-core";
+
+const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
+const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "solohub-ink-"));
+const app = await electron.launch({ args: [root, "--no-sandbox"], env: { ...process.env, SOLO_USER_DATA: path.join(tmp, "data"), SOLO_GAMES_DIR: path.join(tmp, "games"), SOLO_CATALOG_URL: "http://127.0.0.1:9/" } });
+let failed = false;
+const check = (ok, what) => { console.log(ok ? "ok  " : "FAIL", what); if (!ok) failed = true; };
+try {
+  const page = await app.firstWindow();
+  await page.waitForSelector("#firstName");
+  await page.keyboard.type("Tester");
+  await page.keyboard.press("Enter");
+  await page.waitForFunction(() => document.querySelector("#modal").hidden);
+  await page.click('#dock [data-view="games"]');
+  const [ink] = await Promise.all([app.waitForEvent("window"), page.click('.card[data-key="builtin:dead-ink"] .btn.primary')]);
+  await ink.waitForSelector("#walk-start", { state: "attached", timeout: 60000 });
+  // The same page with the probe on, and a pistol dressed with parts.
+  await ink.evaluate(() => {
+    localStorage.setItem("dead-ink-attachments", JSON.stringify({ pistol: { holo: 0.4, suppressor: 0, laser: 0 } }));
+    localStorage.setItem("dead-ink-third-person", "0");
+    location.href = location.href.replace(/\?.*$/, "") + "?mode=zombies&probe=1";
+  });
+  await ink.waitForFunction(() => !!window.__deadInk, null, { timeout: 60000 });
+  await ink.waitForSelector("#walk-start", { state: "attached", timeout: 60000 });
+  await ink.waitForTimeout(2500);
+  await ink.click("#walk-start");
+  await ink.waitForFunction(() => window.__deadInk.player.playing, null, { timeout: 15000 });
+  await ink.click("#world").catch(() => {});
+
+  const read = () => ink.evaluate(() => {
+    const d = window.__deadInk, p = d.player, b = p.body;
+    return { crouch: p.crouch, crouched: p.crouched, sliding: p.sliding, sprinting: p.sprinting, lean: p.lean, speed: Math.hypot(b.velocity.x, b.velocity.z), state: d.mission.myState() };
+  });
+  const until = (test, timeout = 15000) => ink.waitForFunction(test, null, { timeout }).then(() => true, () => false);
+
+  let now = await read();
+  check(now.crouch === 0 && !now.crouched && !now.state.cr && !now.state.ln, "standing: no crouch, no lean, nothing sent about either");
+  check(now.state.fit === "holo:0.4,suppressor:0,laser:0", `teammates are told the pistol's parts (${now.state.fit})`);
+
+  await ink.keyboard.down("KeyC");
+  check(await until(() => window.__deadInk.player.crouch > 0.9), "C crouches: the eye comes down");
+  now = await read();
+  check(now.state.cr === 1, "a crouch is sent to teammates");
+  await ink.keyboard.down("KeyW");
+  await ink.waitForTimeout(1500);
+  now = await read();
+  check(now.speed > 1 && now.speed < 3, `crouched walking is slow (${now.speed.toFixed(1)} m/s)`);
+  await ink.keyboard.up("KeyC");
+  check(await until(() => window.__deadInk.player.crouch < 0.05), "letting go stands back up");
+
+  await ink.keyboard.down("ShiftLeft");
+  check(await until(() => window.__deadInk.player.sprinting && Math.hypot(window.__deadInk.player.body.velocity.x, window.__deadInk.player.body.velocity.z) > 5), "sprinting");
+  await ink.keyboard.down("KeyC");
+  check(await until(() => window.__deadInk.player.sliding, 4000), "C at a sprint starts a slide");
+  const peak = await ink.evaluate(() => new Promise((resolve) => {
+    let best = 0, sent = 0; const p = window.__deadInk.player, started = performance.now();
+    const tick = () => { best = Math.max(best, Math.hypot(p.body.velocity.x, p.body.velocity.z)); if (p.sliding) sent = window.__deadInk.mission.myState().cr; if (p.sliding && performance.now() - started < 30000) requestAnimationFrame(tick); else resolve({ best, sent, ended: !p.sliding }); };
+    tick();
+  }));
+  check(peak.best > 7.6, `a slide is faster than a sprint (${peak.best.toFixed(1)} m/s)`);
+  check(peak.sent === 2, "a slide is sent to teammates");
+  check(peak.ended, "the slide ends by itself");
+  for (const key of ["KeyC", "ShiftLeft", "KeyW"]) await ink.keyboard.up(key);
+  await until(() => window.__deadInk.player.crouch < 0.05 && Math.hypot(window.__deadInk.player.body.velocity.x, window.__deadInk.player.body.velocity.z) < 0.3);
+
+  await ink.keyboard.down("KeyX");
+  check(await until(() => window.__deadInk.player.lean > 0.8), "X leans right");
+  now = await read();
+  check(now.state.ln > 0.7, `the lean is sent to teammates (${now.state.ln})`);
+  await ink.keyboard.up("KeyX");
+  await ink.keyboard.down("KeyZ");
+  check(await until(() => window.__deadInk.player.lean < -0.8), "Z leans left");
+  await ink.keyboard.up("KeyZ");
+  await until(() => Math.abs(window.__deadInk.player.lean) < 0.05);
+
+  // Third person: the camera is out behind you while a frame is drawn, and back at your eye in between.
+  await ink.keyboard.press("KeyH");
+  check(await until(() => window.__deadInk.mission.thirdPerson.outside && !!window.__deadInk.mission.selfAvatar?.actor?.root.visible), "H steps out to third person and draws your own body");
+  const view = await ink.evaluate(() => {
+    const d = window.__deadInk, m = d.mission, cam = d.camera.perspective, eye = cam.position.clone();
+    const forward = eye.clone(); cam.getWorldDirection(forward);
+    m.update(1 / 60, performance.now() / 1000);
+    const out = cam.position.clone().sub(eye);
+    const behind = -out.dot(forward), hiddenArms = !m.weapons.root.visible;
+    m.finishFrame();
+    return { behind, back: cam.position.distanceTo(eye), hiddenArms };
+  });
+  check(view.behind > 0.2, `the drawn view is behind you (${view.behind.toFixed(2)} m)`);
+  check(view.back < 1e-6, "and the camera is back at your eye afterwards, so aiming is unchanged");
+  check(view.hiddenArms, "the first-person arms are put away");
+  await ink.keyboard.press("KeyH");
+  check(await until(() => !window.__deadInk.mission.thirdPerson.outside && window.__deadInk.mission.weapons.root.visible), "H again returns to first person");
+} catch (error) {
+  console.log("FAIL", error.message);
+  failed = true;
+} finally {
+  app.process().kill();
+}
+console.log(failed ? "ink FAILED" : "ink ok");
+process.exit(failed ? 1 : 0);

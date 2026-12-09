@@ -35,7 +35,7 @@ These are listed under `more` in `games/index.json`, which hubs older than 1.0.6
 
 ## Changing Dead Ink
 
-`games/dead-ink/` is a build. Its source, with this hub's changes, is in `mods/dead-ink/` (MIT, by Ehsan Sarshar). To change the game: edit the source there, run `mods/dead-ink/solo-build.sh`, run `npm test` in that folder (the game's own checks must all pass), open it from the hub once to see it, then bump `version` in `games/dead-ink/game.json`, add a line to `games/dead-ink/SOLO_HUB.md` and rebuild the index. Co-op players must run the same build, so anything that changes what is sent between players needs everyone on the new version: it arrives by itself, but say so in the notes.
+`games/dead-ink/` is a build. Its source, with this hub's changes, is in `mods/dead-ink/` (MIT, by Ehsan Sarshar). To change the game: edit the source there, run `mods/dead-ink/solo-build.sh`, run `npm test` in that folder (the game's own checks must all pass), run `node test/ink.mjs` in the hub (it plays the built game from the hub through the page's `?probe` hook), open it from the hub once to see it, then bump `version` in `games/dead-ink/game.json`, add a line to `games/dead-ink/SOLO_HUB.md` and rebuild the index. Co-op players must run the same build, so anything that changes what is sent between players needs everyone on the new version: it arrives by itself, but say so in the notes.
 
 ## Games that are real Windows programs
 

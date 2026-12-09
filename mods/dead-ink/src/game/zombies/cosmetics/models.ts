@@ -362,9 +362,10 @@ export const buildCharm = (id: CharmId) => charm(id)
 
 const CAMO_CODE: Record<CamoId, number> = { stripes: 0, woodland: 1, digital: 2, obsidian: 3, gold: 4,
   crosshatch: 5, blueprint: 6, 'red-ink': 7, 'black-gold': 8, diamond: 9, nebula: 10,
-  'ink-wash': 11, newsprint: 12, topo: 13, 'love-letter': 14, circuit: 15, molten: 16 }
+  'ink-wash': 11, newsprint: 12, topo: 13, 'love-letter': 14, circuit: 15, molten: 16,
+  tide: 17, static: 18, ember: 19, aurora: 20, toxic: 21, storm: 22, holo: 23, plasma: 24 }
 /** Camos that move: their shared clock runs while one is drawn. */
-const ANIMATED_CAMOS: readonly CamoId[] = ['diamond', 'nebula', 'circuit', 'molten']
+const ANIMATED_CAMOS: readonly CamoId[] = ['diamond', 'nebula', 'circuit', 'molten', 'tide', 'static', 'ember', 'aurora', 'toxic', 'storm', 'holo', 'plasma']
 const camoMaterials = new Map<CamoId, THREE.MeshBasicMaterial>()
 /**
  * Seconds for the animated camos (Diamond's glints), shared by every copy. Advanced as the material draws,
@@ -542,6 +543,91 @@ export function camoMaterial(id: CamoId) {
             vec3 crust = vec3(0.025, 0.018, 0.016) + vec3(0.05, 0.035, 0.03) * camoNoise(p * 70.0);
             vec3 hot = mix(vec3(0.85, 0.22, 0.02), camoGold * 1.35, smoothstep(0.35, 0.75, n));
             return mix(crust, hot, lava) + hot * 0.12 * pow(n, 3.0);
+          #elif CAMO == 17
+            // High Tide: a deep blue swell rolling along the gun, with foam breaking on each crest.
+            float t = camoTime * 0.5;
+            float y = p.y * 70.0 + camoFbm(p * 14.0 + vec2(t * 0.3, 0.0)) * 5.0;
+            float wave = sin(y + sin(p.x * 40.0 + t * 2.0) * 1.2 - t * 1.5);
+            vec3 c = mix(vec3(0.01, 0.07, 0.2), vec3(0.04, 0.33, 0.58), smoothstep(-0.7, 0.6, wave));
+            float foam = smoothstep(0.82, 0.97, wave) * (0.55 + 0.45 * camoNoise(p * 170.0 + t));
+            return mix(c, vec3(0.92, 0.98, 1.0), foam);
+          #elif CAMO == 18
+            // Dead Channel: a screen of grey static between scan lines, with bars of colour tearing across.
+            float tick = floor(camoTime * 12.0);
+            float grain = camoHash(floor(p / 0.0028) + tick * 3.7);
+            float scan = step(0.5, fract(p.y / 0.006));
+            vec3 c = vec3(grain * (0.5 + 0.28 * scan));
+            float row = floor(p.y / 0.013);
+            float slow = floor(camoTime * 3.0);
+            float bar = step(0.9, camoHash(vec2(row, slow)));
+            vec3 tear = camoHash(vec2(row + 4.0, slow)) > 0.5 ? vec3(0.08, 0.95, 0.85) : vec3(1.0, 0.08, 0.5);
+            return mix(c, tear * (0.45 + grain * 0.55), bar);
+          #elif CAMO == 19
+            // Ember: charcoal with a glow breathing under it, and sparks climbing off.
+            float t = camoTime;
+            vec3 coal = vec3(0.028, 0.022, 0.02) + vec3(0.06, 0.03, 0.02) * camoFbm(p * 40.0);
+            float glow = smoothstep(0.52, 0.8, camoFbm(p * 16.0 + vec2(0.0, -t * 0.05)));
+            vec3 c = coal + vec3(0.75, 0.17, 0.02) * glow * (0.62 + 0.38 * sin(t * 1.7 + camoNoise(p * 30.0) * 6.0));
+            vec2 q = vec2(p.x / 0.011, p.y / 0.011 - t * 1.1);
+            vec2 i = floor(q), f = fract(q) - 0.5;
+            float h = camoHash(i);
+            f.x += sin(t * 3.0 + h * 6.2831) * 0.18;
+            float spark = (1.0 - smoothstep(0.03, 0.15, length(f))) * step(0.8, h);
+            return c + vec3(1.0, 0.62, 0.15) * spark * 1.4;
+          #elif CAMO == 20
+            // Northern Ink: curtains of green light, edged with violet, swaying over a starry night.
+            float t = camoTime * 0.25;
+            float x = p.x * 26.0;
+            float curtain = camoFbm(vec2(x + t, p.y * 6.0 - t * 0.6));
+            float fold = camoFbm(vec2(x * 1.7 - t * 1.3, p.y * 9.0 + 4.0));
+            float band = smoothstep(0.4, 0.7, curtain) * (0.55 + 0.45 * sin(x * 7.0 + fold * 9.0 + t * 5.0));
+            vec3 c = vec3(0.008, 0.012, 0.045) + vec3(0.08, 0.95, 0.5) * band + vec3(0.5, 0.18, 0.9) * smoothstep(0.5, 0.8, fold) * 0.55;
+            vec2 sq = p / 0.008;
+            float star = step(0.93, camoHash(floor(sq) + 1.9)) * (1.0 - smoothstep(0.05, 0.2, length(fract(sq) - 0.5)));
+            return c + vec3(0.9, 0.95, 1.0) * star * (1.0 - band) * 0.9;
+          #elif CAMO == 21
+            // Toxic Drip: black lacquer with neon green running down it, each drip a round head and a thin tail.
+            float column = floor(p.x / 0.009);
+            float fx = fract(p.x / 0.009) - 0.5;
+            float h = camoHash(vec2(column, 3.0));
+            float s = fract(p.y * (5.0 + h * 6.0) + camoTime * (0.12 + h * 0.2) + h * 7.0);
+            float tail = step(abs(fx), mix(0.3, 0.05, min(1.0, s / 0.7))) * step(s, 0.7);
+            float head = 1.0 - smoothstep(0.3, 0.38, length(vec2(fx, (s - 0.05) * 4.0)));
+            float drip = max(tail, head) * step(0.3, h);
+            vec3 lacquer = vec3(0.004, 0.012, 0.007) + vec3(0.0, 0.05, 0.02) * camoFbm(p * 30.0);
+            vec3 green = vec3(0.06, 1.0, 0.25) * (0.75 + 0.25 * sin(camoTime * 2.0 + h * 6.2831));
+            return mix(lacquer, green, drip) + green * 0.1 * head;
+          #elif CAMO == 22
+            // Thunderhead: rolling storm cloud, and every couple of seconds a fork of lightning that lights it.
+            float t = camoTime;
+            float cloud = camoFbm(p * 14.0 + vec2(t * 0.06, 0.0)) * 0.7 + camoFbm(p * 30.0 - vec2(t * 0.09, t * 0.02) + 7.0) * 0.3;
+            vec3 c = mix(vec3(0.012, 0.016, 0.035), vec3(0.36, 0.39, 0.52), smoothstep(0.4, 0.68, cloud));
+            float strike = floor(t / 2.4);
+            float since = fract(t / 2.4) * 2.4;
+            float flash = exp(-since * 7.0) + 0.6 * exp(-abs(since - 0.22) * 18.0);
+            float at = (camoHash(vec2(strike, 1.0)) - 0.5) * 0.5;
+            float path = at + (camoNoise(vec2(p.y * 55.0, strike * 9.0)) - 0.5) * 0.07 + (camoNoise(vec2(p.y * 190.0, strike)) - 0.5) * 0.014;
+            float bolt = 1.0 - smoothstep(0.0012, 0.005, abs(p.x - path));
+            return c + vec3(0.78, 0.87, 1.0) * bolt * flash * 1.7 + vec3(0.3, 0.36, 0.55) * flash * 0.4 * cloud;
+          #elif CAMO == 23
+            // Holo Foil: foil cut in diamonds, each turning through the spectrum, with a bar of light sweeping it.
+            vec2 q = p / 0.012;
+            vec2 d = vec2(q.x + q.y, q.x - q.y) * 0.5;
+            vec2 g = abs(fract(d) - 0.5);
+            float cut = smoothstep(0.0, 0.06, 0.5 - max(g.x, g.y));
+            float hue = p.x * 9.0 + p.y * 14.0 + camoHash(floor(d)) * 0.35 + camoTime * 0.35;
+            vec3 c = mix(vec3(0.82), 0.55 + 0.45 * cos(6.2831 * (hue + vec3(0.0, 0.33, 0.67))), 0.78);
+            float sweep = pow(max(0.0, sin(p.x * 30.0 + p.y * 12.0 - camoTime * 1.4)), 20.0);
+            return c * (0.68 + 0.32 * cut) + vec3(1.0) * sweep * 0.5;
+          #elif CAMO == 24
+            // Plasma: violet and cyan folding through each other, pink where the bands meet.
+            float t = camoTime * 0.6;
+            vec2 w = p * 40.0;
+            float v = (sin(w.x + t) + sin(w.y * 1.3 - t * 1.2) + sin((w.x + w.y) * 0.7 + t * 0.7)
+              + sin(length(w - vec2(sin(t * 0.5) * 6.0, cos(t * 0.4) * 4.0)) * 1.2 - t * 1.5)) * 0.25;
+            vec3 c = mix(vec3(0.07, 0.0, 0.26), vec3(0.05, 0.85, 1.0), smoothstep(-0.55, 0.55, v));
+            float line = 1.0 - smoothstep(0.0, 0.07, abs(fract(v * 3.0) - 0.5));
+            return c + vec3(1.0, 0.25, 0.8) * line * 0.7 + vec3(0.6, 0.3, 1.0) * pow(max(0.0, v), 3.0);
           #elif CAMO == 10
             // Ink Nebula: violet ink swirled through with pink, drifting slowly, pricked with twinkling stars.
             float t = camoTime * 0.12;

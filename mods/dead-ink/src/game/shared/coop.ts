@@ -4,6 +4,9 @@ import { HOSTAGE_INK } from '../hostage-actor'
 import { createMissionGun } from '../weapon-models'
 import { disposeGun } from '../../lab/weapons/models'
 import { PartnerPoses } from '../zombies/partner-poses'
+import { applyCamo } from '../zombies/cosmetics/models'
+import { CAMOS, type CamoId } from '../zombies/cosmetics/catalogue'
+import { fittedFromCode, mountAttachments } from '../zombies/cosmetics/attachments'
 import type { WeaponName } from '../types'
 import './coop.css'
 
@@ -43,8 +46,13 @@ export type PlayerState = {
   ps?: 0 | 1
   /** Dead Ink: off the ground (a jump), so the Brute's slam wave passes under them. */
   air?: 1
-  /** The rescue campaign: crouched (the guards see a crouched player less). */
-  cr?: 1
+  /** Crouched (in the rescue campaign the guards see a crouched player less); 2 in Dead Ink: sliding. */
+  cr?: 1 | 2
+  /** Dead Ink: leaning, -1 (left) to 1 (right). */
+  ln?: number
+  /** Dead Ink: the camo on the gun in hand, and its attachments ("acog:0.2,brake:0"). */
+  cm?: string
+  fit?: string
 }
 
 /** Where a host's message goes: one guest (`to`), every guest but one (`skip`), or every guest (neither). */
@@ -158,6 +166,8 @@ export class CoopLink<Out extends CoopEnvelope, In extends CoopEnvelope = Out & 
   }
 }
 
+const X_AXIS = new THREE.Vector3(1, 0, 0), BEND = new THREE.Quaternion()
+
 /**
  * The other player in your world: a stickman with their gun, easing to where they are, facing where they
  * look, walking when they walk, on the floor when they are down.
@@ -168,7 +178,12 @@ export class PartnerAvatar {
   state: PlayerState | null = null
   private goal = new THREE.Vector3()
   private yaw = 0
-  private weapon: WeaponName | null = null
+  private look = ''
+  private lean = 0
+  private low = 0
+  private side = new THREE.Vector3()
+  /** Your own body, for the third-person view: it is exactly where you are, with no easing behind. */
+  local = false
   private gun: ReturnType<typeof createMissionGun> | null = null
   private loading: Promise<void> | null = null
   /** Going down, last stand, crawling, getting up, reviving, bled out (partner-poses.ts). */
@@ -201,27 +216,78 @@ export class PartnerAvatar {
     actor.root.visible = !!state
     if (!state) return
     toVector(state.p, this.goal)
-    if (this.feet.distanceToSquared(this.goal) > 16 || this.feet.lengthSq() === 0) this.feet.copy(this.goal)
+    if (this.local || this.feet.distanceToSquared(this.goal) > 16 || this.feet.lengthSq() === 0) this.feet.copy(this.goal)
     else this.feet.lerp(this.goal, 1 - Math.exp(-dt * 14))
     // The camera looks down -Z at yaw 0; the stickman faces +Z at rotation 0.
     const face = state.yaw + Math.PI
-    this.yaw += Math.atan2(Math.sin(face - this.yaw), Math.cos(face - this.yaw)) * (1 - Math.exp(-dt * 14))
-    if (state.w !== this.weapon) this.swapGun(state.w)
+    this.yaw += Math.atan2(Math.sin(face - this.yaw), Math.cos(face - this.yaw)) * (this.local ? 1 : 1 - Math.exp(-dt * 14))
+    const look = `${state.w}|${state.cm ?? ''}|${state.fit ?? ''}`
+    if (look !== this.look) { this.look = look; this.swapGun(state.w, state) }
     actor.root.position.copy(this.feet)
     // Down, getting up, reviving or bled out: partner-poses.ts owns the stickman until they stand again.
-    if (this.poses.update(dt, actor, state, this.yaw, this.gun)) return
-    actor.root.rotation.set(0, this.yaw, 0, 'YXZ')
+    if (this.poses.update(dt, actor, state, this.yaw, this.gun)) { this.lean = this.low = 0; return }
+    this.lean = THREE.MathUtils.damp(this.lean, THREE.MathUtils.clamp(Number(state.ln) || 0, -1, 1), 10, dt)
+    this.low = THREE.MathUtils.damp(this.low, state.cr === 2 ? 2 : state.cr ? 1 : 0, 11, dt)
+    // A lean tips the whole body over toward that side and carries it across, as the player's own eye moves.
+    actor.root.rotation.set(0, this.yaw, this.lean * 0.3, 'YXZ')
+    actor.root.position.addScaledVector(this.side.set(Math.cos(state.yaw), 0, -Math.sin(state.yaw)), this.lean * 0.3)
     const aim = this.feet.clone().add(new THREE.Vector3(-Math.sin(state.yaw) * Math.cos(state.pitch), 1.5 + Math.sin(state.pitch), -Math.cos(state.yaw) * Math.cos(state.pitch)).multiplyScalar(1).setLength(10)).setY(this.feet.y + 1.5 + Math.sin(state.pitch) * 10)
     actor.update(dt, state.mv ? 'patrol' : 'combat', !!state.mv, state.mv ? undefined : aim, state.mv ? 3.2 : 0)
+    this.stoop(actor)
+  }
+
+  /** What stoop() last wrote to each bone, and what the bone held before it. */
+  private bent = new Map<THREE.Bone, { base: THREE.Quaternion; written: THREE.Quaternion }>()
+  private sunk: { base: number; written: number } | null = null
+
+  /**
+   * Crouching and sliding, bent on top of whatever the stickman is doing (standing, walking, aiming): the knees
+   * fold and the hips come down for a crouch; for a slide the body sits back with the legs out in front.
+   *
+   * The animation does not write every bone every frame (a held aim leaves the legs alone), so each bend is
+   * made from the bone's own pose: if the bone still holds what was written last frame, it is bent again from
+   * the pose remembered then, never from its own bent result.
+   */
+  private stoop(actor: EnemyActor) {
+    const crouch = Math.min(this.low, 1), slide = Math.max(0, this.low - 1), on = this.low > 0.01
+    const bones = actor.rig.bones as Record<string, THREE.Bone>
+    const bend = (name: string, degrees: number) => {
+      const bone = bones[name]
+      if (!bone) return
+      let kept = this.bent.get(bone)
+      if (!kept) { if (!on) return; this.bent.set(bone, kept = { base: new THREE.Quaternion(), written: new THREE.Quaternion(NaN, 0, 0, 1) }) }
+      if (!bone.quaternion.equals(kept.written)) kept.base.copy(bone.quaternion)
+      bone.quaternion.copy(kept.base)
+      if (on) bone.quaternion.multiply(BEND.setFromAxisAngle(X_AXIS, THREE.MathUtils.degToRad(degrees)))
+      kept.written.copy(bone.quaternion)
+    }
+    for (const side of ['L', 'R']) {
+      bend(`thigh.${side}`, -44 * crouch - 34 * slide)
+      bend(`shin.${side}`, 78 * crouch - 52 * slide)
+    }
+    // The back stays nearly upright in a crouch, so the gun still points where they aim.
+    bend('hips', -30 * slide)
+    bend('spine', 4 * crouch + 22 * slide)
+    bend('head', -4 * crouch)
+    const hips = bones.hips
+    if (hips && (on || this.sunk)) {
+      if (!this.sunk || hips.position.y !== this.sunk.written) this.sunk = { base: hips.position.y, written: 0 }
+      hips.position.y = this.sunk.base - (on ? 0.2 * crouch + 0.34 * slide : 0)
+      this.sunk.written = hips.position.y
+    }
+    if (!on) { this.bent.clear(); this.sunk = null }
   }
 
   /** Put their gun in the stickman's hand, where the guard's gun sits. */
-  private swapGun(name: WeaponName | null) {
+  private swapGun(name: WeaponName | null, state?: PlayerState) {
     const actor = this.actor!
-    this.weapon = name
     if (this.gun) { this.gun.removeFromParent(); disposeGun(this.gun); this.gun = null }
     if (!name) return
     this.gun = createMissionGun(name)
+    // Their camo and their attachments, as they fitted them (only ones that exist: this comes from another player).
+    if (state?.cm && (CAMOS as readonly string[]).includes(state.cm)) applyCamo(this.gun, state.cm as CamoId)
+    const fitted = fittedFromCode(state?.fit, name)
+    if (Object.keys(fitted).length) mountAttachments(this.gun, name, fitted)
     this.gun.position.copy(actor.gun.position)
     this.gun.quaternion.copy(actor.gun.quaternion)
     actor.gun.parent?.add(this.gun)

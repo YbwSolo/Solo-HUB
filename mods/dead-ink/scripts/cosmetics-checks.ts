@@ -453,7 +453,8 @@ test('The case reel ticks and wins in sound, at the saved effects volume, silent
 test('Every kind has one Mythic in the case, at about one case in 250, and the odds line shows it', () => {
   const mythics = casePool().filter(item => item.rarity === 'mythic')
   assert.deepEqual(mythics.map(item => item.kind).sort(), ['camo', 'charm', 'knife', 'watch'])
-  assert.equal(CATALOGUE.filter(item => item.rarity === 'mythic').length, 4)
+  // The only Mythic outside the cases is Plasma, which is earned (5,000 kills) and never dropped.
+  assert.deepEqual(CATALOGUE.filter(item => item.rarity === 'mythic' && !mythics.includes(item)).map(item => item.id), ['camo:plasma'])
   assert.equal(CASE_WEIGHTS.mythic, 0.4)
   const odds = caseOdds()
   assert.deepEqual(odds.map(o => o.rarity), [...RARITIES], 'every rarity, Mythic last')

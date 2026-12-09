@@ -21,10 +21,14 @@ export const WATCHES = ['diver', 'president', 'two-tone', 'tactical', 'diamond',
 export const CHARMS = ['skull', 'dice', 'ink-drop', 'teddy', 'crane', 'golden-bullet', 'ink-heart'] as const
 export const CASE_CAMOS = ['stripes', 'woodland', 'digital', 'obsidian', 'gold', 'nebula',
   // The second set: two of them move (Circuit Ink's pulses, Molten Ink's flow).
-  'ink-wash', 'newsprint', 'topo', 'love-letter', 'circuit', 'molten'] as const
+  'ink-wash', 'newsprint', 'topo', 'love-letter', 'circuit', 'molten',
+  // The third set, all of them moving: waves, static, sparks and northern lights.
+  'tide', 'static', 'ember', 'aurora'] as const
+/** Moving camos that are only earned, each from an account challenge. Worn on any gun. */
+export const EARNED_CAMOS = ['toxic', 'storm', 'holo', 'plasma'] as const
 /** Challenge camos, Tier 1 to Tier 4 of each gun's challenges, then Diamond for mastering every gun. */
 export const CHALLENGE_CAMOS = ['crosshatch', 'blueprint', 'red-ink', 'black-gold', 'diamond'] as const
-export const CAMOS = [...CASE_CAMOS, ...CHALLENGE_CAMOS] as const
+export const CAMOS = [...CASE_CAMOS, ...CHALLENGE_CAMOS, ...EARNED_CAMOS] as const
 export const KNIVES = ['combat', 'bayonet', 'cleaver', 'karambit', 'butterfly', 'heartline'] as const
 /** Gloves, drawn on both first-person hands. */
 export const GLOVES = ['work', 'tactical', 'rubber', 'wraps', 'origami', 'boxing', 'bones', 'brute', 'midas', 'heartstring'] as const
@@ -82,6 +86,14 @@ export const CATALOGUE: readonly CosmeticItem[] = [
   sourced('camo', 'love-letter', 'Love Letter', 'epic', 'Pink letter paper, ruled lines and inked hearts', 'shop'),
   item('camo', 'circuit', 'Circuit Ink', 'epic', 'Traces on a dark board, pulses racing along them'),
   item('camo', 'molten', 'Molten Ink', 'legendary', 'Black crust split by rivers of glowing gold'),
+  item('camo', 'tide', 'High Tide', 'rare', 'Deep blue swell rolling along the gun, foam on every crest'),
+  item('camo', 'static', 'Dead Channel', 'epic', 'A screen of static, with bars of colour tearing across it'),
+  item('camo', 'ember', 'Ember', 'epic', 'Charcoal that still glows, sparks climbing off it'),
+  item('camo', 'aurora', 'Northern Ink', 'legendary', 'Green and violet curtains of light over a night sky'),
+  sourced('camo', 'toxic', 'Toxic Drip', 'epic', 'Black lacquer with neon green running down it', 'challenge'),
+  sourced('camo', 'storm', 'Thunderhead', 'legendary', 'Rolling storm cloud, split by lightning', 'challenge'),
+  sourced('camo', 'holo', 'Holo Foil', 'legendary', 'Cut foil that turns through every colour', 'challenge'),
+  sourced('camo', 'plasma', 'Plasma', 'mythic', 'Violet and cyan plasma, alive and never still', 'challenge'),
   challengeCamo('crosshatch', 'Crosshatch', 'uncommon', 'Dense pen hatching, drawn over and over'),
   challengeCamo('blueprint', 'Blueprint', 'rare', 'White construction lines on blue paper'),
   challengeCamo('red-ink', 'Red Ink', 'epic', 'Paper soaked through with red'),

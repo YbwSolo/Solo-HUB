@@ -11,7 +11,7 @@ import { RARITY_INFO, weaponRules } from './loot'
 import { createRarityBeam } from '../render/ink'
 import type { EquippedCosmetics, KnifeId } from './zombies/cosmetics/catalogue'
 import { CHARM_ANCHORS, CHARM_LENGTH, KNIFE_BUILDERS, animateCosmetics, applyCamo, buildCharm, buildWatch, removeCamo } from './zombies/cosmetics/models'
-import { attachmentEffects, mountAttachments, unmountAttachments } from './zombies/cosmetics/attachments'
+import { attachmentEffects, mountAttachments, unmountAttachments, fittedCode } from './zombies/cosmetics/attachments'
 import { applyDragonSkin, removeDragonSkin } from './zombies/mythic'
 import { Offhand, firingHand, isAkimbo, type Kick } from './akimbo'
 export { WEAPON_RULES } from './balance'
@@ -365,6 +365,14 @@ export class FirstPersonWeapons {
    * Put the equipped camo and charm on the gun in hand. An upgraded gun keeps its Pack-a-Punch camo and
    * the Death Machine is never painted; both can still carry the charm.
    */
+  /** What teammates should draw on the gun in hand: its camo (where one shows) and its parts. */
+  get worn(): { camo: string | null; fit: string } | null {
+    const item = this.current
+    if (!item || item.special) return null
+    const camo = this.cosmetics?.camos[item.name]
+    return { camo: camo && item.rarity !== 'mythic' && !upgraded(item) ? camo : null, fit: fittedCode(item.name) }
+  }
+
   private dress() {
     const model = this.model, item = this.current
     if (!model || !item) return
@@ -1382,7 +1390,8 @@ export class FirstPersonWeapons {
     } else this.context.onShot({ origin, direction, range: rules.range, damage: rules.damage, weapon: item.name,
       ...(charges(item) ? { charge: this.chargeLevel } : {}) })
     // Shotguns punch upward; limit their sideways pull so the bigger kick stays controllable.
-    const pitch = rules.kick * (0.8 + Math.random() * 0.4)
+    // Crouched, the gun is braced: it climbs less.
+    const pitch = rules.kick * (0.8 + Math.random() * 0.4) * (this.context.braced?.() ? 0.8 : 1)
     const fitted = this.fitted()
     const yaw = (Math.random() - 0.5) * rules.kick * (item.name === 'shotgun' ? 0.55 : 1) * (fitted?.yaw ?? 1)
     this.nudge(pitch, yaw)

@@ -223,6 +223,9 @@ export class Pings {
    * Listen for the ping inputs: middle mouse on `element`, the Z key, and (on a touch screen) a small ping
    * button in the corner. `enabled` says whether the game is being played right now. Returns an unbind.
    */
+  /** The keyboard's ping key. Dead Ink moves it to N: there Z and X lean. */
+  key = 'KeyZ'
+
   bind(element: HTMLElement, enabled: () => boolean) {
     const abort = new AbortController(), options = { signal: abort.signal }
     element.addEventListener('mousedown', event => {
@@ -233,7 +236,7 @@ export class Pings {
     // Middle click would start the browser's autoscroll.
     element.addEventListener('auxclick', event => { if (event.button === 1) event.preventDefault() }, options)
     window.addEventListener('keydown', event => {
-      if (event.code !== 'KeyZ' || event.repeat || event.ctrlKey || event.metaKey || event.altKey || !enabled()) return
+      if (event.code !== this.key || event.repeat || event.ctrlKey || event.metaKey || event.altKey || !enabled()) return
       if (event.target instanceof HTMLElement && event.target.closest('input,textarea,select,[contenteditable="true"]')) return
       event.preventDefault()
       this.ping()

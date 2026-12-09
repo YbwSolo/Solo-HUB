@@ -8,6 +8,13 @@ import { SprintStamina } from './stamina'
 
 /** How far the eye moves sideways at a full lean, in metres. */
 const LEAN_REACH = 0.46
+/**
+ * Crouching and sliding. A crouch drops the eye by `drop` metres and walks at `pace` of walking speed. Pressing
+ * crouch at a sprint starts a slide: `slideSeconds` long, from `slideFrom` to `slideTo` metres a second, with
+ * the eye at `slideDrop`, and `cooldown` seconds before the next one.
+ */
+export const STANCE = { drop: 0.6, pace: 0.55, slideDrop: 0.8, slideSeconds: 0.85, slideFrom: 9.8, slideTo: 3.4, cooldown: 0.9 } as const
+const WALK_PACE = 4.2
 
 const movementKeys = ['KeyW', 'KeyA', 'KeyS', 'KeyD', 'ArrowUp', 'ArrowLeft', 'ArrowDown', 'ArrowRight', 'ShiftLeft', 'ShiftRight', 'Space']
 
@@ -47,6 +54,25 @@ export class FirstPersonController {
    * you are looking from: you can peek a corner and shoot round it.
    */
   leanKeys: readonly [string, string] | null = null
+  /**
+   * The crouch key, or null where a mode has its own crouch. Held, it crouches; pressed at a sprint, it slides.
+   * Like the lean it moves the eye itself, so a crouched shot comes from where you are looking from.
+   */
+  crouchKey: string | null = null
+  /** A gamepad's crouch, held. */
+  padCrouch = false
+  /** Called as a slide starts (for its sound). */
+  onSlide: () => void = () => {}
+  private crouchHeld = false
+  private crouchDrop = 0
+  private slideLeft = 0
+  private slideWait = 0
+  private slideHeading = new THREE.Vector3()
+  /** How low the view is: 0 standing, 1 crouched, a little more in a slide. */
+  get crouch() { return this.crouchDrop / STANCE.drop }
+  /** Crouched or sliding this frame. */
+  get crouched() { return this.crouchHeld || this.slideLeft > 0 }
+  get sliding() { return this.slideLeft > 0 }
   /** A gamepad's lean, -1 (left) to 1 (right). */
   padLean = 0
   private leanAmount = 0
@@ -251,7 +277,7 @@ export class FirstPersonController {
     if (!this.playing) return
     if (event.code === 'KeyF') this.useKey = true
     if (this.movementLocked) return
-    if (movementKeys.includes(event.code) || this.leanKeys?.includes(event.code)) {
+    if (movementKeys.includes(event.code) || this.leanKeys?.includes(event.code) || event.code === this.crouchKey) {
       event.preventDefault()
       this.pressed.add(event.code)
       if (event.code === 'Space' && !event.repeat && !this.actions.traversing && !this.crawling) this.body.jump()
@@ -279,12 +305,39 @@ export class FirstPersonController {
       this.forward.normalize()
       this.direction.set(-this.forward.z, 0, this.forward.x).multiplyScalar(x).addScaledVector(this.forward, z)
       if (!analog || this.direction.lengthSq() > 1) this.direction.normalize()
-      const wantsSprint = !this.crawling && this.stanceScale >= 1 && (this.pressed.has('ShiftLeft') || this.pressed.has('ShiftRight') || this.padSprint)
-      this.body.speedScale = (this.crawling ? this.crawlScale : 1) * this.stanceScale
-      this.body.update(dt, this.direction, this.stamina.update(dt, wantsSprint, this.direction.lengthSq() > 0.01))
-    } else this.stamina.update(dt, false, false)
+      const wantsCrouch = !!this.crouchKey && !this.crawling && (this.pressed.has(this.crouchKey) || this.padCrouch)
+      this.slideWait = Math.max(0, this.slideWait - dt)
+      if (wantsCrouch && !this.crouchHeld && this.sprinting && this.body.grounded && this.slideWait <= 0 && this.direction.lengthSq() > 0.2) {
+        this.slideLeft = STANCE.slideSeconds
+        this.slideHeading.copy(this.direction).normalize()
+        this.onSlide()
+      }
+      this.crouchHeld = wantsCrouch
+      if (this.slideLeft > 0) {
+        this.slideLeft -= dt
+        const begun = this.slideLeft < STANCE.slideSeconds - 0.18
+        // Its time runs out, or a wall, a ledge or a jump ends it early.
+        if (this.slideLeft <= 0 || this.crawling || begun && (!this.body.grounded || Math.hypot(this.body.velocity.x, this.body.velocity.z) < 1.6)) {
+          this.slideLeft = 0
+          this.slideWait = STANCE.cooldown
+        }
+      }
+      if (this.slideLeft > 0) {
+        const done = 1 - this.slideLeft / STANCE.slideSeconds
+        // It can be steered a little, like a slide on a wet floor.
+        this.slideHeading.addScaledVector(this.direction, dt * 1.4).setY(0).normalize()
+        this.body.speedScale = THREE.MathUtils.lerp(STANCE.slideFrom, STANCE.slideTo, done * done) / WALK_PACE
+        this.body.update(dt, this.slideHeading, false)
+        this.stamina.update(dt, false, false)
+      } else {
+        const wantsSprint = !this.crawling && !wantsCrouch && this.stanceScale >= 1 && (this.pressed.has('ShiftLeft') || this.pressed.has('ShiftRight') || this.padSprint)
+        this.body.speedScale = (this.crawling ? this.crawlScale : 1) * this.stanceScale * (wantsCrouch ? STANCE.pace : 1)
+        this.body.update(dt, this.direction, this.stamina.update(dt, wantsSprint, this.direction.lengthSq() > 0.01))
+      }
+    } else { this.stamina.update(dt, false, false); this.crouchHeld = false; this.slideLeft = 0 }
     if (this.body.position.y < -20 || Math.max(Math.abs(this.body.position.x), Math.abs(this.body.position.z)) > 1150) this.respawn()
     this.actions.syncCamera(this.camera.active, dt)
+    this.applyCrouch(dt)
     this.applyLean(dt)
     const target = this.actions.findTarget(this.camera.active)
     this.prompt.hidden = !target
@@ -307,9 +360,17 @@ export class FirstPersonController {
     return true
   }
 
+  private applyCrouch(dt: number) {
+    const want = this.slideLeft > 0 ? STANCE.slideDrop : this.crouchHeld ? STANCE.drop : 0
+    this.crouchDrop = THREE.MathUtils.damp(this.crouchDrop, want, 13, dt)
+    if (this.crouchDrop < 1e-3) { this.crouchDrop = 0; return }
+    this.camera.active.position.y -= this.crouchDrop
+    this.invalidate()
+  }
+
   private applyLean(dt: number) {
     const keys = this.leanKeys
-    const able = !this.crawling && !this.actions.traversing && !this.sprinting
+    const able = !this.crawling && !this.actions.traversing && !this.sprinting && this.slideLeft <= 0
     const want = !able ? 0 : keys ? Number(this.pressed.has(keys[1])) - Number(this.pressed.has(keys[0])) || this.padLean : this.padLean
     this.leanAmount = THREE.MathUtils.damp(this.leanAmount, THREE.MathUtils.clamp(want, -1, 1), 11, dt)
     if (Math.abs(this.leanAmount) < 1e-3) { this.leanAmount = want ? this.leanAmount : 0; if (!this.leanAmount) return }

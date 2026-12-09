@@ -45,9 +45,10 @@ export const ACCOUNT_CHALLENGES: readonly AccountChallenge[] = [
   { id: 'round-30', metric: 'bestRound', goal: 30, ink: 2000, title: 'The Long Night', label: 'Reach round 30' },
   { id: 'brute-10', metric: 'bruteKills', goal: 10, ink: 500, title: 'Brute Force', label: 'Kill the Brute 10 times' },
   { id: 'brute-25', metric: 'bruteKills', goal: 25, ink: 750, title: 'Brute Breaker', label: 'Kill the Brute 25 times' },
-  { id: 'storm-5', metric: 'storms', goal: 5, ink: 500, title: 'Storm Chaser', label: 'Survive 5 Ink Storms' },
-  { id: 'headshots-1000', metric: 'headshots', goal: 1000, ink: 1000, title: 'Headhunter', label: '1,000 headshot kills' },
-  { id: 'kills-5000', metric: 'kills', goal: 5000, ink: 1500, title: 'Marathon', label: '5,000 kills' },
+  { id: 'storm-5', metric: 'storms', goal: 5, ink: 500, title: 'Storm Chaser', label: 'Survive 5 Ink Storms', reward: 'camo:storm' },
+  { id: 'kills-1000', metric: 'kills', goal: 1000, ink: 500, title: 'First Thousand', label: '1,000 kills', reward: 'camo:toxic' },
+  { id: 'headshots-1000', metric: 'headshots', goal: 1000, ink: 1000, title: 'Headhunter', label: '1,000 headshot kills', reward: 'camo:holo' },
+  { id: 'kills-5000', metric: 'kills', goal: 5000, ink: 1500, title: 'Marathon', label: '5,000 kills', reward: 'camo:plasma' },
   { id: 'last-edition', metric: 'editions', goal: 1, ink: 2000, title: 'The Last Edition', label: 'Finish the main quest' },
 ]
 

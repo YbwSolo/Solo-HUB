@@ -15,6 +15,7 @@ import { MissionBlood } from '../hit-reactions'
 import { MissionImpacts } from '../impacts'
 import { PlayerHitReactions } from '../player-hit-reactions'
 import { ViewFeel } from '../view-feel'
+import { ThirdPersonView } from '../third-person'
 import { PlayerDeathSequence } from '../player-death'
 import type { MenuCopy } from '../menu'
 import type { MissionWorld, Shot, SoundEvent, WeaponItem, WeaponName, WeaponSnapshot } from '../types'
@@ -188,7 +189,7 @@ export const DEAD_INK_COPY: MenuCopy = {
   restartWarning: 'This game ends and a new one starts at round 1.',
   missionPage: false,
   modeLink: { label: 'Hostage mission', href: './' },
-  controls: [['Knife', 'V'], ['Grenade', 'Q or G'], ['Ink Doll', 'E'], ['Switch weapon', 'Wheel'], ['Lean left / right', 'X / C'], ['Inspect weapon', 'B'], ['Ping (twice: danger)', 'Middle click or Z']],
+  controls: [['Knife', 'V'], ['Grenade', 'Q or G'], ['Ink Doll', 'E'], ['Switch weapon', 'Wheel'], ['Crouch (at a sprint: slide)', 'C'], ['Lean left / right', 'Z / X'], ['Inspect weapon', 'B'], ['Third person / first person', 'H'], ['Ping (twice: danger)', 'Middle click or N']],
   pages: [ARMORY_PAGE, SHOP_PAGE, CAREER_PAGE, RECORDS_PAGE], home: deadInkHome, mode: 'zombies', gameOver: DEAD_INK_GAME_OVER,
 }
 
@@ -207,12 +208,15 @@ export class ZombiesRuntime {
   readonly bulletTrails: BulletTrails
   readonly playerHits = new PlayerHitReactions()
   private viewFeel = new ViewFeel()
+  /** The over-the-shoulder view (H), and your own stickman for it: the one your teammates see. */
+  private thirdPerson = new ThirdPersonView()
+  private selfAvatar: PartnerAvatar | null = null
   readonly death = new PlayerDeathSequence()
   readonly hud: MissionHUD
   readonly hits: HitMarkers
   readonly indicator: DamageIndicator
   readonly hotbar: Hotbar
-  /** Pings (../shared/pings.ts): middle mouse, Z, the pad's D-pad right, or the phone's ping button. */
+  /** Pings (../shared/pings.ts): middle mouse, N, the pad's D-pad right, or the phone's ping button. */
   readonly pings: Pings
   private unbindPings: () => void
   private buildGuideView: BuildGuide
@@ -408,12 +412,14 @@ export class ZombiesRuntime {
     this.seed = seed
     this.coop = new CoopLink(seed, message => this.coopMessage(message), status => this.coopStatusChanged(status), (id, joined) => this.coopPeer(id, joined))
     player.missionMode = true
-    player.leanKeys = ['KeyX', 'KeyC']
+    player.leanKeys = ['KeyZ', 'KeyX']
+    player.crouchKey = 'KeyC'
+    player.onSlide = () => this.audio.play({ kind: 'slide' })
     player.canPlay = () => this.ready && this.state.phase === 'active'
     if (!camera.perspective.parent) scene.add(camera.perspective)
     this.weapons = new FirstPersonWeapons({ scene, camera: camera.perspective, world: player.world,
       aimDistance: (origin, direction, maxDistance) => this.director?.aimDistance(origin, direction, maxDistance) ?? maxDistance,
-      emit: event => this.emit(event), onShot: shot => this.shot(shot) })
+      emit: event => this.emit(event), onShot: shot => this.shot(shot), braced: () => this.player.crouched && !this.player.sliding })
     this.uninstallCosmetics = installCosmetics(this.weapons)
     this.blood = new MissionBlood(scene, player.world, id => {
       const zombie = this.director?.zombies.find(z => z.id === id)
@@ -460,6 +466,7 @@ export class ZombiesRuntime {
       pick: (origin, direction) => this.pingTarget(origin, direction),
       resolve: id => { const z = this.director?.zombies.find(zombie => zombie.id === id && zombie.state === 'chase'); return z ? z.position.clone().setY(z.position.y + (z.boss ? BOSS.scale * 1.95 : 1.95)) : null },
       send: message => this.coop.send(message) })
+    this.pings.key = 'KeyN'
     this.unbindPings = this.pings.bind(document.querySelector<HTMLElement>('#world')!, () => this.isActive())
     // One more cell than you start with, for Spare Nib's third gun; the hotbar hides cells you do not have.
     this.hotbar = new Hotbar(hudRoot, ZOMBIE_SLOTS + 1)
@@ -814,6 +821,7 @@ export class ZombiesRuntime {
       case 'Digit3': this.weapons.switchSlot(2); break
       case 'KeyV': this.knife(); break
       case 'KeyB': if (!this.aiming) this.weapons.inspect(); break
+      case 'KeyH': this.hud.notify(this.thirdPerson.toggle() ? 'Third person' : 'First person', 1.4); break
       default: return
     }
     if (!this.weapons.canAim) this.aiming = false
@@ -1290,6 +1298,9 @@ export class ZombiesRuntime {
       mv: Math.hypot(body.velocity.x, body.velocity.z) > 0.6 ? 1 : 0, dn: this.down, pts: this.state.points, kills: this.state.kills, name: this.playerName,
       rv: this.reviving > 0 ? Math.round(this.reviving / this.reviveTime() * 100) / 100 : 0, rt: this.reviving > 0 ? this.revivingId : undefined,
       air: this.player.body.grounded ? undefined : 1,
+      cr: this.player.sliding ? 2 : this.player.crouched ? 1 : undefined,
+      ln: Math.abs(this.player.lean) > 0.05 ? Math.round(this.player.lean * 10) / 10 : undefined,
+      cm: this.weapons.worn?.camo ?? undefined, fit: this.weapons.worn?.fit || undefined,
       // 1: paused, in the menu mid-game; 0: playing (a guest's lobby shows Join as soon as the host plays). A guest
       // still in the lobby has not joined yet, so it pauses nobody (else the host's first frame followed that
       // 'pause' and the guest, waiting for the host to play, never saw Join).
@@ -3052,7 +3063,9 @@ export class ZombiesRuntime {
       }
       // A fitted sight with magnification narrows the view as you aim in.
       const sight = this.weapons.sightZoom
-      const fov = sight > 1.001 ? THREE.MathUtils.radToDeg(2 * Math.atan(Math.tan(THREE.MathUtils.degToRad(getSettings().fov) / 2) / sight)) : getSettings().fov
+      // A slide opens the view out a little, for the rush of it.
+      const wide = getSettings().fov * (1 + this.viewFeel.slideAmount * 0.07)
+      const fov = sight > 1.001 ? THREE.MathUtils.radToDeg(2 * Math.atan(Math.tan(THREE.MathUtils.degToRad(wide) / 2) / sight)) : wide
       const cam = this.camera.perspective
       if (this.player.playing && !this.weapons.scoped && cam.fov !== fov) { cam.fov = fov; cam.updateProjectionMatrix() }
       this.reviveGrace = Math.max(0, this.reviveGrace - dt)
@@ -3142,6 +3155,7 @@ export class ZombiesRuntime {
       this.viewFeel.update(dt, {
         lean: this.player.lean, strafe: velocity.x * cos - velocity.z * sin, forward: -velocity.x * sin - velocity.z * cos, vertical: velocity.y,
         grounded: this.player.body.grounded, sprinting: this.player.sprinting, aiming: this.aiming, reducedMotion: this.hud.reducedMotion,
+        sliding: this.player.sliding,
       }, this.playerHits.feel)
       const zoom = this.aiming && this.weapons.current?.name === 'sniper' && !this.weapons.reloading ? this.weapons.scopeMagnification : 1
       this.playerHits.applyCamera(this.camera.perspective, this.player.world, 1 / zoom)
@@ -3164,6 +3178,20 @@ export class ZombiesRuntime {
       this.weapons.update(dt, { active: reactionActive && this.interactionTime === 0 && (!this.revive.down || this.revive.settled), climbing: this.player.actions.traversing,
         moving: this.player.body.velocity.length(), aiming: this.aiming, reducedMotion: this.hud.reducedMotion, feet: this.player.body.position, hitPose })
     }
+    // Third person, after the gun has fired from your own eyes: the camera steps out over your shoulder for the frame.
+    const out = this.thirdPerson
+    if (out.on || out.moving) {
+      const hold = this.aiming || this.down !== 0 || deathVisible || !reactionActive
+      out.apply(dt, this.camera.perspective, this.player.world, hold, (origin, direction) =>
+        Math.min(this.player.world.rayDistance(origin, direction, 90), this.director?.aimDistance(origin, direction, 90) ?? 90))
+      if (out.outside && !this.selfAvatar) {
+        this.selfAvatar = new PartnerAvatar(this.scene, PLAYER_COLORS[this.coop.id] ?? PLAYER_COLORS[0])
+        this.selfAvatar.local = true
+        void this.selfAvatar.load()
+      }
+    }
+    this.selfAvatar?.update(dt, out.outside ? this.myState() : null)
+    this.weapons.setHidden(out.outside)
     this.bottle.update(dt)
     this.syringe.update(dt, this.reviving > 0 ? this.reviving / this.reviveTime() : 1)
     const held = this.weapons.current
@@ -3205,7 +3233,7 @@ export class ZombiesRuntime {
     return this.mapMates
   }
 
-  finishFrame() { this.revive.removeCamera(); this.playerHits.removeCamera() }
+  finishFrame() { this.thirdPerson.remove(this.camera.perspective); this.revive.removeCamera(); this.playerHits.removeCamera() }
 
   dispose() {
     this.playerHits.clear(); this.disposed = true; this.abort.abort()
@@ -3216,6 +3244,7 @@ export class ZombiesRuntime {
     for (const machine of this.perkMachines) machine.dispose()
     this.pack?.dispose(); this.bottle.dispose(); this.packedLook.dispose()
     this.director?.dispose()
+    this.selfAvatar?.dispose(); this.selfAvatar = null
     this.hits.dispose(); this.indicator.dispose(); this.hotbar.dispose(); this.unbindPings(); this.pings.dispose(); this.buildGuideView.dispose(); this.zombieHud.dispose()
     this.minimap?.dispose()
     this.uninstallCosmetics(); this.lowHealth.dispose(); this.stopSettings(); this.bulletTrails.dispose(); this.weapons.dispose(); this.blood.dispose(); this.impacts.dispose(); this.riseMarks.dispose(); this.sparks.dispose(); this.shockwaves.dispose(); this.explosions.dispose(); this.nukeCloud.dispose(); this.undress?.(); this.grenades.dispose(); this.dolls.dispose(); this.dollBuy?.dispose(); this.bolts.dispose(); this.rockets.dispose(); this.blobs.dispose(); this.inkPools.dispose(); this.chargeMeter.dispose(); this.powerups.dispose()

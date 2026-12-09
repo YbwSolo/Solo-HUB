@@ -228,6 +228,28 @@ export function unmountAttachments(model: THREE.Object3D) {
 }
 
 /** Put this gun's fitted attachments on its model, each found a seat on the gun's own surface. */
+/** A gun's parts as a short string, for telling co-op teammates what to draw: "acog:0.2,brake:0". Empty with none. */
+export function fittedCode(name: WeaponName) {
+  const fitted = fittedOn(name)
+  return ATTACHMENTS.filter(id => id in fitted).map(id => `${id}:${Math.round((fitted[id] ?? 0) * 10) / 10}`).join(',')
+}
+
+/** Read a teammate's parts back: only parts that exist and suit the gun, one to a slot, placed within the rail. */
+export function fittedFromCode(code: unknown, name: WeaponName): Fitted {
+  const fitted: Fitted = {}
+  if (typeof code !== 'string' || code.length > 160) return fitted
+  const slots = new Set<AttachmentSlot>()
+  for (const entry of code.split(',')) {
+    const [id, place] = entry.split(':')
+    if (!(ATTACHMENTS as readonly string[]).includes(id)) continue
+    const info = ATTACHMENT_INFO[id as AttachmentId]
+    if (!info.guns.includes(name) || slots.has(info.slot)) continue
+    slots.add(info.slot)
+    fitted[id as AttachmentId] = THREE.MathUtils.clamp(Number(place) || 0, -1, 1)
+  }
+  return fitted
+}
+
 export function mountAttachments(model: Gun, name: WeaponName, fitted: Fitted = fittedOn(name)) {
   unmountAttachments(model)
   const ids = ATTACHMENTS.filter(id => id in fitted && ATTACHMENT_INFO[id].guns.includes(name))
