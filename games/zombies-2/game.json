@@ -1,6 +1,6 @@
 {
   "name": "Zombies 2.0",
-  "description": "Nazi Zombies: Portable, the free classic-zombies remake, installed as a full Windows game. Party co-op for up to 4 is experimental.",
+  "description": "Nazi Zombies: Portable, the free classic-zombies remake, installed as a full game on Windows and Apple silicon Macs. Party co-op for up to 4 is experimental.",
   "minPlayers": 1,
   "maxPlayers": 4,
   "controls": "WASD, mouse, R reload, F use",
@@ -37,9 +37,15 @@
     "hostHelp": "Start a map from Solo. Your party gets a Join button as soon as it loads.",
     "keep": [
       "nzp/config.cfg"
-    ]
+    ],
+    "darwin-arm64": {
+      "url": "https://github.com/YbwSolo/Solo-HUB/releases/download/native-zombies-2-mac/nzportable-mac-arm64.zip",
+      "sha256": "60770ab8af41f9045203bfc8a416d79a68db8de4a32d9a30cfd5132f9e225b9b",
+      "size": 83298016,
+      "exe": "nzportable"
+    }
   },
   "credit": "Nazi Zombies: Portable by the NZ:P Team, GPL-2.0, art CC BY-SA 4.0. Source: github.com/nzp-team",
   "order": 44,
-  "version": "1.1.0"
+  "version": "1.2.0"
 }

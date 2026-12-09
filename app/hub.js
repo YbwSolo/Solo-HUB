@@ -115,7 +115,7 @@ function renderTop() {
 }
 
 function gameCard(game) {
-  const tag = game.web ? "Web game" : game.native ? "Windows game" : game.window ? (game.site ? "Online" : "Co-op") : game.source === "mine" ? "Yours" : game.source === "shared" ? `From ${esc(game.from || "a friend")}` : game.isNew ? "New" : game.template ? "Starter" : "";
+  const tag = game.web ? "Web game" : game.native ? "Installed game" : game.window ? (game.site ? "Online" : "Co-op") : game.source === "mine" ? "Yours" : game.source === "shared" ? `From ${esc(game.from || "a friend")}` : game.isNew ? "New" : game.template ? "Starter" : "";
   const extra = game.web
     ? `<button class="btn sm" data-act="zinstall">${S.info.zombies.installed ? "Check maps" : "Install all maps"}</button><button class="btn sm" data-act="zjoin">Join with a link</button>`
     : game.native
@@ -124,7 +124,7 @@ function gameCard(game) {
         ? `<button class="btn sm danger" data-act="remove" data-source="shared" data-folder="${esc(game.folder)}">Remove</button>`
         : "";
   const theirs = S.party && S.appInvites.get(game.id) && S.appInvites.get(game.id).from !== S.party.you;
-  const playLabel = theirs && (!game.native || game.native.installed) && !game.native?.job ? "Join" : !game.native ? "Play" : !game.native.supported ? "Windows only" : game.native.job ? "Installing" : !game.native.installed ? `Install · ${sizeText(game.native.size)}` : game.native.running ? "Running" : "Play";
+  const playLabel = theirs && (!game.native || game.native.installed) && !game.native?.job ? "Join" : !game.native ? "Play" : !game.native.supported ? "Not on this computer" : game.native.job ? "Installing" : !game.native.installed ? `Install · ${sizeText(game.native.size)}` : game.native.running ? "Running" : "Play";
   return `<div class="card" data-key="${esc(game.source)}:${esc(game.folder)}">
     <div class="thumb" data-act="play"><img src="${esc(thumbOf(game))}" alt="">${tag ? `<span class="tag">${tag}</span>` : ""}</div>
     <h3>${esc(game.name)}</h3><p>${esc(game.description)}</p>${game.web && zNote() ? `<p class="note">${esc(zNote())}</p>` : ""}${(game.window || game.native) && aNote(game) ? `<p class="note">${esc(aNote(game))}</p>` : ""}
@@ -145,7 +145,7 @@ function nativeButtons(game) {
 
 function nativeNote(game) {
   const n = game.native;
-  if (!n.supported) return "This one only runs on Windows.";
+  if (!n.supported) return "The installed version is not made for this computer yet.";
   if (n.job) {
     const pct = n.job.total ? Math.floor((n.job.done / n.job.total) * 100) : 0;
     return n.job.phase === "download" ? `Downloading ${sizeText(n.job.done)} of ${sizeText(n.job.total)} (${pct}%)` : `Unpacking ${pct}%`;
@@ -1531,6 +1531,10 @@ setInterval(() => {
 }, 10000);
 
 const NOTES = {
+  "1.0.10": [
+    "Zombies 2.0 now installs as a full game on Apple silicon Macs too, not only on Windows.",
+    "Dead Ink has leaning (X / C), weapon inspect (B), a live 3D Armory and working attachments.",
+  ],
   "1.0.9": ["Solo Hub now runs on Mac too. Party games, Dead Ink, Der Koloss, Hypersomnia and the web version of Zombies 2.0 all work there.", "The relay can now run as an always-on service on a Windows server."],
   "1.0.8": [
     "Zombies 2.0 now installs as a full Windows game from its card. The web version is still one click away.",

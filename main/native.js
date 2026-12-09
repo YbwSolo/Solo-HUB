@@ -15,9 +15,10 @@ const MAX_PACKAGE = 3 * 1024 * 1024 * 1024;
 const MAX_ENTRIES = 60000;
 
 /** The package for this computer, or null. Only packages in the hub's own releases are accepted. */
-export function nativePackage(meta, repo, platform = process.platform) {
+export function nativePackage(meta, repo, platform = process.platform, arch = process.arch) {
   const native = meta?.native;
-  const pack = native?.[platform];
+  // A package for this exact kind of computer ("darwin-arm64") wins over one for the whole platform ("win32").
+  const pack = native?.[`${platform}-${arch}`] ?? native?.[platform];
   if (!native || !pack || typeof pack.url !== "string" || !/^[a-f0-9]{64}$/.test(pack.sha256 ?? "")) return null;
   const allowed = String(process.env.SOLO_NATIVE_BASE || `https://github.com/${repo}/releases/download/`);
   if (!repo && !process.env.SOLO_NATIVE_BASE) return null;

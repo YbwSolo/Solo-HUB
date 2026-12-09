@@ -55,6 +55,7 @@ A game with a `native` block in `game.json` is downloaded, checked and unpacked 
 }
 ```
 
+- The package key is the platform (`win32`, `darwin`, `linux`) or the platform and chip (`darwin-arm64`), which wins when both are there. Zombies 2.0's Mac package is built by the `Zombies 2.0 for Mac` workflow from the NZ:Portable source; after it runs, copy the SHA256 and SIZE it prints into `games/zombies-2/game.json`.
 - The package must be a zip attached to a release of this repo, marked as a pre-release so it never becomes the app's "latest" release. The hub refuses any other address, and refuses a download whose SHA-256 does not match.
 - Only ship a program whose licence allows passing it on, and say where its source is in `credit`.
 - `hostPort` is the UDP port the game's own server listens on. With it, a party member who hosts gets a Join button for the others, and their traffic is carried through the party connection, so nobody forwards ports. `{port}` in `joinArgs` is the local port a joining player connects to.

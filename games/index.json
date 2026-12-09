@@ -710,9 +710,9 @@
     {
       "id": "zombies-2",
       "name": "Zombies 2.0",
-      "version": "1.1.0",
+      "version": "1.2.0",
       "order": 44,
-      "hash": "00c49f5ffa64122d",
+      "hash": "7191128526a0f462",
       "files": [
         "game.json",
         "thumb.jpg"
