@@ -7,7 +7,7 @@ import { playReelTick, playReelWin, synthContext } from '../../ui-slot-sound'
 import { tallySvg } from '../hud'
 import { CATALOGUE, cosmeticKey, type CamoId, type ChallengeCamoId, type CharmId, type CosmeticItem, type CosmeticKind, type EquippedCosmetics, type KnifeId } from './catalogue'
 import { ArmoryPreview } from './preview'
-import { ATTACHMENTS, ATTACHMENT_INFO, fittedOn, onAttachmentsChange, setFitted, type AttachmentId } from './attachments'
+import { ATTACHMENTS, ATTACHMENT_INFO, SLOT_LABELS, fittedOn, onAttachmentsChange, setFitted, type AttachmentId } from './attachments'
 import { ACCOUNT_CHALLENGES, CHALLENGE_WEAPONS, WEAPON_LABELS, WEAPON_TIERS, accountProgress, masteredCount, tierProgress, weaponMastered, type ChallengeState } from './challenges'
 import { camoSwatch, cosmeticIcon } from './icons'
 import { LEVEL_UNLOCKS, levelOf, rankBadge, rankName } from './career'
@@ -236,7 +236,7 @@ class Armory {
     this.body.querySelector('.armory-hint')!.textContent = this.kind === 'camo'
       ? 'A camo covers one gun type. Challenge camos are earned per gun. Pack-a-Punched guns wear the Pack-a-Punch camo.'
       : this.kind === 'challenges' ? `Each gun's tiers unlock a camo for that gun, in order. Tier 4 on all ${CHALLENGE_WEAPONS.length} guns unlocks Diamond.`
-      : this.kind === 'attachments' ? 'Attachments are free and change how the gun handles. Fit what you like, slide it where you like; it is saved for each gun.'
+      : this.kind === 'attachments' ? 'Attachments are free and change how the gun handles. One part to each slot: fitting another sight swaps it. Slide a part where you like; it is saved for each gun.'
       : this.kind === 'knife' ? 'Your knife slashes with V and shows off when you stand still.'
       : 'Click something you own to wear it; click again to take it off.'
     const grid = this.body.querySelector<HTMLElement>('.armory-grid')!, challenges = this.body.querySelector<HTMLElement>('.armory-challenges')!
@@ -249,7 +249,7 @@ class Armory {
       fittings.innerHTML = ATTACHMENTS.filter(id => ATTACHMENT_INFO[id].guns.includes(this.gun)).map(id => {
         const info = ATTACHMENT_INFO[id], on = id in fitted
         return `<div class="armory-fitting${on ? ' on' : ''}">
-          <div><strong>${escape(info.label)}</strong><span>${escape(info.does)}</span><small>${escape(info.costs)}</small></div>
+          <div><em>${SLOT_LABELS[info.slot]}</em><strong>${escape(info.label)}</strong><span>${escape(info.does)}</span><small>${escape(info.costs)}</small></div>
           ${on && info.movable ? `<label>Back<input type="range" min="-100" max="100" step="5" value="${Math.round((fitted[id] ?? 0) * 100)}" data-place="${id}" aria-label="Where the ${escape(info.label)} sits">Forward</label>` : '<span></span>'}
           <button type="button" data-fit="${id}" aria-pressed="${on}">${on ? 'Take off' : 'Fit'}</button>
         </div>`

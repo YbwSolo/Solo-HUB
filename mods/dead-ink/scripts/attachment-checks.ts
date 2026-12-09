@@ -11,7 +11,7 @@ const { ATTACHMENTS, ATTACHMENT_INFO, attachmentEffects, fittedOn, mountAttachme
 
 // A bare gun is the gun the balance sheet describes.
 assert.equal(weaponRules({ name: 'pistol' }).capacity, WEAPON_RULES.pistol.capacity)
-assert.deepEqual(attachmentEffects('ak'), { capacity: 1, reload: 1, kick: 1, yaw: 1, aim: 1, quiet: false })
+assert.deepEqual(attachmentEffects('ak'), { capacity: 1, reload: 1, kick: 1, yaw: 1, aim: 1, quiet: false, zoom: 1, flash: 1 })
 
 // An extended magazine holds half as many again and takes longer to change, on that gun only.
 setFitted('pistol', 'extended-mag', 0)
@@ -29,6 +29,19 @@ const ak = attachmentEffects('ak')
 assert.ok(Math.abs(weaponRules({ name: 'ak' }).kick - WEAPON_RULES.ak.kick * 0.72 * 0.93) < 1e-9)
 assert.deepEqual([ak.yaw, ak.aim, ak.quiet, ak.capacity], [0.45, 1.6, true, 1])
 assert.equal(fittedOn('ak')['red-dot'], 1, 'a place is kept between -1 and 1')
+
+// One part to a slot: a second sight, grip, muzzle or magazine takes the first one's place.
+setFitted('ak', 'holo', 0)
+assert.deepEqual([Object.keys(fittedOn('ak')).includes('red-dot'), attachmentEffects('ak').zoom, attachmentEffects('ak').aim], [false, 1.25, 1.3])
+setFitted('ak', 'acog', 0)
+assert.deepEqual([Object.keys(fittedOn('ak')).filter(id => ATTACHMENT_INFO[id as keyof typeof ATTACHMENT_INFO].slot === 'sight'), attachmentEffects('ak').zoom, attachmentEffects('ak').aim], [['acog'], 2, 0.75])
+setFitted('ak', 'brake', 0)
+assert.deepEqual([attachmentEffects('ak').quiet, attachmentEffects('ak').flash], [false, 1.5])
+assert.ok(Math.abs(weaponRules({ name: 'ak' }).kick - WEAPON_RULES.ak.kick * 0.72 * 0.82) < 1e-9)
+setFitted('ak', 'drum-mag', 0)
+assert.equal(weaponRules({ name: 'ak' }).capacity, WEAPON_RULES.ak.capacity * 2)
+setFitted('ak', 'extended-mag', 0)
+assert.equal(weaponRules({ name: 'ak' }).capacity, WEAPON_RULES.ak.capacity * 1.5)
 
 // Only parts that suit a gun can go on it, and what is fitted survives a reload of the page.
 setFitted('sniper', 'red-dot', 0)
@@ -48,7 +61,7 @@ for (const name of ['pistol', 'smg', 'ak', 'shotgun', 'sniper', 'magnum', 'lmg',
   mountAttachments(model, name, fitted)
   const parts: THREE.Object3D[] = []
   model.traverse(object => { if (object.name.startsWith('Attachment: ')) parts.push(object) })
-  const expected = Object.keys(fitted).filter(id => id !== 'extended-mag' || model.userData.parts.magazine).length
+  const expected = Object.keys(fitted).filter(id => (id !== 'extended-mag' && id !== 'drum-mag') || model.userData.parts.magazine).length
   assert.equal(parts.length, expected, `${name}: every fitted part is on the model`)
   model.updateWorldMatrix(true, true)
   for (const part of parts) {

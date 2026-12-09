@@ -11,24 +11,34 @@ import type { WeaponName } from '../../types'
  *
  * Kept apart from the cosmetics profile on purpose: these change handling, cosmetics never do.
  */
-export const ATTACHMENTS = ['red-dot', 'suppressor', 'foregrip', 'laser', 'extended-mag'] as const
+export const ATTACHMENTS = ['red-dot', 'holo', 'acog', 'suppressor', 'brake', 'foregrip', 'angled-grip', 'laser', 'extended-mag', 'drum-mag'] as const
 export type AttachmentId = typeof ATTACHMENTS[number]
 
 const ALL: readonly WeaponName[] = ['pistol', 'smg', 'ak', 'shotgun', 'sniper', 'magnum', 'lmg', 'burst', 'pdw', 'lever']
-export const ATTACHMENT_INFO: Record<AttachmentId, { label: string; does: string; costs: string; movable: boolean; guns: readonly WeaponName[] }> = {
-  'red-dot': { label: 'Red dot sight', does: 'Aim in 60% faster', costs: 'Sits in your view', movable: true, guns: ALL.filter(name => name !== 'sniper') },
-  suppressor: { label: 'Suppressor', does: 'Quiet shot, small flash, a little less kick', costs: 'A longer gun', movable: false,
-    guns: ['pistol', 'smg', 'ak', 'sniper', 'lmg', 'burst', 'pdw'] },
-  foregrip: { label: 'Foregrip', does: '28% less recoil', costs: 'Nothing else changes', movable: true, guns: ['smg', 'ak', 'shotgun', 'sniper', 'lmg', 'pdw', 'lever'] },
-  laser: { label: 'Laser', does: 'Recoil pulls sideways less than half as much', costs: 'A beam others can see', movable: true, guns: ALL },
-  'extended-mag': { label: 'Extended magazine', does: 'Half as many rounds again', costs: '12% slower reload', movable: false,
-    guns: ['pistol', 'smg', 'ak', 'lmg', 'burst', 'pdw'] },
+/** A gun has one place for each kind of part: fitting a second sight takes the first one off. */
+export type AttachmentSlot = 'sight' | 'muzzle' | 'grip' | 'side' | 'magazine'
+export const SLOT_LABELS: Record<AttachmentSlot, string> = { sight: 'Sight', muzzle: 'Muzzle', grip: 'Grip', side: 'Side rail', magazine: 'Magazine' }
+const SIGHTED = ALL.filter(name => name !== 'sniper')
+const LONG: readonly WeaponName[] = ['smg', 'ak', 'shotgun', 'sniper', 'lmg', 'pdw', 'lever']
+const MUZZLED: readonly WeaponName[] = ['pistol', 'smg', 'ak', 'sniper', 'lmg', 'burst', 'pdw']
+const BOXED: readonly WeaponName[] = ['pistol', 'smg', 'ak', 'lmg', 'burst', 'pdw']
+export const ATTACHMENT_INFO: Record<AttachmentId, { label: string; slot: AttachmentSlot; does: string; costs: string; movable: boolean; guns: readonly WeaponName[] }> = {
+  'red-dot': { label: 'Red dot sight', slot: 'sight', does: 'Aim in 60% faster', costs: 'No zoom', movable: true, guns: SIGHTED },
+  holo: { label: 'Holo sight', slot: 'sight', does: 'Aim in 30% faster, a little zoom', costs: 'A bigger frame in your view', movable: true, guns: SIGHTED },
+  acog: { label: '4x scope', slot: 'sight', does: 'Twice the zoom when you aim', costs: 'Aim in 25% slower', movable: true, guns: ['smg', 'ak', 'shotgun', 'magnum', 'lmg', 'burst', 'pdw', 'lever'] },
+  suppressor: { label: 'Suppressor', slot: 'muzzle', does: 'Quiet shot, small flash, a little less kick', costs: 'A longer gun', movable: false, guns: MUZZLED },
+  brake: { label: 'Muzzle brake', slot: 'muzzle', does: '18% less recoil', costs: 'A bigger flash, and just as loud', movable: false, guns: MUZZLED },
+  foregrip: { label: 'Vertical grip', slot: 'grip', does: '28% less recoil', costs: 'Nothing else changes', movable: true, guns: LONG },
+  'angled-grip': { label: 'Angled grip', slot: 'grip', does: 'Aim in 25% faster, 10% less recoil', costs: 'Less recoil control than the vertical grip', movable: true, guns: LONG },
+  laser: { label: 'Laser', slot: 'side', does: 'Recoil pulls sideways less than half as much', costs: 'A beam others can see', movable: true, guns: ALL },
+  'extended-mag': { label: 'Extended magazine', slot: 'magazine', does: 'Half as many rounds again', costs: '12% slower reload', movable: false, guns: BOXED },
+  'drum-mag': { label: 'Drum magazine', slot: 'magazine', does: 'Twice the rounds', costs: '30% slower reload, aim in 15% slower', movable: false, guns: ['smg', 'ak', 'lmg', 'pdw'] },
 }
 
 /** What is fitted to one gun: each attachment present, and where along the gun it sits (-1 back to 1 forward). */
 export type Fitted = Partial<Record<AttachmentId, number>>
-export type AttachmentEffects = { capacity: number; reload: number; kick: number; yaw: number; aim: number; quiet: boolean }
-const PLAIN: AttachmentEffects = { capacity: 1, reload: 1, kick: 1, yaw: 1, aim: 1, quiet: false }
+export type AttachmentEffects = { capacity: number; reload: number; kick: number; yaw: number; aim: number; quiet: boolean; zoom: number; flash: number }
+const PLAIN: AttachmentEffects = { capacity: 1, reload: 1, kick: 1, yaw: 1, aim: 1, quiet: false, zoom: 1, flash: 1 }
 
 const KEY = 'dead-ink-attachments'
 let store: Partial<Record<WeaponName, Fitted>> | null = null
@@ -60,7 +70,11 @@ export function setFitted(name: WeaponName, id: AttachmentId, place: number | nu
   const all = load()
   const fitted = { ...all[name] }
   if (place === null) delete fitted[id]
-  else fitted[id] = THREE.MathUtils.clamp(place, -1, 1)
+  else {
+    // One part to a slot: the new one takes the old one's place.
+    for (const other of ATTACHMENTS) if (other !== id && ATTACHMENT_INFO[other].slot === ATTACHMENT_INFO[id].slot) delete fitted[other]
+    fitted[id] = THREE.MathUtils.clamp(place, -1, 1)
+  }
   all[name] = fitted
   effects.delete(name)
   try { localStorage.setItem(KEY, JSON.stringify(all)) } catch { /* it still holds for this game */ }
@@ -78,11 +92,16 @@ export function attachmentEffects(name: WeaponName): AttachmentEffects {
   if (cached) return cached
   const fitted = fittedOn(name)
   const result = { ...PLAIN }
-  if ('red-dot' in fitted) result.aim = 1.6
-  if ('suppressor' in fitted) { result.quiet = true; result.kick *= 0.93 }
+  if ('red-dot' in fitted) result.aim *= 1.6
+  if ('holo' in fitted) { result.aim *= 1.3; result.zoom = 1.25 }
+  if ('acog' in fitted) { result.aim *= 0.75; result.zoom = 2 }
+  if ('suppressor' in fitted) { result.quiet = true; result.kick *= 0.93; result.flash = 0.35 }
+  if ('brake' in fitted) { result.kick *= 0.82; result.flash = 1.5 }
   if ('foregrip' in fitted) result.kick *= 0.72
+  if ('angled-grip' in fitted) { result.kick *= 0.9; result.aim *= 1.25 }
   if ('laser' in fitted) result.yaw = 0.45
   if ('extended-mag' in fitted) { result.capacity = 1.5; result.reload = 1.12 }
+  if ('drum-mag' in fitted) { result.capacity = 2; result.reload = 1.3; result.aim *= 0.85 }
   effects.set(name, result)
   return result
 }
@@ -113,6 +132,34 @@ const BUILDERS: Record<AttachmentId, () => THREE.Object3D> = {
     sight.add(dot)
     return sight
   },
+  // A taller, squarer window than the red dot, with a hood over it.
+  holo: () => {
+    const sight = drawn('holo', g => {
+      g.add(box(0.03, 0.007, 0.056, [0, 0.0035, 0]))
+      g.add(box(0.0035, 0.03, 0.03, [-0.0145, 0.022, 0.008]), box(0.0035, 0.03, 0.03, [0.0145, 0.022, 0.008]))
+      g.add(box(0.0325, 0.0035, 0.034, [0, 0.0385, 0.008]))
+      g.add(box(0.016, 0.012, 0.014, [0, 0.013, -0.02]))
+    })
+    const ring = new THREE.Mesh(new THREE.TorusGeometry(0.0042, 0.0005, 6, 20), DOT)
+    ring.position.set(0, 0.022, 0.008)
+    const dot = new THREE.Mesh(new THREE.SphereGeometry(0.0009, 8, 6), DOT)
+    dot.position.copy(ring.position)
+    sight.add(ring, dot)
+    return sight
+  },
+  // A short tube on a block mount: the long sight for a long shot.
+  acog: () => drawn('acog', g => {
+    g.add(box(0.022, 0.012, 0.06, [0, 0.006, 0]))
+    g.add(tube(0.0135, 0.086, [0, 0.027, 0]))
+    g.add(tube(0.0165, 0.02, [0, 0.027, 0.05]), tube(0.0155, 0.014, [0, 0.027, -0.048]))
+    g.add(box(0.008, 0.006, 0.012, [0, 0.0435, 0.004]))
+  }),
+  // A short, wide cage with ports cut in it.
+  brake: () => drawn('brake', g => {
+    g.add(tube(0.0125, 0.012, [0, 0, 0.006]))
+    g.add(box(0.03, 0.024, 0.044, [0, 0, 0.034]))
+    g.add(box(0.034, 0.006, 0.008, [0, 0.006, 0.024]), box(0.034, 0.006, 0.008, [0, 0.006, 0.04]))
+  }),
   suppressor: () => drawn('suppressor', g => {
     g.add(tube(0.0125, 0.014, [0, 0, 0.007]))
     g.add(tube(0.019, 0.15, [0, 0, 0.089]))
@@ -121,6 +168,11 @@ const BUILDERS: Record<AttachmentId, () => THREE.Object3D> = {
   foregrip: () => drawn('foregrip', g => {
     g.add(box(0.024, 0.008, 0.034, [0, -0.004, 0]))
     g.add(box(0.02, 0.066, 0.022, [0, -0.04, 0.004], undefined, [-9, 0, 0]))
+  }),
+  // A low wedge to pull back against.
+  'angled-grip': () => drawn('angled-grip', g => {
+    g.add(box(0.024, 0.008, 0.07, [0, -0.004, 0]))
+    g.add(box(0.022, 0.02, 0.06, [0, -0.02, -0.006], undefined, [24, 0, 0]))
   }),
   laser: () => {
     const unit = drawn('laser', g => {
@@ -134,6 +186,8 @@ const BUILDERS: Record<AttachmentId, () => THREE.Object3D> = {
     return unit
   },
   'extended-mag': () => drawn('extended-mag', g => { g.add(box(1, 1, 1, [0, 0, 0])) }),
+  // A round drum under the magazine well, lying across the gun.
+  'drum-mag': () => drawn('drum-mag', g => { g.add(tube(0.5, 1, [0, 0, 0], undefined, [0, 0, 90])) }),
 }
 
 const GROUP = 'Attachments'
@@ -163,7 +217,10 @@ function meet(model: THREE.Object3D, faces: THREE.Mesh[], from: THREE.Vector3, t
 
 export function unmountAttachments(model: THREE.Object3D) {
   const stale: THREE.Object3D[] = []
-  model.traverse(object => { if (object.name === GROUP) stale.push(object) })
+  model.traverse(object => {
+    if (object.name === GROUP) stale.push(object)
+    if (object.userData.putAway) { object.visible = true; delete object.userData.putAway }
+  })
   for (const group of stale) {
     group.traverse(object => { if (object instanceof THREE.Mesh && !object.geometry.userData.shared) object.geometry.dispose() })
     group.removeFromParent()
@@ -194,12 +251,13 @@ export function mountAttachments(model: Gun, name: WeaponName, fitted: Fitted = 
     const part = BUILDERS[id]()
     part.name = `Attachment: ${id}`
     if (id === 'suppressor') part.position.copy(muzzle)
-    else if (id === 'red-dot') {
+    else if (id === 'brake') part.position.copy(muzzle)
+    else if (id === 'red-dot' || id === 'holo' || id === 'acog') {
       const z = along(0.5, 0.22, place)
       const seat = meet(model, faces, new THREE.Vector3(0, bounds.max.y + 0.3, z), new THREE.Vector3(0, -1, 0)) ??
         meet(model, faces, new THREE.Vector3(0.004, bounds.max.y + 0.3, z), new THREE.Vector3(0, -1, 0))
       part.position.set(0, seat ? seat.y : bounds.max.y, z)
-    } else if (id === 'foregrip') {
+    } else if (id === 'foregrip' || id === 'angled-grip') {
       const z = along(0.7, 0.14, place)
       const seat = meet(model, faces, new THREE.Vector3(0, bounds.min.y - 0.3, z), new THREE.Vector3(0, 1, 0))
       part.position.set(0, seat ? seat.y : muzzle.y - 0.02, z)
@@ -224,9 +282,22 @@ export function mountAttachments(model: Gun, name: WeaponName, fitted: Fitted = 
       const floor = Math.min(...corners.map(corner => corner.y))
       const foot = new THREE.Box3().setFromPoints(corners.filter(corner => corner.y < floor + 0.006))
       const size = foot.getSize(new THREE.Vector3())
-      const drop = 0.03
-      part.scale.set(Math.max(0.012, size.x) * 1.1, drop, Math.max(0.016, size.z) * 1.08)
-      part.position.set((foot.min.x + foot.max.x) / 2, floor - drop / 2, (foot.min.z + foot.max.z) / 2)
+      if (id === 'drum-mag') {
+        // As wide as it is tall, and a good deal fatter than the magazine it hangs from.
+        // The drum takes the magazine's place: it hangs from where the magazine meets the gun, and the magazine itself is put away.
+        const roof = Math.max(...corners.map(corner => corner.y))
+        const neck = new THREE.Box3().setFromPoints(corners.filter(corner => corner.y > roof - 0.012))
+        const across = Math.max(0.058, Math.max(size.x, 0.012) * 2.8)
+        part.scale.set(Math.max(0.02, size.x) * 1.5, across, across)
+        part.position.set((neck.min.x + neck.max.x) / 2, roof - across * 0.55, (neck.min.z + neck.max.z) / 2)
+        magazine.traverse(object => {
+          if ((object instanceof THREE.Mesh || object instanceof THREE.Line) && object.visible) { object.visible = false; object.userData.putAway = true }
+        })
+      } else {
+        const drop = 0.03
+        part.scale.set(Math.max(0.012, size.x) * 1.1, drop, Math.max(0.016, size.z) * 1.08)
+        part.position.set((foot.min.x + foot.max.x) / 2, floor - drop / 2, (foot.min.z + foot.max.z) / 2)
+      }
       const own = new THREE.Group()
       own.name = GROUP
       own.add(part)

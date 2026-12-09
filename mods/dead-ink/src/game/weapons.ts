@@ -238,7 +238,9 @@ export class FirstPersonWeapons {
   /** How charged the shot being held is, 0 to 1 (0 when not charging): the Ink Cannon's HUD meter reads it. */
   get chargeLevel() { return this.charge === null ? 0 : Math.min(1, this.charge / CHARGE_TIME) }
   get scopeMagnification() { return this.scopeZoom }
-  get lookSensitivity() { return this.scopeActive ? 1 / this.scopeZoom : 1 }
+  get lookSensitivity() { return this.scopeActive ? 1 / this.scopeZoom : 1 / this.sightZoom }
+  /** How much a fitted sight magnifies the view right now: 1 at the hip, the sight's full zoom once aimed in. */
+  get sightZoom() { return this.scopeActive ? 1 : 1 + ((this.fitted()?.zoom ?? 1) - 1) * this.aim }
   get current(): WeaponItem | null { return this.inventory[this.slot] }
   get slots(): readonly (WeaponItem | null)[] { return this.inventory }
   /** The first-person model of the gun in hand, for looks layered on by a mode (Dead Ink's Pack-a-Punch camo). */
@@ -1358,7 +1360,7 @@ export class FirstPersonWeapons {
       this.recoil = item.name === 'shotgun' ? 1.7 : 1
       this.flashTime = 0.05
       this.flash.rotation.z = Math.random() * Math.PI * 2
-      this.flashScale = feel.flash * (0.9 + Math.random() * 0.25) * (this.fitted()?.quiet ? 0.35 : 1)
+      this.flashScale = feel.flash * (0.9 + Math.random() * 0.25) * (this.fitted()?.flash ?? 1)
       // Kicks stack under automatic fire but never past a firm limit, so a long burst stays readable.
       this.kick.value = Math.min(this.kick.value + feel.kick, 2.4)
       this.kick.roll = THREE.MathUtils.clamp(this.kick.roll + (Math.random() < 0.5 ? -1 : 1) * feel.roll * (0.6 + Math.random() * 0.4), -0.16, 0.16)

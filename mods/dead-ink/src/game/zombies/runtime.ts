@@ -3050,7 +3050,10 @@ export class ZombiesRuntime {
       if (oneHit !== (document.body.dataset.deadInkOneHit === 'true')) {
         if (oneHit) document.body.dataset.deadInkOneHit = 'true'; else delete document.body.dataset.deadInkOneHit
       }
-      const fov = getSettings().fov, cam = this.camera.perspective
+      // A fitted sight with magnification narrows the view as you aim in.
+      const sight = this.weapons.sightZoom
+      const fov = sight > 1.001 ? THREE.MathUtils.radToDeg(2 * Math.atan(Math.tan(THREE.MathUtils.degToRad(getSettings().fov) / 2) / sight)) : getSettings().fov
+      const cam = this.camera.perspective
       if (this.player.playing && !this.weapons.scoped && cam.fov !== fov) { cam.fov = fov; cam.updateProjectionMatrix() }
       this.reviveGrace = Math.max(0, this.reviveGrace - dt)
       if (this.revive.active) {

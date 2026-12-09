@@ -210,3 +210,4 @@ body[data-mission="true"] .walk-card .challenge-heading { margin: 10px 0 0; font
 .armory-fitting button { min-width: 84px; padding: 8px 12px; border: 2px solid currentColor; border-radius: 6px; background: transparent;
   color: inherit; font: inherit; font-weight: 700; cursor: pointer; }
 .armory-fitting.on button { background: #111; color: #fff; }
+.armory-fitting em { display: block; font-style: normal; font-size: 0.7em; letter-spacing: 0.08em; text-transform: uppercase; opacity: 0.55; }
