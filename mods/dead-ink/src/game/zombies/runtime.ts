@@ -16,7 +16,7 @@ import { MissionImpacts } from '../impacts'
 import { PlayerHitReactions } from '../player-hit-reactions'
 import { ViewFeel } from '../view-feel'
 import { ThirdPersonView } from '../third-person'
-import { FFA_PRIMARIES, GUN_LADDER, MODES, MODE_KEY, PVP, isMode, pickSpawn as pickPvpSpawn, pvpDamage, pvpHit, pvpLine, pvpWinner, spreadSpawns, type GameMode, type PvpScore } from './pvp'
+import { FFA_PRIMARIES, GUN_LADDER, MODES, MODE_KEY, PVP, TEAMS, enemies, isMode, isRoundMode, isTeamMode, pickSpawn as pickPvpSpawn, pvpDamage, pvpHit, pvpLine, pvpWinner, roundSpawns, roundWinner, sideName, sideOf, spreadSpawns, teamOf, type GameMode, type PvpScore } from './pvp'
 import { PlayerDeathSequence } from '../player-death'
 import type { MenuCopy } from '../menu'
 import type { MissionWorld, Shot, SoundEvent, WeaponItem, WeaponName, WeaponSnapshot } from '../types'
@@ -229,6 +229,13 @@ export class ZombiesRuntime {
   private pvpLast: { by: number; w: string; h: 0 | 1 } | null = null
   /** The match is decided: seconds left of the result, and the host's count to the next match. */
   private pvpOver = 0
+  /** Round modes: the round, each side's wins, who is in it, whether you are out of it, and (the host) how it stands. */
+  private pvpRound = 0
+  private pvpWins: Record<number, number> = {}
+  private pvpIn: number[] = []
+  private pvpOut = false
+  private pvpPhase: 'wait' | 'live' | 'end' = 'wait'
+  private pvpClock = 0
   readonly death = new PlayerDeathSequence()
   readonly hud: MissionHUD
   readonly hits: HitMarkers
@@ -792,7 +799,11 @@ export class ZombiesRuntime {
   /** In a game with the pause menu open. */
   private menuOpenInGame() { return this.ready && this.state.phase === 'active' && this.player.enabled && !this.player.playing && !this.player.immersive }
   /** Co-op pausing pauses everyone, as the host set it (the guests follow the host's setting). */
-  private pauseEveryone() { return this.coop.role === 'host' ? getSettings().coopPause : this.lastTick?.fz !== 0 }
+  private pauseEveryone() {
+    // Player against player never stops for one player's menu: the fight goes on, and they can still be hit.
+    if (this.pvp) return false
+    return this.coop.role === 'host' ? getSettings().coopPause : this.lastTick?.fz !== 0
+  }
   /** With pausing for everyone off, the host's pause menu pauses only the host: the world runs on for the others. */
   private hostMenuKeepsWorld() { return this.coop.role === 'host' && this.paired && !this.pauseEveryone() && this.menuOpenInGame() }
   /**
@@ -1314,7 +1325,7 @@ export class ZombiesRuntime {
     const e = new THREE.Euler().setFromQuaternion(cam.quaternion, 'YXZ')
     const body = this.player.body
     return { id: this.coop.id, p: vec(body.position), yaw: Math.round(e.y * 100) / 100, pitch: Math.round(e.x * 100) / 100, w: this.weapons.current?.name ?? null,
-      mv: Math.hypot(body.velocity.x, body.velocity.z) > 0.6 ? 1 : 0, dn: this.pvpDead > 0 ? 2 : this.down, pts: this.state.points, kills: this.state.kills, name: this.playerName,
+      mv: Math.hypot(body.velocity.x, body.velocity.z) > 0.6 ? 1 : 0, dn: this.pvpDead > 0 || this.pvpOut ? 2 : this.down, pts: this.state.points, kills: this.state.kills, name: this.playerName,
       rv: this.reviving > 0 ? Math.round(this.reviving / this.reviveTime() * 100) / 100 : 0, rt: this.reviving > 0 ? this.revivingId : undefined,
       air: this.player.body.grounded ? undefined : 1,
       cr: this.player.sliding ? 2 : this.player.crouched ? 1 : undefined,
@@ -1392,13 +1403,15 @@ export class ZombiesRuntime {
       mate.avatar.poses.reviveAt = state?.rv && state.rt !== undefined
         ? state.rt === this.coop.id ? this.player.body.position : this.mates.get(state.rt)?.avatar.feet ?? null : null
       mate.avatar.update(dt, state)
+      // In a team mode everyone wears their team's colour; and an enemy's name is never shown through a wall.
+      mate.avatar.setColor(isTeamMode(this.mode) ? TEAMS[teamOf(mate.id)].color : PLAYER_COLORS[mate.id] ?? PLAYER_COLORS[0])
       if (state) mate.tag.name(state.name)
-      mate.tag.update(this.camera.perspective, state ? mate.avatar.head() : null, !!state?.dn)
+      mate.tag.update(this.camera.perspective, state && !enemies(this.mode, this.coop.id, mate.id) ? mate.avatar.head() : null, !!state?.dn)
       mate.marker.update(this.camera.perspective, this.player.playing && state?.dn === 1 ? mate.avatar.feet.clone().setY(mate.avatar.feet.y + 0.9) : null)
     }
     this.powerMarker.update(this.camera.perspective, this.player.playing && !this.power && this.powerSwitch ? this.powerSwitch.point : null)
     const pvp = this.pvp
-    this.zombieHud.scoreboard(paired ? [{ name: this.playerName, points: pvp ? this.state.kills : this.state.points, me: true, down: !!this.down || this.pvpDead > 0, color: PLAYER_CSS[this.coop.id] },
+    this.zombieHud.scoreboard(paired ? [{ name: this.playerName, points: pvp ? this.state.kills : this.state.points, me: true, down: !!this.down || this.pvpDead > 0 || this.pvpOut, color: PLAYER_CSS[this.coop.id] },
       ...this.matesHere().sort((a, b) => a.id - b.id).map(mate => ({ name: mate.state.name, points: pvp ? mate.state.kills : mate.state.pts, me: false, down: !!mate.state.dn, color: mate.css }))] : null)
     this.pvpFrame(dt)
     this.renderLobby()
@@ -1618,6 +1631,8 @@ export class ZombiesRuntime {
         break
       }
       case 'pvp-over': if (this.coop.role !== 'host') this.pvpEnd(m.win); break
+      case 'pvp-round': if (this.coop.role !== 'host') this.pvpRoundStart(m.n, m.gun, m.at, m.wins); break
+      case 'pvp-round-end': if (this.coop.role !== 'host') this.pvpRoundEnd(m.win, m.wins); break
       case 'pvp-again': if (this.coop.role !== 'host') this.pvpBegin(); break
       case 'start':
         // The host pressed Start: jump in (the page needs a click of ours to take the mouse).
@@ -2568,8 +2583,7 @@ export class ZombiesRuntime {
     const explosive = held && isAkimbo(held) ? held : null
     if (this.pvp) {
       // Player against player: this game decides the hit, against the players as it draws them.
-      const struck = pvpHit(shot.origin, shot.direction, distance, this.matesHere().filter(mate => mate.state.dn === 0)
-        .map(mate => ({ id: mate.id, feet: mate.avatar.feet, stance: mate.state.cr === 2 ? 2 : mate.state.cr ? 1 : 0 })))
+      const struck = pvpHit(shot.origin, shot.direction, distance, this.pvpTargets())
       if (struck) {
         const n = pvpDamage(shot.weapon ?? held?.name ?? 'pistol', shot.damage, struck.head)
         this.coop.send({ t: 'pvp-hit', to: struck.id, by: this.coop.id, n, h: struck.head ? 1 : 0, w: shot.weapon ?? held?.name ?? 'pistol' }, this.coop.role === 'host' ? { to: struck.id } : undefined)
@@ -2753,8 +2767,7 @@ export class ZombiesRuntime {
     const forward = this.camera.perspective.getWorldDirection(new THREE.Vector3())
     this.emit({ kind: 'drop', position: eye.clone(), radius: 3 })
     if (this.pvp) {
-      const struck = pvpHit(eye, forward, PVP.knifeReach, this.matesHere().filter(mate => mate.state.dn === 0)
-        .map(mate => ({ id: mate.id, feet: mate.avatar.feet, stance: mate.state.cr === 2 ? 2 : mate.state.cr ? 1 : 0 })))
+      const struck = pvpHit(eye, forward, PVP.knifeReach, this.pvpTargets())
       if (!struck) return false
       this.coop.send({ t: 'pvp-hit', to: struck.id, by: this.coop.id, n: PVP.knife, h: 0, w: 'knife' }, this.coop.role === 'host' ? { to: struck.id } : undefined)
       this.hitFlash = 0.15
@@ -2773,7 +2786,9 @@ export class ZombiesRuntime {
 
   /** `knock`: a shove added to your speed (the Brute's blows throw you), m/s. */
   damage(amount: number, cause: 'zombie' | 'fall' | 'gas', source?: THREE.Vector3, knock?: THREE.Vector3) {
-    if (this.invincible || this.reviveGrace > 0 || this.down || this.pvpDead > 0 || this.pvpOver > 0 || !this.isActive() || !(amount > 0)) return
+    if (this.invincible || this.reviveGrace > 0 || this.down || this.pvpDead > 0 || this.pvpOut || this.pvpOver > 0 || !(amount > 0)) return
+    // A pause menu is no shelter in a fight with other players.
+    if (!this.isActive() && !(this.pvp && this.menuOpenInGame())) return
     // The shield on your back takes what comes from behind, until it breaks.
     if (this.shield && source && cause === 'zombie') {
       const yaw = new THREE.Euler().setFromQuaternion(this.camera.perspective.quaternion, 'YXZ').y
@@ -2820,41 +2835,56 @@ export class ZombiesRuntime {
 
   // ---------------------------------------------------------------- player against player (pvp.ts)
 
+  /** Who my shots can hit: every standing player on another side. */
+  private pvpTargets() {
+    return this.matesHere().filter(mate => mate.state.dn === 0 && enemies(this.mode, this.coop.id, mate.id))
+      .map(mate => ({ id: mate.id, feet: mate.avatar.feet, stance: (mate.state.cr === 2 ? 2 : mate.state.cr ? 1 : 0) as 0 | 1 | 2 }))
+  }
+
   /** A new match: the places to come back at, everyone's score to nothing, and into the fight. */
   private pvpBegin() {
     this.pvpDead = 0; this.pvpOver = 0; this.pvpRung = 0; this.pvpDeaths = 0; this.pvpLast = null
+    this.pvpRound = 0; this.pvpWins = {}; this.pvpIn = []; this.pvpOut = false; this.pvpPhase = 'wait'; this.pvpClock = 1.5
     this.player.movementLocked = false
     if (this.modeSelect) { this.modeSelect.value = this.mode; this.modeSelect.disabled = this.isGuest }
     if (!this.pvp) { this.pvpBar.hidden = true; return }
     this.state.kills = 0; this.state.headshots = 0
     this.director?.clear()
     if (this.graph) {
-      // Everywhere you can walk to from the start with the gates shut: the arena. A dozen places spread over it.
+      // Everywhere you can walk to from the start with the gates shut: the arena. A dozen places spread over it,
+      // the same on every player's game, so the host can name a place by its number.
       this.graph.flow([this.spawn])
       const reachable: THREE.Vector3[] = []
       for (let i = 0; i < this.graph.size; i += 7) {
         const far = this.graph.distance(i)
         if (Number.isFinite(far) && far > 6) reachable.push(this.graph.point(i))
       }
-      this.pvpSpawns = spreadSpawns(reachable, 14, Math.floor(this.random() * Math.max(1, reachable.length)))
+      this.pvpSpawns = spreadSpawns(reachable, 14, 0)
     }
-    this.pvpRespawn()
     this.zombieHud.announce(MODES[this.mode].label, 3, 'powerup')
+    if (isRoundMode(this.mode)) {
+      // One life a round: out until the host starts the next one.
+      this.pvpOut = true
+      this.player.movementLocked = true
+      this.weapons.restore({ slots: [null, null], selected: 0, pickups: [], nextId: this.weapons.snapshot().nextId })
+    } else this.pvpRespawn()
   }
 
-  /** Back into the fight: full health, this life's guns, somewhere away from the others, safe for a moment. */
-  private pvpRespawn() {
-    this.pvpDead = 0
+  /** Back into the fight: full health, this life's guns, somewhere away from the others (or where the round puts you), safe for a moment. */
+  private pvpRespawn(place?: THREE.Vector3, roundGun?: WeaponName) {
+    this.pvpDead = 0; this.pvpOut = false
     this.state.health = this.maxHealth()
     this.reviveGrace = PVP.shield
     this.player.movementLocked = false
     this.lowHealth.clear(); this.playerHits.clear()
     const id = this.weapons.snapshot().nextId
-    const gun = (name: (typeof GUN_LADDER)[number], n: number) => freshWeapon(`pvp-${name}-${id + n}`, name)
-    this.weapons.restore(this.mode === 'gun'
-      ? { slots: [gun(GUN_LADDER[Math.min(this.pvpRung, GUN_LADDER.length - 1)], 0), null], selected: 0, pickups: [], nextId: id + 1 }
-      : { slots: [gun(FFA_PRIMARIES[Math.floor(Math.random() * FFA_PRIMARIES.length)], 0), startingPistol(startingPistolOf())], selected: 0, pickups: [], nextId: id + 2 })
-    const spot = pickPvpSpawn(this.pvpSpawns, this.matesHere().filter(mate => mate.state.dn === 0).map(mate => mate.avatar.feet))
+    const gun = (name: WeaponName) => freshWeapon(`pvp-${name}-${id}`, name)
+    const primary = roundGun ?? FFA_PRIMARIES[Math.floor(Math.random() * FFA_PRIMARIES.length)]
+    this.weapons.restore({ selected: 0, pickups: [], nextId: id + 1, slots:
+      this.mode === 'gun' ? [gun(GUN_LADDER[Math.min(this.pvpRung, GUN_LADDER.length - 1)]), null]
+      : this.mode === 'snipe' ? [gun('sniper'), null]
+      : [gun(primary), startingPistol(startingPistolOf())] })
+    const spot = place ?? pickPvpSpawn(this.pvpSpawns, this.matesHere().filter(mate => mate.state.dn === 0).map(mate => mate.avatar.feet))
     if (spot) {
       this.player.body.teleport(spot.clone())
       this.player.world.refresh()
@@ -2867,7 +2897,7 @@ export class ZombiesRuntime {
 
   /** Somebody's shot or knife found you. */
   private pvpHurt(by: number, amount: number, head: 0 | 1, weapon: string) {
-    if (!this.pvp || !(amount > 0) || amount > 400) return
+    if (!this.pvp || !(amount > 0) || amount > 400 || !enemies(this.mode, by, this.coop.id)) return
     this.pvpLast = { by, w: String(weapon).slice(0, 16), h: head ? 1 : 0 }
     this.damage(Math.round(amount), 'zombie', this.mates.get(by)?.avatar.head())
   }
@@ -2876,7 +2906,9 @@ export class ZombiesRuntime {
   private pvpDie() {
     const last = this.pvpLast && this.state.elapsed - this.lastHurt < 0.5 ? this.pvpLast : null
     this.pvpLast = null
-    this.pvpDead = PVP.respawn
+    // One life a round in the round modes: out until the next. Otherwise back in a few seconds.
+    if (isRoundMode(this.mode)) this.pvpOut = true
+    else this.pvpDead = PVP.respawn
     this.pvpDeaths++
     this.player.movementLocked = true
     this.aiming = false
@@ -2898,8 +2930,8 @@ export class ZombiesRuntime {
     this.award(PVP.killPoints)
     grantXp(XP.kill * 5, 'Player kill')
     // A kill with a gun is a kill for that gun's level and its camo challenges, whoever it was.
-    const gun = this.weapons.slots.find(slot => slot && !slot.special && slot.name === weapon)
-    if (gun) this.toastUnlocks(recordKill({ weapon: gun.name, headshot: !!head, round: 0 }))
+    const held = this.weapons.slots.find(slot => slot && !slot.special && slot.name === weapon)
+    if (held) this.toastUnlocks(recordKill({ weapon: held.name, headshot: !!head, round: 0 }))
     this.audio.play({ kind: 'hit-confirm' })
     if (this.mode === 'gun') {
       this.pvpRung++
@@ -2911,13 +2943,34 @@ export class ZombiesRuntime {
     }
   }
 
-  /** The match is decided. */
-  private pvpEnd(winner: number) {
+  /** The match is decided: `side` is the winning player, or the winning team in a team mode. */
+  private pvpEnd(side: number) {
     if (!this.pvp || this.pvpOver > 0) return
     this.pvpOver = PVP.over
-    const mine = winner === this.coop.id
-    this.zombieHud.announce(mine ? 'You win!' : `${this.mateName(winner)} wins`, PVP.over - 1, mine ? 'powerup' : 'danger')
+    const mine = sideOf(this.mode, this.coop.id) === side
+    const who = sideName(this.mode, side, id => id === this.coop.id ? this.playerName : this.mateName(id))
+    this.zombieHud.announce(mine ? (isTeamMode(this.mode) ? 'Your team wins!' : 'You win!') : `${who} wins`, PVP.over - 1, mine ? 'powerup' : 'danger')
     if (mine) grantXp(XP.gameEnd * 3, 'Match won')
+  }
+
+  /** A round begins (round modes): everyone named in `at` is back, at their place, with the round's gun. */
+  private pvpRoundStart(n: number, gun: string, at: [number, number][], wins: [number, number][]) {
+    if (!isRoundMode(this.mode)) return
+    this.pvpRound = n; this.pvpWins = Object.fromEntries(wins); this.pvpPhase = 'live'
+    this.pvpIn = at.map(([id]) => id)
+    const mine = at.find(([id]) => id === this.coop.id)
+    if (!mine || !this.player.hasStarted) return
+    this.pvpRespawn(this.pvpSpawns[mine[1]] ?? undefined, (FFA_PRIMARIES as readonly string[]).includes(gun) ? gun as WeaponName : 'ak')
+    this.zombieHud.announce(`Round ${n}`, 2, 'powerup')
+  }
+
+  /** A round is over: `side` took it (-1: nobody). */
+  private pvpRoundEnd(side: number, wins: [number, number][]) {
+    if (!isRoundMode(this.mode)) return
+    this.pvpWins = Object.fromEntries(wins); this.pvpPhase = 'end'
+    const mine = sideOf(this.mode, this.coop.id) === side
+    const who = side < 0 ? 'Nobody' : sideName(this.mode, side, id => id === this.coop.id ? this.playerName : this.mateName(id))
+    this.zombieHud.announce(mine ? 'Round won' : `${who} ${side < 0 ? 'takes' : 'took'} the round`, 2.5, mine ? 'powerup' : 'danger')
   }
 
   private pvpScores(): PvpScore[] {
@@ -2925,17 +2978,50 @@ export class ZombiesRuntime {
       ...this.matesHere().map(mate => ({ id: mate.id, kills: mate.state.kills || 0, rung: mate.state.gg || 0 }))]
   }
 
+  /** The host runs the rounds: start one when two or more are in, call it when one side is left, and count to five. */
+  private pvpRounds(dt: number) {
+    this.pvpClock -= dt
+    if (this.pvpClock > 0) return
+    // In the fight: started and not sat in the lobby.
+    const here = [this.coop.id, ...this.matesHere().filter(mate => mate.state.ps !== undefined).map(mate => mate.id)].sort((a, b) => a - b)
+    const wins = () => Object.entries(this.pvpWins).map(([side, won]) => [Number(side), won] as [number, number])
+    const start = () => {
+      if (new Set(here.map(id => sideOf(this.mode, id))).size < 2) { this.pvpPhase = 'wait'; this.pvpClock = 0.5; return }
+      const gun = FFA_PRIMARIES[Math.floor(Math.random() * FFA_PRIMARIES.length)]
+      const at = [...roundSpawns(this.mode, here, this.pvpSpawns)]
+      this.pvpClock = PVP.roundGrace
+      this.coop.send({ t: 'pvp-round', n: this.pvpRound + 1, gun, at, wins: wins() })
+      this.pvpRoundStart(this.pvpRound + 1, gun, at, wins())
+    }
+    if (this.pvpPhase === 'wait') start()
+    else if (this.pvpPhase === 'live') {
+      const alive = this.pvpIn.filter(id => id === this.coop.id ? !this.pvpOut : this.mates.get(id)?.state?.dn === 0)
+      const side = roundWinner(this.mode, alive)
+      if (side === null) return
+      if (side >= 0) this.pvpWins[side] = (this.pvpWins[side] ?? 0) + 1
+      this.pvpClock = PVP.roundBreak
+      this.coop.send({ t: 'pvp-round-end', win: side, wins: wins() })
+      this.pvpRoundEnd(side, wins())
+    } else {
+      const best = Object.entries(this.pvpWins).sort((a, b) => b[1] - a[1])[0]
+      if (best && best[1] >= PVP.rounds) { this.coop.send({ t: 'pvp-over', win: Number(best[0]) }); this.pvpEnd(Number(best[0])) }
+      else start()
+    }
+  }
+
   /** Every frame: the wait to come back, the line that says where you stand, and (the host) the winner and the next match. */
   private pvpFrame(dt: number) {
     const bar = this.pvpBar
     if (!this.pvp || this.state.phase !== 'active' || !this.player.hasStarted) { bar.hidden = true; return }
     if (!bar.isConnected) { bar.className = 'pvp-bar'; this.hudRoot.append(bar) }
-    const scores = this.pvpScores()
+    const scores = this.pvpScores(), rounds = isRoundMode(this.mode)
     if (this.pvpDead > 0 && this.pvpOver <= 0) {
       this.pvpDead -= dt
       if (this.pvpDead <= 0) this.pvpRespawn()
     }
-    const text = this.pvpOver > 0 ? 'Next match starting…' : this.pvpDead > 0 ? `Back in ${Math.ceil(this.pvpDead)}…` : pvpLine(this.mode, scores[0], scores)
+    const text = this.pvpOver > 0 ? 'Next match starting…' : this.pvpDead > 0 ? `Back in ${Math.ceil(this.pvpDead)}…`
+      : rounds && this.pvpOut ? (this.pvpPhase === 'wait' ? 'Waiting for another player…' : this.pvpPhase === 'live' ? 'Out this round' : 'Next round…')
+      : pvpLine(this.mode, scores[0], scores, this.pvpWins, this.pvpRound)
     if (bar.textContent !== text) bar.textContent = text
     bar.hidden = false
     if (this.pvpOver > 0) {
@@ -2946,6 +3032,7 @@ export class ZombiesRuntime {
       return
     }
     if (this.coop.role === 'guest') return
+    if (rounds) { this.pvpRounds(dt); return }
     const winner = pvpWinner(this.mode, scores)
     if (winner !== null) { this.coop.send({ t: 'pvp-over', win: winner }); this.pvpEnd(winner) }
   }
@@ -3415,6 +3502,7 @@ export class ZombiesRuntime {
         void this.selfAvatar.load()
       }
     }
+    this.selfAvatar?.setColor(isTeamMode(this.mode) ? TEAMS[teamOf(this.coop.id)].color : PLAYER_COLORS[this.coop.id] ?? PLAYER_COLORS[0])
     this.selfAvatar?.update(dt, out.outside ? this.myState() : null)
     this.weapons.setHidden(out.outside)
     this.bottle.update(dt)
@@ -3451,6 +3539,7 @@ export class ZombiesRuntime {
     this.mapMates.length = 0
     if (!this.paired) return this.mapMates
     for (const mate of this.matesHere()) {
+      if (enemies(this.mode, this.coop.id, mate.id)) continue
       const dot = this.mapMatePool[this.mapMates.length] ??= { position: new THREE.Vector3(), yaw: 0, color: mate.css }
       dot.position.copy(mate.avatar.feet); dot.yaw = mate.state.yaw; dot.color = mate.css
       this.mapMates.push(dot)

@@ -9,17 +9,33 @@ import type { WeaponName } from '../types'
  * what you hit), the one who was hit takes the damage and says when they died, and the host passes messages on
  * and calls the winner. That is fair among friends, which is who plays here.
  */
-export type GameMode = 'zombies' | 'ffa' | 'gun'
+export type GameMode = 'zombies' | 'ffa' | 'tdm' | 'duel' | 'duel2' | 'gun' | 'snipe'
 export const MODES: Record<GameMode, { label: string; blurb: string }> = {
   zombies: { label: 'Zombies', blurb: 'Survive the rounds together' },
   ffa: { label: 'Free-for-all', blurb: 'Everyone for themselves, first to 15 kills' },
+  tdm: { label: 'Team deathmatch', blurb: 'Blue against Orange, first team to 25 kills' },
+  duel: { label: '1v1 rounds', blurb: 'One life a round, last one standing takes it, first to 5 rounds' },
+  duel2: { label: '2v2 rounds', blurb: 'Two teams, one life a round, first team to 5 rounds' },
   gun: { label: 'Gun game', blurb: 'Every kill swaps your gun; first through all ten wins' },
+  snipe: { label: 'Snipers only', blurb: 'One shot, one kill, first to 10' },
 }
+/** Two teams by player number: the host and the third player are Blue, the second and fourth Orange. */
+export const TEAMS = [{ name: 'Blue', color: 0x2f7fe0, css: '#2f7fe0' }, { name: 'Orange', color: 0xe08a1e, css: '#e08a1e' }] as const
+export const teamOf = (id: number) => Math.abs(Math.floor(id)) % 2
+export const isTeamMode = (mode: GameMode) => mode === 'tdm' || mode === 'duel2'
+/** One life a round, and the host runs the rounds. */
+export const isRoundMode = (mode: GameMode) => mode === 'duel' || mode === 'duel2'
+/** Whom a player scores for: their team in a team mode, themselves otherwise. */
+export const sideOf = (mode: GameMode, id: number) => isTeamMode(mode) ? teamOf(id) : id
+export const enemies = (mode: GameMode, a: number, b: number) => mode !== 'zombies' && a !== b && sideOf(mode, a) !== sideOf(mode, b)
+export const sideName = (mode: GameMode, side: number, name: (id: number) => string) => isTeamMode(mode) ? `${TEAMS[teamOf(side)].name} team` : name(side)
 export const isMode = (value: unknown): value is GameMode => typeof value === 'string' && value in MODES
 export const MODE_KEY = 'dead-ink-mode'
 
 export const PVP = {
-  ffaGoal: 15,
+  ffaGoal: 15, tdmGoal: 25, snipeGoal: 10,
+  /** Round modes: rounds to win the match, seconds before a round can be decided, and between rounds. */
+  rounds: 5, roundGrace: 2, roundBreak: 3.5,
   /** Seconds on the floor before you are back, and seconds nothing can hurt you after. */
   respawn: 3, shield: 2,
   /** Seconds the result stays up before the next match. */
@@ -97,19 +113,66 @@ export function pickSpawn(spawns: readonly THREE.Vector3[], others: readonly THR
 }
 
 export type PvpScore = { id: number; kills: number; rung: number }
-/** The winner's number once somebody has won, else null. */
+const goalOf = (mode: GameMode) => mode === 'tdm' ? PVP.tdmGoal : mode === 'snipe' ? PVP.snipeGoal : mode === 'gun' ? GUN_LADDER.length : PVP.ffaGoal
+/** Each side's score: kills (a team's are its players' together), or the gun game's rung. */
+export function sideScores(mode: GameMode, players: readonly PvpScore[]) {
+  const scores = new Map<number, number>()
+  for (const player of players) {
+    const side = sideOf(mode, player.id)
+    scores.set(side, (scores.get(side) ?? 0) + (mode === 'gun' ? player.rung : player.kills))
+  }
+  return scores
+}
+/**
+ * The winning side once somebody has won, else null: a player's number, or the team's in a team mode. Round
+ * modes are not decided here: the host counts round wins (roundWinner).
+ */
 export function pvpWinner(mode: GameMode, players: readonly PvpScore[]) {
-  if (mode === 'zombies') return null
-  const done = players.filter(player => mode === 'ffa' ? player.kills >= PVP.ffaGoal : player.rung >= GUN_LADDER.length)
-  if (!done.length) return null
-  return done.sort((a, b) => (mode === 'ffa' ? b.kills - a.kills : b.rung - a.rung) || a.id - b.id)[0].id
+  if (mode === 'zombies' || isRoundMode(mode)) return null
+  const done = [...sideScores(mode, players)].filter(([, score]) => score >= goalOf(mode)).sort((a, b) => b[1] - a[1] || a[0] - b[0])
+  return done.length ? done[0][0] : null
 }
 
-/** The line under the round counter: where you stand in the match. */
-export function pvpLine(mode: GameMode, me: PvpScore, players: readonly PvpScore[]) {
+/** A round is over when one side or nobody is left: that side, -1 for nobody, null while it is still on. */
+export function roundWinner(mode: GameMode, alive: readonly number[]) {
+  const sides = [...new Set(alive.map(id => sideOf(mode, id)))]
+  return sides.length > 1 ? null : sides.length === 1 ? sides[0] : -1
+}
+
+/**
+ * Where everyone starts a round, by place number: players far apart from each other, or in a team mode each
+ * team together at its own end. Places are the same list on every game, so the host can just send numbers.
+ */
+export function roundSpawns(mode: GameMode, ids: readonly number[], spawns: readonly THREE.Vector3[], random: () => number = Math.random) {
+  const places = new Map<number, number>()
+  if (!spawns.length) return places
+  const first = Math.floor(random() * spawns.length) % spawns.length
+  const sides = [...new Set(ids.map(id => sideOf(mode, id)))]
+  const ends = spreadSpawns(spawns, sides.length, first)
+  const taken = new Set<number>()
+  for (const [index, side] of sides.entries()) {
+    const end = ends[index % ends.length]
+    const near = spawns.map((spawn, place) => ({ place, far: spawn.distanceToSquared(end) })).sort((a, b) => a.far - b.far)
+    for (const id of ids.filter(each => sideOf(mode, each) === side)) {
+      const free = near.find(each => !taken.has(each.place)) ?? near[0]
+      taken.add(free.place)
+      places.set(id, free.place)
+    }
+  }
+  return places
+}
+
+/** The line at the top of the screen: where you stand in the match. `wins`: round wins by side, in round modes. */
+export function pvpLine(mode: GameMode, me: PvpScore, players: readonly PvpScore[], wins: Readonly<Record<number, number>> = {}, round = 0) {
   if (mode === 'zombies') return ''
-  const leader = [...players].sort((a, b) => (mode === 'ffa' ? b.kills - a.kills : b.rung - a.rung) || a.id - b.id)[0]
-  const top = leader ? (mode === 'ffa' ? leader.kills : leader.rung) : 0
-  return mode === 'ffa' ? `Free-for-all · ${me.kills} / ${PVP.ffaGoal} · best ${top}`
-    : `Gun game · gun ${Math.min(me.rung + 1, GUN_LADDER.length)} / ${GUN_LADDER.length} · best ${Math.min(top + 1, GUN_LADDER.length)}`
+  const mine = sideOf(mode, me.id)
+  if (isRoundMode(mode)) {
+    const other = Math.max(0, ...Object.entries(wins).filter(([side]) => Number(side) !== mine).map(([, won]) => won))
+    return `${MODES[mode].label} · round ${Math.max(1, round)} · you ${wins[mine] ?? 0} – ${other} · first to ${PVP.rounds}`
+  }
+  const scores = sideScores(mode, players)
+  const top = Math.max(0, ...[...scores].filter(([side]) => side !== mine).map(([, score]) => score))
+  if (mode === 'gun') return `Gun game · gun ${Math.min(me.rung + 1, GUN_LADDER.length)} / ${GUN_LADDER.length} · best other ${Math.min(top + 1, GUN_LADDER.length)}`
+  if (mode === 'tdm') return `Team deathmatch · ${TEAMS[mine].name} ${scores.get(mine) ?? 0} – ${top} · first to ${PVP.tdmGoal}`
+  return `${MODES[mode].label} · ${me.kills} / ${goalOf(mode)} · best other ${top}`
 }

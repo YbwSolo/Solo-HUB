@@ -72,6 +72,9 @@ export type CoopMessage =
   | { t: 'pvp-hit'; to: number; by: number; n: number; h: 0 | 1; w: string }
   | { t: 'pvp-kill'; who: number; by: number; h: 0 | 1; w: string }
   | { t: 'pvp-over'; win: number }
+  // Round modes: the host starts a round (who is in it and at which place, the round's gun, each side's wins) and calls it.
+  | { t: 'pvp-round'; n: number; gun: string; at: [number, number][]; wins: [number, number][] }
+  | { t: 'pvp-round-end'; win: number; wins: [number, number][] }
   | { t: 'pvp-again' }
   // guest -> host
   | { t: 'me'; me: PlayerState }

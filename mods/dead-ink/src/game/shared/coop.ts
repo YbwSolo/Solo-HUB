@@ -209,6 +209,14 @@ export class PartnerAvatar {
     return this.loading
   }
 
+  /** Their colour: the player's own, or their team's in a team mode. */
+  setColor(color: number) {
+    if (color === this.color) return
+    this.color = color
+    const body = this.actor?.rig.mesh.material as THREE.MeshBasicMaterial | undefined
+    body?.color.setHex(color)
+  }
+
   /** The head, for the name tag. */
   head(out = new THREE.Vector3()) { return out.copy(this.feet).setY(this.feet.y + (this.state?.dn ? 0.95 : 1.95)) }
 

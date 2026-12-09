@@ -109,6 +109,42 @@ try {
   await host.evaluate(() => { const m = window.__deadInk.mission; m.pvpOver = Math.min(m.pvpOver, 0.3); });
   check(await until(host, () => window.__deadInk.mission.pvpOver <= 0 && window.__deadInk.mission.state.kills === 0, null, 120000), "the next match starts at nothing for the host");
   check(await until(guest, () => window.__deadInk.mission.pvpOver <= 0 && window.__deadInk.mission.pvpDeaths === 0, null, 60000), "and for the guest");
+
+  // 1v1 rounds: the host changes the mode mid-game, the guest follows, and the host runs the rounds.
+  const kill = async () => {
+    await stand();
+    for (let i = 0; i < 10 && !(await guest.evaluate(() => window.__deadInk.mission.pvpOut)); i++) { await guest.evaluate(() => { window.__deadInk.mission.reviveGrace = 0; }); await shoot(); await guest.waitForTimeout(400); }
+  };
+  const hurry = () => host.evaluate(() => { const m = window.__deadInk.mission; m.pvpClock = Math.min(m.pvpClock, 0.2); });
+  await host.evaluate(() => { const select = document.querySelector(".dead-ink-mode select"); select.value = "duel"; select.dispatchEvent(new Event("change")); });
+  check(await until(guest, () => window.__deadInk.mission.mode === "duel"), "the guest follows the host to 1v1 rounds");
+  await host.waitForTimeout(1500);
+  if (!(await host.evaluate(() => window.__deadInk.player.playing))) await host.evaluate(() => document.querySelector("#walk-start").click());
+  check(await until(host, () => window.__deadInk.player.playing), "the host is back in after changing the mode");
+  await hurry();
+  const inRound = (n) => [host, guest].map((ink) => until(ink, (n) => { const m = window.__deadInk.mission; return m.pvpRound === n && !m.pvpOut && m.state.health === 100; }, n, 120000));
+  check((await Promise.all(inRound(1))).every(Boolean), "round 1 starts for both");
+  const apart = await Promise.all([host, guest].map((ink) => ink.evaluate(() => window.__deadInk.player.body.position.toArray())));
+  check(Math.hypot(apart[0][0] - apart[1][0], apart[0][2] - apart[1][2]) > 25, `they start far apart (${Math.hypot(apart[0][0] - apart[1][0], apart[0][2] - apart[1][2]).toFixed(0)} m)`);
+  check(await Promise.all([host, guest].map((ink) => ink.evaluate(() => window.__deadInk.mission.weapons.slots[0]?.name))).then((guns) => guns[0] && guns[0] === guns[1]), "with the same gun");
+  await host.waitForTimeout(1000);
+  await kill();
+  check(await until(guest, () => window.__deadInk.mission.pvpOut), "the guest is out for the round, not back in three seconds");
+  await hurry();
+  check(await until(host, () => window.__deadInk.mission.pvpWins[0] === 1, null, 120000), "the host takes the round");
+  check(await until(guest, () => window.__deadInk.mission.pvpWins[0] === 1 && window.__deadInk.mission.pvpPhase === "end"), "and the guest is told");
+  await hurry();
+  check((await Promise.all(inRound(2))).every(Boolean), "round 2 starts for both");
+  await host.evaluate(() => { window.__deadInk.mission.pvpWins[0] = 4; });
+  await host.waitForTimeout(1000);
+  await kill();
+  await hurry();
+  await until(host, () => window.__deadInk.mission.pvpWins[0] === 5, null, 120000);
+  await hurry();
+  check(await until(host, () => window.__deadInk.mission.pvpOver > 0, null, 120000), "five rounds wins the match");
+  check(await until(guest, () => window.__deadInk.mission.pvpOver > 0), "for the guest too");
+  // No name tag gives an enemy away.
+  check(await host.evaluate(() => [...document.querySelectorAll(".coop-tag")].every((tag) => tag.hidden)), "an enemy's name tag is hidden");
 } catch (error) {
   console.log("FAIL", error.message);
   failed = true;
