@@ -5,7 +5,8 @@ import type { MenuExtraPage } from '../../menu'
 import type { WeaponName } from '../../types'
 import { playReelTick, playReelWin, synthContext } from '../../ui-slot-sound'
 import { tallySvg } from '../hud'
-import { CATALOGUE, cosmeticKey, type CamoId, type ChallengeCamoId, type CosmeticItem, type CosmeticKind, type EquippedCosmetics } from './catalogue'
+import { CATALOGUE, cosmeticKey, type CamoId, type ChallengeCamoId, type CharmId, type CosmeticItem, type CosmeticKind, type EquippedCosmetics, type KnifeId } from './catalogue'
+import { ArmoryPreview } from './preview'
 import { ACCOUNT_CHALLENGES, CHALLENGE_WEAPONS, WEAPON_LABELS, WEAPON_TIERS, accountProgress, masteredCount, tierProgress, weaponMastered, type ChallengeState } from './challenges'
 import { camoSwatch, cosmeticIcon } from './icons'
 import { LEVEL_UNLOCKS, levelOf, rankBadge, rankName } from './career'
@@ -115,6 +116,9 @@ function odds() {
 }
 
 class Armory {
+  private preview = new ArmoryPreview()
+  /** The item under the pointer, shown on the live model without wearing it. */
+  private peek: string | null = null
   private body!: HTMLElement
   private kind: Tab = 'watch'
   private gun: WeaponName = 'ak'
@@ -149,6 +153,7 @@ class Armory {
       </section>
       <div class="armory-tabs" role="tablist">${KINDS.map(({ kind, label }) => `<button type="button" role="tab" data-kind="${kind}">${label}</button>`).join('')}</div>
       <div class="armory-guns" hidden>${GUNS.map(({ name, label }) => `<button type="button" data-gun="${name}">${label}</button>`).join('')}</div>
+      <div class="armory-stage"></div>
       <p class="armory-hint"></p>
       <div class="armory-grid"></div>
       <div class="armory-challenges" hidden></div>`
@@ -158,6 +163,17 @@ class Armory {
     this.openButton = body.querySelector('.armory-open')!
     this.openManyButton = body.querySelector('.armory-open-many')!
     this.balance = body.querySelector('.armory-ink strong')!
+    body.querySelector('.armory-stage')!.append(this.preview.element)
+    const grid = body.querySelector<HTMLElement>('.armory-grid')!
+    const point = (event: Event) => {
+      const id = (event.target as HTMLElement).closest<HTMLElement>('[data-item]')?.dataset.item ?? null
+      if (id === this.peek) return
+      this.peek = id
+      this.showPreview()
+    }
+    grid.addEventListener('pointerover', point)
+    grid.addEventListener('focusin', point)
+    grid.addEventListener('pointerleave', () => { this.peek = null; this.showPreview() })
     this.openButton.addEventListener('click', () => this.open(1))
     this.openManyButton.addEventListener('click', () => this.open(MULTI))
     this.results.addEventListener('click', event => {
@@ -197,6 +213,7 @@ class Armory {
       button.setAttribute('aria-pressed', String(button.dataset.gun === this.gun))
       button.classList.toggle('mastered', weaponMastered(profile.challenges, button.dataset.gun as WeaponName))
     })
+    this.showPreview()
     this.body.querySelector('.armory-hint')!.textContent = this.kind === 'camo'
       ? 'A camo covers one gun type. Challenge camos are earned per gun. Pack-a-Punched guns wear the Pack-a-Punch camo.'
       : this.kind === 'challenges' ? `Each gun's tiers unlock a camo for that gun, in order. Tier 4 on all ${CHALLENGE_WEAPONS.length} guns unlocks Diamond.`
@@ -222,6 +239,23 @@ class Armory {
         <span class="armory-rarity">${line}</span>
       </button>`
     }).join('')
+  }
+
+  /** The live model follows the tab, the gun picked, what is worn and what the pointer is on. */
+  private showPreview() {
+    const stage = this.body.querySelector<HTMLElement>('.armory-stage')!
+    // Watches and gloves are worn on the hands, which the turntable does not show.
+    stage.hidden = this.kind === 'watch' || this.kind === 'gloves'
+    if (stage.hidden) return
+    const equipped = loadProfile().equipped
+    const peeked = this.peek ? CATALOGUE.find(entry => entry.id === this.peek) : undefined
+    const key = peeked ? cosmeticKey(peeked.id) : null
+    if (this.kind === 'knife') return this.preview.show({ knife: (peeked?.kind === 'knife' ? key : equipped.knife) as KnifeId })
+    this.preview.show({
+      gun: this.gun,
+      camo: (peeked?.kind === 'camo' ? key : equipped.camos[this.gun] ?? null) as CamoId | null,
+      charm: (peeked?.kind === 'charm' ? key : equipped.charm) as CharmId | null,
+    })
   }
 
   /**

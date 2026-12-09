@@ -185,3 +185,14 @@ body[data-mission="true"] .walk-card .challenge-heading { margin: 10px 0 0; font
 .dead-ink-level span { font: 700 11px/1.2 var(--notes); white-space: nowrap; }
 .dead-ink-record { grid-template-columns: auto auto minmax(0, 1fr) auto; }
 @media (max-width: 540px) { .dead-ink-record { grid-template-columns: auto 1fr 1fr; } .dead-ink-record > div:last-child { grid-column: 2 / -1; } .dead-ink-level { grid-row: span 2; } }
+
+/* The live model: the real in-game gun or knife on a turntable. */
+.armory-stage { margin: 10px 0 4px; }
+.armory-stage[hidden] { display: none; }
+.armory-preview { position: relative; border: 2px solid currentColor; border-radius: 10px; overflow: hidden;
+  background: repeating-linear-gradient(0deg, transparent 0 23px, rgba(0, 0, 0, 0.05) 23px 24px), rgba(255, 255, 255, 0.55); }
+.armory-preview canvas { display: block; width: 100%; height: clamp(170px, 30vh, 300px); cursor: grab; touch-action: none; }
+.armory-preview canvas:active { cursor: grabbing; }
+.armory-preview small { position: absolute; left: 10px; bottom: 6px; opacity: 0.6; pointer-events: none; }
+.armory-stage { position: sticky; top: 0; z-index: 3; }
+.armory-preview { background-color: #f6f4ee; }
