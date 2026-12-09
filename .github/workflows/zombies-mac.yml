@@ -24,7 +24,7 @@ jobs:
       GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
     steps:
       - name: Tools
-        run: brew install sdl2 dylibbundler imagemagick
+        run: brew install sdl2 dylibbundler ffmpeg
       - name: Engine source
         run: |
           git init engine && cd engine
