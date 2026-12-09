@@ -102,6 +102,14 @@ export const PACKED_HANDLING: Partial<Record<WeaponName, { capacity: number; int
   cannon: { capacity: 4 },
 }
 
+/**
+ * What a gun's fitted attachments do to its rules (zombies/cosmetics/attachments.ts sets this; modes
+ * without attachments leave it unset). Wonder weapons and the Death Machine take no attachments.
+ */
+export type Fittings = { capacity: number; reload: number; kick: number }
+let fittings: ((name: WeaponName) => Fittings | null) | null = null
+export function setFittings(source: ((name: WeaponName) => Fittings | null) | null) { fittings = source }
+
 export function weaponRules(item: { name: WeaponName; rarity?: Rarity; special?: 'deathMachine' | 'rayGun' | 'inkCannon'; packed?: boolean; packLevel?: number }): ScaledRules {
   const base = WEAPON_RULES[item.name]
   // The Ink Ray's bolts do their damage by bursting (the runtime's blast), so its rules are its handling.
@@ -125,6 +133,8 @@ export function weaponRules(item: { name: WeaponName; rarity?: Rarity; special?:
     const handling = PACKED_HANDLING[item.name]
     if (handling) { rules.capacity = handling.capacity; rules.interval = handling.interval ?? rules.interval }
   }
+  const fitted = fittings?.(item.name)
+  if (fitted) { rules.capacity = Math.ceil(rules.capacity * fitted.capacity); rules.reload *= fitted.reload; rules.kick *= fitted.kick }
   return rules
 }
 

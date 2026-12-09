@@ -4,9 +4,10 @@ import type { WeaponName } from '../../types'
 import { createMissionGun } from '../../weapon-models'
 import type { CamoId, CharmId, KnifeId } from './catalogue'
 import { CHARM_ANCHORS, KNIFE_BUILDERS, animateCosmetics, applyCamo, buildCharm } from './models'
+import { mountAttachments, type Fitted } from './attachments'
 
 /** What the Armory's live model shows: a gun (with a camo and charm on it) or a knife. */
-export type PreviewLook = { gun: WeaponName; camo: CamoId | null; charm: CharmId | null } | { knife: KnifeId }
+export type PreviewLook = { gun: WeaponName; camo: CamoId | null; charm: CharmId | null; fitted?: Fitted } | { knife: KnifeId }
 
 const reducedMotion = () => document.body?.dataset.reducedMotion === 'true'
 
@@ -102,6 +103,7 @@ export class ArmoryPreview {
     this.height = Math.max(0.03, standing ? Math.max(size.x, size.z) : size.y)
     this.rack.add(model)
     this.model = model
+    if (!('knife' in look) && look.fitted) mountAttachments(model, look.gun, look.fitted)
     this.draw(performance.now())
   }
 

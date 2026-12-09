@@ -11,6 +11,7 @@ import { RARITY_INFO, weaponRules } from './loot'
 import { createRarityBeam } from '../render/ink'
 import type { EquippedCosmetics, KnifeId } from './zombies/cosmetics/catalogue'
 import { CHARM_ANCHORS, CHARM_LENGTH, KNIFE_BUILDERS, animateCosmetics, applyCamo, buildCharm, buildWatch, removeCamo } from './zombies/cosmetics/models'
+import { attachmentEffects, mountAttachments, unmountAttachments } from './zombies/cosmetics/attachments'
 import { applyDragonSkin, removeDragonSkin } from './zombies/mythic'
 import { Offhand, firingHand, isAkimbo, type Kick } from './akimbo'
 export { WEAPON_RULES } from './balance'
@@ -367,6 +368,7 @@ export class FirstPersonWeapons {
     if (!model || !item) return
     this.charm?.pivot.removeFromParent()
     this.charm = null
+    unmountAttachments(model)
     removeCamo(model)
     removeDragonSkin(model)
     // A Mythic wears its dragon over any camo; upgraded, the dragon shimmers in Pack-a-Punch colours.
@@ -376,6 +378,8 @@ export class FirstPersonWeapons {
     if (!cosmetics) return
     const camo = cosmetics.camos[item.name]
     if (camo && !mythic && !upgraded(item) && !item.special) applyCamo(model, camo)
+    // After the camo, so the parts stay plain ink on a painted gun.
+    if (!item.special) mountAttachments(model, item.name)
     if (cosmetics.charm) {
       const pivot = new THREE.Group()
       pivot.name = 'Gun charm pivot'
@@ -703,7 +707,7 @@ export class FirstPersonWeapons {
       }
     }
     if (this.reloadElapsed !== null) this.aim = this.reloadAim * (1 - smooth(this.reloadElapsed, -AIM_LOWER_TIME, 0))
-    else this.aim += ((frame.aiming && this.canAim ? 1 : 0) - this.aim) * (1 - Math.exp(-delta * 12))
+    else this.aim += ((frame.aiming && this.canAim ? 1 : 0) - this.aim) * (1 - Math.exp(-delta * 12 * (this.fitted()?.aim ?? 1)))
     this.checkObstruction()
     this.setScope(this.current?.name === 'sniper' && frame.aiming && !this.reloading && this.switchTime <= 0 && !this.obstructed)
     // A scoped rifle is represented by the scope overlay; hide the viewmodel to avoid near-plane clipping.
@@ -834,6 +838,11 @@ export class FirstPersonWeapons {
         if (flourish.time >= KNIFE_FLOURISH_TIME) { this.flourish = null; this.hideKnife(); this.raiseGun() }
       } else if (flourish.time >= INSPECT_TIME || (flourish.stopping && flourish.weight < 1e-3)) this.flourish = null
     }
+  }
+
+  /** What the attachments on the gun in hand do; null for a wonder weapon, or in a mode without attachments. */
+  private fitted() {
+    return this.cosmetics && this.current && !this.current.special ? attachmentEffects(this.current.name) : null
   }
 
   /**
@@ -1349,7 +1358,7 @@ export class FirstPersonWeapons {
       this.recoil = item.name === 'shotgun' ? 1.7 : 1
       this.flashTime = 0.05
       this.flash.rotation.z = Math.random() * Math.PI * 2
-      this.flashScale = feel.flash * (0.9 + Math.random() * 0.25)
+      this.flashScale = feel.flash * (0.9 + Math.random() * 0.25) * (this.fitted()?.quiet ? 0.35 : 1)
       // Kicks stack under automatic fire but never past a firm limit, so a long burst stays readable.
       this.kick.value = Math.min(this.kick.value + feel.kick, 2.4)
       this.kick.roll = THREE.MathUtils.clamp(this.kick.roll + (Math.random() < 0.5 ? -1 : 1) * feel.roll * (0.6 + Math.random() * 0.4), -0.16, 0.16)
@@ -1372,14 +1381,15 @@ export class FirstPersonWeapons {
       ...(charges(item) ? { charge: this.chargeLevel } : {}) })
     // Shotguns punch upward; limit their sideways pull so the bigger kick stays controllable.
     const pitch = rules.kick * (0.8 + Math.random() * 0.4)
-    const yaw = (Math.random() - 0.5) * rules.kick * (item.name === 'shotgun' ? 0.55 : 1)
+    const fitted = this.fitted()
+    const yaw = (Math.random() - 0.5) * rules.kick * (item.name === 'shotgun' ? 0.55 : 1) * (fitted?.yaw ?? 1)
     this.nudge(pitch, yaw)
     this.settle.pitch += pitch * rules.settle; this.settle.yaw += yaw * 0.35
     this.context.emit({ kind: item.special === 'rayGun' ? 'shot-raygun' : `shot-${item.name}`, position: origin.clone(),
-      radius: item.suppressed ? shotRadius(item.name, true) : item.name === 'pistol' || item.name === 'burst' ? 38 : 55,
+      radius: item.suppressed ? shotRadius(item.name, true) : (item.name === 'pistol' || item.name === 'burst' ? 38 : 55) * (fitted?.quiet ? 0.4 : 1),
       intensity: charges(item) ? this.chargeLevel : undefined,
       // A suppressed pistol (the rescue campaign's) is a muffled cough: a short reach and a quiet report.
-      volume: item.suppressed ? 0.3 : undefined, text: `${item.suppressed ? 'Suppressed pistol' : rules.label} fired`, packed: item.packed ? item.packLevel ?? 1 : 0 })
+      volume: item.suppressed ? 0.3 : fitted?.quiet ? 0.42 : undefined, text: `${item.suppressed ? 'Suppressed pistol' : rules.label} fired`, packed: item.packed ? item.packLevel ?? 1 : 0 })
     this.pose(0)
   }
 

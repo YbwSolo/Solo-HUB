@@ -7,6 +7,7 @@ import { playReelTick, playReelWin, synthContext } from '../../ui-slot-sound'
 import { tallySvg } from '../hud'
 import { CATALOGUE, cosmeticKey, type CamoId, type ChallengeCamoId, type CharmId, type CosmeticItem, type CosmeticKind, type EquippedCosmetics, type KnifeId } from './catalogue'
 import { ArmoryPreview } from './preview'
+import { ATTACHMENTS, ATTACHMENT_INFO, fittedOn, onAttachmentsChange, setFitted, type AttachmentId } from './attachments'
 import { ACCOUNT_CHALLENGES, CHALLENGE_WEAPONS, WEAPON_LABELS, WEAPON_TIERS, accountProgress, masteredCount, tierProgress, weaponMastered, type ChallengeState } from './challenges'
 import { camoSwatch, cosmeticIcon } from './icons'
 import { LEVEL_UNLOCKS, levelOf, rankBadge, rankName } from './career'
@@ -17,10 +18,10 @@ import { CASE, caseOdds, equippedCosmetics, loadProfile, onProfileChange, openCa
  * your last game. Pure DOM; the viewmodel learns about changes through installCosmetics.
  */
 
-type Tab = CosmeticKind | 'challenges'
+type Tab = CosmeticKind | 'challenges' | 'attachments'
 const KINDS: { kind: Tab; label: string }[] = [
   { kind: 'watch', label: 'Watches' }, { kind: 'charm', label: 'Charms' }, { kind: 'camo', label: 'Camos' }, { kind: 'knife', label: 'Knives' },
-  { kind: 'challenges', label: 'Challenges' },
+  { kind: 'attachments', label: 'Attachments' }, { kind: 'challenges', label: 'Challenges' },
 ]
 const GUNS: { name: WeaponName; label: string }[] = [
   { name: 'pistol', label: 'Pistol' }, { name: 'smg', label: 'SMG' }, { name: 'ak', label: 'AK' }, { name: 'shotgun', label: 'Shotgun' }, { name: 'sniper', label: 'Sniper' },
@@ -119,6 +120,7 @@ class Armory {
   private preview = new ArmoryPreview()
   /** The item under the pointer, shown on the live model without wearing it. */
   private peek: string | null = null
+  private sliding = false
   private body!: HTMLElement
   private kind: Tab = 'watch'
   private gun: WeaponName = 'ak'
@@ -156,7 +158,8 @@ class Armory {
       <div class="armory-stage"></div>
       <p class="armory-hint"></p>
       <div class="armory-grid"></div>
-      <div class="armory-challenges" hidden></div>`
+      <div class="armory-challenges" hidden></div>
+      <div class="armory-attachments" hidden></div>`
     this.reels = body.querySelector('.armory-reels')!
     this.result = body.querySelector('.armory-result')!
     this.results = body.querySelector('.armory-results')!
@@ -187,6 +190,22 @@ class Armory {
       const card = (event.target as HTMLElement).closest<HTMLElement>('[data-item]')
       if (card && !card.hasAttribute('aria-disabled')) toggleEquip(card.dataset.item!, this.gun)
     })
+    const fittings = body.querySelector<HTMLElement>('.armory-attachments')!
+    fittings.addEventListener('click', event => {
+      const button = (event.target as HTMLElement).closest<HTMLElement>('[data-fit]')
+      if (!button) return
+      const id = button.dataset.fit as AttachmentId
+      setFitted(this.gun, id, id in fittedOn(this.gun) ? null : 0)
+    })
+    // Sliding a part along the gun moves it on the live model at once; the list is only redrawn on fit or removal.
+    fittings.addEventListener('input', event => {
+      const slider = event.target as HTMLInputElement
+      if (!slider.dataset.place) return
+      this.sliding = true
+      setFitted(this.gun, slider.dataset.place as AttachmentId, Number(slider.value) / 100)
+      this.sliding = false
+    })
+    onAttachmentsChange(() => { if (this.sliding) this.showPreview(); else this.render() })
     onProfileChange(() => this.render())
     this.render()
   }
@@ -208,7 +227,7 @@ class Armory {
     })
     this.body.querySelectorAll<HTMLElement>('[data-kind]').forEach(button => button.setAttribute('aria-selected', String(button.dataset.kind === this.kind)))
     const guns = this.body.querySelector<HTMLElement>('.armory-guns')!
-    guns.hidden = this.kind !== 'camo' && this.kind !== 'challenges'
+    guns.hidden = this.kind !== 'camo' && this.kind !== 'challenges' && this.kind !== 'attachments'
     guns.querySelectorAll<HTMLElement>('[data-gun]').forEach(button => {
       button.setAttribute('aria-pressed', String(button.dataset.gun === this.gun))
       button.classList.toggle('mastered', weaponMastered(profile.challenges, button.dataset.gun as WeaponName))
@@ -217,9 +236,26 @@ class Armory {
     this.body.querySelector('.armory-hint')!.textContent = this.kind === 'camo'
       ? 'A camo covers one gun type. Challenge camos are earned per gun. Pack-a-Punched guns wear the Pack-a-Punch camo.'
       : this.kind === 'challenges' ? `Each gun's tiers unlock a camo for that gun, in order. Tier 4 on all ${CHALLENGE_WEAPONS.length} guns unlocks Diamond.`
+      : this.kind === 'attachments' ? 'Attachments are free and change how the gun handles. Fit what you like, slide it where you like; it is saved for each gun.'
       : this.kind === 'knife' ? 'Your knife slashes with V and shows off when you stand still.'
       : 'Click something you own to wear it; click again to take it off.'
     const grid = this.body.querySelector<HTMLElement>('.armory-grid')!, challenges = this.body.querySelector<HTMLElement>('.armory-challenges')!
+    const fittings = this.body.querySelector<HTMLElement>('.armory-attachments')!
+    fittings.hidden = this.kind !== 'attachments'
+    if (this.kind === 'attachments') {
+      const fitted = fittedOn(this.gun)
+      grid.hidden = challenges.hidden = true
+      grid.innerHTML = ''
+      fittings.innerHTML = ATTACHMENTS.filter(id => ATTACHMENT_INFO[id].guns.includes(this.gun)).map(id => {
+        const info = ATTACHMENT_INFO[id], on = id in fitted
+        return `<div class="armory-fitting${on ? ' on' : ''}">
+          <div><strong>${escape(info.label)}</strong><span>${escape(info.does)}</span><small>${escape(info.costs)}</small></div>
+          ${on && info.movable ? `<label>Back<input type="range" min="-100" max="100" step="5" value="${Math.round((fitted[id] ?? 0) * 100)}" data-place="${id}" aria-label="Where the ${escape(info.label)} sits">Forward</label>` : '<span></span>'}
+          <button type="button" data-fit="${id}" aria-pressed="${on}">${on ? 'Take off' : 'Fit'}</button>
+        </div>`
+      }).join('')
+      return
+    }
     grid.hidden = this.kind === 'challenges'
     challenges.hidden = this.kind !== 'challenges'
     if (this.kind === 'challenges') { challenges.innerHTML = challengesHtml(profile.challenges, this.gun); grid.innerHTML = ''; return }
@@ -252,6 +288,7 @@ class Armory {
     const key = peeked ? cosmeticKey(peeked.id) : null
     if (this.kind === 'knife') return this.preview.show({ knife: (peeked?.kind === 'knife' ? key : equipped.knife) as KnifeId })
     this.preview.show({
+      fitted: { ...fittedOn(this.gun) },
       gun: this.gun,
       camo: (peeked?.kind === 'camo' ? key : equipped.camos[this.gun] ?? null) as CamoId | null,
       charm: (peeked?.kind === 'charm' ? key : equipped.charm) as CharmId | null,
@@ -397,7 +434,9 @@ export function installCosmetics(weapons: { setCosmetics(cosmetics: EquippedCosm
   applyDeadInkMenuSkin()
   weapons.setCosmetics(equippedCosmetics())
   const stop = onProfileChange(() => weapons.setCosmetics(equippedCosmetics()))
-  return () => { stop(); weapons.setCosmetics(null); delete document.body.dataset.deadInk }
+  // Fitting or moving an attachment re-dresses the gun in hand.
+  const stopFittings = onAttachmentsChange(() => weapons.setCosmetics(equippedCosmetics()))
+  return () => { stop(); stopFittings(); weapons.setCosmetics(null); delete document.body.dataset.deadInk }
 }
 
 /** Scope the Dead Ink menu skin to this page; the hostage mission never sets it. */

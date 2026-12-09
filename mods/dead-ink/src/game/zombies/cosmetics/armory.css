@@ -196,3 +196,17 @@ body[data-mission="true"] .walk-card .challenge-heading { margin: 10px 0 0; font
 .armory-preview small { position: absolute; left: 10px; bottom: 6px; opacity: 0.6; pointer-events: none; }
 .armory-stage { position: sticky; top: 0; z-index: 3; }
 .armory-preview { background-color: #f6f4ee; }
+
+/* Attachments: one row each, with a slider for the ones that can be moved along the gun. */
+.armory-attachments { display: grid; gap: 8px; margin-top: 10px; }
+.armory-attachments[hidden] { display: none; }
+.armory-fitting { display: grid; grid-template-columns: minmax(0, 1.3fr) minmax(0, 1fr) auto; align-items: center; gap: 14px;
+  padding: 10px 12px; border: 2px solid currentColor; border-radius: 8px; opacity: 0.72; }
+.armory-fitting.on { opacity: 1; box-shadow: 3px 3px 0 currentColor; }
+.armory-fitting strong, .armory-fitting span, .armory-fitting small { display: block; }
+.armory-fitting small { opacity: 0.6; }
+.armory-fitting label { display: flex; align-items: center; gap: 8px; font-size: 0.8em; }
+.armory-fitting input[type="range"] { flex: 1; min-width: 60px; accent-color: currentColor; }
+.armory-fitting button { min-width: 84px; padding: 8px 12px; border: 2px solid currentColor; border-radius: 6px; background: transparent;
+  color: inherit; font: inherit; font-weight: 700; cursor: pointer; }
+.armory-fitting.on button { background: #111; color: #fff; }
