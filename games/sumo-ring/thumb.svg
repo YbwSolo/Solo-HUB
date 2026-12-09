@@ -1,0 +1,10 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 640 400"><rect width="640" height="400" fill="#07120b"/>
+<circle cx="320" cy="170" r="150" fill="#0f2a1a" stroke="#3dff8a" stroke-width="5"/>
+<circle cx="320" cy="170" r="66" fill="none" stroke="#3dff8a" stroke-opacity=".15" stroke-width="3"/>
+<circle cx="250" cy="160" r="44" fill="#fff" fill-opacity=".18"/>
+<circle cx="268" cy="164" r="38" fill="#3dff8a"/><circle cx="278" cy="156" r="6" fill="#07120b"/><circle cx="294" cy="160" r="6" fill="#07120b"/>
+<circle cx="352" cy="182" r="38" fill="#ff4d8d"/><circle cx="356" cy="172" r="6" fill="#07120b"/><circle cx="372" cy="176" r="6" fill="#07120b"/>
+<circle cx="498" cy="222" r="30" fill="#ffd23d" fill-opacity=".55"/><circle cx="504" cy="214" r="5" fill="#07120b"/><circle cx="516" cy="220" r="5" fill="#07120b"/>
+<g stroke="#fff" stroke-opacity=".55" stroke-width="5" stroke-linecap="round"><path d="M150 140h58M140 164h70M158 188h50M312 150l-10-16M322 196l-8 18"/></g>
+<g stroke="#ffd23d" stroke-opacity=".6" stroke-width="4" stroke-linecap="round"><path d="M538 196l22-10M542 232l26 6M530 256l18 18"/></g>
+<text x="36" y="372" font-family="Poppins,Arial Black,sans-serif" font-weight="900" font-style="italic" font-size="54" fill="#fff" stroke="#07120b" stroke-width="10" paint-order="stroke">SUMO RING</text></svg>

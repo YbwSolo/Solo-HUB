@@ -33,6 +33,7 @@ Zombies runs in its own window with its frame rate uncapped. You can turn that o
 
 | Game | Players | What it is |
 | --- | --- | --- |
+| Sumo Ring | 2 to 8 | Shove everyone off a shrinking ring. First to five rounds. |
 | Quick Draw | 2 to 8 | One draws a secret word, the rest race to guess it. |
 | Blast Zone | 1 to 8 | Bombs, crates and power-ups. Last one standing wins the round. |
 | Turbo Ball | 1 to 8 | Car football. First team to five. |

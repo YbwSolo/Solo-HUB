@@ -1,0 +1,10 @@
+{
+  "name": "Sumo Ring",
+  "description": "Shove everyone else off the ring before it shrinks under you. Dash to hit harder. First to five rounds.",
+  "minPlayers": 2,
+  "maxPlayers": 8,
+  "controls": "WASD or arrows to move, Space to dash",
+  "thumb": "thumb.svg",
+  "order": 4,
+  "version": "1.0.0"
+}

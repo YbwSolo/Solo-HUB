@@ -69,8 +69,12 @@ function paint(part) {
 
 // ---------------------------------------------------------------- everyone
 
+// What this player last saw, kept apart from `state` because the host changes `state` itself before sending it.
+let seen = { phase: "wait", turn: 0 };
+
 Solo.on("state", (next) => {
-  const before = state;
+  const before = seen;
+  seen = { phase: next.phase, turn: next.turn };
   state = next;
   if (next.turn !== before.turn || (next.phase === "draw" && before.phase !== "draw")) {
     wipe();

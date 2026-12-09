@@ -72,10 +72,13 @@ async function open(game, n) {
   const guessers = [1, 2, 3].filter((id) => id !== drawer);
   assert.deepEqual(await Promise.all(guessers.map((id) => frames[id - 1].evaluate(() => myWord))), ["", ""]);
   assert.ok((await all(() => state.hint)).every((hint) => hint.length === word.length && !/[a-z]/.test(hint)));
-  await frames[drawer - 1].evaluate(() => Solo.send("ink", [1, 1, 1, 100, 100, 300, 300]));
+  await frames[drawer - 1].evaluate(() => {
+    paint([1, 1, 1, 100, 100, 300, 300]);
+    Solo.send("ink", [1, 1, 1, 100, 100, 300, 300]);
+  });
   await page.waitForTimeout(400);
   const pixels = await all(() => [...paper.getContext("2d").getImageData(200, 200, 1, 1).data].slice(0, 3).join(","));
-  assert.ok(guessers.every((id) => pixels[id - 1] === "61,255,138"), `ink reaches the others: ${pixels}`);
+  assert.deepEqual(pixels, Array(3).fill("61,255,138"), `ink reaches the others: ${pixels}`);
   await frames[guessers[0] - 1].evaluate(() => Solo.toHost("guess", "definitely wrong"));
   await page.waitForTimeout(400);
   assert.ok((await all(() => feed.some((line) => line.text.includes("definitely wrong")))).every(Boolean));
@@ -96,6 +99,29 @@ async function open(game, n) {
   assert.deepEqual(await all(() => [...paper.getContext("2d").getImageData(200, 200, 1, 1).data].slice(0, 3).join(",")), Array(3).fill("11,26,17"), "the paper is wiped for the new turn");
   await page.close();
   console.log("quick-draw ok");
+}
+
+{
+  const { page, frames } = await open("sumo-ring", 2);
+  await page.waitForTimeout(1500);
+  const all = (fn, arg) => Promise.all(frames.map((f) => f.evaluate(fn, arg)));
+  assert.deepEqual(await all(() => [state.phase, state.round, state.alive.length].join(":")), ["play:1:2", "play:1:2"]);
+  const spots = await all(() => JSON.stringify(state.spots));
+  assert.equal(spots[0], spots[1]);
+  assert.deepEqual(await all(() => Math.round(Math.hypot(me().x - 640, me().y - 390))), [190, 190], "everyone starts on their own spot, the host too");
+  await frames[1].evaluate(() => Object.assign(me(), { x: 640 + 400, y: 390 }));
+  await page.waitForTimeout(700);
+  assert.deepEqual(await all(() => [state.phase, state.winner, state.scores[1] ?? 0].join(":")), ["over:1:1", "over:1:1"], "falling off ends the round for everyone");
+  await page.waitForTimeout(3000);
+  assert.deepEqual(await all(() => [state.phase, state.round, fallen].join(":")), ["play:2:false", "play:2:false"]);
+  await page.waitForTimeout(1300);
+  await frames[0].evaluate(() => Object.assign(me(), { x: 640, y: 390 - 400 }));
+  await page.waitForTimeout(700);
+  assert.deepEqual(await all(() => [state.winner, state.scores[1], state.scores[2]].join(":")), ["2:1:1", "2:1:1"], "the host can lose a round too");
+  await page.waitForTimeout(3000);
+  assert.deepEqual(await all(() => [state.phase, state.round, fallen, Math.round(Math.hypot(me().x - 640, me().y - 390)) <= 200].join(":")), ["play:3:false:true", "play:3:false:true"]);
+  await page.close();
+  console.log("sumo-ring ok");
 }
 
 {
