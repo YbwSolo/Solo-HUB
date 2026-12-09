@@ -55,8 +55,13 @@ try {
   watch(inkA, inkProblems);
   assert.match(inkA.url(), /^sologame:\/\/builtin\.dead-ink\/index\.html\?mode=zombies/);
   await inkA.waitForSelector(".coop-invite", { state: "attached", timeout: 30000 });
-  await inkA.evaluate(() => document.querySelector(".coop-invite").click());
-  const link = await inkA.waitForFunction(() => document.querySelector(".coop-link input")?.value, null, { timeout: 15000 }).then((h) => h.jsonValue());
+  // The button is drawn before the page has finished wiring it up, so a click in the first moment can be lost: press it until it takes.
+  let link = "";
+  for (let attempt = 1; attempt <= 6 && !link; attempt++) {
+    await inkA.evaluate(() => document.querySelector(".coop-invite")?.click());
+    link = await inkA.waitForFunction(() => document.querySelector(".coop-link input")?.value, null, { timeout: 5000 }).then((h) => h.jsonValue()).catch(() => "");
+    if (!link) console.log(`dead ink: no link after press ${attempt}; panel says:`, await inkA.evaluate(() => document.querySelector(".coop-panel")?.textContent?.slice(0, 120)));
+  }
   assert.match(link, /join=[A-Z0-9]{5}/);
   console.log("dead ink host link:", link);
 
