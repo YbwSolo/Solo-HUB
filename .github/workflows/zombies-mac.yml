@@ -24,7 +24,7 @@ jobs:
       GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
     steps:
       - name: Tools
-        run: brew install sdl2 sdl2_mixer dylibbundler ffmpeg
+        run: brew install sdl2 sdl3 sdl2_mixer dylibbundler ffmpeg
       - name: Engine source
         run: |
           git init engine && cd engine
@@ -44,7 +44,14 @@ jobs:
           unzip -q nzportable-win64.zip -d win && mv win/nzp pkg/nzp
           cd pkg
           dylibbundler -od -b -x nzportable -d libs -p @executable_path/libs
-          codesign --force -s - libs/*.dylib nzportable
+          # Homebrew's SDL2 is the compatibility build: it opens SDL3 by name when the game starts, which no
+          # linker sees, so dylibbundler leaves it behind and the game stops with "Failed loading SDL3 library".
+          # Put SDL3 beside SDL2 (where SDL2 looks first) and beside the game, under both names it is known by.
+          SDL3="$(brew --prefix sdl3)/lib/libSDL3.0.dylib"
+          for copy in libs/libSDL3.dylib libs/libSDL3.0.dylib libSDL3.dylib; do cp -L "$SDL3" "$copy"; chmod u+w "$copy"; done
+          strings libs/libSDL2*.dylib | grep -i "sdl3" | head -20 || true
+          otool -L libs/libSDL3.dylib
+          codesign --force -s - libs/*.dylib libSDL3.dylib nzportable
           otool -L nzportable
           zip -qry ../nzportable-mac-arm64.zip .
           cd ..
@@ -55,8 +62,12 @@ jobs:
         continue-on-error: true
         run: |
           cd pkg
-          (./nzportable > ../run.log 2>&1 &) ; sleep 15; pkill nzportable || true
-          tail -25 ../run.log || true
+          # With Homebrew's own SDL out of the way, as on a player's Mac: only the packed libraries can be found.
+          brew unlink sdl3 sdl2 sdl2_mixer || true
+          (DYLD_PRINT_LIBRARIES=1 ./nzportable > ../run.log 2>&1 &) ; sleep 15; pkill nzportable || true
+          echo "SDL libraries loaded:"; grep -i "sdl" ../run.log | head -12 || true
+          grep -q "$PWD/libs/libSDL3" ../run.log && echo "SDL3 LOADED FROM THE PACKAGE" || echo "SDL3 NOT LOADED FROM THE PACKAGE"
+          grep -v "dyld\[" ../run.log | tail -25 || true
       - name: Publish
         run: |
           NOTES="Game package installed by Solo Hub on Apple silicon Macs. Not an app release. Nazi Zombies: Portable by the NZ:P Team, built unmodified from https://github.com/nzp-team/vril-engine at $ENGINE_COMMIT (GPL-2.0), with the game data of the 2.0.0-indev+20261202 Windows package (assets CC BY-SA 4.0, see nzp/licenses)."
