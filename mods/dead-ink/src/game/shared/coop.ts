@@ -53,6 +53,9 @@ export type PlayerState = {
   /** Dead Ink: the camo on the gun in hand, and its attachments ("acog:0.2,brake:0"). */
   cm?: string
   fit?: string
+  /** Dead Ink player against player: deaths, and the gun game's rung (how many guns are behind you). */
+  de?: number
+  gg?: number
 }
 
 /** Where a host's message goes: one guest (`to`), every guest but one (`skip`), or every guest (neither). */

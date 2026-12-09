@@ -96,6 +96,21 @@ try {
   check(view.hiddenArms, "the first-person arms are put away");
   await ink.keyboard.press("KeyH");
   check(await until(() => !window.__deadInk.mission.thirdPerson.outside && window.__deadInk.mission.weapons.root.visible), "H again returns to first person");
+
+  // Gun game, alone: each kill hands you the next gun on the ladder, and the last one wins the match.
+  const ladder = await ink.evaluate(() => {
+    const m = window.__deadInk.mission, seen = [];
+    m.mode = "gun"; m.pvpBegin();
+    seen.push(m.weapons.slots[0]?.name);
+    for (let i = 0; i < 9; i++) { m.pvpKilled(1, m.coop.id, 0, "pistol"); seen.push(m.weapons.slots[0]?.name); }
+    m.pvpKilled(1, m.coop.id, 0, "sniper");
+    m.pvpFrame(0.016);
+    const out = { seen, rung: m.pvpRung, over: m.pvpOver > 0, bar: document.querySelector(".pvp-bar")?.textContent };
+    m.mode = "zombies"; m.pvpBegin();
+    return out;
+  });
+  check(ladder.seen.join() === "pistol,burst,smg,pdw,shotgun,ak,lever,lmg,magnum,sniper", `gun game walks the ladder (${ladder.seen.join(" > ")})`);
+  check(ladder.rung === 10 && ladder.over, "the kill with the last gun wins the match");
 } catch (error) {
   console.log("FAIL", error.message);
   failed = true;

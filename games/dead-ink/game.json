@@ -1,6 +1,6 @@
 {
   "name": "Dead Ink",
-  "description": "Round-based zombies drawn in ink on paper. Wall guns, mystery box, perks, a boss that hunts you. Co-op for up to 4.",
+  "description": "Round-based zombies drawn in ink on paper, co-op for up to 4. Now with player-against-player: free-for-all and gun game.",
   "minPlayers": 1,
   "maxPlayers": 4,
   "controls": "WASD, mouse, C crouch (slide at a sprint), Z / X lean, H third person, B inspect",
@@ -13,7 +13,7 @@
   "coop": "relay",
   "credit": "Dead Ink by Ehsan Sarshar, MIT licence",
   "order": 41,
-  "version": "1.5.0",
+  "version": "1.6.0",
   "nameKey": "dead-ink-name",
   "nameMax": 16
 }
