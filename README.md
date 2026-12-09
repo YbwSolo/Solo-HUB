@@ -4,6 +4,8 @@ A games launcher for me and my friends. Install it, start a party, send the code
 
 **[Download Solo Hub for Windows](https://github.com/YbwSolo/Solo-HUB/releases/latest)** and run `Solo-Hub-Setup`. Windows will warn about an unknown publisher the first time: click **More info**, then **Run anyway**.
 
+**On a Mac**, download `Solo-Hub-<version>-mac.dmg` from the same page, open it and drag Solo Hub into Applications. The first time you open it, macOS says it cannot check the app: open **System Settings**, go to **Privacy & Security**, scroll down and press **Open Anyway**. The Mac version has every party game, Dead Ink, Der Koloss, Hypersomnia and the web version of Zombies 2.0. Games that are Windows programs do not run on it, and it asks you to download new versions instead of updating itself.
+
 After that it keeps itself up to date. New games show up on their own, and new versions of the app download in the background and ask you to restart.
 
 ## Playing

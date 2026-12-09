@@ -1388,6 +1388,7 @@ $("#createImport").onclick = async () => {
 };
 
 function offerUpdate(version) {
+  if (S.info?.platform === "darwin") return toast(`Solo Hub ${version} is out. Download it, then drag it into Applications over the old one.`, { ms: 600000, action: { label: "Download", run: () => hub.update.install() } });
   toast(`Solo Hub ${version} is ready.`, { ms: 600000, action: { label: "Restart to update", run: () => hub.update.install() } });
 }
 hub.update.onReady(offerUpdate);
@@ -1530,6 +1531,7 @@ setInterval(() => {
 }, 10000);
 
 const NOTES = {
+  "1.0.9": ["Solo Hub now runs on Mac too. Party games, Dead Ink, Der Koloss, Hypersomnia and the web version of Zombies 2.0 all work there.", "The relay can now run as an always-on service on a Windows server."],
   "1.0.8": [
     "Zombies 2.0 now installs as a full Windows game from its card. The web version is still one click away.",
     "Experimental party co-op for Zombies 2.0: start it while in a party, load a map, and your friends get a Join button.",

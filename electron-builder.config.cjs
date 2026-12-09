@@ -13,6 +13,17 @@ module.exports = {
     signAndEditExecutable: onWindows,
     artifactName: "Solo-Hub-Setup-${version}.${ext}",
   },
+  mac: {
+    target: [{ target: "dmg", arch: ["universal"] }],
+    icon: "build/icon.png",
+    category: "public.app-category.games",
+    // No Apple developer certificate: sign ad hoc so the app runs on Apple silicon. Gatekeeper still asks once.
+    identity: "-",
+    hardenedRuntime: false,
+    gatekeeperAssess: false,
+    artifactName: "Solo-Hub-${version}-mac.${ext}",
+  },
+  dmg: { sign: false, title: "Solo Hub ${version}" },
   nsis: {
     oneClick: true,
     perMachine: false,

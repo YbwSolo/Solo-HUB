@@ -564,8 +564,38 @@ function runCatalog() {
   return syncing;
 }
 
+// The Mac build is not signed with an Apple developer certificate, so it cannot replace itself the way the
+// Windows build does. It looks for a newer release instead and offers the download.
+let manualUpdate = null;
+const newer = (a, b) => {
+  const [x, y] = [a, b].map((v) => String(v).replace(/^v/, "").split(".").map((n) => parseInt(n, 10) || 0));
+  for (let i = 0; i < 3; i++) if ((x[i] ?? 0) !== (y[i] ?? 0)) return (x[i] ?? 0) > (y[i] ?? 0);
+  return false;
+};
+
+async function checkMacUpdate() {
+  try {
+    const res = await fetch(`https://api.github.com/repos/${baked.repo}/releases/latest`, { headers: { accept: "application/vnd.github+json" }, signal: AbortSignal.timeout(10000) });
+    if (!res.ok) return;
+    const release = await res.json();
+    if (!/^v\d+\.\d+\.\d+$/.test(release.tag_name ?? "") || !newer(release.tag_name, app.getVersion())) return;
+    const dmg = (release.assets ?? []).find((asset) => /\.dmg$/i.test(asset.name));
+    if (!dmg || !String(dmg.browser_download_url).startsWith(`https://github.com/${baked.repo}/releases/download/`)) return;
+    const version = release.tag_name.slice(1);
+    if (manualUpdate?.version === version) return;
+    manualUpdate = { version, url: dmg.browser_download_url };
+    win?.webContents.send("update:ready", version);
+  } catch {}
+}
+
 function startUpdater() {
   if (!app.isPackaged || profile || !baked.repo) return;
+  if (process.platform === "darwin") {
+    checkMacUpdate();
+    setInterval(checkMacUpdate, 60 * 60 * 1000);
+    return;
+  }
+  if (process.platform !== "win32") return;
   const { autoUpdater } = updater;
   autoUpdater.autoDownload = true;
   autoUpdater.autoInstallOnAppQuit = true;
@@ -594,6 +624,7 @@ const handlers = {
     const z = zombiesInfo();
     return {
       version: app.getVersion(),
+      platform: process.platform,
       profile,
       join: joinArg,
       lan: { running: lan.running, port: lan.port, addresses: lan.addresses() },
@@ -682,6 +713,10 @@ const handlers = {
   },
   "apps:open": (options) => openApp({ key: String(options?.key ?? ""), rel: options?.rel }),
   "update:install": () => {
+    if (manualUpdate) {
+      shell.openExternal(manualUpdate.url);
+      return true;
+    }
     if (pendingUpdate) updater.autoUpdater.quitAndInstall(true, true);
     return Boolean(pendingUpdate);
   },

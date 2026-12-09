@@ -42,5 +42,34 @@ jobs:
           if gh release view "v$VERSION" >/dev/null 2>&1; then
             gh release upload "v$VERSION" dist/*.exe dist/*.blockmap dist/latest.yml --clobber
           else
-            gh release create "v$VERSION" dist/*.exe dist/*.blockmap dist/latest.yml --target "$GITHUB_SHA" --title "Solo Hub $VERSION" --notes "Download Solo-Hub-Setup-$VERSION.exe and run it. Installed copies update themselves."
+            gh release create "v$VERSION" dist/*.exe dist/*.blockmap dist/latest.yml --target "$GITHUB_SHA" --title "Solo Hub $VERSION" --notes "Windows: download Solo-Hub-Setup-$VERSION.exe and run it. Installed copies update themselves. Mac: download Solo-Hub-$VERSION-mac.dmg, open it and drag Solo Hub into Applications. The first time, macOS says it cannot check the app: open System Settings, Privacy and Security, scroll down and press Open Anyway."
           fi
+
+  mac:
+    needs: windows
+    runs-on: macos-latest
+    env:
+      GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - id: check
+        run: |
+          VERSION=$(node -p "require('./package.json').version")
+          if gh release view "v$VERSION" --json assets --jq '.assets[].name' 2>/dev/null | grep -q "\.dmg$"; then echo "exists=true" >> "$GITHUB_OUTPUT"; else echo "exists=false" >> "$GITHUB_OUTPUT"; fi
+      - if: steps.check.outputs.exists == 'false'
+        run: npm ci
+      - if: steps.check.outputs.exists == 'false'
+        run: node scripts/fetch-zombies.mjs addon
+      - if: steps.check.outputs.exists == 'false'
+        run: node scripts/build-index.mjs
+      - if: steps.check.outputs.exists == 'false'
+        run: npx electron-builder --mac --publish never -c electron-builder.config.cjs
+      - if: steps.check.outputs.exists == 'false'
+        run: |
+          VERSION=$(node -p "require('./package.json').version")
+          ls -la dist
+          gh release upload "v$VERSION" dist/*.dmg --clobber
