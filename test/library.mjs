@@ -65,6 +65,40 @@ try {
   assert.match(await page.textContent('#gamesBody .grid .card[data-key="builtin:blast-zone"] .meta'), /3h 20m played/);
   await page.screenshot({ path: "test/shots/library.png" });
   console.log("recently played, play time and what's new ok");
+
+  // Profile: a code that is the player's own, a level from play time, and a backup that carries both to another computer.
+  await page.click('#dock [data-view="profile"]');
+  const code = await page.textContent("#profileBody .codebox b");
+  assert.match(code, /^[A-Z2-9]{4}-[A-Z2-9]{4}$/);
+  assert.match(await page.textContent("#profileBody .rank"), /Regular · Level 5/, "3h20m and one game started is level 5");
+  assert.match(await page.textContent("#profileBody .played"), /Blast Zone.*3h 20m.*1 play/s);
+  await page.screenshot({ path: "test/shots/profile.png" });
+  const backup = path.join(tmp, "shay.solohub");
+  await app.evaluate(({ dialog }, file) => { dialog.showSaveDialog = async () => ({ canceled: false, filePath: file }); }, backup);
+  await page.click('[data-act="profile-export"]');
+  await page.waitForFunction(() => [...document.querySelectorAll(".toast")].some((n) => n.textContent.includes("backed up")));
+  assert.equal(JSON.parse(fs.readFileSync(backup, "utf8")).soloHubProfile, 1);
+  app.process().kill();
+
+  app = await electron.launch({ args: [".", "--no-sandbox"], env: { ...env, SOLO_USER_DATA: path.join(tmp, "other-pc") } });
+  page = await app.firstWindow();
+  page.on("pageerror", (e) => errors.push(String(e.message || e)));
+  await page.waitForSelector("#firstName");
+  await page.keyboard.type("Temp");
+  await page.keyboard.press("Enter");
+  await page.waitForFunction(() => document.querySelector("#modal").hidden);
+  await page.click('#dock [data-view="profile"]');
+  assert.notEqual(await page.textContent("#profileBody .codebox b"), code, "a fresh install has its own code");
+  assert.match(await page.textContent("#profileBody .rank"), /Newcomer · Level 1/);
+  await app.evaluate(({ dialog }, file) => { dialog.showOpenDialog = async () => ({ canceled: false, filePaths: [file] }); }, backup);
+  await page.click('[data-act="profile-import"]');
+  await page.waitForFunction((c) => document.querySelector("#dock") && document.querySelector("#profileBody .codebox b")?.textContent !== undefined || true, code);
+  await page.waitForTimeout(1500);
+  await page.click('#dock [data-view="profile"]');
+  assert.equal(await page.textContent("#profileBody .codebox b"), code, "restoring a backup brings the same code");
+  assert.match(await page.textContent("#profileBody .rank"), /Regular · Level 5/);
+  assert.match(await page.textContent("#profileBody h2"), /Shay/);
+  console.log("profile, rank and backup ok:", code.replace(/./g, (ch, i) => (i < 2 ? ch : "•")));
   assert.deepEqual(errors, []);
   console.log("library ok");
 } finally {

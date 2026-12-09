@@ -326,6 +326,9 @@ async function nativePlay({ key, join, host: hosting }) {
   return true;
 }
 
+// The same code the relay works out from the player's id, so the profile can show it before the relay answers.
+const friendCode = (uid) => Array.from(crypto.createHash("sha256").update(`solo:${uid}`).digest().subarray(0, 8), (b) => ("ABCDEFGHJKLMNPQRSTUVWXYZ23456789")[b & 31]).join("");
+
 function loadStats() {
   try {
     const stats = JSON.parse(fs.readFileSync(path.join(app.getPath("userData"), "stats.json"), "utf8"));
@@ -625,6 +628,7 @@ const handlers = {
     return {
       version: app.getVersion(),
       platform: process.platform,
+      code: friendCode(loadSettings().uid),
       profile,
       join: joinArg,
       lan: { running: lan.running, port: lan.port, addresses: lan.addresses() },
@@ -647,7 +651,48 @@ const handlers = {
     if (Number.isInteger(patch.lanPort)) clean.lanPort = Math.max(1024, Math.min(65535, patch.lanPort));
     return saveSettings(clean);
   },
-  "stats:get": () => loadStats(),
+  "stats:get": () => {
+    const stats = loadStats();
+    if (!stats._since) {
+      stats._since = Date.now();
+      try {
+        fs.writeFileSync(path.join(app.getPath("userData"), "stats.json"), JSON.stringify(stats));
+      } catch {}
+    }
+    return stats;
+  },
+  // A profile backup carries the player's id (which is what their friend code and friends list hang on), name, colour and play record.
+  "profile:export": async () => {
+    const s = loadSettings();
+    const result = await dialog.showSaveDialog(win, { defaultPath: `${(s.name || "Solo Hub").replace(/[^\w -]/g, "")} profile.solohub`, filters: [{ name: "Solo Hub profile", extensions: ["solohub"] }] });
+    if (result.canceled || !result.filePath) return false;
+    await fsp.writeFile(result.filePath, JSON.stringify({ soloHubProfile: 1, name: s.name, color: s.color, uid: s.uid, stats: loadStats() }));
+    return true;
+  },
+  "profile:import": async () => {
+    const result = await dialog.showOpenDialog(win, { properties: ["openFile"], filters: [{ name: "Solo Hub profile", extensions: ["solohub"] }] });
+    if (result.canceled || !result.filePaths[0]) return false;
+    let data;
+    try {
+      data = JSON.parse(await fsp.readFile(result.filePaths[0], "utf8"));
+    } catch {
+      throw new Error("That file is not a Solo Hub profile.");
+    }
+    if (data?.soloHubProfile !== 1 || typeof data.uid !== "string" || !/^[a-f0-9]{16}$/.test(data.uid)) throw new Error("That file is not a Solo Hub profile.");
+    const stats = {};
+    for (const [id, entry] of Object.entries(data.stats && typeof data.stats === "object" ? data.stats : {})) {
+      if (id === "_since" && Number.isFinite(entry)) stats._since = entry;
+      else if (/^[a-z0-9][a-z0-9-]{0,31}$/.test(id) && entry && typeof entry === "object")
+        stats[id] = { seconds: Math.max(0, Number(entry.seconds) || 0), plays: Math.max(0, Number(entry.plays) || 0), last: Math.max(0, Number(entry.last) || 0) };
+    }
+    saveSettings({
+      uid: data.uid,
+      name: String(data.name ?? "").replace(/[^\p{L}\p{N} _.\-]/gu, "").trim().slice(0, 16) || loadSettings().name,
+      color: Number.isInteger(data.color) ? Math.max(0, Math.min(7, data.color)) : loadSettings().color,
+    });
+    fs.writeFileSync(path.join(app.getPath("userData"), "stats.json"), JSON.stringify(stats));
+    return true;
+  },
   "stats:add": ({ id, seconds }) => {
     if (typeof id !== "string" || !/^[a-z0-9][a-z0-9-]{0,31}$/.test(id)) return loadStats();
     const stats = loadStats();

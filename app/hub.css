@@ -228,3 +228,20 @@ body.idle *,body.away *,body.playing main *{animation-play-state:paused!importan
 .empty-note{color:var(--mut);padding:30px 0 60px}
 .notes{margin:0 0 6px;padding-left:18px;color:#cfd9d2;line-height:1.75}
 .notes li{margin-bottom:4px}
+
+.profile-top{display:flex;align-items:center;gap:16px;margin-bottom:18px}
+.avatar{width:64px;height:64px;border-radius:50%;display:grid;place-items:center;font-weight:900;font-size:28px;color:#04140a;background:var(--c);flex:none}
+.rank{display:inline-block;margin-top:6px;padding:4px 12px;border-radius:999px;border:1px solid var(--c);color:var(--c);font-size:12px;font-weight:600}
+.xpbar{height:10px;border-radius:999px;background:#070b08;border:1px solid var(--line);overflow:hidden}
+.xpbar i{display:block;height:100%;border-radius:999px;transition:width .4s}
+.stats3{display:grid;grid-template-columns:repeat(3,1fr);gap:12px;margin-bottom:10px}
+.stats3 div{background:#070b08;border:1px solid var(--line);border-radius:14px;padding:16px;text-align:center}
+.stats3 b{display:block;font-size:22px}
+.stats3 small{color:var(--mut)}
+.ranks{display:flex;flex-wrap:wrap;gap:8px;margin-bottom:8px}
+.ranks span{padding:8px 12px;border-radius:12px;border:1px solid var(--line);color:var(--mut);font-size:12.5px;font-weight:600;opacity:.55}
+.ranks span.got{opacity:1;color:var(--c);border-color:var(--c)}
+.ranks small{display:block;font-weight:400;color:var(--mut)}
+.played{width:100%;border-collapse:collapse}
+.played td{padding:9px 4px;border-bottom:1px solid var(--line);color:#cfd9d2}
+.played td:nth-child(n+2){text-align:right;color:var(--mut);white-space:nowrap}

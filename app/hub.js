@@ -79,6 +79,7 @@ function render() {
   if (S.view === "games") renderGames();
   if (S.view === "party") renderParty();
   if (S.view === "friends") renderFriends();
+  if (S.view === "profile") renderProfile();
   if (S.view === "create") renderCreate();
   if (S.view === "howto") renderHowto();
   renderGameBar();
@@ -285,9 +286,13 @@ async function trackEnd(id) {
   const started = S.playing.get(id);
   if (!started) return;
   S.playing.delete(id);
+  const before = standing();
   try {
     S.stats = await hub.stats.add({ id, seconds: (Date.now() - started) / 1000 });
   } catch {}
+  const after = standing();
+  if (after.level > before.level) toast(after.rank !== before.rank ? `New rank: ${after.rank}. You are level ${after.level}.` : `Level up. You are level ${after.level}.`, { ms: 8000, action: { label: "Profile", run: () => show("profile") } });
+  if (S.view === "profile") renderProfile();
   if (S.view === "games") renderGames();
 }
 
@@ -524,7 +529,81 @@ function updateUnread() {
   badge.textContent = social.unreadTotal || "";
 }
 
+// ---- profile and rank: earned by playing, kept in the player's own data folder, so it survives every update ----
+const RANKS = [
+  [1, "Newcomer", "#8b978f"],
+  [3, "Regular", "#3dff8a"],
+  [6, "Grinder", "#4cc9ff"],
+  [10, "Veteran", "#c77dff"],
+  [15, "Elite", "#ffd23d"],
+  [22, "Legend", "#ff9f43"],
+  [30, "Mythic", "#ff4d8d"],
+];
+const playedGames = () => Object.entries(S.stats).filter(([id, e]) => id[0] !== "_" && e && typeof e === "object");
+// 10 XP a minute played, 20 for every game started, 100 the first time you try each game.
+function xpTotal() {
+  let xp = 0;
+  for (const [, e] of playedGames()) xp += Math.floor((e.seconds || 0) / 60) * 10 + (e.plays || 0) * 20 + 100;
+  return xp;
+}
+const levelStart = (level) => 100 * level * (level - 1);
+const levelFor = (xp) => Math.max(1, Math.floor((1 + Math.sqrt(1 + xp / 25)) / 2));
+const rankFor = (level) => [...RANKS].reverse().find(([from]) => level >= from);
+function standing() {
+  const xp = xpTotal();
+  const level = levelFor(xp);
+  const [, rank, color] = rankFor(level);
+  const next = RANKS.find(([from]) => from > level);
+  return { xp, level, rank, color, into: xp - levelStart(level), span: levelStart(level + 1) - levelStart(level), next: next ? { level: next[0], name: next[1] } : null };
+}
+const longTime = (seconds) => {
+  const h = Math.floor(seconds / 3600), m = Math.floor((seconds % 3600) / 60);
+  return h ? `${h}h ${m}m` : `${m}m`;
+};
+
+function renderProfile() {
+  const me = standing();
+  const games = playedGames().sort((a, b) => (b[1].seconds || 0) - (a[1].seconds || 0));
+  const total = games.reduce((sum, [, e]) => sum + (e.seconds || 0), 0);
+  const plays = games.reduce((sum, [, e]) => sum + (e.plays || 0), 0);
+  const nameOf = (id) => S.games.find((g) => g.id === id)?.name || (id === "zombies" ? "Zombies Co-op" : id);
+  const since = S.stats._since ? new Date(S.stats._since).toLocaleDateString(undefined, { day: "numeric", month: "long", year: "numeric" }) : "";
+  const color = COLORS[S.settings.color] || COLORS[0];
+  $("#profileBody").innerHTML = `
+    <div class="cols">
+      <div class="panel profile-card">
+        <div class="profile-top">
+          <div class="avatar" style="--c:${color}">${esc((S.settings.name || "?").slice(0, 1).toUpperCase())}</div>
+          <div><h2 style="margin:0">${esc(S.settings.name || "Player")}</h2><span class="rank" style="--c:${me.color}">${esc(me.rank)} · Level ${me.level}</span></div>
+          <button class="btn sm" data-act="settings" style="margin-left:auto">Edit</button>
+        </div>
+        <div class="xpbar"><i style="width:${Math.min(100, (me.into / me.span) * 100).toFixed(1)}%;background:${me.color}"></i></div>
+        <p class="note">${me.into} / ${me.span} XP to level ${me.level + 1}${me.next ? ` · ${esc(me.next.name)} at level ${me.next.level}` : ""}</p>
+        <h2>Your code</h2>
+        <div class="codebox"><div><b style="font-size:22px;letter-spacing:4px">${esc(pretty(S.info.code))}</b><small>It never changes. Friends add you with it.</small></div><button class="btn primary sm" data-act="copycode" data-text="${esc(S.info.code)}">Copy</button></div>
+        <h2>Keep it safe</h2>
+        <p class="note">Your profile lives on this computer and updates never touch it. A backup lets you move it to another computer with the same code, friends and rank.</p>
+        <div class="row"><button class="btn sm" data-act="profile-export">Back up profile</button><button class="btn sm" data-act="profile-import">Restore a backup</button></div>
+      </div>
+      <div class="panel">
+        <div class="stats3"><div><b>${longTime(total)}</b><small>played</small></div><div><b>${plays}</b><small>games started</small></div><div><b>${games.length}</b><small>games tried</small></div></div>
+        ${since ? `<p class="note">Playing since ${esc(since)}</p>` : ""}
+        <h2>How you rank up</h2>
+        <p class="note">10 XP for every minute you play, 20 for every game you start, and 100 the first time you try a game.</p>
+        <div class="ranks">${RANKS.map(([from, name, c]) => `<span class="${me.level >= from ? "got" : ""}" style="--c:${c}">${esc(name)}<small>Lv ${from}</small></span>`).join("")}</div>
+        <h2>Your games</h2>
+        ${games.length ? `<table class="played">${games.map(([id, e]) => `<tr><td>${esc(nameOf(id))}</td><td>${longTime(e.seconds || 0)}</td><td>${e.plays || 0} play${e.plays === 1 ? "" : "s"}</td></tr>`).join("")}</table>` : `<p class="note">Nothing yet. Play something and it shows up here.</p>`}
+      </div>
+    </div>`;
+}
+
 function socialStatus() {
+  const lv = `Lv ${standing().level}`;
+  const doing = socialDoing();
+  return doing ? `${lv} · ${doing}` : lv;
+}
+
+function socialDoing() {
   if (S.zRunning) return "In Zombies";
   if (S.appsOpen.size) return `In ${S.games.find((g) => S.appsOpen.has(g.id))?.name || "a game"}`;
   if (S.session) return `Playing ${S.session.game.name}`;
@@ -1260,6 +1339,9 @@ document.addEventListener("click", async (event) => {
     else if (act === "nupdate") askNativeInstall(game);
     else if (act === "ncancel") hub.native.cancel({ id: target.dataset.id });
     else if (act === "zinstall") askZombiesInstall();
+    else if (act === "settings") openSettings();
+    else if (act === "profile-export") hub.profile.export().then((done) => done && toast("Profile backed up. Keep that file somewhere safe: it is your identity here.")).catch((error) => toast(cleanError(error), { bad: true }));
+    else if (act === "profile-import") hub.profile.import().then((done) => done && location.reload()).catch((error) => toast(cleanError(error), { bad: true }));
     else if (act === "copycode") {
       await hub.copy(target.dataset.text);
       toast("Friend code copied.");
@@ -1531,6 +1613,11 @@ setInterval(() => {
 }, 10000);
 
 const NOTES = {
+  "1.0.11": [
+    "New Profile tab: your name, your own code that never changes, and a rank you earn by playing.",
+    "Level up as you play: 10 XP a minute, more for starting games and trying new ones. Friends see your level.",
+    "Back up your profile to move it to another computer with the same code, friends and rank.",
+  ],
   "1.0.10": [
     "Zombies 2.0 now installs as a full game on Apple silicon Macs too, not only on Windows.",
     "Dead Ink has leaning (X / C), weapon inspect (B), a live 3D Armory and working attachments.",

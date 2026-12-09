@@ -26,6 +26,7 @@ contextBridge.exposeInMainWorld("hub", {
     onClosed: listen("zombies:closed"),
   },
   stats: { get: call("stats:get"), add: call("stats:add") },
+  profile: { export: call("profile:export"), import: call("profile:import") },
   native: {
     install: call("native:install"),
     cancel: call("native:cancel"),
