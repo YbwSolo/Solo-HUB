@@ -1,0 +1,67 @@
+name: Zombies 2.0 for Mac
+
+# Builds Nazi Zombies: Portable (GPL-2.0, github.com/nzp-team/vril-engine) for Apple silicon Macs from its
+# source at a fixed commit, puts the game data from the Windows package beside it, and publishes the zip
+# as a pre-release that Solo Hub installs. Run by hand, or by changing this file.
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - ".github/workflows/zombies-mac.yml"
+
+permissions:
+  contents: write
+
+env:
+  ENGINE_COMMIT: 7cc59ffd593e4c9f34eda7f8d8030ba540fed7ba
+  TAG: native-zombies-2-mac
+
+jobs:
+  build:
+    runs-on: macos-latest
+    env:
+      GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+    steps:
+      - name: Tools
+        run: brew install sdl2 dylibbundler imagemagick
+      - name: Engine source
+        run: |
+          git init engine && cd engine
+          git remote add origin https://github.com/nzp-team/vril-engine
+          git fetch --depth 1 origin "$ENGINE_COMMIT"
+          git checkout FETCH_HEAD
+      - name: Build
+        run: |
+          cd engine
+          make -f Makefile.sdl -j4
+          file build/sdl/nzportable || find build -name nzportable -type f
+      - name: Package
+        run: |
+          mkdir pkg && BIN=$(find engine/build -name nzportable -type f | head -1)
+          cp "$BIN" pkg/nzportable
+          gh release download native-zombies-2 --repo "$GITHUB_REPOSITORY" -p nzportable-win64.zip
+          unzip -q nzportable-win64.zip -d win && mv win/nzp pkg/nzp
+          cd pkg
+          dylibbundler -od -b -x nzportable -d libs -p @executable_path/libs
+          codesign --force -s - libs/*.dylib nzportable
+          otool -L nzportable
+          zip -qry ../nzportable-mac-arm64.zip .
+          cd ..
+          ls -la nzportable-mac-arm64.zip
+          echo "SHA256 $(shasum -a 256 nzportable-mac-arm64.zip | cut -d' ' -f1)"
+          echo "SIZE $(stat -f%z nzportable-mac-arm64.zip)"
+      - name: Does it start
+        continue-on-error: true
+        run: |
+          cd pkg
+          (./nzportable > ../run.log 2>&1 &) ; sleep 15; pkill nzportable || true
+          tail -25 ../run.log || true
+      - name: Publish
+        run: |
+          NOTES="Game package installed by Solo Hub on Apple silicon Macs. Not an app release. Nazi Zombies: Portable by the NZ:P Team, built unmodified from https://github.com/nzp-team/vril-engine at $ENGINE_COMMIT (GPL-2.0), with the game data of the 2.0.0-indev+20261202 Windows package (assets CC BY-SA 4.0, see nzp/licenses)."
+          if gh release view "$TAG" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            gh release upload "$TAG" nzportable-mac-arm64.zip --clobber --repo "$GITHUB_REPOSITORY"
+          else
+            gh release create "$TAG" nzportable-mac-arm64.zip --repo "$GITHUB_REPOSITORY" --prerelease --latest=false --target "$GITHUB_SHA" --title "Game package: Zombies 2.0 for Mac" --notes "$NOTES"
+          fi
