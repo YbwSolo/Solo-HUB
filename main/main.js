@@ -8,6 +8,7 @@ import { fileURLToPath } from "node:url";
 import updater from "electron-updater";
 import { LanRelay } from "./lan-relay.js";
 import { syncCatalog } from "./catalog.js";
+import { nativePackage, installedNative, installNative, launchNative, createTunnelHost, createTunnelGuest } from "./native.js";
 import { ZOMBIES_HOME, zombiesAddon, createZombiesHost, prepareZombiesChild, runZombiesChild } from "./zombies.js";
 
 const here = path.dirname(fileURLToPath(import.meta.url));
@@ -115,6 +116,7 @@ function paths() {
     mine,
     shared: path.join(app.getPath("userData"), "shared"),
     online: path.join(app.getPath("userData"), "online"),
+    native: path.join(app.getPath("userData"), "native"),
     settings: path.join(app.getPath("userData"), "settings.json"),
   };
   fs.mkdirSync(dirs.mine, { recursive: true });
@@ -196,10 +198,12 @@ async function readGame(source, folder, dir) {
     web: meta.web ?? null,
     window: Boolean(meta.window),
     site: typeof meta.site === "string" && /^https:\/\/[a-z0-9.-]+\//.test(meta.site) ? meta.site : null,
+    siteOrigins: Array.isArray(meta.siteOrigins) ? meta.siteOrigins.filter((o) => typeof o === "string" && /^https:\/\/[a-z0-9.-]+$/.test(o)).slice(0, 4) : [],
     entry: typeof meta.entry === "string" ? meta.entry : "index.html",
     invite: meta.invite && typeof meta.invite === "object" ? meta.invite : null,
     coop: meta.coop ?? null,
     credit: String(meta.credit ?? "").slice(0, 80),
+    native: source === "builtin" || source === "online" ? await nativeView(id, meta) : null,
     nameKey: typeof meta.nameKey === "string" && /^[\w.:-]{1,40}$/.test(meta.nameKey) ? meta.nameKey : null,
     nameMax: Math.min(24, Number(meta.nameMax) || 16),
     from: meta.from ?? null,
@@ -209,6 +213,125 @@ async function readGame(source, folder, dir) {
     thumb: meta.thumb ? `sologame://${host}/${meta.thumb}` : null,
     dir: source === "mine" ? dir : null,
   };
+}
+
+// ---- native games: real programs, installed from this hub's own releases ----
+const nativeJobs = new Map();
+const nativeRunning = new Map();
+let tunnel = null;
+const nativeDir = (id) => path.join(paths().native, id);
+
+async function nativeView(id, meta) {
+  if (!meta.native) return null;
+  const pack = nativePackage(meta, baked.repo);
+  if (!pack) return { supported: false };
+  const have = await installedNative(nativeDir(id));
+  return {
+    supported: true,
+    version: pack.version,
+    size: pack.size,
+    installed: have?.version ?? null,
+    current: have?.sha256 === pack.sha256,
+    running: nativeRunning.has(id),
+    job: nativeJobs.get(id)?.progress ?? null,
+    hosts: Boolean(pack.hostPort),
+    hostHelp: pack.hostHelp,
+    pack,
+  };
+}
+
+async function nativeGame(key) {
+  const game = (await listGames()).find((g) => `${g.source}:${g.folder}` === key && g.native?.supported);
+  if (!game) throw new Error("That game cannot be installed on this computer.");
+  return game;
+}
+
+async function nativeInstall(key) {
+  const game = await nativeGame(key);
+  if (nativeJobs.has(game.id)) return true;
+  if (nativeRunning.has(game.id)) throw new Error(`Close ${game.name} first.`);
+  const job = { abort: new AbortController(), progress: { phase: "download", done: 0, total: game.native.size } };
+  nativeJobs.set(game.id, job);
+  const tell = (extra) => win?.webContents.send("native:progress", { id: game.id, ...job.progress, ...extra });
+  installNative(game.native.pack, nativeDir(game.id), {
+    signal: job.abort.signal,
+    onProgress: (progress) => {
+      job.progress = progress;
+      tell();
+    },
+  })
+    .then(() => {
+      nativeJobs.delete(game.id);
+      tell({ finished: true });
+    })
+    .catch((error) => {
+      nativeJobs.delete(game.id);
+      tell({ finished: true, error: job.abort.signal.aborted ? "cancelled" : String(error?.message ?? error) });
+    });
+  return true;
+}
+
+function closeTunnel() {
+  tunnel?.host?.close();
+  tunnel?.guest?.close();
+  tunnel = null;
+}
+
+async function nativePlay({ key, join }) {
+  const game = await nativeGame(key);
+  const pack = game.native.pack;
+  if (!game.native.installed) throw new Error(`${game.name} is not installed yet.`);
+  const already = nativeRunning.get(game.id);
+  if (already) {
+    if (!join) throw new Error(`${game.name} is already open.`);
+    already.replaced = true;
+    already.child.kill();
+    nativeRunning.delete(game.id);
+    if (tunnel?.id === game.id) closeTunnel();
+  }
+  const name = String(loadSettings().name || "");
+  const seat = Number(join);
+  let child;
+  if (seat >= 1 && seat <= 8 && pack.joinArgs.length) {
+    closeTunnel();
+    const guest = await createTunnelGuest({ send: (data) => win?.webContents.send("tunnel:out", { to: seat, d: data.toString("base64") }) });
+    tunnel = { id: game.id, guest, seat };
+    child = launchNative(pack, nativeDir(game.id), { name, port: guest.port, join: true });
+  } else {
+    child = launchNative(pack, nativeDir(game.id), { name });
+    if (pack.hostPort) {
+      closeTunnel();
+      const host = createTunnelHost({
+        port: pack.hostPort,
+        send: (to, data) => win?.webContents.send("tunnel:out", { to, d: data.toString("base64") }),
+        onUp: (up) => win?.webContents.send("native:hosting", { id: game.id, up }),
+      });
+      tunnel = { id: game.id, host };
+    }
+  }
+  const entry = { child, replaced: false };
+  nativeRunning.set(game.id, entry);
+  const done = () => {
+    if (entry.replaced || nativeRunning.get(game.id) !== entry) return;
+    nativeRunning.delete(game.id);
+    if (tunnel?.id === game.id) closeTunnel();
+    win?.webContents.send("native:closed", game.id);
+  };
+  child.once("exit", done);
+  child.once("error", (error) => {
+    win?.webContents.send("native:progress", { id: game.id, finished: true, error: `Could not start ${game.name}: ${error.message}` });
+    done();
+  });
+  return true;
+}
+
+function loadStats() {
+  try {
+    const stats = JSON.parse(fs.readFileSync(path.join(app.getPath("userData"), "stats.json"), "utf8"));
+    return stats && typeof stats === "object" ? stats : {};
+  } catch {
+    return {};
+  }
 }
 
 async function gameHash(source, dir) {
@@ -327,6 +450,8 @@ function createWindow() {
     win = null;
     zombiesHost.close();
     for (const appWin of appWins.values()) appWin.close();
+    for (const job of nativeJobs.values()) job.abort.abort();
+    closeTunnel();
     lan.stop();
   });
   win.loadURL("solohub://app/index.html");
@@ -391,7 +516,7 @@ async function openApp({ key, rel }) {
     return { action: "deny" };
   });
   wc.on("will-navigate", (event, url) => {
-    if (url.startsWith(base)) return;
+    if (url.startsWith(base) || (game.site && game.siteOrigins.some((origin) => url.startsWith(origin + "/")))) return;
     event.preventDefault();
     if (/^https:\/\//.test(url)) shell.openExternal(url);
   });
@@ -486,8 +611,21 @@ const handlers = {
     if (Number.isInteger(patch.color)) clean.color = Math.max(0, Math.min(7, patch.color));
     if (typeof patch.relay === "string") clean.relay = patch.relay.trim().slice(0, 200);
     if (typeof patch.zombiesUncapped === "boolean") clean.zombiesUncapped = patch.zombiesUncapped;
+    if (typeof patch.seenVersion === "string") clean.seenVersion = patch.seenVersion.slice(0, 20);
     if (Number.isInteger(patch.lanPort)) clean.lanPort = Math.max(1024, Math.min(65535, patch.lanPort));
     return saveSettings(clean);
+  },
+  "stats:get": () => loadStats(),
+  "stats:add": ({ id, seconds }) => {
+    if (typeof id !== "string" || !/^[a-z0-9][a-z0-9-]{0,31}$/.test(id)) return loadStats();
+    const stats = loadStats();
+    const entry = stats[id] ?? { seconds: 0, plays: 0, last: 0 };
+    entry.seconds += Math.max(0, Math.min(24 * 3600, Math.round(Number(seconds) || 0)));
+    entry.plays += 1;
+    entry.last = Date.now();
+    stats[id] = entry;
+    fs.writeFileSync(path.join(app.getPath("userData"), "stats.json"), JSON.stringify(stats));
+    return stats;
   },
   "games:list": () => listGames(),
   "games:create": async ({ name, template }) => {
@@ -524,6 +662,23 @@ const handlers = {
     return fs.existsSync(online) && (await gameHash("online", online)) === clean;
   },
   "catalog:sync": () => runCatalog(),
+  "native:install": ({ key }) => nativeInstall(String(key)),
+  "native:cancel": ({ id }) => {
+    nativeJobs.get(String(id))?.abort.abort();
+    return true;
+  },
+  "native:uninstall": async ({ key }) => {
+    const game = await nativeGame(String(key));
+    if (nativeRunning.has(game.id) || nativeJobs.has(game.id)) throw new Error(`Close ${game.name} first.`);
+    await fsp.rm(nativeDir(game.id), { recursive: true, force: true });
+    return true;
+  },
+  "native:play": (options) => nativePlay({ key: String(options?.key ?? ""), join: options?.join }),
+  "native:folder": async ({ key }) => {
+    const game = await nativeGame(String(key));
+    if (game.native.installed) shell.openPath(nativeDir(game.id));
+    return true;
+  },
   "apps:open": (options) => openApp({ key: String(options?.key ?? ""), rel: options?.rel }),
   "update:install": () => {
     if (pendingUpdate) updater.autoUpdater.quitAndInstall(true, true);
@@ -626,6 +781,16 @@ app.whenReady().then(() => {
       return fn(payload);
     });
   }
+  ipcMain.on("tunnel:in", (event, m) => {
+    if (event.sender !== win?.webContents || !tunnel || typeof m?.d !== "string" || m.d.length > 8000) return;
+    const seat = Number(m.from);
+    const data = Buffer.from(m.d, "base64");
+    if (tunnel.host && seat >= 1 && seat <= 8) tunnel.host.packet(seat, data);
+    else if (tunnel.guest && seat === tunnel.seat) tunnel.guest.packet(data);
+  });
+  ipcMain.on("tunnel:drop", (event, seat) => {
+    if (event.sender === win?.webContents) tunnel?.host?.drop(Number(seat));
+  });
   ipcMain.on("app:config", (event) => {
     const owner = [...appWins.values()].find((w) => w.webContents === event.sender);
     event.returnValue = owner?.soloConfig ?? {};

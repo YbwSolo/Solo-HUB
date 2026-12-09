@@ -218,3 +218,13 @@ body.idle *,body.away *,body.playing main *{animation-play-state:paused!importan
 .dm.me{align-self:flex-end;background:rgba(61,255,138,.14);border:1px solid var(--line2)}
 .dm small{display:block;color:var(--dim);font-size:9.5px;margin-top:2px}
 .dm .btn{margin-top:6px}
+
+.libbar{display:flex;align-items:center;gap:16px;margin:-10px 0 30px}
+.libbar .input{max-width:300px;padding:10px 14px}
+.chips{display:flex;gap:8px;flex-wrap:wrap}
+.chip{padding:8px 14px;border-radius:999px;border:1px solid var(--line);background:rgba(10,14,11,.86);color:var(--mut);font:inherit;font-size:11.5px;font-weight:500;cursor:pointer;transition:.15s}
+.chip:hover{color:var(--txt);border-color:var(--line2)}
+.chip.on{color:#04140a;background:var(--g);border-color:var(--g);font-weight:600}
+.empty-note{color:var(--mut);padding:30px 0 60px}
+.notes{margin:0 0 6px;padding-left:18px;color:#cfd9d2;line-height:1.75}
+.notes li{margin-bottom:4px}

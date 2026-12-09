@@ -1,0 +1,16 @@
+{
+  "name": "Zombies 2.0",
+  "description": "Nazi Zombies: Portable, the free classic-zombies remake. Opens the official web version in its own window.",
+  "minPlayers": 1,
+  "maxPlayers": 4,
+  "controls": "WASD, mouse, R reload, F use",
+  "thumb": "thumb.jpg",
+  "window": true,
+  "site": "https://nzp.gay/",
+  "siteOrigins": [
+    "https://nzp-team.github.io"
+  ],
+  "credit": "Nazi Zombies: Portable by the NZ:P Team, GPL-2.0, art CC BY-SA 4.0",
+  "order": 44,
+  "version": "1.0.0"
+}

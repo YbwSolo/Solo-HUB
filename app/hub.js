@@ -22,6 +22,10 @@ const S = {
   zombiesInvite: null,
   zRunning: false,
   appInvites: new Map(),
+  stats: {},
+  playing: new Map(),
+  filter: "all",
+  search: "",
   appsOpen: new Set(),
   zInstall: null,
   friend: "",
@@ -111,34 +115,114 @@ function renderTop() {
 }
 
 function gameCard(game) {
-  const tag = game.web ? "Web game" : game.window ? (game.site ? "Online" : "Co-op") : game.source === "mine" ? "Yours" : game.source === "shared" ? `From ${esc(game.from || "a friend")}` : game.isNew ? "New" : game.template ? "Starter" : "";
+  const tag = game.web ? "Web game" : game.native ? "Windows game" : game.window ? (game.site ? "Online" : "Co-op") : game.source === "mine" ? "Yours" : game.source === "shared" ? `From ${esc(game.from || "a friend")}` : game.isNew ? "New" : game.template ? "Starter" : "";
   const extra = game.web
     ? `<button class="btn sm" data-act="zinstall">${S.info.zombies.installed ? "Check maps" : "Install all maps"}</button><button class="btn sm" data-act="zjoin">Join with a link</button>`
-    : game.source === "shared"
-      ? `<button class="btn sm danger" data-act="remove" data-source="shared" data-folder="${esc(game.folder)}">Remove</button>`
-      : "";
+    : game.native
+      ? nativeButtons(game)
+      : game.source === "shared"
+        ? `<button class="btn sm danger" data-act="remove" data-source="shared" data-folder="${esc(game.folder)}">Remove</button>`
+        : "";
+  const playLabel = !game.native ? "Play" : !game.native.supported ? "Windows only" : game.native.job ? "Installing" : !game.native.installed ? `Install · ${sizeText(game.native.size)}` : game.native.running ? "Running" : "Play";
   return `<div class="card" data-key="${esc(game.source)}:${esc(game.folder)}">
     <div class="thumb" data-act="play"><img src="${esc(thumbOf(game))}" alt="">${tag ? `<span class="tag">${tag}</span>` : ""}</div>
-    <h3>${esc(game.name)}</h3><p>${esc(game.description)}</p>${game.web && zNote() ? `<p class="note">${esc(zNote())}</p>` : ""}${game.window && aNote(game) ? `<p class="note">${esc(aNote(game))}</p>` : ""}
-    <div class="row"><button class="btn primary" data-act="play">Play</button>${extra}<span class="meta"><i class="dot"></i>${game.web ? "Up to 4 players" : playersText(game)}</span></div>
+    <h3>${esc(game.name)}</h3><p>${esc(game.description)}</p>${game.web && zNote() ? `<p class="note">${esc(zNote())}</p>` : ""}${(game.window || game.native) && aNote(game) ? `<p class="note">${esc(aNote(game))}</p>` : ""}
+    <div class="row"><button class="btn primary" data-act="play" ${game.native && (!game.native.supported || game.native.job) ? "disabled" : ""}>${playLabel}</button>${extra}<span class="meta"><i class="dot"></i>${game.web ? "Up to 4 players" : playersText(game)}${playedText(S.stats[game.id]?.seconds) ? ` · ${playedText(S.stats[game.id].seconds)}` : ""}</span></div>
   </div>`;
 }
 
+const sizeText = (bytes) => (bytes >= 1024 ** 3 ? `${(bytes / 1024 ** 3).toFixed(1)} GB` : `${Math.max(1, Math.round(bytes / 1024 ** 2))} MB`);
+
+function nativeButtons(game) {
+  const n = game.native;
+  if (!n.supported) return "";
+  if (n.job) return `<button class="btn sm" data-act="ncancel" data-id="${esc(game.id)}">Cancel</button>`;
+  if (!n.installed) return "";
+  return `${n.current ? "" : '<button class="btn sm" data-act="nupdate">Update</button>'}<button class="btn sm" data-act="nmore">Manage</button>`;
+}
+
+function nativeNote(game) {
+  const n = game.native;
+  if (!n.supported) return "This one only runs on Windows.";
+  if (n.job) {
+    const pct = n.job.total ? Math.floor((n.job.done / n.job.total) * 100) : 0;
+    return n.job.phase === "download" ? `Downloading ${sizeText(n.job.done)} of ${sizeText(n.job.total)} (${pct}%)` : `Unpacking ${pct}%`;
+  }
+  if (n.installed && !n.current) return "An update is ready.";
+  return "";
+}
+
 function aNote(game) {
+  if (game.native && nativeNote(game)) return nativeNote(game);
   const invite = S.appInvites.get(game.id);
   if (invite && S.party) return invite.from === S.party.you ? "Your party can join your game." : `${invite.name} is hosting. Press Play to join.`;
   return game.credit || "";
 }
 
+async function playNative(game) {
+  const n = game.native;
+  if (!n?.supported || n.job) return;
+  if (!n.installed) return askNativeInstall(game);
+  const invite = S.party ? S.appInvites.get(game.id) : null;
+  const join = invite && invite.from !== S.party.you ? invite.from : undefined;
+  if (n.running && !join) return toast(`${game.name} is already open.`);
+  try {
+    await hub.native.play({ key: `${game.source}:${game.folder}`, join });
+    S.appsOpen.add(game.id);
+    trackStart(game.id);
+    document.body.classList.add("away");
+    if (!join && S.party && S.party.players.size > 1 && n.hosts) toast(n.hostHelp || `Host a co-op game in ${game.name} and your party gets a Join button.`, { ms: 10000 });
+    await refreshGames();
+  } catch (error) {
+    toast(cleanError(error) || "Could not start that game.", { bad: true });
+  }
+}
+
+function askNativeInstall(game) {
+  modal(`<h3>Install ${esc(game.name)}</h3><p>This is a full Windows game. Solo Hub downloads it once (${sizeText(game.native.size)}), checks the download, and keeps it in its own folder. You can remove it again from Manage.</p>${game.credit ? `<p class="note">${esc(game.credit)}</p>` : ""}
+    <div class="modal-foot"><button class="btn" id="niCancel">Cancel</button><button class="btn primary" id="niGo">Install</button></div>`);
+  $("#niCancel").onclick = closeModal;
+  $("#niGo").onclick = async () => {
+    closeModal();
+    try {
+      await hub.native.install({ key: `${game.source}:${game.folder}` });
+      await refreshGames();
+    } catch (error) {
+      toast(cleanError(error) || "Could not start the install.", { bad: true });
+    }
+  };
+}
+
+function manageNative(game) {
+  const key = `${game.source}:${game.folder}`;
+  modal(`<h3>${esc(game.name)}</h3><p>Installed version ${esc(game.native.installed || "")}, ${sizeText(game.native.size)} download. The game folder is where its settings, saves and any maps or mods you add live.</p>
+    <div class="modal-foot"><button class="btn danger" id="nmRemove">Uninstall</button><button class="btn" id="nmFolder">Open game folder</button><button class="btn primary" id="nmClose">Done</button></div>`);
+  $("#nmClose").onclick = closeModal;
+  $("#nmFolder").onclick = () => hub.native.folder({ key });
+  $("#nmRemove").onclick = async () => {
+    closeModal();
+    try {
+      await hub.native.uninstall({ key });
+      toast(`${game.name} was uninstalled.`);
+    } catch (error) {
+      toast(cleanError(error) || "Could not uninstall.", { bad: true });
+    }
+    await refreshGames();
+  };
+}
+
 function openApp(game) {
+  if (game.native) return void playNative(game);
   const invite = S.party ? S.appInvites.get(game.id) : null;
   S.appsOpen.add(game.id);
+  trackStart(game.id);
   document.body.classList.add("away");
   const rel = invite && invite.from !== S.party.you ? invite.rel : undefined;
   hub.apps.open({ key: `${game.source}:${game.folder}`, rel }).catch((error) => {
     S.appsOpen.delete(game.id);
+    S.playing.delete(game.id);
     if (!S.appsOpen.size && !S.zRunning) document.body.classList.remove("away");
-    toast(error.message || "Could not open that game.", { bad: true });
+    toast(cleanError(error) || "Could not open that game.", { bad: true });
   });
   if (!rel && S.party && S.party.players.size > 1 && !game.site) toast(`Start a co-op game in ${game.name} and your party gets a Join button.`, { ms: 7000 });
 }
@@ -155,6 +239,7 @@ function openZombies() {
   const party = S.party;
   const invite = S.zombiesInvite;
   S.zRunning = true;
+  trackStart("zombies");
   document.body.classList.add("away");
   if (party && invite && invite.from !== party.you) return hub.zombies.open({ url: invite.url });
   return hub.zombies.open(party && party.players.size > 1 && !invite ? { host: true } : {});
@@ -173,16 +258,57 @@ function askZombiesInstall() {
   };
 }
 
+const big = (g) => Boolean(g.web || g.window || g.native);
+const FILTERS = [
+  ["all", "All", () => true],
+  ["party", "Party games", (g) => official(g) && !big(g)],
+  ["coop", "Co-op and bigger games", (g) => official(g) && big(g)],
+  ["mine", "Yours", (g) => g.source === "mine"],
+];
+
+function playedText(seconds) {
+  if (!seconds || seconds < 60) return "";
+  const h = Math.floor(seconds / 3600);
+  const m = Math.floor((seconds % 3600) / 60);
+  return h ? `${h}h ${m}m played` : `${m}m played`;
+}
+
+// Play time: started when a game opens, saved when it closes.
+function trackStart(id) {
+  if (!S.playing.has(id)) S.playing.set(id, Date.now());
+}
+
+async function trackEnd(id) {
+  const started = S.playing.get(id);
+  if (!started) return;
+  S.playing.delete(id);
+  try {
+    S.stats = await hub.stats.add({ id, seconds: (Date.now() - started) / 1000 });
+  } catch {}
+  if (S.view === "games") renderGames();
+}
+
 function renderGames() {
+  const query = S.search.trim().toLowerCase();
+  const match = (g) => !query || g.name.toLowerCase().includes(query) || g.description.toLowerCase().includes(query);
+  const pass = FILTERS.find(([id]) => id === S.filter)?.[2] ?? (() => true);
+  const pool = S.games.filter((g) => match(g) && pass(g));
+  const recent = query || S.filter !== "all" ? [] : pool.filter((g) => S.stats[g.id]?.last).sort((a, b) => S.stats[b.id].last - S.stats[a.id].last).slice(0, 3);
   const groups = [
-    ["Solo Hub games", S.games.filter(official)],
-    ["Yours", S.games.filter((g) => g.source === "mine")],
-    ["From friends", S.games.filter((g) => g.source === "shared")],
+    ["Jump back in", recent],
+    ["Party games", pool.filter((g) => official(g) && !big(g))],
+    ["Co-op and bigger games", pool.filter((g) => official(g) && big(g))],
+    ["Yours", pool.filter((g) => g.source === "mine")],
+    ["From friends", pool.filter((g) => g.source === "shared")],
   ];
-  $("#gamesBody").innerHTML = groups
-    .filter(([, list]) => list.length)
-    .map(([title, list]) => `<h2>${title}<small>${list.length}</small></h2><div class="grid">${list.map(gameCard).join("")}</div>`)
+  $("#gameChips").innerHTML = FILTERS.filter(([id, , test]) => id === "all" || S.games.some(test))
+    .map(([id, label]) => `<button class="chip${S.filter === id ? " on" : ""}" data-act="filter" data-filter="${id}">${label}</button>`)
     .join("");
+  $("#gamesBody").innerHTML =
+    groups
+      .filter(([, list]) => list.length)
+      .map(([title, list]) => `<h2>${title}<small>${list.length}</small></h2><div class="grid">${list.map(gameCard).join("")}</div>`)
+      .join("") || `<p class="empty-note">No games match that. Try a different search.</p>`;
 }
 
 function playerRows() {
@@ -201,7 +327,7 @@ function playerRows() {
 }
 
 function pickable() {
-  return S.games.filter((g) => !g.web && !g.window && g.source !== "shared");
+  return S.games.filter((g) => !g.web && !g.window && !g.native && g.source !== "shared");
 }
 
 function descOf(game) {
@@ -774,7 +900,7 @@ function onControl(m) {
     party.players.set(m.p.seat, m.p);
     if (!m.again) systemChat(`${m.p.name} joined.`);
     if (S.zombiesInvite?.from === party.you) party.client.send(String(m.p.seat), "H" + JSON.stringify({ t: "zinvite", url: S.zombiesInvite.url }));
-    for (const [id, invite] of S.appInvites) if (invite.from === party.you) party.client.send(String(m.p.seat), "H" + JSON.stringify({ t: "ainvite", id, rel: invite.rel }));
+    for (const [id, invite] of S.appInvites) if (invite.from === party.you) party.client.send(String(m.p.seat), "H" + JSON.stringify(invite.rel ? { t: "ainvite", id, rel: invite.rel } : { t: "ninvite", id }));
   } else if (m.t === "leave") {
     const gone = party.players.get(m.seat);
     party.players.delete(m.seat);
@@ -782,6 +908,7 @@ function onControl(m) {
     if (gone) systemChat(`${gone.name} left.`);
     if (S.zombiesInvite?.from === m.seat) S.zombiesInvite = null;
     for (const [id, invite] of S.appInvites) if (invite.from === m.seat) S.appInvites.delete(id);
+    hub.tunnel.drop(m.seat);
     const wasHost = party.host;
     party.host = m.host;
     if (wasHost !== m.host) {
@@ -817,6 +944,7 @@ function setRoom(patch) {
 
 function onFrame(from, body) {
   const kind = body[0];
+  if (kind === "U") return void hub.tunnel.in({ from, d: body.slice(1) });
   if (kind === "G") {
     const session = S.session;
     if (!session || session.mode !== "party") return;
@@ -862,7 +990,18 @@ function onFrame(from, body) {
       }
       render();
     }
-  } else if (m.t === "aclose" && typeof m.id === "string" && S.appInvites.get(m.id)?.from === from) {
+  } else if (m.t === "ninvite" && sender && typeof m.id === "string") {
+    const game = S.games.find((g) => g.id === m.id && g.native);
+    if (game) {
+      const fresh = S.appInvites.get(m.id)?.from !== from;
+      S.appInvites.set(m.id, { rel: "", from, name: sender.name });
+      if (fresh) {
+        systemChat(`${sender.name} is hosting ${game.name}.`);
+        toast(`${sender.name} is hosting ${game.name}.`, { ms: 30000, action: { label: game.native.installed ? "Join" : "Install", run: () => openApp(game) } });
+      }
+      render();
+    }
+  } else if ((m.t === "aclose" || m.t === "nclose") && typeof m.id === "string" && S.appInvites.get(m.id)?.from === from) {
     S.appInvites.delete(m.id);
     render();
   } else if (m.t === "zclose" && S.zombiesInvite?.from === from) {
@@ -980,6 +1119,7 @@ function pushPlayers() {
 
 function openSession(game, mode, run = 0) {
   document.body.classList.add("playing");
+  trackStart(game.id);
   const frame = $("#gameFrame");
   S.session = {
     game,
@@ -999,6 +1139,7 @@ function openSession(game, mode, run = 0) {
 
 function closeSession() {
   document.body.classList.remove("playing");
+  if (S.session) trackEnd(S.session.game.id);
   S.session = null;
   $("#gameFrame").src = "about:blank";
   $("#gameLayer").hidden = true;
@@ -1070,7 +1211,7 @@ function findGame(key) {
 function play(game) {
   if (!game) return;
   if (game.web) return void openZombies();
-  if (game.window) return void openApp(game);
+  if (game.window || game.native) return void openApp(game);
   const party = S.party;
   if (party) {
     if (party.you !== party.host) return toast("Only the host picks the game. Ask them, or leave the party to play alone.");
@@ -1108,6 +1249,12 @@ document.addEventListener("click", async (event) => {
   try {
     if (act === "play") play(game);
     else if (act === "zjoin") askZombiesLink();
+    else if (act === "filter") {
+      S.filter = target.dataset.filter;
+      renderGames();
+    } else if (act === "nmore") manageNative(game);
+    else if (act === "nupdate") askNativeInstall(game);
+    else if (act === "ncancel") hub.native.cancel({ id: target.dataset.id });
     else if (act === "zinstall") askZombiesInstall();
     else if (act === "copycode") {
       await hub.copy(target.dataset.text);
@@ -1130,7 +1277,7 @@ document.addEventListener("click", async (event) => {
     else if (act === "joininvite") joinParty(target.dataset.text);
     else if (act === "zparty") openZombies();
     else if (act === "aparty") {
-      const game = S.games.find((g) => g.id === target.dataset.id && g.window);
+      const game = S.games.find((g) => g.id === target.dataset.id && (g.window || g.native));
       if (game) openApp(game);
     }
     else if (act === "uncap") {
@@ -1272,10 +1419,54 @@ hub.apps.onInvite(({ id, rel }) => {
   render();
 });
 
+hub.tunnel.onOut(({ to, d }) => S.party?.client.send(String(to), "U" + d));
+
+hub.native.onProgress(async (m) => {
+  const game = S.games.find((g) => g.id === m.id);
+  if (!game?.native) return;
+  if (m.finished) {
+    if (m.error && m.error !== "cancelled") toast(m.error, { bad: true, ms: 9000 });
+    else if (!m.error) toast(`${game.name} is installed.`, { action: { label: "Play", run: () => openApp(S.games.find((g) => g.id === m.id)) } });
+    return void refreshGames();
+  }
+  game.native.job = { phase: m.phase, done: m.done, total: m.total };
+  const note = document.querySelector(`.card[data-key="${game.source}:${game.folder}"] .note`);
+  if (note) note.textContent = nativeNote(game);
+  else render();
+});
+
+hub.native.onHosting(({ id, up }) => {
+  const game = S.games.find((g) => g.id === id);
+  if (!S.party || !game) return;
+  const mine = S.appInvites.get(id)?.from === S.party.you;
+  if (up && !mine) {
+    S.appInvites.set(id, { rel: "", from: S.party.you, name: S.settings.name });
+    S.party.client.send("*", "H" + JSON.stringify({ t: "ninvite", id }));
+    systemChat(`Your party got a join button for your ${game.name} game.`);
+    toast(`Your party got a join button for your ${game.name} game.`);
+  } else if (!up && mine) {
+    S.appInvites.delete(id);
+    S.party.client.send("*", "H" + JSON.stringify({ t: "nclose", id }));
+  }
+  render();
+});
+
+hub.native.onClosed((id) => {
+  S.appsOpen.delete(id);
+  trackEnd(id);
+  if (!S.appsOpen.size && !S.zRunning) document.body.classList.remove("away");
+  if (S.party && S.appInvites.get(id)?.from === S.party.you) {
+    S.party.client.send("*", "H" + JSON.stringify({ t: "nclose", id }));
+    S.appInvites.delete(id);
+  }
+  refreshGames();
+});
+
 hub.apps.onNotice((text) => toast(String(text), { ms: 12000, bad: true }));
 
 hub.apps.onClosed((id) => {
   S.appsOpen.delete(id);
+  trackEnd(id);
   if (!S.appsOpen.size && !S.zRunning) document.body.classList.remove("away");
   if (S.party && S.appInvites.get(id)?.from === S.party.you) {
     S.party.client.send("*", "H" + JSON.stringify({ t: "aclose", id }));
@@ -1295,6 +1486,7 @@ hub.zombies.onInvite((url) => {
 
 hub.zombies.onClosed(() => {
   S.zRunning = false;
+  trackEnd("zombies");
   document.body.classList.remove("away");
   if (S.zInstall && !S.zInstall.finished) S.zInstall = null;
   if (S.party && S.zombiesInvite?.from === S.party.you) {
@@ -1329,6 +1521,30 @@ setInterval(() => {
   renderGameBar();
 }, 10000);
 
+const NOTES = {
+  "1.0.7": [
+    "New party game: Quick Draw. One of you draws a secret word, everyone else races to guess it.",
+    "Zombies 2.0 (Nazi Zombies: Portable) joins the list and opens in its own window.",
+    "All Games has a search box, filters, and a Jump back in row with your play time.",
+    "Solo Hub can now install full Windows games. The first ones arrive in a later update.",
+  ],
+};
+
+function showNotes() {
+  const version = S.info.version;
+  if (S.settings.seenVersion === version) return;
+  const fresh = !S.settings.name;
+  hub.settings.set({ seenVersion: version }).then((settings) => (S.settings = settings));
+  if (fresh || !NOTES[version]) return;
+  modal(`<h3>New in Solo Hub ${esc(version)}</h3><ul class="notes">${NOTES[version].map((line) => `<li>${esc(line)}</li>`).join("")}</ul><div class="modal-foot"><button class="btn primary" id="notesOk">Nice</button></div>`);
+  $("#notesOk").onclick = closeModal;
+}
+
+$("#gameSearch").addEventListener("input", (event) => {
+  S.search = event.target.value;
+  renderGames();
+});
+
 async function boot() {
   for (const el of document.querySelectorAll("[data-icon]")) el.outerHTML = icons[el.dataset.icon];
   $("#btnRefresh").innerHTML = icons.refresh;
@@ -1336,12 +1552,13 @@ async function boot() {
   $("#heroLogo").innerHTML = logo();
   $("#gameBarLogo").innerHTML = logo();
   $("#mascot").innerHTML = mascot();
-  [S.info, S.settings] = await Promise.all([hub.info(), hub.settings.get()]);
+  [S.info, S.settings, S.stats] = await Promise.all([hub.info(), hub.settings.get(), hub.stats.get()]);
   await refreshGames();
   show("home");
   refreshRelay();
   if (S.info.update) offerUpdate(S.info.update);
   if (S.info.join) joinParty(S.info.join);
   else if (!S.settings.name) askName();
+  if (!S.info.join) showNotes();
 }
 boot();

@@ -2,6 +2,19 @@
   "v": 1,
   "games": [
     {
+      "id": "quick-draw",
+      "name": "Quick Draw",
+      "version": "1.0.0",
+      "order": 5,
+      "hash": "533a078cf7c11214",
+      "files": [
+        "game.js",
+        "game.json",
+        "index.html",
+        "thumb.svg"
+      ]
+    },
+    {
       "id": "blast-zone",
       "name": "Blast Zone",
       "version": "1.0.0",
@@ -678,6 +691,18 @@
         "game.json",
         "thumb.jpg"
       ]
+    },
+    {
+      "id": "zombies-2",
+      "name": "Zombies 2.0",
+      "version": "1.0.0",
+      "order": 44,
+      "hash": "31292105248bec32",
+      "files": [
+        "game.json",
+        "thumb.jpg"
+      ]
     }
-  ]
+  ],
+  "native": []
 }

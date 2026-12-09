@@ -33,6 +33,28 @@ A finished web game from somewhere else (its own menus, its own co-op) does not 
 
 These are listed under `more` in `games/index.json`, which hubs older than 1.0.6 ignore. `test/apps.mjs` covers them; the SDK checks in step 6 do not apply.
 
+## Games that are real Windows programs
+
+A game with a `native` block in `game.json` is downloaded, checked and unpacked by the hub (`main/native.js`) into the player's data folder, then started as an ordinary program. The folder under `games/<id>/` holds only `game.json` and the thumb.
+
+```json
+"native": {
+  "version": "2026.12.09",
+  "win32": { "url": "https://github.com/YbwSolo/Solo-HUB/releases/download/<tag>/<file>.zip", "sha256": "<64 hex>", "size": 123456789, "exe": "game.exe" },
+  "args": ["+name", "{name}"],
+  "joinArgs": ["+connect", "127.0.0.1:{port}"],
+  "hostPort": 27500,
+  "hostHelp": "One line telling the host how to open a co-op game."
+}
+```
+
+- The package must be a zip attached to a release of this repo, marked as a pre-release so it never becomes the app's "latest" release. The hub refuses any other address, and refuses a download whose SHA-256 does not match.
+- Only ship a program whose licence allows passing it on, and say where its source is in `credit`.
+- `hostPort` is the UDP port the game's own server listens on. With it, a party member who hosts gets a Join button for the others, and their traffic is carried through the party connection, so nobody forwards ports. `{port}` in `joinArgs` is the local port a joining player connects to.
+- A game whose server hands each player a new port (classic NetQuake) will not work through the tunnel as it is.
+- Bump `native.version` to offer players an update. Their own files in the game folder are kept.
+- These are listed under `native` in `games/index.json`, which hubs older than 1.0.7 ignore. `test/native.test.mjs` and `test/native.mjs` cover the installer and the tunnel with a stand-in game.
+
 ## What makes a game good here
 
 - Playable within five seconds of loading, explained by one line of controls on screen.

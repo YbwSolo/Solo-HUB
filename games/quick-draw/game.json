@@ -1,0 +1,10 @@
+{
+  "name": "Quick Draw",
+  "description": "One of you draws a secret word, everyone else races to guess it. Faster guesses score more.",
+  "minPlayers": 2,
+  "maxPlayers": 8,
+  "controls": "Mouse to draw, type your guess and press Enter",
+  "thumb": "thumb.svg",
+  "order": 5,
+  "version": "1.0.0"
+}

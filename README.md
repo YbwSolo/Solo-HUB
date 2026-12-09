@@ -33,6 +33,7 @@ Zombies runs in its own window with its frame rate uncapped. You can turn that o
 
 | Game | Players | What it is |
 | --- | --- | --- |
+| Quick Draw | 2 to 8 | One draws a secret word, the rest race to guess it. |
 | Blast Zone | 1 to 8 | Bombs, crates and power-ups. Last one standing wins the round. |
 | Turbo Ball | 1 to 8 | Car football. First team to five. |
 | Gun Yard | 1 to 8 | Top-down deathmatch. First to 15 kills. |
@@ -40,6 +41,7 @@ Zombies runs in its own window with its frame rate uncapped. You can turn that o
 | Dead Ink | 1 to 4 | Round-based zombies drawn in ink. Opens in its own window, co-op over the hub relay. |
 | Der Koloss | 1 to 4 | Round-based zombies in a factory. Opens in its own window, co-op by lobby code. |
 | Hypersomnia | 1 to 8 | Top-down team shooter. Opens the official game in its own window. |
+| Zombies 2.0 | 1 to 4 | Nazi Zombies: Portable. Opens the official web version in its own window. |
 | Tag | 2 to 8 | Someone is it. Do not be it. |
 | Four in a Row | 2 to 8 | Winner stays on. |
 
@@ -99,6 +101,6 @@ To ship a new version of the app, change `version` in `package.json` and push to
 
 ## Credits
 
-Dead Ink is by Ehsan Sarshar (MIT). Der Koloss Community Edition is by Vesper (MIT code; see `games/der-koloss/NOTICE.md` for its assets, one of which is left out here). Hypersomnia is by Team Hypersomnia (AGPL-3.0) and is played on its own site, not copied into this repo. Each game folder has a `SOLO_HUB.md` listing what was changed.
+Dead Ink is by Ehsan Sarshar (MIT). Der Koloss Community Edition is by Vesper (MIT code; see `games/der-koloss/NOTICE.md` for its assets, one of which is left out here). Hypersomnia is by Team Hypersomnia (AGPL-3.0) and is played on its own site, not copied into this repo. Each game folder has a `SOLO_HUB.md` listing what was changed. Zombies 2.0 is [Nazi Zombies: Portable](https://github.com/nzp-team/nzportable) by the NZ:P Team (GPL-2.0, assets CC BY-SA 4.0), played from its own site; the card picture is one of its loading screens.
 
 Zombies Co-op uses the [BO1 Zombies Co-op](https://github.com/AllanLotta/bo1-zombies-coop) add-on by AllanLotta on top of [vel.gg](https://vel.gg/bsz) by MisaDev4. Solo Hub downloads the add-on from its own repo and is not affiliated with either project, or with Activision or Treyarch.

@@ -18,7 +18,7 @@ export async function syncCatalog({ base, builtinDir, onlineDir, hashDir }) {
   const [config, index] = await Promise.all([getJson(`${base}hub.json`).catch(() => ({})), getJson(`${base}games/index.json`)]);
   let changed = false;
   const wanted = new Set();
-  for (const game of [...(Array.isArray(index.games) ? index.games : []), ...(Array.isArray(index.more) ? index.more : [])]) {
+  for (const game of [...(Array.isArray(index.games) ? index.games : []), ...(Array.isArray(index.more) ? index.more : []), ...(Array.isArray(index.native) ? index.native : [])]) {
     if (!game || !ID.test(game.id) || !/^[a-f0-9]{16}$/.test(game.hash) || !Array.isArray(game.files) || !game.files.every(safeRel)) continue;
     const dir = path.join(onlineDir, game.id);
     const bundled = path.join(builtinDir, game.id);

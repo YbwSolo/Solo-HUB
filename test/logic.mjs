@@ -62,6 +62,43 @@ async function open(game, n) {
 }
 
 {
+  const { page, frames } = await open("quick-draw", 3);
+  await page.waitForTimeout(1200);
+  const all = (fn, arg) => Promise.all(frames.map((f) => f.evaluate(fn, arg)));
+  assert.deepEqual(await all(() => state.phase), ["draw", "draw", "draw"]);
+  const drawer = await frames[0].evaluate(() => state.drawer);
+  const word = await frames[0].evaluate(() => secret);
+  assert.equal(await frames[drawer - 1].evaluate(() => myWord), word, "only the drawer is told the word");
+  const guessers = [1, 2, 3].filter((id) => id !== drawer);
+  assert.deepEqual(await Promise.all(guessers.map((id) => frames[id - 1].evaluate(() => myWord))), ["", ""]);
+  assert.ok((await all(() => state.hint)).every((hint) => hint.length === word.length && !/[a-z]/.test(hint)));
+  await frames[drawer - 1].evaluate(() => Solo.send("ink", [1, 1, 1, 100, 100, 300, 300]));
+  await page.waitForTimeout(400);
+  const pixels = await all(() => [...paper.getContext("2d").getImageData(200, 200, 1, 1).data].slice(0, 3).join(","));
+  assert.ok(guessers.every((id) => pixels[id - 1] === "61,255,138"), `ink reaches the others: ${pixels}`);
+  await frames[guessers[0] - 1].evaluate(() => Solo.toHost("guess", "definitely wrong"));
+  await page.waitForTimeout(400);
+  assert.ok((await all(() => feed.some((line) => line.text.includes("definitely wrong")))).every(Boolean));
+  assert.deepEqual(await all(() => state.got.length), [0, 0, 0]);
+  await frames[guessers[0] - 1].evaluate((w) => Solo.toHost("guess", w.toUpperCase()), word);
+  await page.waitForTimeout(400);
+  const scores = await all((id) => state.scores[id] ?? 0, guessers[0]);
+  assert.ok(scores[0] > 50 && new Set(scores).size === 1, `a right guess scores the same on every client: ${scores}`);
+  assert.deepEqual(await all(() => state.phase), ["draw", "draw", "draw"]);
+  await frames[guessers[1] - 1].evaluate((w) => Solo.toHost("guess", w), word);
+  await page.waitForTimeout(400);
+  assert.deepEqual(await all(() => [state.phase, state.word].join(":")), Array(3).fill(`reveal:${word}`), "the round ends for everyone once all have guessed");
+  assert.deepEqual(await all((id) => state.scores[id], drawer), [50, 50, 50]);
+  await page.waitForTimeout(5600);
+  const next = await all(() => [state.phase, state.drawer, state.turn].join(":"));
+  assert.equal(new Set(next).size, 1);
+  assert.ok(next[0].startsWith("draw:") && Number(next[0].split(":")[1]) !== drawer && next[0].endsWith(":2"), `next turn, new drawer: ${next[0]}`);
+  assert.deepEqual(await all(() => [...paper.getContext("2d").getImageData(200, 200, 1, 1).data].slice(0, 3).join(",")), Array(3).fill("11,26,17"), "the paper is wiped for the new turn");
+  await page.close();
+  console.log("quick-draw ok");
+}
+
+{
   const { page, frames } = await open("gun-yard", 2);
   assert.deepEqual(await Promise.all(frames.map((f) => f.evaluate(() => Solo.players.every((p) => get(p.id).alive)))), [true, true]);
   await frames[0].evaluate(() => Object.assign(me(), { x: 200, y: 660, shield: 0 }));
