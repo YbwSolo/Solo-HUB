@@ -147,6 +147,13 @@ export class Social {
     this.onChange();
   }
 
+  /** Invite a friend straight into a game that has its own window (from inside that game). */
+  inviteApp(code, id, rel, name) {
+    this.send({ t: "invite", to: code, party: `app:${id}:${rel}`, game: name });
+    this.store(code, { from: "me", text: `Invited to your ${name} game`, at: Date.now() }, false);
+    this.onChange();
+  }
+
   setStatus(status) {
     if (status === this.status) return;
     this.status = status;

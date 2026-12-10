@@ -477,6 +477,7 @@ const zombiesHost = zChild
 const zombiesInfo = () => zombiesAddon(app.getPath("userData"), root);
 
 const appWins = new Map();
+let appFriends = [];
 const relaySocketBase = () => {
   let text = String(loadSettings().relay || live.relay || baked.relay || "").trim().replace(/\/+$/, "");
   if (!text) return "";
@@ -875,6 +876,30 @@ app.whenReady().then(() => {
   ipcMain.on("app:config", (event) => {
     const owner = [...appWins.values()].find((w) => w.webContents === event.sender);
     event.returnValue = owner?.soloConfig ?? {};
+  });
+  // Friends inside a game: the hub window keeps the list and sends the invites; a game's window asks through here.
+  const appOwner = (event) => [...appWins.values()].find((w) => w.webContents === event.sender);
+  const relOk = (rel) => typeof rel === "string" && /^[\w./?=&%+~-]{1,100}$/.test(rel) && !rel.includes("..");
+  ipcMain.on("apps:friends", (event, list) => {
+    if (event.sender !== win?.webContents || !Array.isArray(list)) return;
+    appFriends = list
+      .slice(0, 200)
+      .filter((f) => f && /^[\w-]{1,24}$/.test(String(f.code)))
+      .map((f) => ({ code: String(f.code), name: String(f.name ?? "").slice(0, 24), online: f.online === true, status: String(f.status ?? "").slice(0, 60) }));
+    for (const w of appWins.values()) if (!w.isDestroyed()) w.webContents.send("app:friends", appFriends);
+  });
+  ipcMain.handle("app:friends", (event) => (appOwner(event) ? appFriends : []));
+  ipcMain.handle("app:invite-friend", (event, payload) => {
+    const owner = appOwner(event);
+    const code = String(payload?.code ?? "");
+    if (!owner || !win || win.isDestroyed() || !relOk(payload?.rel) || !appFriends.some((f) => f.code === code && f.online)) return false;
+    win.webContents.send("apps:invite-friend", { id: owner.soloConfig.id, code, rel: payload.rel });
+    return true;
+  });
+  ipcMain.on("apps:invited", (event, invite) => {
+    if (event.sender !== win?.webContents || !relOk(invite?.rel)) return;
+    const target = appWins.get(String(invite?.id ?? ""));
+    if (target && !target.isDestroyed()) target.webContents.send("app:invited", { name: String(invite.name ?? "").slice(0, 24), rel: invite.rel });
   });
   ipcMain.on("app:invite", (event, rel) => {
     const owner = [...appWins.values()].find((w) => w.webContents === event.sender);

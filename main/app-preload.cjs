@@ -12,6 +12,25 @@ const { ipcRenderer } = require("electron");
       localStorage.setItem("solo.name:" + config.nameKey, config.name);
     }
   } catch {}
+  // The player's Solo Hub friends, inside the game: who they are, a way to invite one to this game, and the
+  // invites that come in. The hub window does the talking; this only passes it on (see CLAUDE.md, __SOLO_HUB).
+  const heard = { invite: [], friends: [] };
+  const tell = (list, payload) => {
+    for (const fn of list) {
+      try {
+        fn(payload);
+      } catch {}
+    }
+  };
+  ipcRenderer.on("app:invited", (event, payload) => tell(heard.invite, payload));
+  ipcRenderer.on("app:friends", (event, payload) => tell(heard.friends, payload));
+  window.__SOLO_HUB = {
+    version: 1,
+    friends: () => ipcRenderer.invoke("app:friends"),
+    invite: (code, rel) => ipcRenderer.invoke("app:invite-friend", { code: String(code), rel: String(rel) }),
+    onInvite: (fn) => void (typeof fn === "function" && heard.invite.push(fn)),
+    onFriends: (fn) => void (typeof fn === "function" && heard.friends.push(fn)),
+  };
   const invite = config.invite || {};
   let pattern = null;
   try {

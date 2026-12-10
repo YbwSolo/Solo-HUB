@@ -507,9 +507,30 @@ function renderHowto() {
   $("#howtoBody").innerHTML = `<div class="steps">${steps.map(([title, text], i) => `<div class="step"><div class="n">${i + 1}</div><div><b>${title}</b><span>${text}</span></div></div>`).join("")}</div>`;
 }
 
+// An invite into a game with its own window: "app:<game id>:<page of the game that joins>".
+function appInvite(text) {
+  const match = /^app:([a-z0-9-]{1,40}):([\w./?=&%+~-]{1,100})$/.exec(String(text ?? ""));
+  const game = match && !match[2].includes("..") ? S.games.find((g) => g.id === match[1] && g.window && !g.site) : null;
+  return game ? { game, rel: match[2] } : null;
+}
+function joinAppInvite(text) {
+  const invite = appInvite(text);
+  if (!invite) return toast("That game is not on this Solo Hub yet. Give it a minute to update.", { bad: true });
+  hub.apps.open({ key: `${invite.game.source}:${invite.game.folder}`, rel: invite.rel }).catch((error) => toast(String(error.message || error), { bad: true }));
+}
+let friendsTold = "";
+function tellGamesFriends() {
+  const list = [...social.friends.values()].map((f) => ({ code: f.code, name: f.name, online: Boolean(f.online), status: f.status ?? "" }));
+  const key = JSON.stringify(list);
+  if (key === friendsTold) return;
+  friendsTold = key;
+  hub.apps.friends(list);
+}
+
 const social = new Social(
   () => {
     updateUnread();
+    tellGamesFriends();
     if (S.view === "friends") renderFriends();
   },
   (event) => {
@@ -518,7 +539,12 @@ const social = new Social(
     else if (event.kind === "friend") toast(`You and ${name} are friends now.`);
     else if (event.kind === "sent") toast(`Friend request sent to ${name}.`);
     else if (event.kind === "dm" && !(S.view === "friends" && S.friend === event.friend?.code)) toast(`${name}: ${String(event.text).slice(0, 120)}`, { action: { label: "Reply", run: () => openChat(event.friend.code) } });
-    else if (event.kind === "invite") toast(`${name} invited you to their party.`, { ms: 30000, action: { label: "Join", run: () => joinParty(event.party) } });
+    else if (event.kind === "invite" && String(event.party).startsWith("app:")) {
+      // Straight into a game. If they have it open the game shows the pop-up too; Join here opens it for them.
+      const invite = appInvite(event.party);
+      if (invite) hub.apps.invited({ id: invite.game.id, name, rel: invite.rel });
+      toast(`${name} invited you to their ${invite?.game.name ?? event.game ?? "game"}.`, { ms: 30000, action: { label: "Join", run: () => joinAppInvite(event.party) } });
+    } else if (event.kind === "invite") toast(`${name} invited you to their party.`, { ms: 30000, action: { label: "Join", run: () => joinParty(event.party) } });
     else if (event.kind === "error") toast({ no_user: "Nobody has that friend code. They need to open Solo Hub once first.", self: "That is your own code.", already: "You are already friends.", offline: "They are offline, so the invite was not sent." }[event.code] ?? "That did not work.", { bad: true });
   },
 );
@@ -674,7 +700,7 @@ function renderFriends() {
         ${
           current
             ? `<div class="inline" style="align-items:center;justify-content:space-between;margin-bottom:16px"><h2 style="margin:0">${esc(current.name)}<small>${current.online ? esc(current.status || "Online") : "Offline"}</small></h2><span style="display:flex;gap:6px">${current.online ? `<button class="btn sm primary" data-act="invitefriend" data-code="${esc(current.code)}">Invite to party</button>` : ""}<button class="btn sm danger" data-act="unfriend" data-code="${esc(current.code)}">Remove</button></span></div>
-          <div class="dmlog chat">${log.map((m) => `<div class="dm${m.from === "me" ? " me" : ""}">${m.invite ? `Invited you to a party${m.game ? ` playing ${esc(m.game)}` : ""}<br><button class="btn sm primary" data-act="joininvite" data-text="${esc(m.invite)}">Join</button>` : esc(m.text)}<small>${clock(m.at)}</small></div>`).join("") || '<span class="hint" style="margin:auto">Say hello.</span>'}</div>
+          <div class="dmlog chat">${log.map((m) => `<div class="dm${m.from === "me" ? " me" : ""}">${m.invite ? `${String(m.invite).startsWith("app:") ? `Invited you to their ${esc(m.game || "game")}` : `Invited you to a party${m.game ? ` playing ${esc(m.game)}` : ""}`}<br><button class="btn sm primary" data-act="joininvite" data-text="${esc(m.invite)}">Join</button>` : esc(m.text)}<small>${clock(m.at)}</small></div>`).join("") || '<span class="hint" style="margin:auto">Say hello.</span>'}</div>
           <div class="inline"><input class="input" data-keep="dm" id="dmInput" placeholder="Message ${esc(current.name)}" maxlength="500"><button class="btn" data-act="senddm">Send</button></div>
           ${current.online ? "" : '<p class="hint">They are offline. Messages are delivered when they next open Solo Hub.</p>'}`
             : `<div class="empty-note">Pick a friend on the left to message them or invite them to your party.</div>`
@@ -872,6 +898,7 @@ async function createParty(forceLocal = false) {
 }
 
 async function joinParty(text) {
+  if (String(text).startsWith("app:")) return joinAppInvite(text);
   const invite = parseInvite(text);
   if (!invite) return toast("That does not look like a party code.", { bad: true });
   if (!S.settings.name) return askName(() => joinParty(text));
@@ -1493,6 +1520,13 @@ hub.games.onChanged(async () => {
   }
 });
 
+hub.apps.onInviteFriend(({ id, code, rel }) => {
+  const game = S.games.find((g) => g.id === id && g.window);
+  const friend = social.friends.get(code);
+  if (!game || !friend) return;
+  social.inviteApp(code, id, rel, game.name);
+});
+
 hub.apps.onInvite(({ id, rel }) => {
   const game = S.games.find((g) => g.id === id && g.window);
   if (!S.party || !game) return;
@@ -1613,6 +1647,10 @@ setInterval(() => {
 }, 10000);
 
 const NOTES = {
+  "1.0.12": [
+    "Invite friends from inside Dead Ink: your friends list is on its Multiplayer page, each with an Invite button.",
+    "An invite to a game pops up here with a Join button, and inside the game if you already have it open.",
+  ],
   "1.0.11": [
     "New Profile tab: your name, your own code that never changes, and a rank you earn by playing.",
     "Level up as you play: 10 XP a minute, more for starting games and trying new ones. Friends see your level.",
