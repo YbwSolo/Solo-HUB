@@ -17,7 +17,8 @@ import { PlayerHitReactions } from '../player-hit-reactions'
 import { ViewFeel } from '../view-feel'
 import { ThirdPersonView } from '../third-person'
 import { CITY_BOUNDS, citySpawns, createCityBlock } from './city'
-import { MultiplayerPanel } from './multiplayer'
+import { InvitePrompt, MultiplayerPanel, hubBridge } from './multiplayer'
+import { GamePicker } from './game-picker'
 import { FFA_PRIMARIES, GUN_LADDER, MODES, PVP, TEAMS, enemies, isMode, isRoundMode, isTeamMode, pickSpawn as pickPvpSpawn, pvpDamage, pvpHit, pvpLine, pvpWinner, roundSpawns, roundWinner, sideName, sideOf, spreadSpawns, teamOf, pvpRules, setPvpRules, type GameMode, type PvpScore } from './pvp'
 import { PlayerDeathSequence } from '../player-death'
 import type { MenuCopy } from '../menu'
@@ -234,6 +235,7 @@ export class ZombiesRuntime {
   private cityBuilt = false
   /** The Multiplayer page's public list and custom rules, whether this game is on the list, and when the relay was last told. */
   private multiplayer: MultiplayerPanel | null = null
+  private gamePicker: GamePicker | null = null
   private publicGame = (() => { try { return localStorage.getItem('dead-ink-public') === '1' } catch { return false } })()
   private lobbyTold = 0
   private farDefault: number | undefined
@@ -1872,7 +1874,13 @@ export class ZombiesRuntime {
     // What Start starts, chosen where Start is pressed: the game, then its map, as Call of Duty asks it.
     const choice = document.createElement('div')
     choice.className = 'dead-ink-game'
-    choice.append(label, mapLabel)
+    // The two lists stay as what is set (and for a keyboard); the player chooses on a screen of cards.
+    this.gamePicker = new GamePicker({
+      mode: () => this.mode, arena: () => this.arena, canPick: () => !this.isGuest,
+      setMode: mode => { if (mode !== this.mode) this.setMode(mode, true) },
+      setArena: arena => { if (arena !== this.arena) this.setArena(arena, true) },
+    }, this.abort.signal)
+    choice.append(this.gamePicker.button, label, mapLabel)
     const start = document.querySelector('#walk-start')
     if (start?.parentElement) start.insertAdjacentElement('beforebegin', choice)
     else slot.append(choice)
@@ -1888,12 +1896,27 @@ export class ZombiesRuntime {
       setPublic: on => { this.publicGame = on; try { localStorage.setItem('dead-ink-public', on ? '1' : '0') } catch { /* not saved */ } this.tellLobby() },
       rulesChanged: () => this.sendSync(),
       ownCode: () => this.coop.code,
+      openGame: () => new Promise<string>(resolve => {
+        const room = () => { const now = this.coopStatus; return now.kind === 'waiting' || now.kind === 'paired' || now.kind === 'alone' ? now.code : '' }
+        if (room()) { resolve(room()); return }
+        if (this.coopStatus.kind === 'idle' || this.coopStatus.kind === 'error') this.coop.open()
+        const began = performance.now()
+        const timer = setInterval(() => {
+          if (!room() && this.coopStatus.kind !== 'error' && performance.now() - began < 9000 && !this.abort.signal.aborted) return
+          clearInterval(timer)
+          resolve(room())
+        }, 150)
+      }),
     }, this.abort.signal)
+    // A friend's invite from Solo Hub: a pop-up with Join, here on the menu or in the middle of a game.
+    const prompt = new InvitePrompt(code => { location.href = `${location.pathname}?mode=zombies&join=${encodeURIComponent(code)}` }, this.abort.signal)
+    hubBridge()?.onInvite(invite => { if (!this.abort.signal.aborted) prompt.show(invite, this.coop.code) })
     this.renderCoopPanel()
   }
 
   /** The two pickers by the Start button show what will be played. Zombies has one map so far; a guest follows the host. */
   private syncPickers() {
+    this.gamePicker?.sync()
     if (this.modeSelect) { this.modeSelect.value = this.mode; this.modeSelect.disabled = this.isGuest }
     if (this.arenaSelect) { this.arenaSelect.value = this.pvp ? this.arena : 'compound'; this.arenaSelect.disabled = this.isGuest || !this.pvp }
   }
@@ -1940,11 +1963,20 @@ export class ZombiesRuntime {
     const name = `<label class="coop-name">Your name <input maxlength="16" value="${this.playerName.replace(/"/g, '')}" aria-label="Your name"></label>`
     const escapeHtml = (text: string) => text.replace(/[<>&"]/g, c => ({ '<': '&lt;', '>': '&gt;', '&': '&amp;', '"': '&quot;' })[c]!)
     let body: string
-    if (s.kind === 'idle') body = `<button type="button" class="coop-invite">Open a game</button><p>You get a link to send to friends. In Solo Hub your party gets a Join button by itself.</p>`
+    // In Solo Hub nobody needs the link: friends are invited from the list below, or told the code. The link stays
+    // in the page (the hub reads it to give a party its Join button), out of the way.
+    const inHub = !!hubBridge()
+    const linkBox = (link: string) => `<div class="coop-link${inHub ? ' tucked' : ''}"><input readonly value="${escapeHtml(link)}" aria-label="Invite link"><button type="button" class="coop-copy">Copy</button></div>`
+    const codeLine = (code: string) => `<p class="coop-open"><strong>Your game is open.</strong> Invite friends from the list below, or tell them your code: <b class="coop-code">${escapeHtml(code)}</b></p>`
+    if (s.kind === 'idle') body = inHub
+      ? `<button type="button" class="coop-invite">Open a game</button><p>Or just press Invite next to a friend below: that opens one for you.</p>`
+      : `<button type="button" class="coop-invite">Open a game</button><p>You get a link to send to friends. In Solo Hub your party gets a Join button by itself.</p>`
     else if (s.kind === 'connecting') body = '<p>Connecting…</p>'
-    else if (s.kind === 'waiting') body = `<p><strong>Send this link to your friend:</strong></p><div class="coop-link"><input readonly value="${escapeHtml(s.link)}" aria-label="Invite link"><button type="button" class="coop-copy">Copy</button></div><p>Waiting for them to open it… <button type="button" class="coop-cancel">Cancel</button></p>`
+    else if (s.kind === 'waiting') body = inHub
+      ? `${codeLine(s.code)}${linkBox(s.link)}<p>Waiting for someone to join… <button type="button" class="coop-cancel">Close my game</button></p>`
+      : `<p><strong>Send this link to your friend:</strong></p>${linkBox(s.link)}<p>Waiting for them to open it… <button type="button" class="coop-cancel">Cancel</button></p>`
     else if (s.kind === 'paired') body = (s.role === 'host'
-      ? `<p><strong>Invite link</strong> (send it to your friends):</p><div class="coop-link"><input readonly value="${escapeHtml(s.link)}" aria-label="Invite link"><button type="button" class="coop-copy">Copy</button></div><div class="coop-players"></div><p class="coop-wait">Everyone here? Only you, the host, can start.</p><button type="button" class="coop-start">Start game</button>`
+      ? `${inHub ? codeLine(s.code) : '<p><strong>Invite link</strong> (send it to your friends):</p>'}${linkBox(s.link)}<div class="coop-players"></div><p class="coop-wait">Everyone here? Only you, the host, can start.</p><button type="button" class="coop-start">Start game</button>`
       : '<div class="coop-players"></div><p class="coop-wait"></p><button type="button" class="coop-start" hidden>Join the game</button>')
     else if (s.kind === 'alone') body = '<p>Joined. Waiting for your friend\'s game…</p>'
     else body = `<p class="coop-error">${escapeHtml(s.reason)}</p><button type="button" class="coop-invite">Try again</button>`

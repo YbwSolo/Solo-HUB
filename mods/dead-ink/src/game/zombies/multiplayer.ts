@@ -37,6 +37,28 @@ export function listPublicRooms(wait = 4000): Promise<PublicRoom[] | null> {
   })
 }
 
+/** A friend from the player's Solo Hub friends list. */
+export type HubFriend = { code: string; name: string; online: boolean; status?: string }
+/** An invite that came in through Solo Hub: who from, and the page of this game that joins them. */
+export type HubInvite = { name: string; rel: string }
+/**
+ * What Solo Hub (1.0.12 and later) gives a game it opens: the player's friends, a way to invite one to this game,
+ * and the invites that come in. Missing in a browser and in older hubs.
+ */
+type HubBridge = {
+  friends(): Promise<HubFriend[]>
+  invite(code: string, rel: string): Promise<boolean>
+  onInvite(heard: (invite: HubInvite) => void): void
+  onFriends(heard: (friends: HubFriend[]) => void): void
+}
+export const hubBridge = (): HubBridge | null => {
+  const bridge = (window as unknown as { __SOLO_HUB?: HubBridge }).__SOLO_HUB
+  return bridge && typeof bridge.friends === 'function' && typeof bridge.invite === 'function' ? bridge : null
+}
+/** The page of this game that joins a room, as sent to a friend, and the room code back out of one. */
+export const joinPage = (code: string) => `index.html?mode=zombies&join=${code}`
+export const joinCode = (rel: string) => /[?&]join=([A-Z0-9]{4,8})(?:&|$)/.exec(String(rel))?.[1] ?? ''
+
 const KILL_GOALS = [0, 5, 10, 15, 20, 25, 30, 50]
 const ROUND_GOALS = [1, 3, 5, 7, 10]
 const RESPAWNS = [0, 1, 3, 5, 10]
@@ -53,6 +75,8 @@ export type MultiplayerHost = {
   rulesChanged(): void
   /** This player's own room, so it is not offered to them. */
   ownCode(): string
+  /** The room this player is in, opening one first if they are in none. Empty if that failed. */
+  openGame(): Promise<string>
 }
 
 export class MultiplayerPanel {
@@ -65,6 +89,11 @@ export class MultiplayerPanel {
   private respawn = document.createElement('select')
   private loading = false
   private code = document.createElement('p')
+  private friends = document.createElement('div')
+  private friendNote = document.createElement('p')
+  private people: HubFriend[] = []
+  /** Friend code to when they were last invited, for the button's "Invited". */
+  private invited = new Map<string, number>()
 
   constructor(slot: HTMLElement, private host: MultiplayerHost, signal: AbortSignal) {
     const el = <K extends keyof HTMLElementTagNameMap>(tag: K, className: string, text = '') => { const node = document.createElement(tag); node.className = className; node.textContent = text; return node }
@@ -126,10 +155,74 @@ export class MultiplayerPanel {
     this.code.className = 'mp-code'
     friend.append(form, this.code)
 
-    this.root.append(friend, lobby, custom)
+    // Friends: the player's Solo Hub friends, each with an Invite button. One click and they get a Join pop-up,
+    // in this game if they have it open and in the hub if not. No codes, no links.
+    const party = el('div', 'mp-card mp-friends')
+    party.append(el('h3', '', 'Friends'), this.friends, this.friendNote)
+    this.friends.className = 'mp-people'
+    this.friendNote.className = 'mp-hint'
+    this.friends.addEventListener('click', event => {
+      const code = (event.target as HTMLElement).closest<HTMLButtonElement>('button[data-invite]')?.dataset.invite
+      if (code) void this.invite(code)
+    }, { signal })
+    const bridge = hubBridge()
+    if (bridge) {
+      bridge.onFriends(friends => { if (!signal.aborted) this.showFriends(friends) })
+      const ask = () => void bridge.friends().then(friends => { if (!signal.aborted) this.showFriends(friends) }, () => {})
+      ask()
+      const timer = setInterval(ask, 8000)
+      signal.addEventListener('abort', () => clearInterval(timer))
+    }
+    this.showFriends([])
+
+    this.root.append(party, friend, lobby, custom)
     slot.append(this.root)
     signal.addEventListener('abort', () => this.root.remove())
     this.sync()
+  }
+
+  /** The friends list: who is online first, then by name. */
+  private showFriends(friends: HubFriend[]) {
+    this.people = (Array.isArray(friends) ? friends : []).filter(f => f && typeof f.code === 'string' && typeof f.name === 'string').slice(0, 60)
+      .sort((a, b) => Number(b.online) - Number(a.online) || a.name.localeCompare(b.name))
+    const now = Date.now()
+    this.friends.replaceChildren(...this.people.map(friend => {
+      const row = document.createElement('div')
+      row.className = `mp-person${friend.online ? ' online' : ''}`
+      const text = document.createElement('div')
+      const name = document.createElement('strong')
+      name.textContent = friend.name
+      const detail = document.createElement('span')
+      detail.textContent = friend.online ? (friend.status ? String(friend.status).slice(0, 40) : 'Online') : 'Offline'
+      text.append(name, detail)
+      const invite = document.createElement('button')
+      invite.type = 'button'; invite.dataset.invite = friend.code
+      const recent = now - (this.invited.get(friend.code) ?? 0) < 20000
+      invite.textContent = !friend.online ? 'Offline' : recent ? 'Invited' : 'Invite'
+      invite.disabled = !friend.online || recent
+      row.append(text, invite)
+      return row
+    }))
+    this.friendNote.textContent = !hubBridge() ? 'Open Dead Ink from the newest Solo Hub and your friends show up here, each with an Invite button.'
+      : this.people.length ? (this.people.some(f => f.online) ? '' : 'Nobody is online right now.')
+      : 'No friends yet. Add them in Solo Hub (Friends, then their friend code) and they show up here.'
+  }
+
+  /** Invite a friend to the room this player is in, opening one first if need be. */
+  private async invite(code: string) {
+    const bridge = hubBridge()
+    if (!bridge) return
+    this.invited.set(code, Date.now())
+    this.showFriends(this.people)
+    const room = await this.host.openGame()
+    const sent = room ? await bridge.invite(code, joinPage(room)).catch(() => false) : false
+    if (!sent) {
+      this.invited.delete(code)
+      this.friendNote.textContent = room ? 'That invite did not go out. Is Solo Hub still open?' : 'Could not open a game to invite them to. Check your connection and try again.'
+    }
+    this.showFriends(this.people)
+    if (!sent) this.friendNote.textContent = room ? 'That invite did not go out. Is Solo Hub still open?' : 'Could not open a game to invite them to. Check your connection and try again.'
+    else setTimeout(() => this.showFriends(this.people), 20500)
   }
 
   /** Show the rules and the listing as they stand, and lock them for a guest. */
@@ -170,5 +263,59 @@ export class MultiplayerPanel {
     }))
     this.note.textContent = rooms === null ? 'The game server did not answer with a list. It may be restarting, or still on an older version.'
       : others.length ? '' : 'No public games right now. Tick "Public" on yours and others will see it here.'
+  }
+}
+
+/**
+ * A friend's invite, shown over everything: on the menu and in the middle of a game. Join with the button or F2
+ * (the mouse is the gun while playing), F3 to wave it away; it goes by itself after half a minute.
+ */
+export class InvitePrompt {
+  readonly root = document.createElement('div')
+  private text = document.createElement('p')
+  private code = ''
+  private timer = 0
+
+  constructor(private join: (code: string) => void, signal: AbortSignal) {
+    this.root.className = 'hub-invite'
+    this.root.hidden = true
+    this.root.setAttribute('role', 'alertdialog')
+    const accept = document.createElement('button')
+    accept.type = 'button'; accept.className = 'hub-invite-join'; accept.textContent = 'Join  F2'
+    const later = document.createElement('button')
+    later.type = 'button'; later.className = 'hub-invite-later'; later.textContent = 'Not now  F3'
+    const row = document.createElement('div')
+    row.append(accept, later)
+    this.root.append(this.text, row)
+    document.body.append(this.root)
+    accept.addEventListener('click', () => this.accept(), { signal })
+    later.addEventListener('click', () => this.hide(), { signal })
+    window.addEventListener('keydown', event => {
+      if (this.root.hidden || (event.code !== 'F2' && event.code !== 'F3')) return
+      event.preventDefault(); event.stopPropagation()
+      if (event.code === 'F2') this.accept(); else this.hide()
+    }, { signal, capture: true })
+    signal.addEventListener('abort', () => { clearTimeout(this.timer); this.root.remove() })
+  }
+
+  get showing() { return !this.root.hidden }
+
+  show(invite: HubInvite, ownCode = '') {
+    const code = joinCode(invite?.rel)
+    if (!code || code === ownCode) return
+    this.code = code
+    const name = String(invite.name ?? '').replace(/[^\p{L}\p{N} _.-]/gu, '').slice(0, 24) || 'A friend'
+    this.text.replaceChildren(Object.assign(document.createElement('strong'), { textContent: name }), document.createTextNode(' invited you to their game'))
+    this.root.hidden = false
+    clearTimeout(this.timer)
+    this.timer = window.setTimeout(() => this.hide(), 30000)
+  }
+
+  hide() { this.root.hidden = true; clearTimeout(this.timer) }
+
+  private accept() {
+    const code = this.code
+    this.hide()
+    if (code) this.join(code)
   }
 }

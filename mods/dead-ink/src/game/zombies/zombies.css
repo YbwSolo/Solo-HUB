@@ -215,3 +215,57 @@ body[data-reduced-motion='true'] .build-guide-marker { animation: none; }
 .mp-join input { font: inherit; font-weight: 700; font-size: 1.2em; letter-spacing: 0.25em; text-transform: uppercase; width: 9em; padding: 6px 10px; border: 2px solid #111; border-radius: 6px; }
 .mp-join button { font: inherit; font-weight: 700; padding: 6px 18px; border: 2px solid #111; border-radius: 6px; background: #111; color: #fff; cursor: pointer; }
 .mp-code { margin: 10px 0 0; font-weight: 700; font-size: 1.25em; letter-spacing: 0.12em; }
+
+/* Solo Hub friends on the Multiplayer page, and a friend's invite over the game. */
+.mp-people { display: grid; gap: 6px; }
+.mp-person { display: grid; grid-template-columns: 1fr auto; align-items: center; gap: 12px; padding: 8px 10px; border: 1.5px solid #111; border-radius: 6px; opacity: 0.6; }
+.mp-person.online { opacity: 1; }
+.mp-person strong { display: block; }
+.mp-person strong::before { content: ''; display: inline-block; width: 9px; height: 9px; margin-right: 8px; border-radius: 50%; background: #9a9a9a; }
+.mp-person.online strong::before { background: #1faa55; }
+.mp-person span { font-size: 0.88em; opacity: 0.75; }
+.mp-person button { font: inherit; font-weight: 700; min-width: 6.5em; padding: 5px 14px; border: 2px solid #111; border-radius: 6px; background: #111; color: #fff; cursor: pointer; }
+.mp-person button:disabled { background: #fff; color: #111; opacity: 0.55; cursor: default; }
+.hub-invite { position: fixed; top: 18px; right: 18px; z-index: 2147483000; width: min(340px, calc(100vw - 36px)); padding: 14px 16px; border: 3px solid #111; border-radius: 10px; background: #fff; color: #111; box-shadow: 6px 6px 0 rgba(0, 0, 0, 0.85); font-family: inherit; animation: hub-invite-in 0.25s ease-out; }
+.hub-invite[hidden] { display: none; }
+.hub-invite p { margin: 0 0 10px; font-size: 1.05em; }
+.hub-invite div { display: flex; gap: 8px; }
+.hub-invite button { font: inherit; font-weight: 700; padding: 6px 14px; border: 2px solid #111; border-radius: 6px; cursor: pointer; }
+.hub-invite-join { background: #111; color: #fff; flex: 1; }
+.hub-invite-later { background: #fff; color: #111; }
+@keyframes hub-invite-in { from { transform: translateX(30px); opacity: 0; } to { transform: none; opacity: 1; } }
+@media (prefers-reduced-motion: reduce) { .hub-invite { animation: none; } }
+
+/* What Start starts: one button by Start, and a screen of cards behind it. The two lists it replaces stay for the keyboard, out of sight. */
+.dead-ink-game { grid-template-columns: 1fr; }
+.dead-ink-game .dead-ink-mode { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+.game-pick { display: grid; grid-template-columns: 1fr auto; grid-template-rows: auto auto auto; column-gap: 12px; align-items: center; width: 100%; text-align: left; font: inherit; color: #111; background: #fff; border: 2px solid #111; border-radius: 8px; padding: 10px 14px; cursor: pointer; box-shadow: 3px 3px 0 #111; }
+.game-pick:hover, .game-pick:focus-visible { transform: translate(-1px, -1px); box-shadow: 4px 4px 0 #111; }
+.game-pick small { grid-column: 1; font-size: 0.72em; letter-spacing: 0.12em; text-transform: uppercase; opacity: 0.65; }
+.game-pick strong { grid-column: 1; font-size: 1.35em; line-height: 1.15; }
+.game-pick span { grid-column: 1; font-size: 0.92em; opacity: 0.8; }
+.game-pick em { grid-column: 2; grid-row: 1 / 4; font-style: normal; font-weight: 700; padding: 6px 14px; border-radius: 6px; background: #111; color: #fff; }
+.game-pick-screen { position: fixed; inset: 0; z-index: 2147482000; display: grid; place-items: center; padding: 24px; background: rgba(17, 17, 17, 0.72); overflow: auto; }
+.game-pick-screen[hidden] { display: none; }
+.game-pick-sheet { width: min(1080px, 100%); max-height: 100%; overflow: auto; padding: 22px 26px 24px; background: #fbfaf6; color: #111; border: 3px solid #111; border-radius: 12px; box-shadow: 8px 8px 0 rgba(0, 0, 0, 0.85); }
+.game-pick-sheet h2 { margin: 0 0 12px; font-size: 1.1em; letter-spacing: 0.14em; text-transform: uppercase; }
+.game-pick-sheet h2:not(:first-child) { margin-top: 22px; }
+.game-pick-cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: 12px; }
+.game-pick-maps { grid-template-columns: repeat(auto-fill, minmax(280px, 1fr)); }
+.game-card { display: grid; gap: 4px; justify-items: start; align-content: start; text-align: left; font: inherit; color: #111; background: #fff; border: 2px solid #111; border-radius: 10px; padding: 14px; cursor: pointer; transition: transform 0.08s, box-shadow 0.08s; }
+.game-card svg { width: 48px; height: 48px; margin-bottom: 6px; }
+.game-card.map-card svg { width: 100%; height: auto; max-height: 96px; }
+.game-card strong { font-size: 1.15em; }
+.game-card span { font-size: 0.9em; opacity: 0.8; min-height: 2.5em; }
+.game-card em { font-style: normal; font-size: 0.78em; font-weight: 700; letter-spacing: 0.06em; text-transform: uppercase; opacity: 0.6; }
+.game-card:not(:disabled):hover, .game-card:not(:disabled):focus-visible { transform: translate(-2px, -2px); box-shadow: 4px 4px 0 #111; }
+.game-card.picked { background: #111; color: #fff; box-shadow: 4px 4px 0 #1faa55; }
+.game-card.picked em { opacity: 0.85; }
+.game-card:disabled { cursor: default; }
+.game-card:disabled:not(.picked) { opacity: 0.45; }
+.game-pick-note { margin: 14px 0 0; min-height: 1.3em; font-size: 0.92em; opacity: 0.75; }
+.game-pick-done { display: block; margin: 14px 0 0 auto; font: inherit; font-weight: 700; font-size: 1.1em; padding: 9px 34px; border: 2px solid #111; border-radius: 8px; background: #111; color: #fff; cursor: pointer; }
+@media (prefers-reduced-motion: reduce) { .game-card, .game-pick { transition: none; } }
+.coop-link.tucked { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+.coop-open { margin: 8px 0; }
+.coop-code { display: inline-block; margin-left: 4px; padding: 1px 10px; border: 2px solid #111; border-radius: 6px; font-size: 1.2em; letter-spacing: 0.14em; }

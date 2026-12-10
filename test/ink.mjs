@@ -29,6 +29,31 @@ try {
   await ink.waitForFunction(() => !!window.__deadInk, null, { timeout: 60000 });
   await ink.waitForSelector("#walk-start", { state: "attached", timeout: 60000 });
   await ink.waitForTimeout(2500);
+  // Choosing the game: one button by Start, and a screen of cards behind it.
+  const pick = (selector) => ink.evaluate((selector) => document.querySelector(selector).click(), selector);
+  const picker = () => ink.evaluate(() => ({
+    button: document.querySelector(".game-pick")?.innerText.replace(/\s+/g, " ").trim(), byStart: document.querySelector(".game-pick")?.closest(".dead-ink-game")?.nextElementSibling?.id,
+    open: !document.querySelector(".game-pick-screen").hidden, games: document.querySelectorAll(".game-card[data-mode]").length, maps: document.querySelectorAll(".game-card[data-map]").length,
+    picked: [...document.querySelectorAll(".game-card.picked")].map((card) => card.dataset.mode || card.dataset.map).join("+"), cityOff: document.querySelector('.game-card[data-map="city"]').disabled,
+    mode: window.__deadInk.mission.mode, arena: window.__deadInk.mission.arena,
+  }));
+  let chosen = await picker();
+  check(/^Game Zombies The Compound Change$/i.test(chosen.button) && chosen.byStart === "walk-start" && !chosen.open, `by Start, one button says what is set (${chosen.button})`);
+  await pick(".game-pick");
+  chosen = await picker();
+  check(chosen.open && chosen.games === 7 && chosen.maps === 2 && chosen.picked === "zombies+compound" && chosen.cityOff, `it opens a screen with a card for each game and map; Zombies has The Compound only (${JSON.stringify(chosen)})`);
+  await pick('.game-card[data-mode="tdm"]');
+  await pick('.game-card[data-map="city"]');
+  await ink.waitForTimeout(1500);
+  chosen = await picker();
+  check(chosen.mode === "tdm" && chosen.arena === "city" && chosen.picked === "tdm+city" && /Team deathmatch Paper Street/i.test(chosen.button), `picking cards sets the game and the map (${chosen.button})`);
+  await pick('.game-card[data-mode="zombies"]');
+  await ink.waitForTimeout(1500);
+  await ink.keyboard.press("Escape");
+  chosen = await picker();
+  check(chosen.mode === "zombies" && !chosen.open && /Zombies The Compound/i.test(chosen.button), "back to Zombies, and Escape closes the screen");
+  const friendsCard = await ink.evaluate(() => ({ bridge: typeof window.__SOLO_HUB?.invite, note: document.querySelector(".mp-friends .mp-hint")?.textContent ?? "" }));
+  check(friendsCard.bridge === "function" && /No friends yet/.test(friendsCard.note), `the Multiplayer page has the hub's friends list (here: ${friendsCard.note})`);
   await ink.click("#walk-start");
   await ink.waitForFunction(() => window.__deadInk.player.playing, null, { timeout: 15000 });
   await ink.click("#world").catch(() => {});
