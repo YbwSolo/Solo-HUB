@@ -173,6 +173,11 @@ export class FirstPersonWeapons {
   private time = 0
   private aim = 0
   private aimedGripY = 0
+  /** How far into the sprint carry and the slide tuck the gun is (0 to 1), the stride's phase, and reduced motion. */
+  private run = 0
+  private tuck = 0
+  private runPhase = 0
+  private still = false
   /** The aim height over the gun's own sights, kept for when a fitted sight comes off. */
   private ironsGripY = 0
   private lower = 0
@@ -690,6 +695,11 @@ export class FirstPersonWeapons {
     if (this.disposed) return
     this.feet.copy(frame.feet)
     this.frame = { ...frame, feet: this.feet }
+    this.still = frame.reducedMotion
+    this.run = THREE.MathUtils.damp(this.run, frame.sprinting && !frame.sliding ? 1 : 0, 9, dt)
+    this.tuck = THREE.MathUtils.damp(this.tuck, frame.sliding ? 1 : 0, 12, dt)
+    // Two strides a second at a sprint.
+    this.runPhase = (this.runPhase + dt * 12.5 * Math.max(0.2, this.run)) % (Math.PI * 2)
     const enabled = frame.active && !frame.climbing
     if (!enabled) { this.cancel(); this.lastLook = null }
     this.enabled = enabled
@@ -1142,6 +1152,24 @@ export class FirstPersonWeapons {
    */
   private poseFeel() {
     const m = this.mount, kick = this.kick
+    // At a sprint the gun comes across the body, muzzle up and in, and pumps with each stride; in a slide it is
+    // tucked in low and canted. Both give way to the sights the moment you aim.
+    const run = this.run * (1 - this.aim), tuck = this.tuck * (1 - this.aim)
+    if (run > 0.001) {
+      const step = this.still ? 0 : Math.sin(this.runPhase), lift = this.still ? 0 : Math.abs(Math.cos(this.runPhase))
+      m.position.x -= (0.055 - step * 0.016) * run
+      m.position.y -= (0.04 - lift * 0.024) * run
+      m.position.z += 0.02 * run
+      m.rotation.y += (0.46 + step * 0.06) * run
+      m.rotation.z += (0.24 + step * 0.08) * run
+      m.rotation.x += (0.14 - lift * 0.06) * run
+    }
+    if (tuck > 0.001) {
+      m.position.y -= 0.012 * tuck
+      m.position.x -= 0.02 * tuck
+      m.rotation.z += 0.3 * tuck
+      m.rotation.x -= 0.04 * tuck
+    }
     m.position.z += kick.value * 0.03
     m.position.y += kick.value * 0.009
     m.rotation.x -= kick.value * 0.06

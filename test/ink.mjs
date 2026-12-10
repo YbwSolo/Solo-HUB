@@ -56,8 +56,10 @@ try {
 
   await ink.keyboard.down("ShiftLeft");
   check(await until(() => window.__deadInk.player.sprinting && Math.hypot(window.__deadInk.player.body.velocity.x, window.__deadInk.player.body.velocity.z) > 5), "sprinting");
+  check(await until(() => window.__deadInk.mission.weapons.run > 0.8), "at a sprint the gun is carried across the body");
   await ink.keyboard.down("KeyC");
   check(await until(() => window.__deadInk.player.sliding, 4000), "C at a sprint starts a slide");
+  check(await until(() => window.__deadInk.mission.weapons.tuck > 0.5 && window.__deadInk.mission.weapons.run < 0.5, 4000), "and in the slide it is tucked in");
   const peak = await ink.evaluate(() => new Promise((resolve) => {
     let best = 0, sent = 0; const p = window.__deadInk.player, started = performance.now();
     const tick = () => { best = Math.max(best, Math.hypot(p.body.velocity.x, p.body.velocity.z)); if (p.sliding) sent = window.__deadInk.mission.myState().cr; if (p.sliding && performance.now() - started < 30000) requestAnimationFrame(tick); else resolve({ best, sent, ended: !p.sliding }); };
@@ -134,6 +136,19 @@ try {
   });
   check(ladder.seen.join() === "pistol,burst,smg,pdw,shotgun,ak,lever,lmg,magnum,sniper", `gun game walks the ladder (${ladder.seen.join(" > ")})`);
   check(ladder.rung === 10 && ladder.over, "the kill with the last gun wins the match");
+
+  // The mode and map changed while this player was not being set up for it (at the menu, say): the next frame
+  // of play puts them in the same game as everyone else, with that game's gun.
+  const healed = await ink.evaluate(() => {
+    const d = window.__deadInk, m = d.mission;
+    m.mode = "snipe"; m.arena = "city";
+    m.pvpFrame(0.016);
+    const out = { gun: m.weapons.slots[0]?.name, other: m.weapons.slots[1], inCity: Math.abs(d.player.body.position.x - 600) < 41, setFor: m.pvpSetFor };
+    m.arena = "compound"; m.mode = "zombies"; m.pvpBegin();
+    return out;
+  });
+  check(healed.gun === "sniper" && healed.other === null && healed.inCity, `a game set up for the wrong mode corrects itself (${JSON.stringify(healed)})`);
+  check(await ink.evaluate(() => !!document.querySelector(".mp-join input") && document.querySelector(".mp-code")?.hidden === true), "the Multiplayer page has Join a friend by code");
 
   // Paper Street, the second map: free-for-all there puts you in the block, on the ground, at a clear place.
   const city = await ink.evaluate(() => {

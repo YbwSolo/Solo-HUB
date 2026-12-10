@@ -64,6 +64,7 @@ export class MultiplayerPanel {
   private rounds = document.createElement('select')
   private respawn = document.createElement('select')
   private loading = false
+  private code = document.createElement('p')
 
   constructor(slot: HTMLElement, private host: MultiplayerHost, signal: AbortSignal) {
     const el = <K extends keyof HTMLElementTagNameMap>(tag: K, className: string, text = '') => { const node = document.createElement(tag); node.className = className; node.textContent = text; return node }
@@ -104,7 +105,28 @@ export class MultiplayerPanel {
     }, { signal })
     lobby.append(head, this.list, this.note)
 
-    this.root.append(lobby, custom)
+    // Join a friend: they read you their code, you type it. No links, nothing to copy.
+    const friend = el('div', 'mp-card')
+    friend.append(el('h3', '', 'Join a friend'), el('p', 'mp-hint', 'Ask for their game code (they see it on this page once they open a game) and type it here.'))
+    const form = el('form', 'mp-join')
+    const entry = document.createElement('input')
+    entry.maxLength = 8; entry.placeholder = 'CODE'; entry.autocapitalize = 'characters'; entry.spellcheck = false
+    entry.setAttribute('aria-label', 'Game code')
+    const go = el('button', '', 'Join')
+    go.type = 'submit'
+    form.append(entry, go)
+    form.addEventListener('submit', event => {
+      event.preventDefault()
+      const typed = entry.value.toUpperCase().replace(/[^A-Z0-9]/g, '')
+      if (typed.length >= 4) this.host.join(typed)
+      else entry.focus()
+    }, { signal })
+    // Typing here must not walk the player about or fire the menu's shortcuts.
+    for (const type of ['keydown', 'keyup', 'keypress'] as const) entry.addEventListener(type, event => event.stopPropagation(), { signal })
+    this.code.className = 'mp-code'
+    friend.append(form, this.code)
+
+    this.root.append(friend, lobby, custom)
     slot.append(this.root)
     signal.addEventListener('abort', () => this.root.remove())
     this.sync()
@@ -118,6 +140,9 @@ export class MultiplayerPanel {
     this.respawn.value = String(RESPAWNS.includes(pvpRules.respawn) ? pvpRules.respawn : 3)
     for (const control of [this.goal, this.rounds, this.respawn, this.open]) control.disabled = !mine
     this.open.checked = this.host.isPublic()
+    const own = this.host.ownCode()
+    this.code.hidden = !own
+    this.code.textContent = own ? `Your game code: ${own}` : ''
   }
 
   async refresh() {

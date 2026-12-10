@@ -248,6 +248,8 @@ export class ZombiesRuntime {
   private pvpLast: { by: number; w: string; h: 0 | 1 } | null = null
   /** The match is decided: seconds left of the result, and the host's count to the next match. */
   private pvpOver = 0
+  /** The mode and map this game was last set up for, to catch a change that arrived while it was not being played. */
+  private pvpSetFor = ''
   /** Round modes: the round, each side's wins, who is in it, whether you are out of it, and (the host) how it stands. */
   private pvpRound = 0
   private pvpWins: Record<number, number> = {}
@@ -1454,7 +1456,7 @@ export class ZombiesRuntime {
     this.sendTimer = 1 / COOP.sendRate
     if (this.coop.role === 'host') {
       const debris = this.director?.brutes.debris.rows() ?? []
-      this.coop.send({ t: 'tick', fz: getSettings().coopPause ? 1 : 0, dr: this.doors.map(door => door.userData.open ? 1 : 0).join(''), z: this.director?.snapshot() ?? [], r: this.rounds.round, ph: this.rounds.phase, players: [this.myState(), ...this.matesHere().map(mate => mate.state)],
+      this.coop.send({ t: 'tick', gm: this.mode, mp: this.arena, fz: getSettings().coopPause ? 1 : 0, dr: this.doors.map(door => door.userData.open ? 1 : 0).join(''), z: this.director?.snapshot() ?? [], r: this.rounds.round, ph: this.rounds.phase, players: [this.myState(), ...this.matesHere().map(mate => mate.state)],
         storm: this.storm, pw: this.power ? 1 : 0, pk: this.packBuilt ? 1 : 0, w: this.worldState(), ...(debris.length ? { bd: debris } : {}) })
     } else {
       this.coop.send({ t: 'me', me: this.myState() })
@@ -1605,6 +1607,9 @@ export class ZombiesRuntime {
         break
       }
       case 'tick': {
+        // Every tick says which game the host is playing, so a guest that missed the change still ends up in it.
+        if ((m.mp === 'city' || m.mp === 'compound') && m.mp !== this.arena) this.setArena(m.mp, false)
+        if (isMode(m.gm) && m.gm !== this.mode) this.setMode(m.gm, false)
         const newRound = this.lastTick && m.r > this.lastTick.r
         this.lastTick = m
         if (m.dr) this.followDoors(m.dr)
@@ -2943,6 +2948,8 @@ export class ZombiesRuntime {
 
   // ---------------------------------------------------------------- player against player (pvp.ts)
 
+  private pvpKey() { return this.pvp ? `${this.mode}|${this.arena}` : 'zombies' }
+
   /** Who my shots can hit: every standing player on another side. */
   private pvpTargets() {
     return this.matesHere().filter(mate => mate.state.dn === 0 && enemies(this.mode, this.coop.id, mate.id))
@@ -2951,6 +2958,7 @@ export class ZombiesRuntime {
 
   /** A new match: the places to come back at, everyone's score to nothing, and into the fight. */
   private pvpBegin() {
+    this.pvpSetFor = this.pvpKey()
     this.pvpDead = 0; this.pvpOver = 0; this.pvpRung = 0; this.pvpDeaths = 0; this.pvpLast = null
     this.pvpRound = 0; this.pvpWins = {}; this.pvpIn = []; this.pvpOut = false; this.pvpPhase = 'wait'; this.pvpClock = 1.5
     this.player.movementLocked = false
@@ -3130,6 +3138,12 @@ export class ZombiesRuntime {
   /** Every frame: the wait to come back, the line that says where you stand, and (the host) the winner and the next match. */
   private pvpFrame(dt: number) {
     const bar = this.pvpBar
+    // Playing, but set up for another mode or map (it changed while this player was at the menu or in the lobby):
+    // put that right before anything else. Nobody plays one mode on one map while their friend plays another.
+    if (this.state.phase === 'active' && this.player.hasStarted && this.pvpSetFor !== this.pvpKey()) {
+      if (this.pvp || this.isGuest) this.pvpBegin()
+      else this.pvpSetFor = this.pvpKey()
+    }
     if (!this.pvp || this.state.phase !== 'active' || !this.player.hasStarted) { bar.hidden = true; return }
     if (!bar.isConnected) { bar.className = 'pvp-bar'; this.hudRoot.append(bar) }
     const scores = this.pvpScores(), rounds = isRoundMode(this.mode)
@@ -3611,7 +3625,8 @@ export class ZombiesRuntime {
       if (this.death.active) { this.death.reset(); this.weapons.resetDeath(); this.hud.clearDeath() }
       if (this.gameOverFlight.active) { this.gameOverFlight.end(); delete document.body.dataset.deadInkOver }
       this.weapons.update(dt, { active: reactionActive && this.interactionTime === 0 && (!this.revive.down || this.revive.settled), climbing: this.player.actions.traversing,
-        moving: this.player.body.velocity.length(), aiming: this.aiming, reducedMotion: this.hud.reducedMotion, feet: this.player.body.position, hitPose })
+        moving: this.player.body.velocity.length(), aiming: this.aiming, reducedMotion: this.hud.reducedMotion, feet: this.player.body.position, hitPose,
+        sprinting: this.player.sprinting && this.player.body.grounded, sliding: this.player.sliding })
     }
     // Third person, after the gun has fired from your own eyes: the camera steps out over your shoulder for the frame.
     const out = this.thirdPerson

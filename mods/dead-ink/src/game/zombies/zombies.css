@@ -210,3 +210,8 @@ body[data-reduced-motion='true'] .build-guide-marker { animation: none; }
 .dead-ink-game { display: grid; grid-template-columns: 1fr 1fr; gap: 8px 12px; margin: 0 0 12px; }
 .dead-ink-game .dead-ink-mode { margin-top: 0; display: grid; gap: 4px; min-width: 0; }
 .dead-ink-game select { margin-left: 0; padding: 6px 8px; font-weight: 700; width: 100%; min-width: 0; }
+
+.mp-join { display: flex; gap: 8px; }
+.mp-join input { font: inherit; font-weight: 700; font-size: 1.2em; letter-spacing: 0.25em; text-transform: uppercase; width: 9em; padding: 6px 10px; border: 2px solid #111; border-radius: 6px; }
+.mp-join button { font: inherit; font-weight: 700; padding: 6px 18px; border: 2px solid #111; border-radius: 6px; background: #111; color: #fff; cursor: pointer; }
+.mp-code { margin: 10px 0 0; font-weight: 700; font-size: 1.25em; letter-spacing: 0.12em; }
