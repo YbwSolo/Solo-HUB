@@ -27,7 +27,7 @@ import { createPings, type PingTarget, type Pings } from '../shared/pings'
 import { DamageIndicator } from '../shared/damage-indicator'
 import { Hotbar } from '../shared/hotbar'
 import { seeded, weighted, type Random } from '../shared/random'
-import { ZombieDirector, type Zombie, type ZombieGait, type ZombieTarget } from './director'
+import { ZombieDirector, ladderBoxes, type Zombie, type ZombieGait, type ZombieTarget } from './director'
 import { bruteDue, roundAlive } from './brute'
 import { NavGraph, geometryHash, type NavData } from './navgraph'
 import { pickSpawn } from './spawn'
@@ -577,7 +577,9 @@ export class ZombiesRuntime {
       if (this.disposed) return
       if (graph.geometry && graph.geometry !== hash) console.warn(`Dead Ink: navigation graph was baked for geometry ${graph.geometry}, map is ${hash}. Rebake with scripts/build-navgraph.ts.`)
       this.graph = graph
-      this.director = new ZombieDirector({ scene: this.scene, world: this.player.world, doors: doors.filter(door => !door.userData.missionLocked), graph, emit: event => this.emit(event),
+      // Zombies leave ladders alone: a climb of theirs that passes through one of these is refused.
+      const ladders = ladderBoxes(this.player.actions.ladders)
+      this.director = new ZombieDirector({ ladders, scene: this.scene, world: this.player.world, doors: doors.filter(door => !door.userData.missionLocked), graph, emit: event => this.emit(event),
         damagePlayer: (id, amount, source, knock) => {
           const n = Math.round(amount * DIFFICULTY[this.difficulty].damage * earlyHitScale(this.rounds.round))
           // Targets are p1 for the host, p2 to p4 for guests 1 to 3.

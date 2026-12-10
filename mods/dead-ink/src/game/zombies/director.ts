@@ -274,6 +274,8 @@ type Climb = { points: THREE.Vector3[]; index: number; key: string; travelled: n
 export type ZombieTarget = { id: string; feet: THREE.Vector3; alive: boolean; air?: boolean; lag?: number }
 
 export type ZombieContext = {
+  /** The map's ladders, as boxes around each: a climb that passes through one is a ladder, and zombies leave those alone. */
+  ladders?: THREE.Box3[]
   scene: THREE.Scene
   world: CollisionWorld
   doors: THREE.Group[]
@@ -302,6 +304,13 @@ const scratch = { q: new THREE.Quaternion(), p: new THREE.Quaternion(), d: new T
 
 const SIDESTEP = [0.45, 0.9, 1.35], SIDESTEP_CROWD = [...SIDESTEP, ...CROWD.orbit]
 const doorFrom = new THREE.Vector3(), doorTo = new THREE.Vector3()
+/** Solo Hub: each of a map's ladders as a box with a little room round it, for ZombieContext.ladders. */
+export const ladderBoxes = (ladders: readonly THREE.Object3D[]) =>
+  ladders.map(ladder => new THREE.Box3().setFromObject(ladder).expandByVector(new THREE.Vector3(0.8, 0.4, 0.8)))
+/** Seconds one zombie beats on a shut door before it opens, and how long they may leave it before it starts over. */
+export const DOOR_HOLD = 5, DOOR_REST = 1.5
+/** The same with a crowd on it: each extra zombie (up to four) takes a share off. */
+export const doorHold = (zombies: number) => DOOR_HOLD / (1 + 0.25 * (Math.min(4, Math.max(1, zombies)) - 1))
 const reachSpot = new THREE.Vector3(), reachFrom = new THREE.Vector3(), NO_ONE = new THREE.Object3D()
 
 /**
@@ -340,6 +349,10 @@ export class ZombieDirector {
   private time = 0
   /** Fine route plans, for the rare zombie the flow field cannot step along (a narrow gate, a doorway edge). */
   private plans = new Map<Zombie, Generator<void, THREE.Vector3[]>>()
+  /** Solo Hub: the shut doors zombies are beating on (doorGives), whose steps are being taken, and whether a door held them. */
+  private bashes = new Map<THREE.Group, { start: number; last: number; thump: number; hands: Set<Zombie> }>()
+  private walker: Zombie | null = null
+  private doorHeld = false
   /** Each door's opening, hinge to latch at its floor, for pushDoors. */
   private openings = new Map<THREE.Group, { a: THREE.Vector3; b: THREE.Vector3; centre: THREE.Vector3; reach: number }>()
   /** Whether a body at `from` may be put on graph spot `spot` (see spotInReach). */
@@ -360,6 +373,7 @@ export class ZombieDirector {
 
   constructor(private context: ZombieContext) {
     this.navigation = new EnemyNavigation(context.world, context.doors, context.emit)
+    this.navigation.doorGate = door => this.doorGives(this.walker, door)
     this.gore = new InkGore(context.scene)
     this.gas = new GasClouds(context.scene)
     this.brutes = new Brutes(context.scene, {
@@ -886,6 +900,10 @@ export class ZombieDirector {
    */
   private startClimb(zombie: Zombie, from: number, to: number, points: THREE.Vector3[], key = from < to ? `${from}:${to}` : `${to}:${from}`) {
     if (zombie.brute && points.some(p => Math.abs(p.y - zombie.position.y) > 1.2)) return false
+    // Solo Hub: zombies do not climb ladders. They still vault ledges and low walls; up a ladder you are out of their reach.
+    // One that finds itself up top (it came in there) may still come down.
+    const down = points.length > 0 && points[points.length - 1].y < zombie.position.y - 1
+    if (!down && this.context.ladders?.some(ladder => points.some(point => ladder.containsPoint(point)))) return false
     if (this.zombies.some(z => z !== zombie && z.state === 'chase' && z.climb?.key === key && z.climb.travelled < 0.9)) return false
     const path = [zombie.position.clone()]
     for (const point of points) {
@@ -1093,6 +1111,12 @@ export class ZombieDirector {
 
   /** Straight at the target when the way is clear and close; otherwise downhill on the flow field. */
   private chase(zombie: Zombie, goal: THREE.Vector3, flat: number, dt: number) {
+    // Whose steps these are, for the doors in the way (doorGives). Anything else that steps opens doors as before.
+    this.walker = zombie; this.doorHeld = false
+    try { return this.chaseStep(zombie, goal, flat, dt) } finally { this.walker = null }
+  }
+
+  private chaseStep(zombie: Zombie, goal: THREE.Vector3, flat: number, dt: number) {
     const graph = this.context.graph
     let waypoint: THREE.Vector3 | undefined
     let stopShort = 0
@@ -1182,6 +1206,13 @@ export class ZombieDirector {
       return false
     }
     zombie.crowded = 0
+    if (!next && this.doorHeld) {
+      // Solo Hub: stopped by a shut door that still holds. It stands there beating on it: not stuck, and
+      // not the route's fault, so no rerouting and no giving up on the player behind it.
+      zombie.stuck = 0; zombie.edgeFail = 0; zombie.unreachable = 0; zombie.noProgress = 0
+      if (zombie.swing <= 0 && zombie.recover <= 0 && zombie.stagger <= 0 && !zombie.crawler) { zombie.swing = attackOf(zombie).swing; zombie.swingLanded = false }
+      return false
+    }
     if (!next) {
       zombie.stuck += dt
       // Only the step itself failing counts against the link; a neighbour in the way is not its fault.
@@ -1230,6 +1261,26 @@ export class ZombieDirector {
    * doorway the player has shut since; a zombie about to walk through one opens it, with the door's
    * sound, and carries on as it would through an open one. Sealed exits are not in the director's list.
    */
+  /**
+   * Solo Hub: a shut door holds. Zombies have to beat on it for DOOR_HOLD seconds before it gives; more of
+   * them on it are quicker, the Brute walks straight through, and a door they leave alone starts over.
+   * False while the door still holds against this zombie.
+   */
+  private doorGives(zombie: Zombie | null, door: THREE.Group) {
+    if (!zombie || zombie.brute) { this.bashes.delete(door); return true }
+    let bash = this.bashes.get(door)
+    if (!bash || this.time - bash.last > DOOR_REST) this.bashes.set(door, bash = { start: this.time, last: this.time, thump: 0, hands: new Set() })
+    bash.last = this.time
+    bash.hands.add(zombie)
+    if (this.time - bash.start >= doorHold(bash.hands.size)) { this.bashes.delete(door); return true }
+    this.doorHeld = true
+    if (this.time - bash.thump > 0.6) {
+      bash.thump = this.time
+      this.context.emit({ kind: 'impact', position: door.getWorldPosition(new THREE.Vector3()).setY(door.position.y + 1.1), radius: 14 })
+    }
+    return false
+  }
+
   private pushDoors(zombie: Zombie, toward: THREE.Vector3) {
     const p = zombie.position
     const dx = toward.x - p.x, dz = toward.z - p.z, length = Math.hypot(dx, dz)
@@ -1250,6 +1301,7 @@ export class ZombieDirector {
       doorFrom.set(p.x - dx / length * 0.3, p.y, p.z - dz / length * 0.3)
       doorTo.set(p.x + dx / length * 1.3, p.y, p.z + dz / length * 1.3)
       if (!crossesFlat(doorFrom, doorTo, opening.a, opening.b)) continue
+      if (!this.doorGives(zombie, door)) continue
       setDoorOpen(door, true)
       this.context.emit({ kind: 'door', position: c.clone(), radius: 8 })
     }
@@ -1829,6 +1881,7 @@ export class ZombieDirector {
   /** Back to an empty field: every actor to the pool, and the graph whole again (before any gate shuts). */
   clear() {
     this.plans.clear()
+    this.bashes.clear()
     this.restoreLinks(true)
     this.flyers.clear()
     for (const zombie of this.zombies) { zombie.state = 'idle'; zombie.actor.root.visible = false; zombie.window = null }

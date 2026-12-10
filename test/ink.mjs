@@ -41,6 +41,12 @@ try {
 
   let now = await read();
   check(now.crouch === 0 && !now.crouched && !now.state.cr && !now.state.ln, "standing: no crouch, no lean, nothing sent about either");
+  const rules = await ink.evaluate(() => {
+    const d = window.__deadInk.mission.director, c = d.context;
+    return { ladders: c.ladders?.length ?? 0, onMap: window.__deadInk.player.actions.ladders.length, gate: typeof d.navigation.doorGate, doors: c.doors.length };
+  });
+  check(rules.ladders >= 2 && rules.ladders === rules.onMap, `the zombies are told where the map's ladders are, to leave them alone (${rules.ladders} of ${rules.onMap})`);
+  check(rules.gate === "function" && rules.doors > 10, `and shut doors hold against them (${rules.doors} doors)`);
   check(now.state.fit === "red-dot:0.4", `teammates are told the pistol's parts, and only the ones its level has opened (${now.state.fit})`);
 
   await ink.keyboard.down("KeyC");

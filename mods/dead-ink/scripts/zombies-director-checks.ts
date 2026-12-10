@@ -5,8 +5,8 @@ import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js'
 import { CollisionWorld } from '../src/player/collision'
 import { createCompound } from '../src/world/compound'
 import { createMissionWorld, prepareCompound } from '../src/game/world'
-import { setDoorOpen } from '../src/world/doors'
-import { ATTACK, CORPSE, CRAWL, RISE, ZombieDirector, type ZombieTarget } from '../src/game/zombies/director'
+import { setDoorOpen, updateDoors } from '../src/world/doors'
+import { ATTACK, CORPSE, CRAWL, DOOR_HOLD, RISE, ZombieDirector, doorHold, ladderBoxes, type ZombieTarget } from '../src/game/zombies/director'
 import { GAS, blotShare } from '../src/game/zombies/gas'
 import { GORE } from '../src/game/zombies/gore'
 import { BOSS, PLAYER_HEALTH, ZOMBIE_DAMAGE_SCALE } from '../src/game/zombies/rules'
@@ -336,6 +336,60 @@ const run = (seconds: number, targets: ZombieTarget[], fps = 60) => {
   assert(Math.abs(down.position.y - ground.feet.y) < 1.3 && Math.hypot(down.position.x - ground.feet.x, down.position.z - ground.feet.z) <= ATTACK.range + 0.2,
     `a zombie on the tower climbs down to a player below (${t} s)`)
   director.clear()
+
+  // Solo Hub's rule, when the game hands the director its ladders: zombies leave ladders alone. A player on the
+  // observation tower is out of reach (the zombie stays on the ground), and ledges are still vaulted.
+  const context = (director as unknown as { context: { ladders?: THREE.Box3[] } }).context
+  const rungs: THREE.Object3D[] = []
+  scene.traverse(o => { if (o.userData.kind === 'ladder') rungs.push(o) })
+  assert(rungs.length >= 2, `the compound has its ladders (${rungs.length})`)
+  context.ladders = ladderBoxes(rungs)
+  const above: ZombieTarget = { id: 'p1', feet: graph.point(graph.nearest(v(-50.4, 6.8, 16.5))), alive: true }
+  const grounded = director.spawn(graph.point(graph.nearest(v(-44, 0, 27), 6)), 5000, 'run', 0)!
+  let highest = grounded.position.y, climbs = false
+  for (let s2 = 0; s2 < 25; s2 += 0.25) { run(0.25, [above]); highest = Math.max(highest, grounded.position.y); climbs ||= !!grounded.climb }
+  assert(!climbs && highest < 1.5, `with ladders off limits a zombie never leaves the ground for the tower (highest ${highest.toFixed(1)} m)`)
+  director.clear()
+  const tank: ZombieTarget = { id: 'p1', feet: graph.point(graph.nearest(v(10.9, 12.6, -31))), alive: true }
+  const underTank = director.spawn(graph.point(graph.nearest(v(20, 0, -24), 6)), 5000, 'run', 0)!
+  highest = underTank.position.y
+  for (let s2 = 0; s2 < 30; s2 += 0.25) { run(0.25, [tank]); highest = Math.max(highest, underTank.position.y) }
+  assert(highest < 1.5, `nor for the water tower (highest ${highest.toFixed(1)} m)`)
+  director.clear()
+  reach('the long warehouse, ladders off limits', v(25.5, 0.7, -6), v(25.5, 0, 7), 30)
+  context.ladders = undefined
+
+  // Solo Hub's other rule: a shut door holds. A zombie beats on it for DOOR_HOLD seconds before it opens (it used
+  // to open the moment one walked up), a crowd is quicker, nobody gives up or wanders off, and all get in.
+  const warehouseDoor = doors.find(d => { const p = d.getWorldPosition(v()); return Math.abs(p.x - 25.5) < 0.5 && Math.abs(p.z + 0.2) < 0.5 })!
+  assert(warehouseDoor, 'the long warehouse has its door')
+  const breakIn = (count: number, shut: boolean) => {
+    setDoorOpen(warehouseDoor, !shut, true); scene.updateMatrixWorld(true); world.refresh()
+    const player: ZombieTarget = { id: 'p1', feet: graph.point(graph.nearest(v(25.5, 0.7, -6))), alive: true }
+    const crowd = Array.from({ length: count }, (_, i) => director.spawn(graph.point(graph.nearest(v(25.5 + i * 0.9, 0, 7), 6)), 5000, 'run', 0)!)
+    sounds.length = 0
+    let t = 0, first = -1, opened = -1, strayed = false
+    const inside = () => crowd.filter(z => Math.hypot(z.position.x - player.feet.x, z.position.z - player.feet.z) <= ATTACK.range + 0.6).length
+    while (t < 30 && inside() < count) {
+      updateDoors(doors, 1 / 60); scene.updateMatrixWorld(true); world.refresh()
+      director.update(1 / 60, [player]); t += 1 / 60
+      if (first < 0 && sounds.some(e => e.kind === 'impact')) first = t
+      if (opened < 0 && warehouseDoor.userData.open) opened = t
+      strayed ||= crowd.some(z => z.stranded)
+    }
+    assert.equal(inside(), count, `${count} at the ${shut ? 'shut' : 'open'} door: all of them get in (${inside()} in ${t.toFixed(1)} s)`)
+    assert(!strayed, `${count} at the ${shut ? 'shut' : 'open'} door: none gives up on the player`)
+    director.clear()
+    return { t, held: opened - first, thumps: sounds.filter(e => e.kind === 'impact').length }
+  }
+  const openDoor = breakIn(1, false), lone = breakIn(1, true), pack = breakIn(4, true)
+  assert.equal(openDoor.thumps, 0, 'an open door is just walked through')
+  assert(lone.held > DOOR_HOLD - 0.4 && lone.held < DOOR_HOLD + 1, `a shut door holds one zombie about ${DOOR_HOLD} s (${lone.held.toFixed(1)} s)`)
+  assert(lone.t > openDoor.t + DOOR_HOLD - 1, `which is that much later than through an open door (${lone.t.toFixed(1)} s against ${openDoor.t.toFixed(1)} s)`)
+  assert(lone.thumps >= 3, `and it can be heard beating on it (${lone.thumps} thumps)`)
+  assert(pack.held > doorHold(4) - 0.4 && pack.held < lone.held - 1, `four on the door are quicker, but still held (${pack.held.toFixed(1)} s)`)
+  setDoorOpen(warehouseDoor, true, true); scene.updateMatrixWorld(true); world.refresh()
+  console.log(`  doors: open ${openDoor.t.toFixed(1)} s, shut ${lone.t.toFixed(1)} s (held ${lone.held.toFixed(1)} s), four zombies held ${pack.held.toFixed(1)} s`)
   // Shot off the ladder: the body drops to the ground, not left hanging in the air.
   const climber = director.spawn(ground.feet.clone(), 5000, 'run', 0)!
   const top: ZombieTarget = { id: 'p1', feet: deck.clone(), alive: true }

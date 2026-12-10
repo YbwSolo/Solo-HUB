@@ -87,6 +87,8 @@ export class EnemyNavigation {
   private operable: boolean[] = []
   private doorRevision = 0
   readonly cellSize = 0.8
+  /** Solo Hub: asked before a shut door in the way is opened; false leaves it shut (zombies have to break in). */
+  doorGate: ((door: THREE.Group) => boolean) | null = null
   constructor(private world: CollisionWorld, private doors: THREE.Group[], private emit: EmitSound) {
     this.doorPositions = doors.map(door => ({ door, position: door.getWorldPosition(new THREE.Vector3()) }))
   }
@@ -233,6 +235,7 @@ export class EnemyNavigation {
       const bx = closest.x - entry.position.x, bz = closest.z - entry.position.z
       if (bx * bx + bz * bz > 0.85 * 0.85) continue
       if (!entry.door.userData.open) {
+        if (this.doorGate && !this.doorGate(entry.door)) continue
         setDoorOpen(entry.door, true)
         this.emit({ kind: 'door', position: entry.position.clone(), radius: 4 })
       }
