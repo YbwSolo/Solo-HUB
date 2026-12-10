@@ -697,6 +697,56 @@ const run = (seconds: number, targets: ZombieTarget[], fps = 60) => {
   console.log('  gore: crawlers, the Blot, gas, head pops, torn arms, gibs and clean reuse checked')
 }
 
+// ---- 5j2. The Skitter: a whole zombie on all fours, quicker than a sprinter, the same on a guest ---------
+{
+  const guest = new ZombieDirector({ scene: new THREE.Scene(), world, doors, graph, emit: () => {}, damagePlayer: () => {} })
+  await guest.init(24)
+  const hurt: number[] = []
+  const context = (director as unknown as { context: { damagePlayer: (id: string, amount: number) => void } }).context
+  const damagePlayer = context.damagePlayer
+  context.damagePlayer = (_id, amount) => hurt.push(amount)
+  const player: ZombieTarget = { id: 'p1', feet: v(-30, 0, -8), alive: true }
+  player.feet.y = world.floor(player.feet.clone().setY(0.6), 1, 1.5, 0.28)
+  const from = v(-30, 0, -38)
+  const race = (skitter: boolean) => {
+    const z = director.spawn(from, 5000, 'sprint', 0, false, false, false, skitter)!
+    assert(z && z.skitter === skitter, `${skitter ? 'a Skitter' : 'a sprinter'} spawns`)
+    const twin = guest.zombies[director.zombies.indexOf(z)]
+    let t = 0, highest = 0, twinHighest = 0, leapt = false, swung = false, calm = 0
+    const head = (zombie: typeof z) => zombie.actor.rig.bones.head.getWorldPosition(v()).y - zombie.position.y
+    while (t < 12 && Math.hypot(z.position.x - player.feet.x, z.position.z - player.feet.z) > 1.6) {
+      director.update(1 / 60, [player]); guest.puppet(1 / 60, director.snapshot(), player.feet); t += 1 / 60
+      // Running, not in the air: a leap lifts it, and it takes a moment to drop back.
+      calm = z.leap > 0 ? 0 : calm + 1 / 60
+      if (t > 0.6 && calm > 0.5) { highest = Math.max(highest, head(z)); twinHighest = Math.max(twinHighest, head(twin)) }
+      leapt ||= z.leap > 0
+    }
+    for (let i = 0; i < 150; i++) { director.update(1 / 60, [player]); guest.puppet(1 / 60, director.snapshot(), player.feet); swung ||= z.swing > 0 }
+    return { z, twin, t, highest, twinHighest, leapt, swung }
+  }
+  const sprinter = race(false)
+  director.clear(); hurt.length = 0
+  for (let i = 0; i < 5; i++) guest.puppet(1 / 60, director.snapshot())
+  const skitter = race(true)
+  assert(skitter.t < sprinter.t - 0.2, `a Skitter gets there before a sprinter would (${skitter.t.toFixed(1)} s against ${sprinter.t.toFixed(1)} s)`)
+  assert(skitter.highest < 0.75 && sprinter.highest > 1.1, `and it runs down on all fours: its neck never higher than ${skitter.highest.toFixed(2)} m (a sprinter's ${sprinter.highest.toFixed(2)} m)`)
+  assert(skitter.leapt, 'it springs the last few metres')
+  assert(skitter.swung && hurt.length > 0, `and claws when it arrives (${hurt.length} hits)`)
+  assert(skitter.twin.skitter && skitter.twin.state === 'chase' && skitter.twinHighest < 0.8, `a guest sees a Skitter too, down low (${skitter.twinHighest.toFixed(2)} m)`)
+  assert(skitter.twin.crawled > 5, `with its limbs running (${skitter.twin.crawled.toFixed(1)} m of strides)`)
+  // A blast that would take a walker's legs leaves it a Skitter (it is already down there).
+  for (let i = 0; i < 40 && skitter.z.state === 'chase'; i++) director.blast(skitter.z.position.clone().setY(skitter.z.position.y + 0.3), 0.6, 20)
+  assert(!skitter.z.crawler, 'explosives never make a legless crawler of one')
+  ;(director as unknown as { kill(zombie: typeof skitter.z): void }).kill(skitter.z)
+  for (let i = 0; i < 60; i++) { director.update(1 / 60, [player]); guest.puppet(1 / 60, director.snapshot(), player.feet) }
+  const flat = skitter.z.actor.rig.bones.head.getWorldPosition(v()).y - skitter.z.position.y
+  assert(skitter.z.state === 'dead' && skitter.twin.state === 'dead' && flat < 0.45, `killed, it drops flat, on the guest as well (head ${flat.toFixed(2)} m up)`)
+  context.damagePlayer = damagePlayer
+  director.clear()
+  guest.dispose()
+  console.log(`  skitter: ${skitter.t.toFixed(1)} s over 30 m (sprinter ${sprinter.t.toFixed(1)} s), head at most ${skitter.highest.toFixed(2)} m`)
+}
+
 // ---- 5k. Co-op: the guest's puppets follow the host's zombies -----------------------------------------
 {
   const guestScene = new THREE.Scene()

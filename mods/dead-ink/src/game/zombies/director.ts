@@ -13,6 +13,7 @@ import { setDoorOpen } from '../../world/doors'
 import { BOSS, PLAYER_HEALTH } from './rules'
 import { InkGore, restoreParts, setPartLost } from './gore'
 import { BLOT, GasClouds, bloatCentre, bloatDripPoint, setBloat } from './gas'
+import { addHorror, setHorror } from './horror'
 import { WINDOW } from './windows'
 import { Brutes, bruteSpeed, type BruteState } from './brute'
 import { Inkwings } from './flyers'
@@ -82,6 +83,18 @@ export const CRAWL = {
    * legs takes an arm instead, so explosives in the late rounds never turn the crowd into a crawl.
    */
   most: 4,
+} as const
+/**
+ * A Skitter (the Crawl round's creature, our own): a whole zombie down on all fours, belly to the ground,
+ * elbows and knees up like a spider's. Quicker than a sprinter, and it springs the last few metres: within
+ * `leap.from` and beyond `leap.to` of its prey it leaps for `leap.seconds` at `leap.boost` times its speed,
+ * then not again for `leap.wait`. `pitch` is how far the body lies forward from upright, `height` how high
+ * the hips ride, `stride` the metres to one full cycle of its limbs (opposite hand and foot together).
+ */
+export const SKITTER = {
+  speed: 6.8, pitch: 1.62, height: 0.47, stride: 1.5,
+  leap: { from: 5.5, to: 2.2, seconds: 0.42, boost: 1.6, wait: 2.6 },
+  attack: { range: 1.3, windup: 0.22, reach: 1.7, swing: 0.5, recover: 0.4 },
 } as const
 /**
  * Gore odds, our own and tuned by play. A blast that does not kill takes the legs (a crawler) or an arm;
@@ -171,6 +184,10 @@ export type Zombie = {
   flinchSide: number
   /** Legs gone: it drags itself on its arms. Seconds left of falling onto its front, and metres crawled (its arm cycle). */
   crawler: boolean
+  /** A Skitter (SKITTER): on all fours for its whole life. `leap` is what is left of a spring, `leapWait` until the next. */
+  skitter: boolean
+  leap: number
+  leapWait: number
   crawlFall: number
   crawled: number
   /** The crawl pose as shown, eased: body pitch forward from upright (radians) and hip height (metres). */
@@ -238,6 +255,8 @@ type WindowJob = {
 }
 /** Snapshot flag bits for a zombie tearing at a window, or climbing through one; the window's index + 1 above them. */
 const WINDOW_FLAG = { tear: 512, vault: 1024, shift: 11 } as const
+/** In a zombie's row for the guests: it is a Skitter. */
+const SKITTER_FLAG = 256
 /** Where in its tear cycle the plank comes away (the yank). */
 const TEAR_YANK = 0.62
 /** Hips above the feet in a zombie's hunched stance, for the climb through. */
@@ -399,6 +418,7 @@ export class ZombieDirector {
       actor.root.name = `Zombie ${i + 1}`
       actor.root.visible = false
       addEyes(actor)
+      addHorror(actor, i)
       this.context.scene.add(actor.root)
       this.zombies.push({
         id: `zombie-${i + 1}`, actor, position: new THREE.Vector3(), yaw: 0, moving: false, health: 0, maxHealth: 0, gait: 'walk',
@@ -406,7 +426,7 @@ export class ZombieDirector {
         recover: 0, stagger: 0, deadFor: 0, stranded: false, footstep: 0, route: [], routeTimer: 0, routeNode: -1, routeFrom: -1, blocked: -1, avoidTimer: 0, edgeFail: 0, probeFail: -1, probeFails: 0, bestDistance: Infinity, noProgress: 0, perchTimer: 0,
         rise: 0, crowded: 0, climb: null, voice: 0, carriage: randomCarriage('walk'), flinch: 0, flinchBack: 0, flinchSide: 0,
         boss: false, brute: null, direct: false, directTimer: 0, sideBias: 0, sideTimer: 0,
-        crawler: false, crawlFall: 0, crawled: 0, pitch: 0, lift: 0.82, blot: false, drip: 0, lost: { head: false, L: false, R: false }, gibbed: false,
+        crawler: false, skitter: false, leap: 0, leapWait: 0, crawlFall: 0, crawled: 0, pitch: 0, lift: 0.82, blot: false, drip: 0, lost: { head: false, L: false, R: false }, gibbed: false,
         window: null,
       })
     }
@@ -420,18 +440,18 @@ export class ZombieDirector {
    * Revive a pooled actor at `position`, climbing out of the ground when `rise` is set. Null when the
    * pool is exhausted or there is no floor there.
    */
-  spawn(position: THREE.Vector3, health: number, gait: ZombieGait, facing = 0, rise = false, boss = false, blot = false): Zombie | null {
+  spawn(position: THREE.Vector3, health: number, gait: ZombieGait, facing = 0, rise = false, boss = false, blot = false, skitter = false): Zombie | null {
     const zombie = this.zombies.find(z => z.state === 'idle')
     if (!zombie) return null
     const floor = this.navigation.floor(position)
     if (!floor) return null
-    this.wake(zombie, floor, health, gait, facing, rise, boss, blot)
+    this.wake(zombie, floor, health, gait, facing, rise, boss, blot, skitter)
     if (rise) this.context.onRise?.(zombie.position.clone())
     return zombie
   }
 
   /** Bring a pooled body into play at `at`, whole and fresh (spawn, and co-op puppets on the guest). */
-  private wake(zombie: Zombie, at: THREE.Vector3, health: number, gait: ZombieGait, facing: number, rise: boolean, boss: boolean, blot: boolean) {
+  private wake(zombie: Zombie, at: THREE.Vector3, health: number, gait: ZombieGait, facing: number, rise: boolean, boss: boolean, blot: boolean, skitter = false) {
     zombie.position.copy(at)
     zombie.yaw = facing
     zombie.slow = 1
@@ -451,6 +471,7 @@ export class ZombieDirector {
     zombie.direct = false; zombie.directTimer = 0; zombie.sideBias = 0; zombie.sideTimer = 0
     // Whole again, whatever happened to this body last time.
     zombie.crawler = false; zombie.crawlFall = 0; zombie.crawled = 0; zombie.pitch = 0; zombie.lift = 0.82
+    zombie.skitter = skitter && !boss && !blot; zombie.leap = 0; zombie.leapWait = 1 + Math.random()
     zombie.lost.head = zombie.lost.L = zombie.lost.R = false; zombie.gibbed = false
     zombie.blot = blot && !boss; zombie.drip = 0.5
     zombie.window = null
@@ -463,6 +484,7 @@ export class ZombieDirector {
     const { actor } = zombie
     actor.root.scale.setScalar(boss ? BOSS.scale : 1)
     restoreParts(actor)
+    setHorror(actor, !boss)
     setBloat(actor, zombie.blot)
     // The Brute's build and state (after restoreParts, which sets its bones back to size).
     this.brutes.wake(zombie, boss)
@@ -515,9 +537,10 @@ export class ZombieDirector {
         zombie.deadFor += dt
         // A crawler has no death clip: it slumps flat where it lies.
         if (zombie.crawler) this.crawlPose(zombie, dt, 'dead')
+        else if (zombie.skitter) this.skitterPose(zombie, dt, 'dead')
         else zombie.actor.update(dt, 'dead', false)
         const sinking = zombie.deadFor - CORPSE.lie
-        if (sinking > 0) zombie.actor.root.position.y = (zombie.crawler ? zombie.actor.root.position.y : zombie.position.y) - CORPSE.depth * Math.min(1, sinking / CORPSE.sink)
+        if (sinking > 0) zombie.actor.root.position.y = (lowOf(zombie) ? zombie.actor.root.position.y : zombie.position.y) - CORPSE.depth * Math.min(1, sinking / CORPSE.sink)
         if (sinking >= CORPSE.sink) { zombie.state = 'idle'; zombie.actor.root.visible = false }
         continue
       }
@@ -528,10 +551,10 @@ export class ZombieDirector {
       zombie.voice -= dt
       if (zombie.voice <= 0) {
         // Groans carry; sprinters scream, and more often.
-        const sprint = zombie.gait === 'sprint' && !zombie.boss && !zombie.crawler && !zombie.blot
-        zombie.voice = sprint ? 2.5 + Math.random() * 3 : 3.5 + Math.random() * 5
-        this.context.emit({ kind: zombie.boss ? 'boss-growl' : zombie.blot ? 'blot-gurgle' : sprint ? 'zombie-scream' : 'zombie-groan',
-          position: zombie.position.clone().setY(zombie.position.y + (zombie.crawler ? 0.4 : 1.6)), radius: zombie.boss ? 70 : 32 })
+        const sprint = zombie.gait === 'sprint' && !zombie.boss && !zombie.crawler && !zombie.blot && !zombie.skitter
+        zombie.voice = zombie.skitter ? 1.4 + Math.random() * 2.2 : sprint ? 2.5 + Math.random() * 3 : 3.5 + Math.random() * 5
+        this.context.emit({ kind: zombie.boss ? 'boss-growl' : zombie.blot ? 'blot-gurgle' : zombie.skitter ? 'skitter-hiss' : sprint ? 'zombie-scream' : 'zombie-groan',
+          position: zombie.position.clone().setY(zombie.position.y + (lowOf(zombie) ? 0.4 : 1.6)), radius: zombie.boss ? 70 : 32 })
       }
       if (zombie.blot && (zombie.drip -= dt) <= 0) {
         // Ink dripping off the belly leaves a trail of spots behind it.
@@ -552,7 +575,7 @@ export class ZombieDirector {
         // A player up on a desk or a crate, with the chairs or the edge keeping this one from getting
         // closer: it claws up at them from where it stands, as Call of Duty's zombies do.
         const up = target.feet.y - zombie.position.y
-        const extra = up > 0.4 && up < 1.5 && !zombie.moving && !zombie.crawler ? REACH_UP : 0
+        const extra = up > 0.4 && up < 1.5 && !zombie.moving && !lowOf(zombie) ? REACH_UP : 0
         if (zombie.swing > 0) {
           zombie.swing -= dt
           this.face(zombie, target.feet, dt, zombie.boss ? 5 : 10)
@@ -562,7 +585,7 @@ export class ZombieDirector {
             const now = Math.hypot(target.feet.x - zombie.position.x, target.feet.z - zombie.position.z)
             // Only if nothing solid stands between them: no swipes through walls or windows.
             if (target.alive && now <= attack.reach + extra && Math.abs(target.feet.y - zombie.position.y) < 1.5 && this.canTouch(zombie, target.feet))
-              this.context.damagePlayer(target.id, attack.damage, zombie.position.clone().add(new THREE.Vector3(0, zombie.crawler ? 0.4 : 1.3, 0)))
+              this.context.damagePlayer(target.id, attack.damage, zombie.position.clone().add(new THREE.Vector3(0, lowOf(zombie) ? 0.4 : 1.3, 0)))
             this.context.emit({ kind: 'zombie-swipe', position: zombie.position.clone(), radius: 10 })
           }
           if (zombie.swing <= 0) zombie.recover = attack.recover
@@ -574,6 +597,11 @@ export class ZombieDirector {
           // standing there. Out of reach, so it cannot land, and quiet, or a crowd would never stop snarling.
           zombie.swing = attack.swing; zombie.swingLanded = false; zombie.crowded = 0
         } else if (zombie.stagger <= 0) {
+          // A Skitter springs the last few metres, if it can see where it is going.
+          if (zombie.skitter && (zombie.leapWait -= dt) <= 0 && zombie.leap <= 0 && level && flat < SKITTER.leap.from && flat > SKITTER.leap.to && this.canTouch(zombie, target.feet)) {
+            zombie.leap = SKITTER.leap.seconds; zombie.leapWait = SKITTER.leap.wait * (0.8 + 0.4 * this.random())
+            this.context.emit({ kind: 'zombie-scream', position: zombie.position.clone().setY(zombie.position.y + 0.4), radius: 30 })
+          }
           moving = this.chase(zombie, target.feet, flat, dt)
         }
         zombie.unreachable = moving || flat < 3 ? 0 : zombie.unreachable + dt
@@ -598,6 +626,14 @@ export class ZombieDirector {
         this.crawlPose(zombie, dt, 'crawl', target?.feet)
         continue
       }
+      if (zombie.skitter) {
+        // The clips keep the actor's bookkeeping going; the Skitter's own pose owns every bone that shows.
+        zombie.leap = Math.max(0, zombie.leap - dt)
+        zombie.actor.update(dt, 'patrol', false, undefined, 0)
+        zombie.actor.gun.visible = false
+        this.skitterPose(zombie, dt, 'run', target?.feet)
+        continue
+      }
       zombie.actor.root.position.copy(zombie.position)
       // A limp rocks the whole body in step with the walk.
       const roll = moving ? zombie.carriage.limp * Math.sin(this.time * 5.2 + zombie.carriage.phase) : 0
@@ -619,7 +655,7 @@ export class ZombieDirector {
       if (z.state === 'idle') return
       if (this.flyers.owns(z)) { rows.push(this.flyers.row(z, i)); return }
       const flags = (z.crawler ? 1 : 0) | (z.blot ? 2 : 0) | (z.boss ? 4 : 0) | (z.lost.head ? 8 : 0) | (z.lost.L ? 16 : 0) | (z.lost.R ? 32 : 0)
-        | (z.gibbed ? 64 : 0) | (z.climb ? 128 : 0) | windowFlags(z) | this.brutes.flags(z)
+        | (z.gibbed ? 64 : 0) | (z.climb ? 128 : 0) | (z.skitter ? SKITTER_FLAG : 0) | windowFlags(z) | this.brutes.flags(z)
       // Climbing out of the ground is posed from where it stands, so the guest needs that spot, not the body's.
       const p = z.climb ? z.actor.root.position : z.position
       const row: ZombieSnap = [i, z.state === 'dead' ? 2 : 1, round2(p.x), round2(p.y), round2(p.z), round2(z.yaw), GAITS.indexOf(z.gait),
@@ -652,12 +688,12 @@ export class ZombieDirector {
       const goal = scratch.t.set(x, y, z)
       if (zombie.state === 'idle') {
         if (state !== 1) continue
-        this.wake(zombie, goal, 1, GAITS[gait] ?? 'walk', yaw, rise > 0, !!(flags & 4), !!(flags & 2))
+        this.wake(zombie, goal, 1, GAITS[gait] ?? 'walk', yaw, rise > 0, !!(flags & 4), !!(flags & 2), !!(flags & SKITTER_FLAG))
         zombie.rise = rise
       }
       if (zombie.state === 'chase') {
         const away = scratch.v.set(-Math.sin(zombie.yaw), 0, -Math.cos(zombie.yaw))
-        if (flags & 1 && !zombie.crawler) this.makeCrawler(zombie, away)
+        if (flags & 1 && !lowOf(zombie)) this.makeCrawler(zombie, away)
         if (flags & 16) this.loseArm(zombie, 'L', away)
         if (flags & 32) this.loseArm(zombie, 'R', away)
         if (flags & 64 && !zombie.gibbed) { if (this.melting(zombie)) this.melt(zombie); else this.gib(zombie, away) }
@@ -666,8 +702,13 @@ export class ZombieDirector {
       }
       if (zombie.state === 'dead') { this.lieDead(zombie, dt); continue }
       // Ease toward the host's place; a big jump (a relocated body) snaps.
+      const fromX = zombie.position.x, fromZ = zombie.position.z
       if (zombie.position.distanceToSquared(goal) > 9) zombie.position.copy(goal)
-      else zombie.position.lerp(goal, follow)
+      else {
+        zombie.position.lerp(goal, follow)
+        // A Skitter's limbs run from how far it is seen to move.
+        if (zombie.skitter) zombie.crawled += Math.hypot(zombie.position.x - fromX, zombie.position.z - fromZ)
+      }
       const turn = Math.atan2(Math.sin(yaw - zombie.yaw), Math.cos(yaw - zombie.yaw))
       zombie.yaw += turn * follow
       zombie.gait = GAITS[gait] ?? zombie.gait
@@ -678,10 +719,10 @@ export class ZombieDirector {
       if (swingStarted) this.context.emit({ kind: zombie.boss ? 'boss-growl' : 'zombie-snarl', position: zombie.position.clone().setY(zombie.position.y + 1.6), radius: 14 })
       zombie.voice -= dt
       if (zombie.voice <= 0) {
-        const sprint = zombie.gait === 'sprint' && !zombie.boss && !zombie.crawler && !zombie.blot
-        zombie.voice = sprint ? 2.5 + Math.random() * 3 : 3.5 + Math.random() * 5
-        this.context.emit({ kind: zombie.boss ? 'boss-growl' : zombie.blot ? 'blot-gurgle' : sprint ? 'zombie-scream' : 'zombie-groan',
-          position: zombie.position.clone().setY(zombie.position.y + (zombie.crawler ? 0.4 : 1.6)), radius: zombie.boss ? 70 : 32 })
+        const sprint = zombie.gait === 'sprint' && !zombie.boss && !zombie.crawler && !zombie.blot && !zombie.skitter
+        zombie.voice = zombie.skitter ? 1.4 + Math.random() * 2.2 : sprint ? 2.5 + Math.random() * 3 : 3.5 + Math.random() * 5
+        this.context.emit({ kind: zombie.boss ? 'boss-growl' : zombie.blot ? 'blot-gurgle' : zombie.skitter ? 'skitter-hiss' : sprint ? 'zombie-scream' : 'zombie-groan',
+          position: zombie.position.clone().setY(zombie.position.y + (lowOf(zombie) ? 0.4 : 1.6)), radius: zombie.boss ? 70 : 32 })
       }
       if (flags & (WINDOW_FLAG.tear | WINDOW_FLAG.vault) && this.puppetWindow(zombie, flags, dt)) continue
       if (zombie.window) zombie.window = null
@@ -693,6 +734,14 @@ export class ZombieDirector {
         zombie.actor.update(dt, 'patrol', false, undefined, 0)
         zombie.actor.gun.visible = false
         this.crawlPose(zombie, dt, flags & 128 ? 'climb' : 'crawl', look)
+        continue
+      }
+      if (zombie.skitter && !(flags & 128)) {
+        // Its place comes from the host; the limbs are run here from how far it has been seen to move.
+        zombie.moving = moving === 1
+        zombie.actor.update(dt, 'patrol', false, undefined, 0)
+        zombie.actor.gun.visible = false
+        this.skitterPose(zombie, dt, 'run', look)
         continue
       }
       const walking = moving === 1 || !!(flags & 128)
@@ -715,7 +764,7 @@ export class ZombieDirector {
 
   /** A clear line from the zombie's chest to the target's chest: its claws can reach, no wall between. */
   private canTouch(zombie: Zombie, feet: THREE.Vector3) {
-    const chest = zombie.position.clone().setY(zombie.position.y + (zombie.crawler ? 0.4 : 1.2) * (zombie.boss ? BOSS.scale : 1))
+    const chest = zombie.position.clone().setY(zombie.position.y + (lowOf(zombie) ? 0.4 : 1.2) * (zombie.boss ? BOSS.scale : 1))
     return this.context.world.visible(chest, feet.clone().setY(feet.y + 1.2), zombie.actor.root)
   }
 
@@ -723,9 +772,10 @@ export class ZombieDirector {
   private lieDead(zombie: Zombie, dt: number) {
     zombie.deadFor += dt
     if (zombie.crawler) this.crawlPose(zombie, dt, 'dead')
+    else if (zombie.skitter) this.skitterPose(zombie, dt, 'dead')
     else zombie.actor.update(dt, 'dead', false)
     const sinking = zombie.deadFor - CORPSE.lie
-    if (sinking > 0) zombie.actor.root.position.y = (zombie.crawler ? zombie.actor.root.position.y : zombie.position.y) - CORPSE.depth * Math.min(1, sinking / CORPSE.sink)
+    if (sinking > 0) zombie.actor.root.position.y = (lowOf(zombie) ? zombie.actor.root.position.y : zombie.position.y) - CORPSE.depth * Math.min(1, sinking / CORPSE.sink)
     if (sinking >= CORPSE.sink) { zombie.state = 'idle'; zombie.actor.root.visible = false }
   }
 
@@ -1092,6 +1142,107 @@ export class ZombieDirector {
     }
   }
 
+  /**
+   * A Skitter's whole body, every frame. Belly to the ground and level with it, the back arched, it runs on
+   * hands and feet: elbows and knees up and out like a spider's, opposite hand and foot stepping together,
+   * the spine snaking with each stride, the head cranked back to stare at its prey and cocking in sudden
+   * snaps. It rears to claw, stretches out in a leap, and `dead` drops it flat with its limbs thrown wide.
+   * Posed absolutely (from the rest pose), as a crawler is, so nothing accumulates frame to frame.
+   */
+  private skitterPose(zombie: Zombie, dt: number, mode: 'run' | 'dead', prey?: THREE.Vector3) {
+    const { actor } = zombie, bones = actor.rig.bones, rest = actor.rig.rest, c = zombie.carriage
+    const forward = scratch.f.set(Math.sin(zombie.yaw), 0, Math.cos(zombie.yaw))
+    const left = scratch.s.set(Math.cos(zombie.yaw), 0, -Math.sin(zombie.yaw))
+    const attack = attackOf(zombie), alive = mode === 'run'
+    const swingPhase = alive && zombie.swing > 0 ? 1 - zombie.swing / attack.swing : -1
+    const lunge = swingPhase >= 0 ? Math.sin(Math.PI * Math.min(1, swingPhase / 0.75)) : 0
+    const leap = alive && zombie.leap > 0 ? Math.sin(Math.PI * (1 - zombie.leap / SKITTER.leap.seconds)) : 0
+    const jolt = zombie.flinch > 0 ? Math.sin(Math.PI * zombie.flinch / FLINCH_SECONDS) : 0
+    const cycle = zombie.crawled / SKITTER.stride
+    const running = alive && zombie.moving
+    // Never quite still: a fast tremor, each body on its own beat.
+    const shiver = alive ? Math.sin(this.time * 31 + c.phase * 7) : 0
+    const bob = running ? 0.5 - 0.5 * Math.cos(cycle * Math.PI * 4) : 0
+    const sway = running ? Math.sin(cycle * Math.PI * 2) : 0
+    let pitch = SKITTER.pitch - 0.3 * lunge - 0.45 * leap - 0.15 * jolt
+    let lift = SKITTER.height + 0.035 * bob + 0.3 * leap + 0.05 * lunge + 0.006 * shiver
+    if (!alive) { pitch = Math.PI / 2 - 0.02; lift = 0.09 }
+    // Easing from wherever it was: out of the ground upright, it drops onto all fours.
+    const k = 1 - Math.exp(-dt * (alive ? 11 : 7))
+    zombie.pitch += (pitch - zombie.pitch) * k
+    zombie.lift += (lift - zombie.lift) * k
+    const down = Math.min(1, zombie.pitch / SKITTER.pitch)
+    const hips = scratch.b.copy(zombie.position).addScaledVector(forward, -0.3 * down)
+    hips.y = zombie.position.y + zombie.lift
+    actor.root.rotation.set(zombie.pitch, zombie.yaw + (alive ? 0.12 * sway : 0), alive ? 0.1 * sway : 0, 'YXZ')
+    actor.root.position.copy(hips).sub(scratch.a.copy(rest.hips.pos).applyEuler(actor.root.rotation))
+    bones.hips.position.copy(rest.hips.pos)
+    for (const name of ['hips', 'spine', 'chest', 'neck', 'head'] as const) bones[name].quaternion.copy(rest[name].quat)
+    // The back arched like a cat's, snaking with the stride; it flattens out in a leap.
+    bend(bones.spine, (0.22 - 0.2 * leap) * down, 0.14 * sway, 0)
+    bend(bones.chest, (0.16 - 0.25 * lunge - 0.3 * leap) * down, -0.1 * sway, 0)
+    // The face points at the ground before the neck bends: crank it right back to stare at its prey.
+    let raise = 0.3, turn = 0, cock = 0
+    if (!alive) turn = c.tilt > 0 ? 0.9 : -0.9
+    else {
+      const head = scratch.t.copy(hips).addScaledVector(forward, 0.62 * Math.sin(zombie.pitch)).setY(hips.y + 0.62 * Math.cos(zombie.pitch))
+      let look = 0
+      if (prey) {
+        look = Math.atan2(prey.y + 1.5 - head.y, Math.max(0.3, Math.hypot(prey.x - head.x, prey.z - head.z)))
+        const toward = Math.atan2(prey.x - head.x, prey.z - head.z)
+        turn = THREE.MathUtils.clamp(Math.atan2(Math.sin(toward - zombie.yaw), Math.cos(toward - zombie.yaw)), -0.7, 0.7)
+      }
+      raise = Math.min(1.75, zombie.pitch + look - 0.2 * lunge)
+      // The head cocks over in sudden snaps and holds there, as a bird's does.
+      const beat = Math.sin(this.time * 2.3 + c.phase * 5)
+      cock = (beat > 0.55 ? 0.55 : beat < -0.75 ? -0.45 : 0) + 0.04 * shiver
+    }
+    bend(bones.neck, -raise * 0.45, turn * 0.4, cock * 0.4)
+    bend(bones.head, -raise * 0.55, turn * 0.6, c.tilt * 0.4 + cock * 0.6)
+    actor.root.updateMatrixWorld(true)
+    const ground = zombie.position.y + 0.04
+    // One limb's place in the stride: forward through the air in the first two fifths, then planted and pushing.
+    const stride = (offset: number, back: number, front: number): [number, number] => {
+      if (!running) return [(back + front) / 2 + 0.012 * shiver, 0]
+      const u = ((cycle + offset) % 1 + 1) % 1
+      if (u < 0.4) { const t = u / 0.4, e = t * t * (3 - 2 * t); return [back + (front - back) * e, Math.sin(Math.PI * t) * 0.17] }
+      return [front - (front - back) * (u - 0.4) / 0.6, 0]
+    }
+    const striker: 'L' | 'R' | null = !zombie.lost.R ? 'R' : !zombie.lost.L ? 'L' : null
+    for (const [key, sign, offset] of [['L', 1, 0], ['R', -1, 0.5]] as const) {
+      if (zombie.lost[key]) continue
+      const upper = bones[`upper_arm.${key}`]
+      const shoulder = upper.getWorldPosition(scratch.a)
+      const target = scratch.e.set(shoulder.x, ground, shoulder.z).addScaledVector(left, sign * (alive ? 0.2 : 0.42))
+      let [reach, up] = alive ? stride(offset, -0.08, 0.36) : [0.2, 0]
+      // In a leap both hands go out ahead of it, claws first.
+      reach += (0.55 - reach) * leap; up += (shoulder.y - ground + 0.1 - up) * leap
+      target.addScaledVector(forward, reach).y += up
+      if (key === striker && swingPhase >= 0) {
+        // The swipe: it rears, the arm high over the shoulder, then rakes down across the legs in front.
+        const windup = attack.windup / attack.swing
+        const high = scratch.t.copy(shoulder).addScaledVector(forward, 0.2).setY(shoulder.y + 0.5)
+        if (swingPhase < windup) target.lerp(high, THREE.MathUtils.smoothstep(swingPhase / windup, 0, 1))
+        else {
+          const strike = target.set(shoulder.x, ground + 0.35, shoulder.z).addScaledVector(forward, 0.6)
+          strike.lerpVectors(high, strike, Math.min(1, (swingPhase - windup) / 0.16))
+        }
+      }
+      solveArm(upper, bones[`forearm.${key}`], bones[`hand.${key}`], target, left.clone().multiplyScalar(sign * 0.9).addScaledVector(UP, 0.75).addScaledVector(forward, -0.1), forward)
+    }
+    // Opposite hand and foot together: the left foot steps with the right hand.
+    for (const [key, sign, offset] of [['L', 1, 0.5], ['R', -1, 0]] as const) {
+      const thigh = bones[`thigh.${key}`], shin = bones[`shin.${key}`]
+      const hip = thigh.getWorldPosition(scratch.a)
+      const target = scratch.e.set(hip.x, ground, hip.z).addScaledVector(left, sign * 0.3)
+      let [reach, up] = alive ? stride(offset, -0.24, 0.12) : [-0.62, 0]
+      // And the legs trail out straight behind.
+      reach += (-0.7 - reach) * leap; up += (hip.y - ground - 0.12 - up) * leap
+      target.addScaledVector(forward, reach).y += up
+      solveLeg(thigh, shin, target, left.clone().multiplyScalar(sign * 0.9).addScaledVector(UP, 0.85).addScaledVector(forward, 0.3), 1)
+    }
+  }
+
   private nearest(zombie: Zombie, targets: readonly ZombieTarget[]) {
     let best: ZombieTarget | null = null, bestDistance = Infinity
     for (const target of targets) {
@@ -1184,7 +1335,7 @@ export class ZombieDirector {
     if (!waypoint) return false
     const remaining = Math.hypot(waypoint.x - zombie.position.x, waypoint.z - zombie.position.z)
     if (remaining <= stopShort) return false
-    const turn = this.face(zombie, waypoint, dt, zombie.crawler ? 3.5 : zombie.gait === 'walk' || zombie.blot ? 4 : 7)
+    const turn = this.face(zombie, waypoint, dt, zombie.crawler ? 3.5 : zombie.skitter ? 9 : zombie.gait === 'walk' || zombie.blot ? 4 : 7)
     // The walk and run clips only travel forward: finish a sharp turn before moving.
     if (turn > 0.7) return false
     const step = Math.min(speedOf(zombie) * dt, Math.max(0.01, remaining - stopShort))
@@ -1250,9 +1401,9 @@ export class ZombieDirector {
     zombie.stuck = 0
     const travelled = zombie.position.distanceTo(next)
     zombie.footstep += travelled
-    if (zombie.crawler) zombie.crawled += travelled
+    if (lowOf(zombie)) zombie.crawled += travelled
     zombie.position.copy(next)
-    if (zombie.footstep > (zombie.crawler ? CRAWL.stride / 2 : 0.9)) { zombie.footstep = 0; this.context.emit({ kind: 'enemy-footstep', position: zombie.position.clone(), radius: zombie.crawler ? 4 : 6 }) }
+    if (zombie.footstep > (zombie.crawler ? CRAWL.stride / 2 : zombie.skitter ? 0.45 : 0.9)) { zombie.footstep = 0; this.context.emit({ kind: 'enemy-footstep', position: zombie.position.clone(), radius: zombie.crawler ? 4 : 6 }) }
     return true
   }
 
@@ -1693,12 +1844,13 @@ export class ZombieDirector {
       if (1 - zombie.rise / RISE.seconds < RISE.beats.knee) zombie.position.y = Math.min(zombie.position.y, zombie.actor.root.position.y)
       zombie.rise = 0
     }
-    if (!zombie.crawler) zombie.actor.root.rotation.set(0, zombie.yaw, 0)
+    if (!lowOf(zombie) || zombie.rise > 0) zombie.actor.root.rotation.set(0, zombie.yaw, 0)
     zombie.state = 'dead'
     zombie.deadFor = 0
     zombie.swing = 0
     zombie.route.length = 0
-    if (!zombie.crawler) zombie.actor.update(0, 'dead', false)
+    zombie.leap = 0
+    if (!lowOf(zombie)) zombie.actor.update(0, 'dead', false)
     this.context.emit({ kind: 'enemy-down', position: zombie.position.clone(), radius: 5 })
     if (zombie.blot) {
       // The belly bursts: a pop of ink, a shower of it, and the poison cloud where it fell.
@@ -1742,7 +1894,7 @@ export class ZombieDirector {
         if (roll() < GORE_ODDS.lethalArm) this.loseArm(zombie, roll() < 0.5 ? 'L' : 'R', direction)
         return
       }
-      if (!zombie.crawler && zombie.rise <= 0 && !zombie.climb && !zombie.window && this.crawlers() < CRAWL.most && roll() < GORE_ODDS.blastCrawl) this.makeCrawler(zombie, direction)
+      if (!lowOf(zombie) && zombie.rise <= 0 && !zombie.climb && !zombie.window && this.crawlers() < CRAWL.most && roll() < GORE_ODDS.blastCrawl) this.makeCrawler(zombie, direction)
       else if (roll() < GORE_ODDS.blastArm) this.loseArm(zombie, roll() < 0.5 ? 'L' : 'R', direction)
       return
     }
@@ -1750,7 +1902,7 @@ export class ZombieDirector {
     if (zombie.boss) return
     if (zone === 'arm' && heavy && roll() < (lethal ? Math.max(heavy, GORE_ODDS.lethalArm) : heavy)) this.loseArm(zombie, side, direction)
     const leg = weapon ? GORE_ODDS.leg[weapon] : undefined
-    if (!lethal && zone === 'leg' && leg && !zombie.crawler && zombie.rise <= 0 && !zombie.climb && !zombie.window && this.crawlers() < CRAWL.most && roll() < leg) this.makeCrawler(zombie, direction)
+    if (!lethal && zone === 'leg' && leg && !lowOf(zombie) && zombie.rise <= 0 && !zombie.climb && !zombie.window && this.crawlers() < CRAWL.most && roll() < leg) this.makeCrawler(zombie, direction)
   }
 
   /** Dead Ink weapons: how many are crawling now (see CRAWL.most). */
@@ -2270,12 +2422,15 @@ function reachArms(zombie: Zombie, time = -1) {
 }
 
 /** Swipe numbers for this zombie: the Brute's are slower, longer and heavier; a crawler's shorter. */
+/** Down on the ground, whichever way it got there: a legless crawler or a Skitter. */
+const lowOf = (zombie: Zombie) => zombie.crawler || zombie.skitter
+
 function attackOf(zombie: Zombie) {
-  return zombie.boss ? BOSS.attack : { ...(zombie.crawler ? CRAWL.attack : ATTACK), damage: PLAYER_HEALTH.zombieHit }
+  return zombie.boss ? BOSS.attack : { ...(zombie.crawler ? CRAWL.attack : zombie.skitter ? SKITTER.attack : ATTACK), damage: PLAYER_HEALTH.zombieHit }
 }
 
 function speedOf(zombie: Zombie) {
-  return (zombie.boss ? bruteSpeed(zombie) : zombie.crawler ? CRAWL.speed : zombie.blot ? BLOT.speed : ZOMBIE_SPEED[zombie.gait]) * (zombie.slow ?? 1)
+  return (zombie.boss ? bruteSpeed(zombie) : zombie.crawler ? CRAWL.speed : zombie.skitter ? SKITTER.speed * (zombie.leap > 0 ? SKITTER.leap.boost : 1) : zombie.blot ? BLOT.speed : ZOMBIE_SPEED[zombie.gait]) * (zombie.slow ?? 1)
 }
 
 /**

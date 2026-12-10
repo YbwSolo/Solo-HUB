@@ -72,6 +72,27 @@ try {
   });
   check(rules.ladders >= 2 && rules.ladders === rules.onMap, `the zombies are told where the map's ladders are, to leave them alone (${rules.ladders} of ${rules.onMap})`);
   check(rules.gate === "function" && rules.doors > 10, `and shut doors hold against them (${rules.doors} doors)`);
+  // The frightening look every zombie has, and the Skitter of the Crawl round.
+  const crawl = await ink.evaluate(async () => {
+    const d = window.__deadInk, m = d.mission, dir = m.director, b = d.player.body.position;
+    const parts = dir.zombies.map((z) => (z.actor.root.userData.horror || []).map((p) => p.name));
+    const feet = b.clone(); feet.x += 6;
+    const z = dir.spawn(feet, 99999, "sprint", 0, false, false, false, true);
+    if (!z) return { spawned: false };
+    await new Promise((r) => setTimeout(r, 2500));
+    const head = z.actor.rig.bones.head.getWorldPosition(b.clone()).y - z.position.y;
+    const row = dir.snapshot().find((r) => r[0] === dir.zombies.indexOf(z));
+    m.setCrawl(true);
+    const on = { tint: !!document.querySelector(".crawl-tint"), flag: document.body.dataset.deadInkCrawl };
+    m.setCrawl(false);
+    const out = { spawned: true, skitter: z.skitter, head: +head.toFixed(2), flag: !!(row[9] & 256), bodies: parts.length, dressed: parts.filter((p) => p.includes("Zombie teeth") && p.filter((n) => n === "Zombie claws").length === 2).length,
+      on, off: { tint: !!document.querySelector(".crawl-tint"), flag: document.body.dataset.deadInkCrawl ?? null } };
+    dir.kill(z);
+    return out;
+  });
+  check(crawl.bodies >= 24 && crawl.dressed === crawl.bodies, `every zombie has its teeth and claws (${crawl.dressed} of ${crawl.bodies})`);
+  check(crawl.spawned && crawl.skitter && crawl.head < 1 && crawl.flag, `a Skitter runs down on all fours and is sent to guests as one (${JSON.stringify(crawl)})`);
+  check(crawl.on?.tint && crawl.on?.flag === "true" && !crawl.off?.tint && crawl.off?.flag === null, "the Crawl turns the page red, and it comes back after");
   check(now.state.fit === "red-dot:0.4", `teammates are told the pistol's parts, and only the ones its level has opened (${now.state.fit})`);
 
   await ink.keyboard.down("KeyC");

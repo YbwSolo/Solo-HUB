@@ -43,7 +43,7 @@ export class DeadInkAudio extends MissionAudio {
     const context = this.context
     const handled = ['zombie-groan', 'zombie-scream', 'zombie-snarl', 'zombie-swipe', 'zombie-rise', 'powerup-drop', 'powerup-grab', 'nuke', 'round-start', 'round-end',
       'perk-drink', 'perk-jingle', 'pack-work', 'pack-ready', 'boss-roar', 'boss-growl', 'boss-slam', 'box-leave', 'box-open', 'box-spin', 'box-offer', 'ink-burst', 'grenade-blast', 'grenade-throw',
-      'headshot-pop', 'gore-rip', 'gib', 'gas-burst', 'blot-gurgle', 'storm', 'doll-clap', 'heartbeat', 'shot-raygun', 'soul', 'soul-in', 'board-tear', 'board-hammer',
+      'headshot-pop', 'gore-rip', 'gib', 'gas-burst', 'blot-gurgle', 'skitter-hiss', 'crawl-round', 'storm', 'doll-clap', 'heartbeat', 'shot-raygun', 'soul', 'soul-in', 'board-tear', 'board-hammer',
       'shot-rocket', 'rocket-boom', 'round-burst', 'shot-cannon', 'cannon-charge', 'cannon-burst', 'ink-melt', ...INKWING_KINDS, ...BRUTE_KINDS]
     if (event.kind === 'door' && this.context && this.active && !this.muted) this.slam(event)
     // The Magnum: the usual report with a chest punch, a hard crack and a rolling echo under it.
@@ -102,6 +102,8 @@ export class DeadInkAudio extends MissionAudio {
       case 'gib': this.pop(event, 0.55); this.tear(event); this.splatter(event, 7, 0.15); break
       case 'gas-burst': this.pop(event, 0.4); this.splatter(event, 5, 0.12); this.hiss(event); break
       case 'blot-gurgle': this.gurgle(event); break
+      case 'skitter-hiss': this.chitter(event, 0.3); break
+      case 'crawl-round': this.chitter(event, 0.5, 2.4); this.voice(event, { pitch: 62, glide: 0.7, length: 2.2, rasp: 0.9, drive: 14, vowel: VOWELS.aa, level: 0.5 }); break
       case 'shot-raygun': this.rayGun(event); break
       // The Ink Rocket: the tube's thump and the motor's whoosh; its burst, a grenade's boom with a harder crack.
       case 'shot-rocket': this.launch(event); break
@@ -405,6 +407,29 @@ export class DeadInkAudio extends MissionAudio {
     gain.gain.setValueAtTime(0.0001, t); gain.gain.exponentialRampToValueAtTime(0.32, t + 0.08); gain.gain.exponentialRampToValueAtTime(0.0001, t + 2.2)
     air.connect(band).connect(gain)
     this.track(air, [band, gain, ...(panner ? [panner] : [])]); air.start(t); air.stop(t + 2.25)
+  }
+
+  /**
+   * A Skitter's voice, our own: a dry chatter of clicks that speeds up and climbs, the sound of something
+   * with too many joints, over a thin hiss of breath.
+   */
+  private chitter(event: SoundEvent, level: number, length = 0.5 + Math.random() * 0.5) {
+    const context = this.context!, t = context.currentTime
+    const { gain, panner } = this.output(event)
+    const dry = context.createBufferSource(), band = context.createBiquadFilter(), clicks = context.createGain()
+    dry.buffer = this.noise; dry.loop = true; dry.playbackRate.value = 0.9 + Math.random() * 0.4
+    band.type = 'bandpass'; band.Q.value = 5
+    band.frequency.setValueAtTime(1700 + Math.random() * 500, t); band.frequency.exponentialRampToValueAtTime(3600 + Math.random() * 900, t + length)
+    // The clicks: the gate snapped open and shut, faster toward the end.
+    clicks.gain.setValueAtTime(0.0001, t)
+    let at = t + 0.01, gap = 0.075 + Math.random() * 0.03
+    while (at < t + length) {
+      clicks.gain.setValueAtTime(0.0001, at); clicks.gain.linearRampToValueAtTime(1, at + 0.004); clicks.gain.exponentialRampToValueAtTime(0.0001, at + Math.min(0.03, gap * 0.6))
+      at += gap; gap = Math.max(0.022, gap * 0.9)
+    }
+    gain.gain.setValueAtTime(level, t); gain.gain.setValueAtTime(level, t + length); gain.gain.linearRampToValueAtTime(0.0001, t + length + 0.05)
+    dry.connect(band).connect(clicks).connect(gain)
+    this.track(dry, [band, clicks, gain, ...(panner ? [panner] : [])]); dry.start(t); dry.stop(t + length + 0.08)
   }
 
   /** The Blot's voice: a throat full of ink, bubbling. */

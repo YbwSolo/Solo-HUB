@@ -45,7 +45,7 @@ export type CoopMessage =
   // host -> guest
   | { t: 'sync'; gates: string[]; power: boolean; box: number; seed: number; difficulty: string; /** The host's game mode (pvp.ts); zombies when missing. */ gm?: string; /** The PvP map: 'compound' or 'city'. */ mp?: string; /** A custom game's rules: kills to win (0: the mode's own), rounds to win, respawn seconds. */ cfg?: number[] }
   // `bd`: the Brute's chunks in flight, [id, origin x y z, launch velocity x y z, age] (brute.ts).
-  | { t: 'tick'; /** The host's game mode and PvP map, said every tick. */ gm?: string; mp?: string; z: ZombieSnap[]; r: number; ph: 'break' | 'active'; players: PlayerState[]; storm: boolean; /** The host's co-op pause setting: 1 a pause stops everyone. */ fz?: 0 | 1; /** Every door, open (1) or shut (0), in the scene's order: the host's doors are the doors. */ dr?: string; pw: 0 | 1; pk: 0 | 1; w?: WorldState; bd?: number[][] }
+  | { t: 'tick'; /** The host's game mode and PvP map, said every tick. */ gm?: string; mp?: string; z: ZombieSnap[]; r: number; ph: 'break' | 'active'; players: PlayerState[]; storm: boolean; /** 1 while the round is the Crawl (the Skitters' round). */ cw?: 1; /** The host's co-op pause setting: 1 a pause stops everyone. */ fz?: 0 | 1; /** Every door, open (1) or shut (0), in the scene's order: the host's doors are the doors. */ dr?: string; pw: 0 | 1; pk: 0 | 1; w?: WorldState; bd?: number[][] }
   | { t: 'shield' }
   // `c`: what made the kills, for the end-of-game awards (an explosive, a wonder weapon, an Ink Doll, a plank nailed back).
   | { t: 'award'; n: number; k?: number; h?: number; c?: 'boom' | 'wonder' | 'doll' | 'plank' }

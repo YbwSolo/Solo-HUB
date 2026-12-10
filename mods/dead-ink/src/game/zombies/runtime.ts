@@ -34,7 +34,7 @@ import { NavGraph, geometryHash, type NavData } from './navgraph'
 import { pickSpawn } from './spawn'
 import { findWallSpots, type WallSpot } from './placement'
 import { newGame, returnSpawns, stepRounds, type RoundState } from './rounds'
-import { BOSS, DIFFICULTY, MAX_ALIVE, PLAYER_HEALTH, POWERUPS, PRICES, STARTING_POINTS, STORM, ZOMBIE_DAMAGE_SCALE, isStormRound, movementMix, zombieHealth, type Difficulty, type PowerupKind, earlyHitScale } from './rules'
+import { BOSS, DIFFICULTY, MAX_ALIVE, PLAYER_HEALTH, POWERUPS, PRICES, STARTING_POINTS, STORM, CRAWL_ROUND, ZOMBIE_DAMAGE_SCALE, crawlPack, isCrawlRound, isStormRound, movementMix, zombieHealth, type Difficulty, type PowerupKind, earlyHitScale } from './rules'
 import { BOX_WEIGHTS, WALL_WEAPONS, ZOMBIE_SLOTS, freshWeapon, pointsForHit, rollBox, spareAmmo, startingPistol, wallOffer, RESERVE_MAGAZINES } from './economy'
 import { MysteryBox, WallBuy } from './stations'
 import { ZombieHud } from './hud'
@@ -415,6 +415,8 @@ export class ZombiesRuntime {
   private undress: (() => void) | null = null
   /** An Ink Storm round is on; the last kill's place, for its Max Ammo. */
   private storm = false
+  /** The Crawl: this round is the Skitters' (rules.ts, CRAWL_ROUND). */
+  private crawl = false
   private lastKillAt: THREE.Vector3 | null = null
   /** What the storm brings as it comes: groups of Inkwings, a few sprinters. */
   private stormPack = new StormPack()
@@ -734,7 +736,7 @@ export class ZombiesRuntime {
     this.resetBuildables()
     this.revive.reset(); this.player.movementLocked = false
     beginGame(); this.shotsFired = 0; this.shotsHit = 0; this.lowHealth.clear(); this.stats = freshStats(); this.mateStats.clear()
-    this.setStorm(false)
+    this.setStorm(false); this.setCrawl(false)
     this.brute = null; this.bruteTimer = -1
     for (const skull of this.skulls) { skull.found = false; skull.object.userData.found = false }
     this.music.stopStings()
@@ -1461,7 +1463,7 @@ export class ZombiesRuntime {
     if (this.coop.role === 'host') {
       const debris = this.director?.brutes.debris.rows() ?? []
       this.coop.send({ t: 'tick', gm: this.mode, mp: this.arena, fz: getSettings().coopPause ? 1 : 0, dr: this.doors.map(door => door.userData.open ? 1 : 0).join(''), z: this.director?.snapshot() ?? [], r: this.rounds.round, ph: this.rounds.phase, players: [this.myState(), ...this.matesHere().map(mate => mate.state)],
-        storm: this.storm, pw: this.power ? 1 : 0, pk: this.packBuilt ? 1 : 0, w: this.worldState(), ...(debris.length ? { bd: debris } : {}) })
+        storm: this.storm, ...(this.crawl ? { cw: 1 as const } : {}), pw: this.power ? 1 : 0, pk: this.packBuilt ? 1 : 0, w: this.worldState(), ...(debris.length ? { bd: debris } : {}) })
     } else {
       this.coop.send({ t: 'me', me: this.myState() })
       if (this.statsTimer <= 0) { this.statsTimer = 1; this.coop.send({ t: 'stats', v: this.awardValues() }) }
@@ -3298,13 +3300,21 @@ export class ZombiesRuntime {
       const group = this.stormPack.next(this.random, 1 + Math.min(this.rounds.toSpawn, MAX_ALIVE - 1 - director.aliveCount))
       if (group) return this.spawnInkwings(group)
     }
+    // The Crawl: nothing but Skitters, up out of the ground close by, wherever they can run at you from.
+    if (this.crawl) {
+      const spot = pickSpawn(graph, this.player.world, { near: 9, far: 26, eyes: [] }, this.random)
+      if (!spot) return false
+      const feet = this.player.body.position
+      const health = Math.round(zombieHealth(this.rounds.round) * DIFFICULTY[this.difficulty].health * CRAWL_ROUND.health)
+      return !!director.spawn(spot, health, 'sprint', Math.atan2(feet.x - spot.x, feet.z - spot.z), true, false, false, true)
+    }
     // Some come from the road, clawing up outside a boarded window of the mess hall and tearing their way in.
     const entry = this.barriers?.pickSpawn(this.random) ?? null
     const spot = entry?.rise ?? pickSpawn(graph, this.player.world, { near: 14, far: 42, eyes: [] }, this.random)
     if (!spot) return false
     const feet = this.player.body.position
     // From round 8 a few are Blots: bloated, slower, tougher, and they burst into poison gas.
-    const blot = !this.storm && rollBlot(this.rounds.round, this.random)
+    const blot = !this.storm && !this.crawl && rollBlot(this.rounds.round, this.random)
     const health = Math.round(zombieHealth(this.rounds.round) * DIFFICULTY[this.difficulty].health * (this.storm ? STORM.health : 1) * (blot ? BLOT.health : 1))
     const zombie = director.spawn(spot, health, this.storm ? 'sprint' : this.gait(), entry ? entry.barrier.facing : Math.atan2(feet.x - spot.x, feet.z - spot.z), true, false, blot)
     if (zombie && entry) director.sendToWindow(zombie, entry.barrier)
@@ -3334,14 +3344,26 @@ export class ZombiesRuntime {
     else delete document.body.dataset.deadInkStorm
   }
 
-  /** The storm is cleared: a Max Ammo where the last one fell, and the light comes back. */
+  /** The Crawl turns the page the colour of old blood while it lasts. */
+  private setCrawl(on: boolean) {
+    this.crawl = on
+    if (on) this.lastKillAt = null
+    if (on && !this.hud.reducedMotion) document.body.dataset.deadInkCrawl = 'true'
+    else delete document.body.dataset.deadInkCrawl
+    // The red itself is a sheet laid over the world, under the HUD.
+    const tint = document.querySelector('.crawl-tint')
+    if (!on) tint?.remove()
+    else if (!tint) document.body.append(Object.assign(document.createElement('div'), { className: 'crawl-tint' }))
+  }
+
+  /** A special round is cleared: a Max Ammo where the last one fell, and the light comes back. */
   private stormReward() {
-    this.toastUnlocks(recordStormSurvived())
+    if (this.storm) this.toastUnlocks(recordStormSurvived())
     const at = (this.lastKillAt ?? this.player.body.position).clone()
     const floor = this.player.world.floor(at.clone().setY(at.y + 2.2), 0.1, 3)
     if (Number.isFinite(floor)) at.y = floor
     this.dropPowerup('maxAmmo', at)
-    this.setStorm(false)
+    this.setStorm(false); this.setCrawl(false)
   }
 
   /** The Brute is alive and hunting (it carries over from round to round until it is killed). */
@@ -3466,7 +3488,7 @@ export class ZombiesRuntime {
     {
       // Rounds: announce, feed zombies in, and hand back any that found nowhere to stand. A boss does not
       // hold a round open: it carries on into the next ones until it is killed.
-      const events = stepRounds(this.rounds, dt, roundAlive(this.director.zombies), 1 + this.matesHere().length, DIFFICULTY[this.difficulty].spawnDelay * (this.storm ? STORM.spawnDelay : 1))
+      const events = stepRounds(this.rounds, dt, roundAlive(this.director.zombies), 1 + this.matesHere().length, DIFFICULTY[this.difficulty].spawnDelay * (this.storm ? STORM.spawnDelay : this.crawl ? CRAWL_ROUND.spawnDelay : 1))
       this.state.round = this.rounds.round
       if (events.roundStarted) {
         this.dropper.newRound(); this.sting('roundStart')
@@ -3478,6 +3500,13 @@ export class ZombiesRuntime {
           this.rounds.toSpawn = Math.max(0, this.stormPack.begin(events.roundStarted, 1 + this.matesHere().length) - events.spawn)
           this.shout(`Round ${events.roundStarted}: Ink Storm`, 3.5)
           this.emit({ kind: 'storm' })
+        } else if (isCrawlRound(events.roundStarted)) {
+          // The Crawl: the round's count is the Skitters' own; this step may already have fed some in.
+          this.setCrawl(true)
+          this.rounds.toSpawn = Math.max(0, crawlPack(events.roundStarted, 1 + this.matesHere().length) - events.spawn)
+          this.shout(`Round ${events.roundStarted}: The Crawl`, 3.5)
+          this.hud.notify('Something is coming up out of the ground. Watch your feet.', 4)
+          this.emit({ kind: 'crawl-round' })
         } else this.shout(`Round ${events.roundStarted}`)
         // One Brute at a time: one still hunting you carries over, and no other comes.
         if (bruteDue(events.roundStarted, this.bruteHunting)) this.bruteTimer = BOSS.delay
@@ -3493,8 +3522,8 @@ export class ZombiesRuntime {
       for (let i = 0; i < events.spawn; i++) if (!this.spawnZombie()) failed++
       returnSpawns(this.rounds, failed)
       if (events.roundEnded) {
-        this.shout(this.storm ? 'The storm passes' : `Round ${events.roundEnded} survived`, 3.5); this.emit({ kind: 'round-end' })
-        if (this.storm) this.stormReward()
+        this.shout(this.storm ? 'The storm passes' : this.crawl ? 'The crawling stops' : `Round ${events.roundEnded} survived`, 3.5); this.emit({ kind: 'round-end' })
+        if (this.storm || this.crawl) this.stormReward()
       }
       this.director.update(dt, target())
       // The last zombie of a round always comes at a sprint, as in every Call of Duty map.
@@ -3515,6 +3544,7 @@ export class ZombiesRuntime {
     if (tick) {
       this.rounds.round = tick.r; this.state.round = tick.r; this.rounds.phase = tick.ph
       if (tick.storm !== this.storm) this.setStorm(tick.storm)
+      if (!!tick.cw !== this.crawl) this.setCrawl(!!tick.cw)
     }
     this.director!.puppet(dt, tick?.z ?? [], this.player.body.position)
   }

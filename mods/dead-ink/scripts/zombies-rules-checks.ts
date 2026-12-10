@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict'
-import { MAX_ALIVE, POINTS, PRICES, POWERUPS, ZOMBIE_DAMAGE_SCALE, movementMix, spawnDelay, wallAmmoPrice, zombieHealth, zombiesInRound, earlyHitScale, PLAYER_HEALTH } from '../src/game/zombies/rules'
+import { MAX_ALIVE, POINTS, PRICES, POWERUPS, ZOMBIE_DAMAGE_SCALE, movementMix, spawnDelay, wallAmmoPrice, zombieHealth, zombiesInRound, earlyHitScale, PLAYER_HEALTH, CRAWL_ROUND, crawlPack, isBossRound, isCrawlRound, isStormRound } from '../src/game/zombies/rules'
 import { WEAPON_RULES, HIT_MULTIPLIERS } from '../src/game/balance'
 
 // Health: the published progression, point by point.
@@ -61,5 +61,16 @@ assert.equal(hitsToKill(ak, zombieHealth(1)), 2, 'AK: two body shots at round 1'
 assert.equal(hitsToKill(ak * HIT_MULTIPLIERS.head, zombieHealth(1)), 1, 'AK: one headshot at round 1')
 assert(hitsToKill(pistol, zombieHealth(1)) >= 2 && hitsToKill(pistol, zombieHealth(1)) <= 3, 'pistol: a few body shots at round 1')
 assert(hitsToKill(ak, zombieHealth(10)) >= 8, 'by round 10 zombies are genuinely tougher')
+
+// The Crawl (the Skitters' round): round 4, then every seventh, never a Brute round, never a storm.
+{
+  const crawls = Array.from({ length: 60 }, (_, i) => i + 1).filter(isCrawlRound)
+  assert.deepEqual(crawls.slice(0, 5), [4, 11, 18, 32, 39], `the Crawl comes on rounds 4, 11, 18, then skips the Brute's 25 (${crawls.slice(0, 6)})`)
+  assert(crawls.every(round => !isBossRound(round) && !isStormRound(round)), 'never on a Brute round or a storm')
+  assert.equal(crawlPack(4, 1), CRAWL_ROUND.count, 'the first Crawl, alone')
+  assert(crawlPack(11, 1) > crawlPack(4, 1), 'more Skitters each Crawl')
+  for (let players = 2; players <= 4; players++) assert(crawlPack(4, players) > crawlPack(4, players - 1), `more of them for ${players} players`)
+  assert(crawlPack(39, 4) < 120, `and never a silly number (${crawlPack(39, 4)} for four players on round 39)`)
+}
 
 console.log('zombies rules checks passed')

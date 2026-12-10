@@ -214,6 +214,22 @@ export const inkwingHealth = (round: number, players: number) =>
   Math.round(zombieHealth(round) * INKWINGS.health * (1 + INKWINGS.perPlayer * (Math.min(4, Math.max(1, Math.floor(players))) - 1)))
 
 /**
+ * The Crawl, Dead Ink's second special round and our own design: the page goes the colour of old blood and
+ * the Skitters come up out of the ground, zombies down on all fours that scuttle at you faster than a sprinter
+ * and spring the last few metres. No walkers, no Blots; clear it and a Max Ammo drops where the last one fell.
+ * Round 4, then every seventh round, never on a Brute round (so never on a storm either). `count` Skitters
+ * for one player on the first Crawl and `perCrawl` more on each one after, times `players` for one to four;
+ * `health` is their share of a zombie's; `spawnDelay` scales the round's delay between arrivals.
+ */
+export const CRAWL_ROUND = { first: 4, every: 7, count: 12, perCrawl: 4, players: [1, 1.7, 2.3, 2.9], health: 0.5, spawnDelay: 0.6 } as const
+export const isCrawlRound = (round: number) =>
+  round >= CRAWL_ROUND.first && (round - CRAWL_ROUND.first) % CRAWL_ROUND.every === 0 && !isBossRound(round) && !isStormRound(round)
+/** Which Crawl a round's is: 1 on round 4, 2 on round 11, and so on. */
+export const crawlNumber = (round: number) => Math.max(1, Math.floor((Math.floor(round) - CRAWL_ROUND.first) / CRAWL_ROUND.every) + 1)
+export const crawlPack = (round: number, players: number) =>
+  Math.round((CRAWL_ROUND.count + CRAWL_ROUND.perCrawl * (crawlNumber(round) - 1)) * CRAWL_ROUND.players[Math.min(4, Math.max(1, Math.floor(players))) - 1])
+
+/**
  * Difficulty, our own: health and damage multipliers on Call of Duty's numbers, how many rounds earlier
  * (or later) sprinters take over, and how fast zombies come. Normal is Call of Duty as it is.
  */
