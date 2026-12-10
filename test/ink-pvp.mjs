@@ -64,7 +64,16 @@ try {
   await guest.evaluate(() => document.querySelector(".mp-refresh").click());
   check(await until(guest, (code) => !!document.querySelector(`.mp-room button[data-join="${code}"]`), code, 15000), "ticked Public, it is listed for others with a Join button");
   check(await guest.evaluate(() => /Shay's game/.test(document.querySelector(".mp-room")?.textContent ?? "") && /Free-for-all/.test(document.querySelector(".mp-room")?.textContent ?? "") && /1 \/ 4/.test(document.querySelector(".mp-room")?.textContent ?? "")), "with the host's name, the mode and the player count");
-  await probe(guest, link + "&probe=1");
+  // By code alone, as from the public list, a typed code or an older invite: no seed in the address. The guest
+  // must end up in the host's world all the same, or every station stands somewhere else for them.
+  const seed = new URL(link).searchParams.get("seed");
+  const bare = new URL(link); bare.searchParams.delete("seed"); bare.searchParams.set("probe", "1");
+  await guest.evaluate((url) => { location.href = url; }, bare.href);
+  check(/^\d+$/.test(seed ?? "") && await until(guest, (seed) => new URLSearchParams(location.search).get("seed") === seed && !!window.__deadInk && !!document.querySelector(".coop-panel"), seed, 90000), `joined by code alone, the guest opens again in the host's world (seed ${seed})`);
+  await guest.waitForTimeout(2500);
+  const places = (ink) => ink.evaluate(() => { const m = window.__deadInk.mission, r = (v) => [v.x, v.y, v.z].map((n) => Math.round(n * 10) / 10).join(" "); return JSON.stringify({ box: r(m.box.root.position), spots: m.boxSpots.map((s) => r(s.wall)), guns: m.wallBuys.map((b) => r(b.spot.wall)) }); });
+  const hostPlaces = await places(host), guestPlaces = await places(guest);
+  check(hostPlaces === guestPlaces && JSON.parse(hostPlaces).spots.length > 1 && JSON.parse(hostPlaces).guns.length > 3, `the Mystery Box, its other places and the wall guns stand in the same places for both (${JSON.parse(hostPlaces).box})`);
   check(await until(guest, () => document.querySelector(".mp-rules select")?.value === "20" && document.querySelector(".mp-rules select").disabled, null, 30000), "the guest sees the host's custom rule, and cannot change it");
   check(await until(host, () => window.__deadInk.mission.coop.paired), "the guest joined the host's room");
 

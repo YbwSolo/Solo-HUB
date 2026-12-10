@@ -1368,6 +1368,8 @@ export class ZombiesRuntime {
       mv: Math.hypot(body.velocity.x, body.velocity.z) > 0.6 ? 1 : 0, dn: this.pvpDead > 0 || this.pvpOut ? 2 : this.down, pts: this.state.points, kills: this.state.kills, name: this.playerName,
       rv: this.reviving > 0 ? Math.round(this.reviving / this.reviveTime() * 100) / 100 : 0, rt: this.reviving > 0 ? this.revivingId : undefined,
       air: this.player.body.grounded ? undefined : 1,
+      sp: this.player.sprinting && body.grounded && !this.player.sliding ? 1 : undefined,
+      ac: this.weapons.knifing ? 2 : this.weapons.throwing ? 3 : this.weapons.reloading ? 1 : undefined,
       cr: this.player.sliding ? 2 : this.player.crouched ? 1 : undefined,
       ln: Math.abs(this.player.lean) > 0.05 ? Math.round(this.player.lean * 10) / 10 : undefined,
       cm: this.weapons.worn?.camo ?? undefined, fit: this.weapons.worn?.fit || undefined,
@@ -1603,6 +1605,16 @@ export class ZombiesRuntime {
     switch (m.t) {
       // ---- on the guest
       case 'sync': {
+        // The host's world is the world. Every station (the Mystery Box and its other places, the wall guns, the
+        // perk machines, the power switch) is placed from the world's seed, so a guest who came in without the
+        // host's seed (by code, from the public list) has them all somewhere else. Open the page again with it:
+        // a second or two, once, and then everybody is looking at the same map.
+        if (Number.isFinite(m.seed) && m.seed > 0 && m.seed !== this.seed && this.coop.code && !this.abort.signal.aborted) {
+          const query = new URLSearchParams(location.search)
+          query.set('mode', 'zombies'); query.set('join', this.coop.code); query.set('seed', String(m.seed))
+          location.replace(`${location.pathname}?${query}`)
+          return
+        }
         if (Array.isArray(m.cfg)) { setPvpRules({ goal: m.cfg[0], rounds: m.cfg[1], respawn: m.cfg[2] }); this.multiplayer?.sync() }
         if (m.mp === 'city' || m.mp === 'compound') this.setArena(m.mp, false)
         if (isMode(m.gm)) this.setMode(m.gm, false)
@@ -1891,7 +1903,8 @@ export class ZombiesRuntime {
     this.syncPickers()
     this.abort.signal.addEventListener('abort', () => { label.remove(); mapLabel.remove() })
     this.multiplayer = new MultiplayerPanel(slot, {
-      join: code => { location.href = `${location.pathname}?mode=zombies&join=${encodeURIComponent(code)}` },
+      join: (code, seed) => { location.href = `${location.pathname}?mode=zombies&join=${encodeURIComponent(code)}${seed ? `&seed=${seed}` : ''}` },
+      seed: () => this.seed,
       canHost: () => !this.isGuest,
       mode: () => this.mode,
       isPublic: () => this.publicGame,
@@ -1911,7 +1924,7 @@ export class ZombiesRuntime {
       }),
     }, this.abort.signal)
     // A friend's invite from Solo Hub: a pop-up with Join, here on the menu or in the middle of a game.
-    const prompt = new InvitePrompt(code => { location.href = `${location.pathname}?mode=zombies&join=${encodeURIComponent(code)}` }, this.abort.signal)
+    const prompt = new InvitePrompt((code, seed) => { location.href = `${location.pathname}?mode=zombies&join=${encodeURIComponent(code)}${seed ? `&seed=${seed}` : ''}` }, this.abort.signal)
     hubBridge()?.onInvite(invite => { if (!this.abort.signal.aborted) prompt.show(invite, this.coop.code) })
     this.renderCoopPanel()
   }
@@ -3690,7 +3703,8 @@ export class ZombiesRuntime {
       if (this.gameOverFlight.active) { this.gameOverFlight.end(); delete document.body.dataset.deadInkOver }
       this.weapons.update(dt, { active: reactionActive && this.interactionTime === 0 && (!this.revive.down || this.revive.settled), climbing: this.player.actions.traversing,
         moving: this.player.body.velocity.length(), aiming: this.aiming, reducedMotion: this.hud.reducedMotion, feet: this.player.body.position, hitPose,
-        sprinting: this.player.sprinting && this.player.body.grounded, sliding: this.player.sliding })
+        sprinting: this.player.sprinting && this.player.body.grounded, sliding: this.player.sliding,
+        airborne: !this.player.body.grounded && !this.player.actions.traversing, vertical: this.player.body.velocity.y, crouched: this.player.crouched, lively: true })
     }
     // Third person, after the gun has fired from your own eyes: the camera steps out over your shoulder for the frame.
     const out = this.thirdPerson

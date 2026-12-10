@@ -176,6 +176,15 @@ export class FirstPersonWeapons {
   /** How far into the sprint carry and the slide tuck the gun is (0 to 1), the stride's phase, and reduced motion. */
   private run = 0
   private tuck = 0
+  /** A walk's own sway of the gun, a breath when standing, a cant when crouched, and the gun's weight in a jump and a landing. */
+  private walk = 0
+  private walkPhase = 0
+  private breath = 0
+  private cant = 0
+  private hop = 0
+  private hopVelocity = 0
+  private fall = 0
+  private wasAir = false
   private runPhase = 0
   private still = false
   /** The aim height over the gun's own sights, kept for when a fitted sight comes off. */
@@ -241,6 +250,9 @@ export class FirstPersonWeapons {
   get label() { return this.current ? weaponRules(this.current).label : 'Empty hands' }
   get ammo() { return this.current ? `${this.current.magazine} / ${this.current.reserve}` : '—' }
   get reloading() { return this.reloadElapsed !== null }
+  /** The knife is out and swinging; a grenade is on its way out of the hand (for what the others see you do). */
+  get knifing() { return this.knifeTime !== null }
+  get throwing() { return this.throwTime !== null }
   get blocked() { return this.obstructed }
   get selected() { return this.slot }
   get scoped() { return this.scopeActive }
@@ -700,6 +712,22 @@ export class FirstPersonWeapons {
     this.tuck = THREE.MathUtils.damp(this.tuck, frame.sliding ? 1 : 0, 12, dt)
     // Two strides a second at a sprint.
     this.runPhase = (this.runPhase + dt * 12.5 * Math.max(0.2, this.run)) % (Math.PI * 2)
+    // At a walk the gun sways and dips with each step, on the camera's own stride; standing still, it breathes.
+    const airborne = !!frame.airborne, tick = Math.min(Math.max(dt, 0), 0.05)
+    const pace = frame.active && !airborne && !frame.sprinting && !frame.sliding ? THREE.MathUtils.clamp(frame.moving / 4.2, 0, 1) : 0
+    this.walk = THREE.MathUtils.damp(this.walk, pace, 8, dt)
+    this.walkPhase = (this.walkPhase + dt * 8.2 * Math.max(0.3, this.walk)) % (Math.PI * 2)
+    this.breath = (this.breath + dt) % 1000
+    this.cant = THREE.MathUtils.damp(this.cant, frame.crouched && !frame.sliding ? 1 : 0, 9, dt)
+    // The gun has weight: it hangs back as you leave the ground, floats up as you fall, and a landing drives
+    // it down, the harder the further you fell. A spring brings it home.
+    if (airborne) this.fall = Math.max(this.fall, -(frame.vertical ?? 0))
+    else if (this.wasAir) { this.hopVelocity -= THREE.MathUtils.clamp(this.fall * 0.03, 0.08, 0.4); this.fall = 0 }
+    this.wasAir = airborne
+    const float = airborne ? THREE.MathUtils.clamp((frame.vertical ?? 0) * -0.004, -0.022, 0.03) : 0
+    this.hopVelocity += ((float - this.hop) * 150 - this.hopVelocity * 17) * tick
+    this.hop += this.hopVelocity * tick
+    if (frame.reducedMotion || (!airborne && Math.abs(this.hop) < 1e-5 && Math.abs(this.hopVelocity) < 1e-4)) this.hop = this.hopVelocity = 0
     const enabled = frame.active && !frame.climbing
     if (!enabled) { this.cancel(); this.lastLook = null }
     this.enabled = enabled
@@ -1169,6 +1197,34 @@ export class FirstPersonWeapons {
       m.position.x -= 0.02 * tuck
       m.rotation.z += 0.3 * tuck
       m.rotation.x -= 0.04 * tuck
+    }
+    if (!this.still && this.frame.lively) {
+      // None of it at the sights: an aimed gun is steady.
+      const loose = 1 - this.aim
+      // A walk: side to side once a stride, down twice.
+      const stroll = this.walk * (1 - this.run) * loose
+      if (stroll > 0.001) {
+        m.position.x += Math.cos(this.walkPhase) * 0.006 * stroll
+        m.position.y -= Math.abs(Math.sin(this.walkPhase)) * 0.007 * stroll
+        m.rotation.z += Math.cos(this.walkPhase) * 0.022 * stroll
+        m.rotation.x += Math.sin(this.walkPhase * 2) * 0.012 * stroll
+      }
+      // Standing: the slow rise and fall of a breath.
+      const calm = (1 - this.walk) * (1 - this.run) * (1 - this.tuck) * loose
+      if (calm > 0.001) {
+        m.position.y += Math.sin(this.breath * 1.7) * 0.0022 * calm
+        m.rotation.x += Math.sin(this.breath * 1.7 + 0.9) * 0.006 * calm
+        m.rotation.z += Math.sin(this.breath * 0.85) * 0.004 * calm
+      }
+      // Crouched, it is canted in toward the body.
+      const cant = this.cant * (1 - this.aim)
+      if (cant > 0.001) { m.rotation.z += 0.1 * cant; m.position.y -= 0.006 * cant; m.position.x -= 0.008 * cant }
+      // A jump and a landing.
+      if (this.hop) {
+        m.position.y += this.hop * loose
+        m.rotation.x += this.hop * 2.4 * loose
+        m.rotation.z -= this.hop * 1.3 * loose
+      }
     }
     m.position.z += kick.value * 0.03
     m.position.y += kick.value * 0.009

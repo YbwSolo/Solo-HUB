@@ -93,6 +93,25 @@ try {
   check(crawl.bodies >= 24 && crawl.dressed === crawl.bodies, `every zombie has its teeth and claws (${crawl.dressed} of ${crawl.bodies})`);
   check(crawl.spawned && crawl.skitter && crawl.head < 1 && crawl.flag, `a Skitter runs down on all fours and is sent to guests as one (${JSON.stringify(crawl)})`);
   check(crawl.on?.tint && crawl.on?.flag === "true" && !crawl.off?.tint && crawl.off?.flag === null, "the Crawl turns the page red, and it comes back after");
+  // What the others are told you are doing, and the gun's weight in a jump.
+  const acts = await ink.evaluate(async () => {
+    const m = window.__deadInk.mission, w = m.weapons, wait = (ms) => new Promise((r) => setTimeout(r, ms));
+    const idle = m.myState();
+    w.current.magazine = Math.max(1, w.current.magazine - 3); w.reload();
+    const reloading = m.myState().ac;
+    w.cancel?.(); await wait(300);
+    const frame = { ...w.frame, active: true, climbing: false, moving: 0, aiming: false, reducedMotion: false, sprinting: false, sliding: false, crouched: false, lively: true };
+    for (let i = 0; i < 12; i++) w.update(1 / 60, { ...frame, airborne: true, vertical: 6 });
+    const rising = w.hop;
+    for (let i = 0; i < 12; i++) w.update(1 / 60, { ...frame, airborne: true, vertical: -9 });
+    const falling = w.hop;
+    w.update(1 / 60, { ...frame, airborne: false, vertical: 0 }); w.update(1 / 60, { ...frame, airborne: false, vertical: 0 });
+    const landed = w.hop;
+    for (let i = 0; i < 180; i++) w.update(1 / 60, { ...frame, airborne: false, vertical: 0 });
+    return { idleAc: idle.ac ?? 0, idleSp: idle.sp ?? 0, reloading, rising: +rising.toFixed(4), falling: +falling.toFixed(4), landed: +landed.toFixed(4), settled: +w.hop.toFixed(5), walk: typeof w.walk };
+  });
+  check(acts.idleAc === 0 && acts.idleSp === 0 && acts.reloading === 1, `the others are told when you reload (${JSON.stringify(acts)})`);
+  check(acts.rising < -0.005 && acts.falling > 0.005 && acts.landed < acts.falling && acts.settled === 0, "the gun hangs back in a jump, floats in a fall, drops on the landing and settles");
   check(now.state.fit === "red-dot:0.4", `teammates are told the pistol's parts, and only the ones its level has opened (${now.state.fit})`);
 
   await ink.keyboard.down("KeyC");

@@ -56,8 +56,10 @@ export const hubBridge = (): HubBridge | null => {
   return bridge && typeof bridge.friends === 'function' && typeof bridge.invite === 'function' ? bridge : null
 }
 /** The page of this game that joins a room, as sent to a friend, and the room code back out of one. */
-export const joinPage = (code: string) => `index.html?mode=zombies&join=${code}`
+export const joinPage = (code: string, seed = 0) => `index.html?mode=zombies&join=${code}${seed > 0 ? `&seed=${Math.floor(seed)}` : ''}`
 export const joinCode = (rel: string) => /[?&]join=([A-Z0-9]{4,8})(?:&|$)/.exec(String(rel))?.[1] ?? ''
+/** The host's world seed in a join page, so the guest builds the same map first time (0 when it is not there). */
+export const joinSeed = (rel: string) => Number(/[?&]seed=(\d{1,10})(?:&|$)/.exec(String(rel))?.[1]) || 0
 
 const KILL_GOALS = [0, 5, 10, 15, 20, 25, 30, 50]
 const ROUND_GOALS = [1, 3, 5, 7, 10]
@@ -65,7 +67,9 @@ const RESPAWNS = [0, 1, 3, 5, 10]
 
 export type MultiplayerHost = {
   /** Leave for a public game. */
-  join(code: string): void
+  join(code: string, seed?: number): void
+  /** This player's world seed: an invite carries it, so the friend builds the same map. */
+  seed(): number
   /** May this player change the rules and the listing? (Not as a guest.) */
   canHost(): boolean
   mode(): GameMode
@@ -215,7 +219,7 @@ export class MultiplayerPanel {
     this.invited.set(code, Date.now())
     this.showFriends(this.people)
     const room = await this.host.openGame()
-    const sent = room ? await bridge.invite(code, joinPage(room)).catch(() => false) : false
+    const sent = room ? await bridge.invite(code, joinPage(room, this.host.seed())).catch(() => false) : false
     if (!sent) {
       this.invited.delete(code)
       this.friendNote.textContent = room ? 'That invite did not go out. Is Solo Hub still open?' : 'Could not open a game to invite them to. Check your connection and try again.'
@@ -274,9 +278,10 @@ export class InvitePrompt {
   readonly root = document.createElement('div')
   private text = document.createElement('p')
   private code = ''
+  private seed = 0
   private timer = 0
 
-  constructor(private join: (code: string) => void, signal: AbortSignal) {
+  constructor(private join: (code: string, seed: number) => void, signal: AbortSignal) {
     this.root.className = 'hub-invite'
     this.root.hidden = true
     this.root.setAttribute('role', 'alertdialog')
@@ -304,6 +309,7 @@ export class InvitePrompt {
     const code = joinCode(invite?.rel)
     if (!code || code === ownCode) return
     this.code = code
+    this.seed = joinSeed(invite.rel)
     const name = String(invite.name ?? '').replace(/[^\p{L}\p{N} _.-]/gu, '').slice(0, 24) || 'A friend'
     this.text.replaceChildren(Object.assign(document.createElement('strong'), { textContent: name }), document.createTextNode(' invited you to their game'))
     this.root.hidden = false
@@ -316,6 +322,6 @@ export class InvitePrompt {
   private accept() {
     const code = this.code
     this.hide()
-    if (code) this.join(code)
+    if (code) this.join(code, this.seed)
   }
 }

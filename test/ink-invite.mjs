@@ -66,6 +66,8 @@ try {
   const [guest] = await Promise.all([b.app.waitForEvent("window"), b.page.evaluate(() => [...document.querySelectorAll(".toast")].find((t) => /invited you to their Dead Ink/.test(t.textContent)).querySelector("button").click())]);
   await guest.waitForSelector(".mp-friends", { state: "attached", timeout: 90000 });
   check(new RegExp(`[?&]join=${code}(&|$)`).test(await guest.evaluate(() => location.search)), "Join opens Dead Ink in Shay's room");
+  const hostSeed = new URL(await host.evaluate(() => document.querySelector(".coop-link input").value)).searchParams.get("seed");
+  check(/^\d+$/.test(hostSeed ?? "") && (await guest.evaluate(() => new URLSearchParams(location.search).get("seed"))) === hostSeed, `and in Shay's world: the invite carries the map's seed, so the box and the wall guns are in the same places (${hostSeed})`);
   const together = (ink, n) => ink.waitForFunction((n) => document.querySelectorAll(".coop-players > *").length >= n, n, { timeout: 30000 }).then(() => true, () => false);
   check((await together(host, 2)) && (await together(guest, 2)), "both are in the same lobby");
 

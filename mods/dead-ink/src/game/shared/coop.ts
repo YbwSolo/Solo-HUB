@@ -5,6 +5,7 @@ import { PartnerPoses } from '../zombies/partner-poses'
 import { applyCamo } from '../zombies/cosmetics/models'
 import { CAMOS, type CamoId } from '../zombies/cosmetics/catalogue'
 import { fittedFromCode, mountAttachments } from '../zombies/cosmetics/attachments'
+import { solveArm } from '../zombies/director'
 import type { WeaponName } from '../types'
 import './coop.css'
 
@@ -51,6 +52,9 @@ export type PlayerState = {
   /** Dead Ink: the camo on the gun in hand, and its attachments ("acog:0.2,brake:0"). */
   cm?: string
   fit?: string
+  /** Dead Ink: at a sprint, and what the hands are doing: 1 reloading, 2 swinging the knife, 3 throwing a grenade. */
+  sp?: 1
+  ac?: 1 | 2 | 3
   /** Dead Ink player against player: deaths, and the gun game's rung (how many guns are behind you). */
   de?: number
   gg?: number
@@ -172,6 +176,13 @@ export class CoopLink<Out extends CoopEnvelope, In extends CoopEnvelope = Out & 
   }
 }
 
+const UP_AXIS = new THREE.Vector3(0, 1, 0)
+/** Turn a bone about an axis given in the world, whatever its own axes are. */
+function turnInWorld(bone: THREE.Bone, axis: THREE.Vector3, angle: number) {
+  const parent = bone.parent!.getWorldQuaternion(new THREE.Quaternion())
+  const world = parent.clone().multiply(bone.quaternion).premultiply(new THREE.Quaternion().setFromAxisAngle(axis, angle))
+  bone.quaternion.copy(parent.invert().multiply(world))
+}
 const X_AXIS = new THREE.Vector3(1, 0, 0), BEND = new THREE.Quaternion()
 
 /**
@@ -189,6 +200,13 @@ export class PartnerAvatar {
   private armed = false
   private lean = 0
   private low = 0
+  /** At a sprint, and off the ground, each eased in and out (0 to 1). */
+  private dash = 0
+  private flight = 0
+  /** What the hands are doing over the top of the hold: a reload (it loops while it lasts), a knife swing, a throw. */
+  private doing: { kind: 1 | 2 | 3; time: number } | null = null
+  private lastAction = 0
+  private blade: THREE.Mesh | null = null
   private side = new THREE.Vector3()
   /** Your own body, for the third-person view: it is exactly where you are, with no easing behind. */
   local = false
@@ -242,15 +260,96 @@ export class PartnerAvatar {
     if (look !== this.look) { this.look = look; this.swapGun(state.w, state) }
     actor.root.position.copy(this.feet)
     // Down, getting up, reviving or bled out: partner-poses.ts owns the stickman until they stand again.
-    if (this.poses.update(dt, actor, state, this.yaw, this.armed ? actor.gun : null)) { this.lean = this.low = 0; return }
+    if (this.poses.update(dt, actor, state, this.yaw, this.armed ? actor.gun : null)) { this.lean = this.low = this.dash = this.flight = 0; this.doing = null; if (this.blade) this.blade.visible = false; return }
     this.lean = THREE.MathUtils.damp(this.lean, THREE.MathUtils.clamp(Number(state.ln) || 0, -1, 1), 10, dt)
     this.low = THREE.MathUtils.damp(this.low, state.cr === 2 ? 2 : state.cr ? 1 : 0, 11, dt)
     // A lean tips the whole body over toward that side and carries it across, as the player's own eye moves.
     actor.root.rotation.set(0, this.yaw, this.lean * 0.3, 'YXZ')
     actor.root.position.addScaledVector(this.side.set(Math.cos(state.yaw), 0, -Math.sin(state.yaw)), this.lean * 0.3)
     const aim = this.feet.clone().add(new THREE.Vector3(-Math.sin(state.yaw) * Math.cos(state.pitch), 1.5 + Math.sin(state.pitch), -Math.cos(state.yaw) * Math.cos(state.pitch)).multiplyScalar(1).setLength(10)).setY(this.feet.y + 1.5 + Math.sin(state.pitch) * 10)
-    actor.update(dt, 'combat', !!state.mv, aim, state.mv ? 3.2 : 0)
+    // At a sprint the gun comes down out of the aim into a carry and the legs go at a sprint's pace.
+    const sprinting = !!state.sp && !!state.mv && !state.cr
+    actor.holdAim = !sprinting
+    this.dash = THREE.MathUtils.damp(this.dash, sprinting ? 1 : 0, 9, dt)
+    this.flight = THREE.MathUtils.damp(this.flight, state.air && !state.cr ? 1 : 0, state.air ? 14 : 10, dt)
+    actor.update(dt, 'combat', !!state.mv, aim, state.mv ? (sprinting ? 6.4 : 3.2) : 0)
     this.stoop(actor)
+    this.hands(dt, actor, state)
+  }
+
+  /**
+   * What the hands do over the top of the hold, so the others see it happen: a reload (the off hand goes down
+   * to the magazine, away to the belt and back up, the gun tipped over to meet it), a knife swing across the
+   * front, a grenade thrown overarm. Driven by `ac` in their state; the knife and the throw run once from the
+   * moment they start, the reload goes round for as long as it lasts. Written after the stickman's own arm
+   * pose each frame, which writes the arms afresh, so nothing builds up.
+   */
+  private hands(dt: number, actor: EnemyActor, state: PlayerState) {
+    const now = state.ac ?? 0
+    if (now !== this.lastAction) { if (now) this.doing = { kind: now, time: 0 }; this.lastAction = now }
+    const doing = this.doing
+    if (this.blade) this.blade.visible = false
+    if (!doing) return
+    doing.time += dt
+    const length = doing.kind === 1 ? 1.5 : doing.kind === 2 ? 0.46 : 0.62
+    if (doing.kind === 1) { if (now !== 1) { this.doing = null; return } doing.time %= length }
+    else if (doing.time >= length) { this.doing = null; return }
+    const u = doing.time / length
+    const bones = actor.rig.bones as Record<string, THREE.Bone>
+    const upper = bones['upper_arm.L'], fore = bones['forearm.L'], hand = bones['hand.L'], chest = bones.chest
+    if (!upper || !fore || !hand || !chest) return
+    actor.root.updateMatrixWorld(true)
+    const forward = new THREE.Vector3(Math.sin(this.yaw), 0, Math.cos(this.yaw)), left = new THREE.Vector3(Math.cos(this.yaw), 0, -Math.sin(this.yaw))
+    const ease = (from: number, to: number) => { const t = THREE.MathUtils.clamp((u - from) / (to - from), 0, 1); return t * t * (3 - 2 * t) }
+    const shoulder = upper.getWorldPosition(new THREE.Vector3()), rest = hand.getWorldPosition(new THREE.Vector3())
+    const reach = (ahead: number, up: number, out: number) => shoulder.clone().addScaledVector(forward, ahead).addScaledVector(left, out).setY(shoulder.y + up)
+    const target = rest.clone()
+    let pole = left.clone().multiplyScalar(0.6).addScaledVector(UP_AXIS, -0.7), point: THREE.Vector3 | undefined
+    if (doing.kind === 1) {
+      // The magazine is under the gun; the belt is at the hip on the off side.
+      const well = actor.gun.getWorldPosition(new THREE.Vector3()).addScaledVector(forward, 0.06).addScaledVector(UP_AXIS, -0.13)
+      const belt = bones.hips.getWorldPosition(new THREE.Vector3()).addScaledVector(left, 0.2).addScaledVector(forward, 0.06)
+      target.lerp(well, ease(0, 0.16)).lerp(belt, ease(0.2, 0.42)).lerp(well, ease(0.52, 0.8)).lerp(rest, ease(0.86, 1))
+      // The gun rolls over and its muzzle comes up while the hand is away from it.
+      const tip = Math.sin(Math.PI * ease(0.04, 0.9))
+      const grip = bones['hand.R']
+      if (grip) { turnInWorld(grip, forward, 0.4 * tip); turnInWorld(grip, left, -0.22 * tip) }
+    } else if (doing.kind === 2) {
+      // From high on the off side, across and down to the other hip, then back to the gun.
+      const from = reach(0.22, 0.12, 0.3), to = reach(0.5, -0.3, -0.42)
+      const cut = ease(0.12, 0.6)
+      target.lerp(from, ease(0, 0.14)).lerp(to, cut).lerp(rest, ease(0.72, 1))
+      target.addScaledVector(forward, 0.16 * Math.sin(Math.PI * cut))
+      turnInWorld(chest, UP_AXIS, (0.35 - 0.8 * cut) * (1 - ease(0.72, 1)))
+      point = to.clone().sub(from).normalize().addScaledVector(forward, 0.6)
+      pole = left.clone().multiplyScalar(0.8).addScaledVector(UP_AXIS, 0.2)
+    } else {
+      // Wound back behind the ear, then over the top and out.
+      const back = reach(-0.22, 0.34, 0.12), out = reach(0.6, 0.32, 0.02)
+      const fling = ease(0.34, 0.56)
+      target.lerp(back, ease(0, 0.3)).lerp(out, fling).lerp(rest, ease(0.68, 1))
+      turnInWorld(chest, UP_AXIS, (-0.3 * ease(0, 0.3) + 0.55 * fling) * (1 - ease(0.68, 1)))
+      pole = left.clone().multiplyScalar(0.7).addScaledVector(UP_AXIS, 0.5)
+      point = forward.clone().setY(0.4 - 0.9 * fling)
+    }
+    actor.root.updateMatrixWorld(true)
+    solveArm(upper, fore, hand, target, pole, forward, point)
+    if (doing.kind === 2 && u > 0.06 && u < 0.8) {
+      // The knife itself, in the fist.
+      const blade = this.blade ??= this.makeBlade()
+      const at = hand.getWorldPosition(new THREE.Vector3()), along = (point ?? forward).clone().normalize()
+      blade.visible = true
+      blade.position.copy(at).addScaledVector(along, 0.15)
+      blade.quaternion.setFromUnitVectors(UP_AXIS, along)
+    }
+  }
+
+  private makeBlade() {
+    const blade = new THREE.Mesh(new THREE.ConeGeometry(0.022, 0.26, 4).scale(1, 1, 0.3), new THREE.MeshBasicMaterial({ color: 0x111111, toneMapped: false }))
+    blade.name = 'Partner knife'
+    blade.userData.noCollision = true
+    this.scene.add(blade)
+    return blade
   }
 
   /** What stoop() last wrote to each bone, and what the bone held before it. */
@@ -266,7 +365,8 @@ export class PartnerAvatar {
    * the pose remembered then, never from its own bent result.
    */
   private stoop(actor: EnemyActor) {
-    const crouch = Math.min(this.low, 1), slide = Math.max(0, this.low - 1), on = this.low > 0.01
+    const crouch = Math.min(this.low, 1), slide = Math.max(0, this.low - 1), dash = this.dash, air = this.flight
+    const on = this.low > 0.01 || dash > 0.01 || air > 0.01
     const bones = actor.rig.bones as Record<string, THREE.Bone>
     const bend = (name: string, degrees: number) => {
       const bone = bones[name]
@@ -278,14 +378,15 @@ export class PartnerAvatar {
       if (on) bone.quaternion.multiply(BEND.setFromAxisAngle(X_AXIS, THREE.MathUtils.degToRad(degrees)))
       kept.written.copy(bone.quaternion)
     }
-    for (const side of ['L', 'R']) {
-      bend(`thigh.${side}`, -44 * crouch - 34 * slide)
-      bend(`shin.${side}`, 78 * crouch - 52 * slide)
+    // Off the ground the knees come up, the leading one higher.
+    for (const [side, lead] of [['L', 1], ['R', 0.35]] as const) {
+      bend(`thigh.${side}`, -44 * crouch - 34 * slide - 42 * air * lead)
+      bend(`shin.${side}`, 78 * crouch - 52 * slide + 74 * air * lead)
     }
-    // The back stays nearly upright in a crouch, so the gun still points where they aim.
+    // The back stays nearly upright in a crouch, so the gun still points where they aim; at a sprint it leans in.
     bend('hips', -30 * slide)
-    bend('spine', 4 * crouch + 22 * slide)
-    bend('head', -4 * crouch)
+    bend('spine', 4 * crouch + 22 * slide + 20 * dash)
+    bend('head', -4 * crouch - 14 * dash)
     const hips = bones.hips
     if (hips && (on || this.sunk)) {
       if (!this.sunk || hips.position.y !== this.sunk.written) this.sunk = { base: hips.position.y, written: 0 }
@@ -323,6 +424,7 @@ export class PartnerAvatar {
   fired() { this.actor?.shoot() }
 
   dispose() {
+    this.blade?.removeFromParent(); this.blade?.geometry.dispose(); (this.blade?.material as THREE.Material | undefined)?.dispose(); this.blade = null
     this.poses.dispose()
     this.actor?.root.removeFromParent()
     this.actor?.dispose()
