@@ -27,7 +27,7 @@ export type Settings = {
   musicVolume: number
   effectsVolume: number
   muted: boolean
-  /** Null follows the system's prefers-reduced-motion. */
+  /** Null: the player has never chosen, which is off (see prefersReducedMotion). */
   reducedMotion: boolean | null
   /** Dead Ink's mini map in the top-left corner. */
   minimap: boolean
@@ -131,9 +131,14 @@ export const volumeFor = (settings: Readonly<Settings>, channel: 'music' | 'effe
 export const lookScale = (weaponFactor: number, aiming: boolean, settings: Readonly<Settings> = getSettings()) =>
   weaponFactor * settings.sensitivity * (aiming ? settings.adsSensitivity : 1)
 
-/** The effective reduced-motion choice: the stored one, or the system's. */
-export const prefersReducedMotion = (settings: Readonly<Settings> = getSettings()) =>
-  settings.reducedMotion ?? (typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches)
+/**
+ * The effective reduced-motion choice: the player's own, from Options, and off until they tick it.
+ * Solo Hub: it used to follow the system when the player had never chosen. A Windows PC with "Animation
+ * effects" turned off (common on gaming PCs, and nothing to do with this game) reports reduced motion, and
+ * the game then drops the sprint carry, the weapon swap, the knife swing and every other move of the gun
+ * without saying why. In a game those are the game; the box in Options is the way to turn them off.
+ */
+export const prefersReducedMotion = (settings: Readonly<Settings> = getSettings()) => settings.reducedMotion ?? false
 
 /** Checks only: forget the cached settings so the next read goes to storage again. */
 export function resetSettingsCache() { memory = null }

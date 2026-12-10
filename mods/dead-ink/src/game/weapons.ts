@@ -105,6 +105,8 @@ const THROW_PATH: [number, V3, V3][] = [
 const copyItem = (item: WeaponItem): WeaponItem => ({ ...item, ...(item.position ? { position: [...item.position] } : {}) })
 /** Where the wrist sits in a grip mount's space: the firing hand's, and (the other side) the Deadline's left hand's. */
 const GRIP_WRIST = new THREE.Vector3(-0.029, -0.02, -0.033), LEFT_WRIST = new THREE.Vector3(0.029, -0.02, -0.033)
+/** Where the free hand holds a pistol (in the gun's own space: beside and under the firing hand), and how it is turned. */
+const PISTOL_SUPPORT = new THREE.Vector3(0.046, -0.05, 0), PISTOL_CUP = { roll: -0.5, pitch: 0.25 }
 /** The Ink Rocket rides on the shoulder: its grip further out and lower than a rifle's, turned out a little so its side and warhead show. */
 const ROCKET_GRIP = new THREE.Vector3(0.23, -0.27, -0.32), ROCKET_TURN = 0.08
 /** The Deadline's two Magnums sit a little wider apart than one pistol does. */
@@ -1113,7 +1115,11 @@ export class FirstPersonWeapons {
     if (this.offhand) this.offhand.mount.visible = !!offhand
     // A pistol's free hand comes up into view to show the watch while the gun is inspected.
     const showWrist = pistol && inspect > 0.02 && !offhand
-    this.leftHand.visible = !knife && !offhand && (!pistol || showWrist || this.reloadElapsed !== null && this.reloadElapsed >= 0)
+    // Solo Hub: a pistol is held in both hands, the free one wrapped round the front of the grip. It lets go
+    // at a sprint (the gun is carried up in one hand), and to show the watch.
+    // Dead Ink only (`lively`): in the rescue campaign a pistol stays in one hand, as its author made it.
+    const cup = this.frame.lively && pistol && !knife && !offhand ? (1 - this.run) * (1 - inspect) : 0
+    this.leftHand.visible = !knife && !offhand && (!pistol || cup > 0.01 || showWrist || this.reloadElapsed !== null && this.reloadElapsed >= 0)
     const leftArm = this.arms[1]
     leftArm.upper.visible = leftArm.fore.visible = leftArm.elbow.visible = this.leftHand.visible || !!offhand
     const support = held?.userData.support?.clone() ?? new THREE.Vector3(0, 0.035, 0.145)
@@ -1123,6 +1129,7 @@ export class FirstPersonWeapons {
     // Pistols stay in the right hand; the reload hand enters and leaves below view.
     const left = pistol || knife ? new THREE.Vector3(-0.28, -0.7, -0.12)
       : this.root.worldToLocal(this.mount.localToWorld(support))
+    if (cup > 0) left.lerp(this.root.worldToLocal(this.mount.localToWorld(PISTOL_SUPPORT.clone())), cup)
     // High enough that the watch behind the hand clears the bottom of a 16:9 screen, left of the hotbar.
     if (showWrist) left.lerp(new THREE.Vector3(-0.15, -0.14, -0.33), inspect)
     if (this.reloading && magazine) {
@@ -1167,6 +1174,8 @@ export class FirstPersonWeapons {
     const boltTurn = smooth(progress, 0.70, 0.79) * (1 - smooth(progress, 0.91, 0.99))
     this.leftHand.rotateX(reachTurn * 0.42 - boltTurn * 0.2)
     this.leftHand.rotateZ(reachTurn * 0.38 + boltTurn * 0.35)
+    // Cupping a pistol the palm is turned in and up under the other fist.
+    if (cup > 0) { const hold = cup * (1 - reachTurn); this.leftHand.rotateZ(PISTOL_CUP.roll * hold); this.leftHand.rotateX(PISTOL_CUP.pitch * hold) }
     this.placeArm(this.arms[0], reachableWrist, shoulders[0])
     this.placeArm(this.arms[1], left, shoulders[1])
     this.placeWatch(left)

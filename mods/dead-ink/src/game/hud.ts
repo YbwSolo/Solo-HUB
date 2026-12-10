@@ -1,3 +1,4 @@
+import { prefersReducedMotion } from './settings'
 import * as THREE from 'three'
 import { SIGNALS_COMPUTER_ID } from './mission'
 import type { MissionWorld, WeaponItem } from './types'
@@ -43,7 +44,7 @@ export class MissionHUD {
   readonly incoming = new IncomingFire()
   private threat: HTMLElement
   private threatLabel: HTMLElement
-  reducedMotion = matchMedia('(prefers-reduced-motion: reduce)').matches
+  reducedMotion = prefersReducedMotion()
 
   constructor(world: MissionWorld, callbacks: { retry: () => void; restart: () => void; volume: (value: number) => void; mute: (value: boolean) => void }, copy: MenuCopy = MISSION_COPY) {
     document.body.dataset.mission = 'true'

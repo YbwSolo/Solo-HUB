@@ -7,7 +7,8 @@ import { playReelTick, playReelWin, synthContext } from '../../ui-slot-sound'
 import { tallySvg } from '../hud'
 import { CATALOGUE, cosmeticKey, type CamoId, type ChallengeCamoId, type CharmId, type CosmeticItem, type CosmeticKind, type EquippedCosmetics, type KnifeId } from './catalogue'
 import { ArmoryPreview } from './preview'
-import { ATTACHMENTS, ATTACHMENT_INFO, GUN_LEVEL, SLOT_LABELS, UNLOCK_LEVEL, attachmentUnlocked, fittedOn, gunKills, gunLevelOf, killsForLevel, onAttachmentsChange, setFitted, setGunKills, type AttachmentId } from './attachments'
+import { ATTACHMENTS, ATTACHMENT_INFO, GUN_LEVEL, SLOT_LABELS, UNLOCK_LEVEL, attachmentEffects, attachmentUnlocked, fittedOn, gunKills, gunLevelOf, killsForLevel, onAttachmentsChange, setFitted, setGunKills, type AttachmentId, type AttachmentSlot } from './attachments'
+import { WEAPON_RULES } from '../../balance'
 import { ACCOUNT_CHALLENGES, CHALLENGE_WEAPONS, WEAPON_LABELS, WEAPON_TIERS, accountProgress, masteredCount, tierProgress, weaponMastered, type ChallengeState } from './challenges'
 import { camoSwatch, cosmeticIcon } from './icons'
 import { LEVEL_UNLOCKS, levelOf, rankBadge, rankName } from './career'
@@ -104,6 +105,28 @@ function isEquipped(item: CosmeticItem, equipped: EquippedCosmetics, gun: Weapon
   return equipped.camos[gun] === key
 }
 
+/** The places a part can go, in the order the gunsmith shows them (front of the gun to the back). */
+const GUNSMITH_SLOTS: AttachmentSlot[] = ['muzzle', 'side', 'sight', 'grip', 'magazine']
+/**
+ * A gun's numbers as bars, plain and as built: `base` is the gun as it comes, `now` with its parts on, both
+ * 0 to 1. Damage, fire rate and range are the gun's own; control follows its kick, handling how fast it
+ * comes up to the eye, reload how long a reload takes.
+ */
+function gunStats(gun: WeaponName) {
+  const rules = WEAPON_RULES[gun as keyof typeof WEAPON_RULES], fx = attachmentEffects(gun)
+  const bar = (value: number) => Math.min(1, Math.max(0.04, value))
+  const steady = fx.yaw < 1 ? 0.92 : 1
+  const rows = [
+    { label: 'Damage', base: bar(rules.damage / 100), now: bar(rules.damage / 100) },
+    { label: 'Fire rate', base: bar(1 / rules.interval / 15), now: bar(1 / rules.interval / 15) },
+    { label: 'Range', base: bar(rules.range / 220), now: bar(rules.range / 220) },
+    { label: 'Control', base: bar(1 - rules.kick / 0.125), now: bar(1 - rules.kick * fx.kick * steady / 0.125) },
+    { label: 'Handling', base: 0.55, now: bar(0.55 * fx.aim) },
+    { label: 'Reload', base: bar(1 - rules.reload / 4.8), now: bar(1 - rules.reload * fx.reload / 4.8) },
+  ]
+  return { rows, plainMagazine: rules.capacity, magazine: Math.round(rules.capacity * fx.capacity), quiet: fx.quiet, zoom: fx.zoom }
+}
+
 const tile = (item: CosmeticItem) => `<div class="armory-tile" style="--rarity:${RARITY_INFO[item.rarity].css}">
   ${cosmeticIcon(item)}<span>${escape(item.name)}</span></div>`
 
@@ -131,6 +154,9 @@ class Armory {
   private openButton!: HTMLButtonElement
   private openManyButton!: HTMLButtonElement
   private balance!: HTMLElement
+
+  /** The place on the gun the gunsmith is showing the parts for. */
+  private slot: AttachmentSlot = 'sight'
 
   build(body: HTMLElement) {
     this.body = body
@@ -192,6 +218,8 @@ class Armory {
     })
     const fittings = body.querySelector<HTMLElement>('.armory-attachments')!
     fittings.addEventListener('click', event => {
+      const place = (event.target as HTMLElement).closest<HTMLElement>('[data-slot]')
+      if (place) { this.slot = place.dataset.slot as AttachmentSlot; this.render(); return }
       const button = (event.target as HTMLElement).closest<HTMLElement>('[data-fit]')
       if (!button) return
       const id = button.dataset.fit as AttachmentId
@@ -225,6 +253,7 @@ class Armory {
       button.textContent = worn ? 'Worn' : 'Wear'
       button.setAttribute('aria-pressed', String(worn))
     })
+    this.body.dataset.tab = this.kind
     this.body.querySelectorAll<HTMLElement>('[data-kind]').forEach(button => button.setAttribute('aria-selected', String(button.dataset.kind === this.kind)))
     const guns = this.body.querySelector<HTMLElement>('.armory-guns')!
     guns.hidden = this.kind !== 'camo' && this.kind !== 'challenges' && this.kind !== 'attachments'
@@ -251,15 +280,43 @@ class Armory {
       const into = top ? 1 : (kills - killsForLevel(level)) / GUN_LEVEL.kills
       const head = `<div class="armory-gun-level"><strong>Level ${level}</strong><span>${top ? 'Top level' : `${(killsForLevel(level + 1) - kills).toLocaleString('en-GB')} kills to level ${level + 1}`}</span>
         <i role="progressbar" aria-label="Progress to the next level" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${Math.round(into * 100)}"><b style="width:${Math.round(into * 100)}%"></b></i></div>`
-      fittings.innerHTML = head + ATTACHMENTS.filter(id => ATTACHMENT_INFO[id].guns.includes(this.gun)).map(id => {
+      // The gunsmith: the gun above, a box for each place a part goes, what the build does to the gun, and the
+      // parts that go in the chosen place.
+      const parts = ATTACHMENTS.filter(id => ATTACHMENT_INFO[id].guns.includes(this.gun))
+      const slots = GUNSMITH_SLOTS.filter(slot => parts.some(id => ATTACHMENT_INFO[id].slot === slot))
+      if (!slots.includes(this.slot)) this.slot = slots[0] ?? 'sight'
+      const inSlot = (slot: AttachmentSlot) => parts.find(id => ATTACHMENT_INFO[id].slot === slot && id in fitted)
+      const count = slots.filter(inSlot).length
+      const boxes = slots.map(slot => {
+        const id = inSlot(slot), open = parts.some(part => ATTACHMENT_INFO[part].slot === slot && attachmentUnlocked(this.gun, part))
+        return `<button type="button" class="gs-slot${id ? ' on' : ''}${open ? '' : ' locked'}" data-slot="${slot}" aria-pressed="${slot === this.slot}">
+          <em>${SLOT_LABELS[slot]}</em><strong>${id ? escape(ATTACHMENT_INFO[id].label) : open ? 'Empty' : 'Locked'}</strong><i aria-hidden="true"></i></button>`
+      }).join('')
+      const options = parts.filter(id => ATTACHMENT_INFO[id].slot === this.slot).map(id => {
         const info = ATTACHMENT_INFO[id], on = id in fitted, open = attachmentUnlocked(this.gun, id)
         return `<div class="armory-fitting${on ? ' on' : ''}${open ? '' : ' locked'}">
-          <div><em>${SLOT_LABELS[info.slot]}</em><strong>${escape(info.label)}</strong><span>${escape(info.does)}</span><small>${escape(info.costs)}</small></div>
+          <div><strong>${escape(info.label)}</strong><span>${escape(info.does)}</span><small>${escape(info.costs)}</small></div>
           ${on && info.movable ? `<label>Back<input type="range" min="-100" max="100" step="5" value="${Math.round((fitted[id] ?? 0) * 100)}" data-place="${id}" aria-label="Where the ${escape(info.label)} sits">Forward</label>` : '<span></span>'}
           ${open ? `<button type="button" data-fit="${id}" aria-pressed="${on}">${on ? 'Take off' : 'Fit'}</button>`
             : `<button type="button" disabled>Level ${UNLOCK_LEVEL[id]}</button>`}
         </div>`
       }).join('')
+      const stats = gunStats(this.gun)
+      fittings.innerHTML = `<div class="gunsmith">
+        <header class="gs-head"><div class="gs-title"><small>Gunsmith</small><h3>${escape(WEAPON_RULES[this.gun as keyof typeof WEAPON_RULES]?.label ?? this.gun)}</h3></div>${head}
+          <div class="gs-pips" role="img" aria-label="${count} of ${slots.length} places filled">${slots.map(slot => `<i class="${inSlot(slot) ? 'on' : ''}"></i>`).join('')}<em>Fitted ${count} / ${slots.length}</em></div></header>
+        <div class="gs-slots">${boxes}</div>
+        <div class="gs-lower">
+          <div class="gs-stats">${stats.rows.map(row => {
+            const low = Math.min(row.base, row.now) * 100, change = Math.abs(row.now - row.base) * 100
+            return `<div class="gs-stat"><span>${row.label}</span><i role="progressbar" aria-label="${row.label}" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${Math.round(row.now * 100)}"><b style="width:${low.toFixed(1)}%"></b>${
+              change > 0.4 ? `<u class="${row.now > row.base ? 'up' : 'down'}" style="left:${low.toFixed(1)}%;width:${change.toFixed(1)}%"></u>` : ''}</i></div>`
+          }).join('')}
+            <div class="gs-mag"><span>Mag size</span><b class="${stats.magazine > stats.plainMagazine ? 'up' : ''}">${stats.magazine}</b>${stats.quiet ? '<span class="gs-tag">Silenced</span>' : ''}${stats.zoom > 1 ? `<span class="gs-tag">${stats.zoom}x zoom</span>` : ''}</div>
+          </div>
+          <div class="gs-options"><h4>${SLOT_LABELS[this.slot]}</h4>${options || '<p>Nothing fits here on this gun.</p>'}</div>
+        </div>
+      </div>`
       return
     }
     grid.hidden = this.kind === 'challenges'

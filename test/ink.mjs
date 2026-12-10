@@ -20,6 +20,9 @@ try {
   await page.click('#dock [data-view="games"]');
   const [ink] = await Promise.all([app.waitForEvent("window"), page.click('.card[data-key="builtin:dead-ink"] .btn.primary')]);
   await ink.waitForSelector("#walk-start", { state: "attached", timeout: 60000 });
+  // A PC with Windows' "Animation effects" turned off tells every page it wants reduced motion. The game must
+  // not take that as its own setting (it dropped the sprint carry, the weapon swap and the knife swing).
+  await ink.emulateMedia({ reducedMotion: "reduce" });
   // The same page with the probe on, and a pistol dressed with parts.
   await ink.evaluate(() => {
     localStorage.setItem("dead-ink-attachments", JSON.stringify({ pistol: { "red-dot": 0.4, suppressor: 0, laser: 0 } }));
@@ -37,6 +40,8 @@ try {
     picked: [...document.querySelectorAll(".game-card.picked")].map((card) => card.dataset.mode || card.dataset.map).join("+"), cityOff: document.querySelector('.game-card[data-map="city"]').disabled,
     mode: window.__deadInk.mission.mode, arena: window.__deadInk.mission.arena,
   }));
+  const motion = await ink.evaluate(() => ({ system: matchMedia("(prefers-reduced-motion: reduce)").matches, game: window.__deadInk.mission.hud.reducedMotion, box: document.querySelector("#mission-motion").checked, body: document.body.dataset.reducedMotion }));
+  check(motion.system && motion.game === false && motion.box === false && motion.body === "false", `Windows asking for reduced motion does not switch the game's animations off; only the box in Options does (${JSON.stringify(motion)})`);
   let chosen = await picker();
   check(/^Game Zombies The Compound Change$/i.test(chosen.button) && chosen.byStart === "walk-start" && !chosen.open, `by Start, one button says what is set (${chosen.button})`);
   await pick(".game-pick");
@@ -110,6 +115,13 @@ try {
     for (let i = 0; i < 180; i++) w.update(1 / 60, { ...frame, airborne: false, vertical: 0 });
     return { idleAc: idle.ac ?? 0, idleSp: idle.sp ?? 0, reloading, rising: +rising.toFixed(4), falling: +falling.toFixed(4), landed: +landed.toFixed(4), settled: +w.hop.toFixed(5), walk: typeof w.walk };
   });
+  const hands = await ink.evaluate(async () => {
+    const m = window.__deadInk.mission, w = m.weapons;
+    await new Promise((r) => setTimeout(r, 800));
+    const grip = w.mount.localToWorld(w.mount.position.clone().set(0, 0, 0)), left = w.leftHand.getWorldPosition(grip.clone());
+    return { weapon: w.current?.name, cls: w.model?.userData.cls, visible: w.leftHand.visible, apart: +left.distanceTo(grip).toFixed(3) };
+  });
+  check(hands.cls === "pistol" && hands.visible && hands.apart < 0.12, `a pistol is held in both hands (${JSON.stringify(hands)})`);
   check(acts.idleAc === 0 && acts.idleSp === 0 && acts.reloading === 1, `the others are told when you reload (${JSON.stringify(acts)})`);
   check(acts.rising < -0.005 && acts.falling > 0.005 && acts.landed < acts.falling && acts.settled === 0, "the gun hangs back in a jump, floats in a fall, drops on the landing and settles");
   check(now.state.fit === "red-dot:0.4", `teammates are told the pistol's parts, and only the ones its level has opened (${now.state.fit})`);
@@ -233,6 +245,20 @@ try {
   check(city.built && city.spawns === 14 && city.inside && Math.abs(city.y) < 0.3, `Paper Street: you start in the block, on the ground (${JSON.stringify(city)})`);
   check(city.blocked === 0, "every place to come back at is clear ground");
   check(!city.hint, "no quest hint during a fight between players");
+  // The gunsmith: a box for each place a part goes, the gun's numbers as bars, the parts for the chosen place.
+  const smith = await ink.evaluate(async () => {
+    const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+    [...document.querySelectorAll("button, a, [role=tab]")].find((n) => n.textContent.trim() === "Armory").click();
+    await wait(500);
+    document.querySelector('[data-kind="attachments"]').click();
+    document.querySelector('[data-gun="ak"]').click();
+    await wait(300);
+    const first = { slots: document.querySelectorAll(".gs-slot").length, stats: document.querySelectorAll(".gs-stat").length, title: document.querySelector(".gs-title h3")?.textContent, picked: document.querySelector('.gs-slot[aria-pressed="true"]')?.dataset.slot };
+    document.querySelector('.gs-slot[data-slot="grip"]').click();
+    await wait(200);
+    return { ...first, after: document.querySelector('.gs-slot[aria-pressed="true"]')?.dataset.slot, heading: document.querySelector(".gs-options h4")?.textContent, parts: document.querySelectorAll(".gs-options .armory-fitting").length, pips: document.querySelector(".gs-pips em")?.textContent };
+  });
+  check(smith.slots === 5 && smith.stats === 6 && smith.title === "AK rifle" && smith.after === "grip" && smith.heading === "Grip" && smith.parts >= 2 && /^Fitted \d \/ 5$/.test(smith.pips ?? ""), `the Armory's attachments are a gunsmith: five places on the AK, six bars, parts by place (${JSON.stringify(smith)})`);
 } catch (error) {
   console.log("FAIL", error.message);
   failed = true;
