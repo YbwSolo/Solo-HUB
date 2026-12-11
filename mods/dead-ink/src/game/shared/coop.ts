@@ -6,6 +6,7 @@ import { applyCamo } from '../zombies/cosmetics/models'
 import { CAMOS, type CamoId } from '../zombies/cosmetics/catalogue'
 import { fittedFromCode, mountAttachments } from '../zombies/cosmetics/attachments'
 import { solveArm } from '../zombies/director'
+import { dressActor, parseLook } from '../zombies/cosmetics/character'
 import type { WeaponName } from '../types'
 import './coop.css'
 
@@ -55,6 +56,8 @@ export type PlayerState = {
   /** Dead Ink: at a sprint, and what the hands are doing: 1 reloading, 2 swinging the knife, 3 throwing a grenade. */
   sp?: 1
   ac?: 1 | 2 | 3
+  /** Dead Ink: the player's character, as its code (cosmetics/character.ts): body, top, trousers, head, face. */
+  ch?: string
   /** Dead Ink player against player: deaths, and the gun game's rung (how many guns are behind you). */
   de?: number
   gg?: number
@@ -200,6 +203,9 @@ export class PartnerAvatar {
   private armed = false
   private lean = 0
   private low = 0
+  /** In a team game the colour is the side's; and what the body was last dressed as. */
+  private team = false
+  private dressed = ''
   /** At a sprint, and off the ground, each eased in and out (0 to 1). */
   private dash = 0
   private flight = 0
@@ -234,9 +240,11 @@ export class PartnerAvatar {
   }
 
   /** Their colour: the player's own, or their team's in a team mode. */
-  setColor(color: number) {
-    if (color === this.color) return
-    this.color = color
+  setColor(color: number, team = false) {
+    if (color === this.color && team === this.team) return
+    this.color = color; this.team = team
+    // A dressed body is painted again in update (the colour is the base its clothes go over).
+    if (this.dressed) return
     const body = this.actor?.rig.mesh.material as THREE.MeshBasicMaterial | undefined
     body?.color.setHex(color)
   }
@@ -249,6 +257,12 @@ export class PartnerAvatar {
     this.state = state
     if (!actor) return
     actor.root.visible = !!state
+    // Their character: dressed when it, their colour or their side changes. A state without one (the rescue
+    // campaign's partner) is left as it was made.
+    if (state?.ch !== undefined) {
+      const wanted = `${state.ch}|${this.color}|${this.team}`
+      if (wanted !== this.dressed) { dressActor(actor, parseLook(state.ch), this.color, this.team); this.dressed = wanted }
+    }
     if (!state) return
     toVector(state.p, this.goal)
     if (this.local || this.feet.distanceToSquared(this.goal) > 16 || this.feet.lengthSq() === 0) this.feet.copy(this.goal)

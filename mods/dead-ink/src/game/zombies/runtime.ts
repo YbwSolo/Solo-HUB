@@ -28,6 +28,8 @@ import { createPings, type PingTarget, type Pings } from '../shared/pings'
 import { DamageIndicator } from '../shared/damage-indicator'
 import { Hotbar } from '../shared/hotbar'
 import { seeded, weighted, type Random } from '../shared/random'
+import { colourWorld } from './colour'
+import { CHARACTER_PAGE, lookCode, myLook } from './cosmetics/character'
 import { ZombieDirector, ladderBoxes, type Zombie, type ZombieGait, type ZombieTarget } from './director'
 import { bruteDue, roundAlive } from './brute'
 import { NavGraph, geometryHash, type NavData } from './navgraph'
@@ -204,7 +206,7 @@ export const DEAD_INK_COPY: MenuCopy = {
   missionPage: false,
   modeLink: { label: 'Hostage mission', href: './' },
   controls: [['Knife', 'V'], ['Grenade', 'G'], ['Ink Doll', 'T'], ['Switch weapon', 'Wheel'], ['Crouch (at a sprint: slide)', 'C'], ['Lean left / right', 'Q / E'], ['Slide again as you land from a jump to go faster', 'Space, C'], ['Sniper zoom out / in (scoped)', 'Z / X'], ['Inspect weapon', 'B'], ['Third person / first person', 'H'], ['Ping (twice: danger)', 'Middle click or N']],
-  pages: [ARMORY_PAGE, SHOP_PAGE, CAREER_PAGE, RECORDS_PAGE], home: deadInkHome, mode: 'zombies', gameOver: DEAD_INK_GAME_OVER,
+  pages: [ARMORY_PAGE, CHARACTER_PAGE, SHOP_PAGE, CAREER_PAGE, RECORDS_PAGE], home: deadInkHome, mode: 'zombies', gameOver: DEAD_INK_GAME_OVER,
 }
 
 /**
@@ -467,6 +469,8 @@ export class ZombiesRuntime {
     player.onSlide = () => this.audio.play({ kind: 'slide' })
     player.canPlay = () => this.ready && this.state.phase === 'active'
     if (!camera.perspective.parent) scene.add(camera.perspective)
+    // Dead Ink is drawn in pen and then washed with colour (unless the player would rather have the bare page).
+    colourWorld(scene)
     this.weapons = new FirstPersonWeapons({ scene, camera: camera.perspective, world: player.world,
       aimDistance: (origin, direction, maxDistance) => this.director?.aimDistance(origin, direction, maxDistance) ?? maxDistance,
       emit: event => this.emit(event), onShot: shot => this.shot(shot), braced: () => this.player.crouched && !this.player.sliding })
@@ -624,6 +628,8 @@ export class ZombiesRuntime {
       const solids = this.scene.getObjectByName('Dead Ink dressing')?.userData.solids
       if (solids) graph.closeSolids(this.player.world, solids)
       this.startGame()
+      // The stations are standing now (the box, the wall guns, the perk machines): paint them too.
+      colourWorld(this.scene)
       this.ready = true; this.hud.ready(); this.invalidate()
     } catch (error) {
       if (this.disposed) return
@@ -1369,6 +1375,7 @@ export class ZombiesRuntime {
       rv: this.reviving > 0 ? Math.round(this.reviving / this.reviveTime() * 100) / 100 : 0, rt: this.reviving > 0 ? this.revivingId : undefined,
       air: this.player.body.grounded ? undefined : 1,
       sp: this.player.sprinting && body.grounded && !this.player.sliding ? 1 : undefined,
+      ch: lookCode(myLook()),
       ac: this.weapons.knifing ? 2 : this.weapons.throwing ? 3 : this.weapons.reloading ? 1 : undefined,
       cr: this.player.sliding ? 2 : this.player.crouched ? 1 : undefined,
       ln: Math.abs(this.player.lean) > 0.05 ? Math.round(this.player.lean * 10) / 10 : undefined,
@@ -1446,7 +1453,7 @@ export class ZombiesRuntime {
         ? state.rt === this.coop.id ? this.player.body.position : this.mates.get(state.rt)?.avatar.feet ?? null : null
       mate.avatar.update(dt, state)
       // In a team mode everyone wears their team's colour; and an enemy's name is never shown through a wall.
-      mate.avatar.setColor(isTeamMode(this.mode) ? TEAMS[teamOf(mate.id)].color : PLAYER_COLORS[mate.id] ?? PLAYER_COLORS[0])
+      mate.avatar.setColor(isTeamMode(this.mode) ? TEAMS[teamOf(mate.id)].color : PLAYER_COLORS[mate.id] ?? PLAYER_COLORS[0], isTeamMode(this.mode))
       if (state) mate.tag.name(state.name)
       mate.tag.update(this.camera.perspective, state && !enemies(this.mode, this.coop.id, mate.id) ? mate.avatar.head() : null, !!state?.dn)
       mate.marker.update(this.camera.perspective, this.player.playing && state?.dn === 1 ? mate.avatar.feet.clone().setY(mate.avatar.feet.y + 0.9) : null)
@@ -3021,6 +3028,7 @@ export class ZombiesRuntime {
       if (!this.cityBuilt) {
         const city = createCityBlock()
         this.scene.add(city)
+        colourWorld(this.scene, city)
         this.player.world.addObject(city)
         this.cityBuilt = true
       }
@@ -3721,7 +3729,7 @@ export class ZombiesRuntime {
         void this.selfAvatar.load()
       }
     }
-    this.selfAvatar?.setColor(isTeamMode(this.mode) ? TEAMS[teamOf(this.coop.id)].color : PLAYER_COLORS[this.coop.id] ?? PLAYER_COLORS[0])
+    this.selfAvatar?.setColor(isTeamMode(this.mode) ? TEAMS[teamOf(this.coop.id)].color : PLAYER_COLORS[this.coop.id] ?? PLAYER_COLORS[0], isTeamMode(this.mode))
     this.selfAvatar?.update(dt, out.outside ? this.myState() : null)
     this.weapons.setHidden(out.outside)
     this.bottle.update(dt)

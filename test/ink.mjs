@@ -245,6 +245,23 @@ try {
   check(city.built && city.spawns === 14 && city.inside && Math.abs(city.y) < 0.3, `Paper Street: you start in the block, on the ground (${JSON.stringify(city)})`);
   check(city.blocked === 0, "every place to come back at is clear ground");
   check(!city.hint, "no quest hint during a fight between players");
+  // Colour on the page, and the player's own character.
+  const colour = await ink.evaluate(() => {
+    const d = window.__deadInk, hex = (c) => "#" + c.getHexString(); let walls = new Set(), painted = 0, plain = 0;
+    d.scene.traverse((o) => { if (o.isMesh && /: paper surfaces$/.test(o.name)) { if (/exterior walls/.test(o.name)) walls.add(hex(o.material.color)); if (hex(o.material.color) === "#ffffff") plain++; else painted++; } });
+    return { sky: hex(d.scene.background), walls: walls.size, painted, plain };
+  });
+  check(colour.sky !== "#ffffff" && colour.walls >= 4 && colour.painted > 150, `the map is washed with colour: a sky, and buildings in different colours (${JSON.stringify(colour)})`);
+  const character = await ink.evaluate(async () => {
+    const m = window.__deadInk.mission, wait = (ms) => new Promise((r) => setTimeout(r, ms));
+    const before = m.myState().ch;
+    [...document.querySelectorAll("button, a, [role=tab]")].find((n) => n.textContent.trim() === "Character").click();
+    await wait(400);
+    for (const [part, choice] of [["body", 5], ["top", 6], ["legs", 1], ["hat", 3], ["face", 1]]) document.querySelector(`[data-part="${part}"][data-choice="${choice}"]`).click();
+    await wait(200);
+    return { before, after: m.myState().ch, stored: localStorage.getItem("dead-ink-character"), pressed: document.querySelectorAll('.character [aria-pressed="true"]').length, doll: !!document.querySelector(".char-doll svg") };
+  });
+  check(character.before === "0.0.0.0.0" && character.after === "5.6.1.3.1" && character.stored === "5.6.1.3.1" && character.pressed === 5 && character.doll, `the Character page dresses you, keeps it, and tells the lobby (${JSON.stringify(character)})`);
   // The gunsmith: a box for each place a part goes, the gun's numbers as bars, the parts for the chosen place.
   const smith = await ink.evaluate(async () => {
     const wait = (ms) => new Promise((r) => setTimeout(r, ms));

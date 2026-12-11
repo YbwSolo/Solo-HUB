@@ -26,6 +26,22 @@ const fills = Object.fromEntries(
   ]),
 ) as Record<Fill, THREE.MeshBasicMaterial>
 
+/**
+ * Dead Ink (Solo Hub): a wash of colour over the page, as if someone had gone over the drawing with
+ * watercolour. Every surface already says what it is (roof, concrete, glass, green, rock), and until now
+ * they were all painted paper white; this gives each its own pale tint, the ground a faint green and the
+ * sky a faint blue. Pale on purpose: the pen lines stay the drawing. The rescue campaign never calls it.
+ */
+export const WASH = { paper: 0xfcf9f2, roof: 0xdfae98, concrete: 0xe6e3da, glass: 0xc9e2f0, green: 0xc6dfac, rock: 0xd6cec0, ground: 0xecf1dc, sky: 0xe3f0f8 } as const
+export function washWorld(scene: THREE.Scene, wash: Record<Fill | 'ground' | 'sky', number> = WASH) {
+  for (const name of Object.keys(fills) as Fill[]) fills[name].color.setHex(wash[name])
+  scene.background = new THREE.Color(wash.sky)
+  scene.traverse(object => {
+    const material = (object as THREE.Mesh).material as THREE.MeshBasicMaterial | undefined
+    if (object.name === 'Unlit paper ground' && material?.color) material.color.setHex(wash.ground)
+  })
+}
+
 // Every role shares one material; its width rides in instancePenWidth so a Draft's ink is a single draw call.
 const strokeWidths: Record<Stroke, number> = { edge: 2.2, detail: 1.35, mesh: 0.72, landscape: 1.3 }
 const strokeMaterial = new LineMaterial({ color: 0xffffff, vertexColors: true, linewidth: 1 })

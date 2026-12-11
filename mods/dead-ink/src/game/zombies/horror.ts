@@ -12,10 +12,10 @@ import type { EnemyActor } from '../actors'
  * Brute, which has its own mask.
  */
 
-type Frame = { centre: THREE.Vector3; forward: THREE.Vector3; up: THREE.Vector3; right: THREE.Vector3; front: number; back: number; top: number; side: number }
+export type Frame = { centre: THREE.Vector3; forward: THREE.Vector3; up: THREE.Vector3; right: THREE.Vector3; front: number; back: number; top: number; side: number }
 
 /** The part of the body that hangs on one bone, measured in that bone's own space (the figure faces +Z, stands along +Y). */
-function frameOf(actor: EnemyActor, bone: THREE.Bone, least = 0.55): Frame | null {
+export function frameOf(actor: EnemyActor, bone: THREE.Bone, least = 0.55): Frame | null {
   const mesh = actor.rig.mesh as THREE.SkinnedMesh
   const index = mesh.skeleton.bones.indexOf(bone)
   if (index < 0) return null
