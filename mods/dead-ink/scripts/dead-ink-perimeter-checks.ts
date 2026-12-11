@@ -39,7 +39,13 @@ function contains(x: number, z: number) {
   return inside
 }
 /** Beyond the fence line by more than a wall's thickness and a body's radius. */
-const outside = (p: { x: number; z: number }) => !contains(p.x, p.z) && edge(p.x, p.z).d > 0.6
+// Solo Hub: the map goes on east of the compound now. Through its exit gate a fenced road leads to Dead End, the
+// city (city.ts): the road and the inside of the block are the map too, and everything else is still outside.
+const DEAD_END = { x: 213, z: 11, halfWidth: 41, halfDepth: 29, gap: 9.6 }
+const inCity = (p: { x: number; z: number }) =>
+  (p.x > 162.5 && p.x < DEAD_END.x - DEAD_END.halfWidth + 0.5 && Math.abs(p.z - DEAD_END.z) < DEAD_END.gap / 2 + 0.2)
+  || (Math.abs(p.x - DEAD_END.x) < DEAD_END.halfWidth + 0.3 && Math.abs(p.z - DEAD_END.z) < DEAD_END.halfDepth + 0.3)
+const outside = (p: { x: number; z: number }) => !contains(p.x, p.z) && edge(p.x, p.z).d > 0.6 && !inCity(p)
 
 const w = sweepWorld()
 for (const g of w.zones.gates) w.zones.open(g)
@@ -52,6 +58,7 @@ spawn.y = w.world.floor(spawn.clone().setY(0.6), 1, 1.5, 0.28)
 const { places, trace } = playerReach(w.world, w.bounds, spawn, w.ways, { leaps: true })
 const out = places.filter(outside)
 assert.equal(out.length, 0, `${out.length} places outside the compound, e.g. (${out[0] && at(out[0])}) by ${out[0] && trace(out[0]).slice(-4).map(s => `${s[3]} (${s[0]}, ${s[1].toFixed(2)}, ${s[2]})`).join(' > ')}`)
+assert(places.filter(inCity).length > 3000, `the city is somewhere to be (${places.filter(inCity).length} places in it and on its road)`)
 const roof = places.filter(p => p.y > 6 && p.y < 7 && p.x > -48.2 && p.x < -20.2 && p.z > -57.4 && p.z < -35.8)
 assert(roof.length > 200, 'the mess hall roof is still somewhere to stand')
 

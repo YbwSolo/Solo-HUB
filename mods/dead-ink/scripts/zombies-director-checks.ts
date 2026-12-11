@@ -211,7 +211,10 @@ const run = (seconds: number, targets: ZombieTarget[], fps = 60) => {
     const node = graph.nearest(spot!)
     const walk = graph.distance(node)
     assert(Number.isFinite(walk), 'spawns only where a zombie can walk to the player')
-    assert(walk >= 18 - graph.cell && walk <= 55 + graph.cell, `spawn ${walk.toFixed(1)} m away by foot`)
+    // Solo Hub: two spots' grace at the far end. The place is looked up again here by where it is, and the nearest
+    // spot to a place can be the next one along from the one that was picked (which ones are picked moved when the
+    // graph grew to take the city in).
+    assert(walk >= 18 - graph.cell && walk <= 55 + 2 * graph.cell, `spawn ${walk.toFixed(1)} m away by foot`)
     assert(!world.visible(eye, spot!.clone().setY(spot!.y + 1.5), new THREE.Object3D()), 'spawns out of sight')
     assert(director.spawn(spot!, 150, 'walk', 0), 'a zombie fits where it spawns')
     picked++

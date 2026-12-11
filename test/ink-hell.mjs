@@ -33,6 +33,8 @@ try {
   await ink.waitForFunction(() => window.__deadInk.player.playing, null, { timeout: 15000 });
   const start = await ink.evaluate(() => { const m = window.__deadInk.mission; m.invincible = true; return { step: m.curseStep, seals: m.seals.length, shown: m.seals.filter((s) => s.shown).length, portal: !!m.portal && !m.portal.open, hell: m.inHellNow }; });
   check(start.step === "asleep" && start.seals === 3 && start.shown === 0 && start.portal && !start.hell, `at the start nothing shows: no seals, no portal (${JSON.stringify(start)})`);
+  const city = await ink.evaluate(() => { const m = window.__deadInk.mission, gate = m.zones.gates.find((g) => g.spec.id === "city"), p = m.portal.root.position, V = p.constructor; return { gate: gate?.state, cost: gate?.spec.cost, zone: gate?.spec.zone, portal: [Math.round(p.x), Math.round(p.z)], inCity: Math.abs(p.x - 213) < 41 && Math.abs(p.z - 11) < 29, ground: m.graph.nearest(new V(240, 0, 30), 3) >= 0, floor: +m.player.world.floor(new V(213, 1.2, 30), 0.3, 3).toFixed(2), wall: m.player.world.rayDistance(new V(213, 1.2, 11), new V(0, 0, -1), 60) < 31, edge: m.mapBounds.maxX }; });
+  check(city.gate === "closed" && city.cost === 2000 && city.zone === "Dead End" && city.inCity && city.ground && Math.abs(city.floor) < 0.2 && city.wall && city.edge > 255, `the city is there behind its gate, solid, in the walking graph, and the portal's place is in it (${JSON.stringify(city)})`);
   check(errors.length === 0, `the map is the map the walking graph was baked for, Hell included (${errors.join(" | ") || "no complaints"})`);
 
   // Power on: the seals wake.

@@ -10,7 +10,7 @@ import { frameOf } from './horror'
  * out. The only way there is the portal; the only way back is to kill the Devil.
  *
  * The quest, "The Curse": with the power on, three seals glow about the compound. Break them (each has its
- * price) and a portal opens in the yard where you started. Step in and everyone is taken down. Kill the Devil
+ * price) and a portal opens in the city, by the fountain. Step in and everyone is taken down. Kill the Devil
  * and the curse is lifted: the dead are people again.
  */
 export const HELL = {
@@ -28,7 +28,8 @@ export const HELL = {
 
 /** Roughly where the three seals lie (each is moved to the nearest ground a zombie can walk) and the portal. */
 export const SEAL_PLACES: readonly [number, number][] = [[-70, 30], [22, 30], [80, -40]]
-export const PORTAL_PLACE: readonly [number, number] = [-33, -52]
+/** The portal opens in the city, by the fountain at Dead End's crossroads (city.ts: the block stands at 213, 11). */
+export const PORTAL_PLACE: readonly [number, number] = [213, 18.5]
 /**
  * Where the ending is played: the open ground outside the compound's south-west corner (the most open ground on
  * the map, twenty metres clear all round), the people with the compound behind them and the camera out on the grass.

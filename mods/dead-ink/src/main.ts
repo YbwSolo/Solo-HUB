@@ -92,7 +92,11 @@ function render(now: number, xrFrame?: XRFrame) {
   frame = 0
   rendering = true
   const elapsed = (now - lastTime) / 1000
-  const dt = Math.min(elapsed, 0.05)
+  // Solo Hub: never a step backwards. A frame's time is when the frame began, and `lastTime` is reset to the clock
+  // (performance.now) when a map has finished being set up; after a long set-up the next frame's time is earlier
+  // than that, and the step came out as minus however long the set-up took. Every countdown in the game then went
+  // up by that much: a co-op guest on a slow machine sent nothing to the host for as many seconds.
+  const dt = Math.max(0, Math.min(elapsed, 0.05))
   if (player.playing && elapsed < 1) {
     frameTimes.push(elapsed * 1000); if (frameTimes.length > 600) frameTimes.shift()
     if (!resolutionSettled && !renderer.xr.isPresenting && ++resolutionFrames >= 90) adaptResolution()

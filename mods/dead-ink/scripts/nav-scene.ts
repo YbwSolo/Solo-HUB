@@ -7,6 +7,7 @@ import { createMissionWorld, prepareCompound } from '../src/game/world'
 import { setDoorOpen } from '../src/world/doors'
 import { CELL, type RaisedWays } from '../src/game/zombies/navgraph'
 import { HELL, createHell } from '../src/game/zombies/hell'
+import { DEAD_END, createCityBlock } from '../src/game/zombies/city'
 
 export function buildNavScene() {
   const scene = new THREE.Scene()
@@ -15,6 +16,8 @@ export function buildNavScene() {
   scene.add(compound, mission.root)
   // Solo Hub: Hell stands in the same world, south of the compound, and zombies walk in it too.
   scene.add(createHell().root)
+  // And the city east of it, Dead End: the block, with its way in.
+  scene.add(createCityBlock(DEAD_END, DEAD_END.gap, 'Dead End'))
   const doors: THREE.Group[] = []
   scene.traverse(o => { if (o.userData.kind === 'door') doors.push(o as THREE.Group) })
   for (const door of doors) { door.userData.missionLocked = false; setDoorOpen(door, true, true) }
@@ -48,9 +51,10 @@ export function raisedWays(scene: THREE.Object3D, world: CollisionWorld): Raised
   return ways
 }
 
-/** The ground the walking graph covers: the compound's own, stretched south to take Hell in. */
+/** The ground the walking graph covers: the compound's own, stretched south to take Hell in and east to take the city in. */
 export function navBounds(bounds: { minX: number; maxX: number; minZ: number; maxZ: number }) {
   // In whole cells from the compound's own edge, so every spot of the compound is where it always was: moved by
   // a fraction of a cell, the whole graph is sampled somewhere else and ways open and shut all over the map.
-  return { ...bounds, minZ: bounds.minZ - Math.ceil((bounds.minZ - (HELL.z - HELL.wall - 6)) / CELL) * CELL }
+  return { ...bounds, minZ: bounds.minZ - Math.ceil((bounds.minZ - (HELL.z - HELL.wall - 6)) / CELL) * CELL,
+    maxX: bounds.maxX + Math.ceil((DEAD_END.x + DEAD_END.halfWidth + 5 - bounds.maxX) / CELL) * CELL }
 }

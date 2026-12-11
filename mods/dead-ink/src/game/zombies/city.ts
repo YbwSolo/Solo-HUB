@@ -17,7 +17,20 @@ const SPAWNS: readonly [number, number][] = [[-36.5, -24.5], [-36.5, 25], [36.5,
   [-20, -9], [20, 9], [-11, 24.5], [35, -9.5], [-36, -10], [12, -25.5]]
 export const citySpawns = () => SPAWNS.map(([x, z]) => new THREE.Vector3(CITY.x + x, 0, CITY.z + z))
 
-const part = (name: string, x: number, z: number, angle = 0) => new Draft(`Paper Street · ${name}`, CITY.x + x, CITY.z + z, angle)
+/**
+ * Solo Hub: the same block stands a second time east of the compound, as the city the zombies map leads into
+ * ("Dead End"): through the compound's exit gate, along a fenced stretch of road, and in by a gap in the west
+ * tenement. It is in the zombies' walking graph (the bake takes it in).
+ */
+export const DEAD_END = { x: 213, z: 11, halfWidth: CITY.halfWidth, halfDepth: CITY.halfDepth, gap: 9.6 } as const
+/** The fences that make the road from the exit gate (x 164) to the gap a corridor, and the gate across it. */
+export const DEAD_END_ROAD: readonly [number, number][][] = [
+  [[164.2, DEAD_END.z - DEAD_END.gap / 2], [DEAD_END.x - DEAD_END.halfWidth - 1.6, DEAD_END.z - DEAD_END.gap / 2]],
+  [[164.2, DEAD_END.z + DEAD_END.gap / 2], [DEAD_END.x - DEAD_END.halfWidth - 1.6, DEAD_END.z + DEAD_END.gap / 2]],
+]
+/** The block being drawn: Paper Street's own place, or Dead End's. */
+let origin: { x: number; z: number } = CITY
+const part = (name: string, x: number, z: number, angle = 0) => new Draft(`Paper Street · ${name}`, origin.x + x, origin.z + z, angle)
 
 /** A parked car: a body and a cabin, low enough to shoot over standing and to hide behind crouched. */
 function car(x: number, z: number, angle: number, van = false) {
@@ -44,9 +57,11 @@ function windows(g: Draft, from: number, to: number, z: number, side: number, fl
   }
 }
 
-export function createCityBlock() {
+/** `at`: where the block stands (Paper Street's own place when left out). `westGap`: a way in through the west tenement, this wide. */
+export function createCityBlock(at: { x: number; z: number } = CITY, westGap = 0, name = 'Paper Street') {
+  origin = at
   const root = new THREE.Group()
-  root.name = 'Paper Street'
+  root.name = name
   const W = CITY.halfWidth, D = CITY.halfDepth
   const add = (draft: Draft) => root.add(draft.finish())
 
@@ -55,7 +70,13 @@ export function createCityBlock() {
   const south = part('south terrace', 0, D + 1); south.box(W * 2 + 4, 9.5, 2, 0, 4.75, 0); windows(south, -W, W, -1, -1, 2); add(south)
   for (const side of [-1, 1]) {
     const end = part(side < 0 ? 'west tenement' : 'east tenement', side * (W + 1), 0, Math.PI / 2)
-    end.box(D * 2, 9.5, 2, 0, 4.75, 0); windows(end, -D, D, side, side, 2); add(end)
+    if (side < 0 && westGap > 0) {
+      // Two halves with the road between them, and a lintel over it so the street still reads as closed in.
+      const half = D - westGap / 2
+      for (const way of [-1, 1]) { end.box(half, 9.5, 2, way * (westGap / 2 + half / 2), 4.75, 0); windows(end, way < 0 ? -D : westGap / 2, way < 0 ? -westGap / 2 : D, side, side, 2) }
+      end.box(westGap, 3.2, 2, 0, 7.9, 0)
+    } else { end.box(D * 2, 9.5, 2, 0, 4.75, 0); windows(end, -D, D, side, side, 2) }
+    add(end)
   }
 
   // The roads: kerbs along both streets, a broken centre line, and the crossing's stripes.
@@ -84,7 +105,7 @@ export function createCityBlock() {
   shop.line([[-6, 0.1, 5.02], [-6, 2.6, 5.02], [2, 2.6, 5.02], [2, 0.1, 5.02]], 'detail'); shop.line([[4, 0.05, 5.02], [4, 2.3, 5.02], [5.4, 2.3, 5.02], [5.4, 0.05, 5.02]], 'detail')
   shop.hatch([-5.8, 0.3, 5.03], [7.6, 0, 0], [0, 2.1, 0], { spacing: 0.3, inset: 0.05, seed: 4 })
   add(shop)
-  const sign = wallText('NEWS & TOBACCO', [CITY.x - 27, 3.9, CITY.z - 12.96], 0.7); sign.userData.noCollision = true; root.add(sign)
+  const sign = wallText('NEWS & TOBACCO', [origin.x - 27, 3.9, origin.z - 12.96], 0.7); sign.userData.noCollision = true; root.add(sign)
   for (const [x, z] of [[-30, -25.2], [-22, -25.4], [-37.4, -17]] as const) { const bin = part('bin', x, z); bin.box(1.9, 1.25, 1.1, 0, 0.625, 0, 'roof'); bin.line([[-0.95, 1.27, 0], [0.95, 1.27, 0]], 'detail'); add(bin) }
 
   // North-east: the car park behind a low wall, with whatever was left in it.
@@ -111,7 +132,7 @@ export function createCityBlock() {
   garage.box(1.4, 1.1, 1.4, -4.6, 0.55, 2.6, 'roof'); garage.box(1.2, 0.9, 1.2, -3.2, 0.45, 3.4, 'roof'); garage.box(2.4, 1.0, 1.1, 3.4, 0.5, 3.6, 'concrete')
   garage.hatch([-6.8, 0.3, 4.83], [5, 0, 0], [0, 1.6, 0], { spacing: 0.28, inset: 0.04, seed: 9 })
   add(garage)
-  const repairs = wallText('REPAIRS', [CITY.x - 24, 4.4, CITY.z + 11.84], 0.6); repairs.userData.noCollision = true; root.add(repairs)
+  const repairs = wallText('REPAIRS', [origin.x - 24, 4.4, origin.z + 11.84], 0.6); repairs.userData.noCollision = true; root.add(repairs)
 
   // South-east: the market. Stalls you can crouch behind and shoot over, a kiosk, and crates.
   for (const [x, z] of [[13, 13], [19.5, 13.4], [26, 12.8], [16, 20], [23.5, 20.4]] as const) {
@@ -141,5 +162,6 @@ export function createCityBlock() {
     lamp.cylinder(0.09, 5.2, 0, 2.6, 0, 'roof'); lamp.beam([0, 5.1, 0], [1.2, 5.25, 0], 0.07, 'roof'); lamp.box(0.6, 0.14, 0.3, 1.3, 5.2, 0, 'paper')
     add(lamp)
   }
+  origin = CITY
   return root
 }

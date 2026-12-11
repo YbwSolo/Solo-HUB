@@ -16,7 +16,7 @@ import { MissionImpacts } from '../impacts'
 import { PlayerHitReactions } from '../player-hit-reactions'
 import { ViewFeel } from '../view-feel'
 import { ThirdPersonView } from '../third-person'
-import { CITY_BOUNDS, citySpawns, createCityBlock } from './city'
+import { CITY_BOUNDS, DEAD_END, citySpawns, createCityBlock } from './city'
 import { InvitePrompt, MultiplayerPanel, hubBridge } from './multiplayer'
 import { GamePicker } from './game-picker'
 import { FFA_PRIMARIES, GUN_LADDER, MODES, PVP, TEAMS, enemies, isMode, isRoundMode, isTeamMode, pickSpawn as pickPvpSpawn, pvpDamage, pvpHit, pvpLine, pvpWinner, roundSpawns, roundWinner, sideName, sideOf, spreadSpawns, teamOf, pvpRules, setPvpRules, type GameMode, type PvpScore } from './pvp'
@@ -251,6 +251,8 @@ export class ZombiesRuntime {
   private farDefault: number | undefined
   /** Playing on Paper Street right now. */
   private get inCity() { return this.pvp && this.arena === 'city' }
+  /** The zombies map's edge: the compound's own, and the city east of it. */
+  private get mapBounds() { return { ...this.world.bounds, maxX: DEAD_END.x + DEAD_END.halfWidth + 4 } }
   private pvpBar = document.createElement('div')
   private pvpSpawns: THREE.Vector3[] = []
   /** Seconds until you are back after a death; the gun game's rung; deaths this match; who hit you last. */
@@ -360,6 +362,7 @@ export class ZombiesRuntime {
   editor: Zombie | null = null
   // ---- The second quest, "The Curse" (hell.ts): seals, the portal, Hell, the Devil, and the people after.
   private hell: Hell
+  private deadEnd: THREE.Group
   private seals: Seal[] = []
   private portal: Portal | null = null
   curseStep: 'asleep' | 'seals' | 'portal' | 'descent' | 'devil' | 'lifted' = 'asleep'
@@ -503,6 +506,10 @@ export class ZombiesRuntime {
     // Hell stands in the same world, a long way south, from the first frame: the map's fingerprint takes it in.
     this.hell = createHell()
     scene.add(this.hell.root)
+    // And Dead End, the city east of the compound: the same block as Paper Street, with a way in.
+    this.deadEnd = createCityBlock(DEAD_END, DEAD_END.gap, 'Dead End')
+    scene.add(this.deadEnd)
+    colourWorld(scene, this.deadEnd)
     this.epilogue = new Epilogue(scene, document.body)
     this.guide = new Guide(document.body)
     this.weapons = new FirstPersonWeapons({ scene, camera: camera.perspective, world: player.world,
@@ -615,6 +622,7 @@ export class ZombiesRuntime {
       // The slab that shuts Hell's wall goes in now, after the fingerprint (the bake has it out), and Hell is solid.
       this.hell.root.add(this.hell.plug)
       this.player.world.addObject(this.hell.root)
+      this.player.world.addObject(this.deadEnd)
       this.player.world.refresh()
       const response = await fetch(`${import.meta.env?.BASE_URL ?? '/'}nav/compound.json`)
       if (!response.ok) throw new Error(`navigation data: HTTP ${response.status}`)
@@ -653,14 +661,14 @@ export class ZombiesRuntime {
       const floor = this.player.world.floor(this.spawn.clone().setY(0.6), 1, 1.5, 0.28)
       if (Number.isFinite(floor)) this.spawn.y = floor
       this.placeStations()
-      // The second quest's things: three seals on ground a zombie can walk, and the portal by where you start.
+      // The second quest's things: three seals on ground a zombie can walk, and the portal by the city's fountain.
       const ground = (x: number, z: number) => { const at = new THREE.Vector3(x, 0, z), spot = graph.nearest(at, 6); return spot >= 0 ? graph.point(spot) : at }
       this.seals = SEAL_PLACES.map(([x, z]) => new Seal(ground(x, z)))
       const door = ground(...PORTAL_PLACE)
-      this.portal = new Portal(door, Math.atan2(this.spawn.x - door.x, this.spawn.z - door.z))
+      this.portal = new Portal(door, Math.PI / 2)
       this.scene.add(...this.seals.map(seal => seal.root), this.portal.root)
       // Mini map: its plan is built once, here, from the map as it now stands.
-      this.minimap = new Minimap(this.zombieHud.root, { scene: this.scene, bounds: this.world.bounds, graph, home: this.spawn, power: this.powerSwitch?.point ?? null })
+      this.minimap = new Minimap(this.zombieHud.root, { scene: this.scene, bounds: this.mapBounds, graph, home: this.spawn, power: this.powerSwitch?.point ?? null })
       // Junk, graffiti and hidden details, kept off every station, the doll wall and the skulls.
       const keepClear = [...this.wallBuys.map(b => b.spot.wall), ...this.boxSpots.map(s => s.wall),
         ...this.perkMachines.map(m => m.spot.wall), ...(this.pack ? [this.pack.spot.wall] : []),
@@ -1281,11 +1289,12 @@ export class ZombiesRuntime {
   }
 
   /** The quest line, spelling out the power step: find the lever, fit it, pull it. */
-  private questLine(souls: number) {
+  private questLine(souls: number, mainOnly = false) {
     // No quest in a fight between players.
     if (this.pvp) return null
-    // Once the way down is open, the second quest has the line.
-    if (this.curseStep === 'portal') return 'A way down has opened where you began'
+    // Once the way down is open, the second quest has the line (the guide lists the two apart, and asks for the first alone).
+    if (mainOnly) return this.questStep === 'power' && this.powerSwitch ? this.powerSwitch.state === 'ready' ? 'Pull the power switch' : this.carried.has('lever') ? 'Fit the lever on the power switch' : 'Find the power lever (it glints)' : questHint(this.questStep, { souls, bottles: this.bottles })
+    if (this.curseStep === 'portal') return 'A way down has opened in the city'
     if (this.curseStep === 'descent') return 'Going down'
     if (this.curseStep === 'devil') return this.devil || this.liveBoss() ? 'Kill the Devil' : 'Something is coming'
     if (this.curseStep === 'lifted') return null
@@ -1399,12 +1408,12 @@ export class ZombiesRuntime {
       main = bottle ? { point: bottle.point, label: 'Take the bottle' } : thirsty ? { point: thirsty.point, label: 'Kill zombies here' } : null
     } else if (this.questStep === 'pour' && pack) main = { point: pack.point, label: 'Pour the ink' }
     else if (this.questStep === 'editor') { const boss = this.liveBoss(); main = boss ? { point: boss.position.clone().setY(boss.position.y + 3), label: 'The Editor' } : null }
-    if (main && this.curseStep !== 'devil' && this.curseStep !== 'descent') items.push({ id: 'main', tone: 'ink', text: `Quest: ${this.questLine(this.wells.reduce((sum, well) => sum + Math.min(QUEST.souls, well.souls), 0)) ?? main.label}`, ...main })
+    if (main && this.curseStep !== 'devil' && this.curseStep !== 'descent') items.push({ id: 'main', tone: 'ink', text: `Quest: ${this.questLine(this.wells.reduce((sum, well) => sum + Math.min(QUEST.souls, well.souls), 0), true) ?? main.label}`, ...main })
     // The second quest.
     if (this.curseStep === 'seals') {
       const seal = nearest(this.seals.filter(s => s.shown && !s.broken), s => s.point), left = this.seals.filter(s => !s.broken).length
       if (seal) items.push({ id: 'curse', tone: 'red', text: `The Curse: break the seals (${this.seals.length - left}/${this.seals.length}) · ${HELL.seal.cost} each`, point: seal.point, label: 'Seal' })
-    } else if (this.curseStep === 'portal' && this.portal) items.push({ id: 'curse', tone: 'red', text: 'The Curse: step into the portal', point: this.portal.point, label: 'Portal' })
+    } else if (this.curseStep === 'portal' && this.portal) items.push({ id: 'curse', tone: 'red', text: 'The Curse: step into the portal, by the fountain in the city', point: this.portal.point, label: 'Portal' })
     else if (this.curseStep === 'devil') { const devil = this.liveBoss(); items.push({ id: 'curse', tone: 'red', text: 'The Curse: kill the Devil', point: devil ? devil.position.clone().setY(devil.position.y + 3.4) : null, label: 'The Devil' }) }
     // More of the map: the nearest gate still shut, green once you can pay for it.
     if (this.zones && !this.inHellNow) {
@@ -1525,7 +1534,7 @@ export class ZombiesRuntime {
     this.curseStep = 'portal'
     this.portal?.setOpen(true)
     this.shout('A way down has opened', 5, 'powerup')
-    this.hud.notify('The portal is in the yard where you began. Everyone goes together.', 6)
+    this.hud.notify('The portal is by the fountain in Dead End, the city through the east gate. Everyone goes together.', 7)
     if (this.portal) this.emit({ kind: 'boss-roar', position: this.portal.point.clone(), radius: 400 })
     return true
   }
@@ -3861,7 +3870,7 @@ export class ZombiesRuntime {
     if ((active || this.hostMenuKeepsWorld()) && this.director) {
       this.state.elapsed += dt
       const body = this.player.body
-      const b = this.inCity ? CITY_BOUNDS : this.inHellNow ? HELL_BOUNDS : this.world.bounds
+      const b = this.inCity ? CITY_BOUNDS : this.inHellNow ? HELL_BOUNDS : this.mapBounds
       if (body.position.y < -12 || body.position.x < b.minX || body.position.x > b.maxX || body.position.z < b.minZ || body.position.z > b.maxZ) {
         body.teleport(this.safePosition); this.player.actions.syncCamera(this.camera.perspective)
         this.hud.notify('That is the edge of the map.', 3)

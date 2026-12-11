@@ -52,7 +52,9 @@ for (const spec of ZONE_GATES) {
   }
 }
 
-for (let z = 8; z <= 14; z++) assert(gap(plan.walls, 164, z) < 0.3, `the locked exit gate is drawn at z ${z}`)
+// Solo Hub: the compound's exit gate is no longer locked (it is the way to the city, behind a zone gate of its own
+// on the road outside), so the map shows the way through it.
+for (let z = 9; z <= 13; z++) assert(gap(plan.walls, 164, z) > 0.3, `the exit gate stands open on the map at z ${z}`)
 
 // Standard gauge either side of the line (compound.ts railway at plan y 324), from the yard to the annex.
 for (let x = 30; x <= 110; x += 10) for (const side of [-1, 1])

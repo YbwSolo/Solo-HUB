@@ -4,6 +4,7 @@ import { wallText } from '../../render/ink'
 import type { CollisionWorld } from '../../player/collision'
 import type { NavGraph } from './navgraph'
 import { PRICES } from './rules'
+import { DEAD_END, DEAD_END_ROAD } from './city'
 
 /**
  * Zones, Call of Duty style: you start in the mess yard, and every other part of the compound is shut
@@ -34,6 +35,9 @@ export const ZONE_GATES: readonly GateSpec[] = [
   { id: 'rail', zone: 'Rail Yard', cost: PRICES.door.expensive, centre: [57, -18.75], width: 6, angle: 0, replaces: 'Rail maintenance gate · open' },
   { id: 'annex', zone: 'East Annex', cost: 1500, centre: [99, 11], width: 6, angle: Math.PI / 2, replaces: 'East annex service gate · open' },
   { id: 'railEntrance', zone: 'East Annex', cost: 1500, centre: [99, -32.3], width: 5.4, angle: Math.PI / 2 },
+  // Solo Hub: the way out of the compound, into the city. It stands on the road just outside the compound's own
+  // exit gate (which Dead Ink used to keep sealed, and now leaves open behind this one).
+  { id: 'city', zone: 'Dead End', cost: 2000, centre: [166.4, DEAD_END.z], width: DEAD_END.gap + 0.4, angle: Math.PI / 2 },
 ]
 
 /**
@@ -44,15 +48,15 @@ export const ZONE_FENCES: readonly [number, number][][] = [
   [[-12.45, 24.0], [-11.05, 24.0]],
   [[-11.05, 30.9], [-11.05, 37.2]],
   [[-11.05, 42.8], [-11.05, 49.3]],
+  // The road from the exit gate to the city is fenced both sides: the open land outside the walls is not the map.
+  ...DEAD_END_ROAD,
 ]
 
 /**
- * Ways out that stay shut in Dead Ink, cut from the navigation graph for good: the compound's secure exit
- * gate (the hostage mission's escape), which would join the outer road to the east annex.
+ * Ways out that stay shut in Dead Ink, cut from the navigation graph for good. None now: the compound's secure
+ * exit gate (the hostage mission's escape) was the one, and it is the way to the city, behind a gate of its own.
  */
-export const SEALED: readonly { door: string; a: [number, number]; b: [number, number] }[] = [
-  { door: 'Secure compound exit gate', a: [164, 6.6], b: [164, 15.4] },
-]
+export const SEALED: readonly { door: string; a: [number, number]; b: [number, number] }[] = []
 
 /** The ends of a gate's opening, flat. */
 export function gateSegment(spec: GateSpec): [THREE.Vector3, THREE.Vector3] {

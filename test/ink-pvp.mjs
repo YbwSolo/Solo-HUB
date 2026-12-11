@@ -70,7 +70,10 @@ try {
   const bare = new URL(link); bare.searchParams.delete("seed"); bare.searchParams.set("probe", "1");
   await guest.evaluate((url) => { location.href = url; }, bare.href);
   check(/^\d+$/.test(seed ?? "") && await until(guest, (seed) => new URLSearchParams(location.search).get("seed") === seed && !!window.__deadInk && !!document.querySelector(".coop-panel"), seed, 90000), `joined by code alone, the guest opens again in the host's world (seed ${seed})`);
-  await guest.waitForTimeout(2500);
+  // The map has to be set up before its stations can be read: wait for them, not for a guess at how long that takes
+  // (the map is bigger than it was, and takes longer).
+  for (const ink of [host, guest]) await until(ink, () => !!window.__deadInk?.mission?.box && window.__deadInk.mission.wallBuys.length > 3, null, 120000);
+  await guest.waitForTimeout(1000);
   const places = (ink) => ink.evaluate(() => { const m = window.__deadInk.mission, r = (v) => [v.x, v.y, v.z].map((n) => Math.round(n * 10) / 10).join(" "); return JSON.stringify({ box: r(m.box.root.position), spots: m.boxSpots.map((s) => r(s.wall)), guns: m.wallBuys.map((b) => r(b.spot.wall)) }); });
   const hostPlaces = await places(host), guestPlaces = await places(guest);
   check(hostPlaces === guestPlaces && JSON.parse(hostPlaces).spots.length > 1 && JSON.parse(hostPlaces).guns.length > 3, `the Mystery Box, its other places and the wall guns stand in the same places for both (${JSON.parse(hostPlaces).box})`);
