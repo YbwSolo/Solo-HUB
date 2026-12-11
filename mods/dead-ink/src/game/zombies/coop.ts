@@ -23,6 +23,8 @@ export type { CoopRole, CoopRoute, CoopStatus, PlayerState } from '../shared/coo
 
 /** The host's buildables, traps and quest, as the guest needs them (sent with every tick). */
 export type WorldState = {
+  /** The second quest (hell.ts): its step, which seals are broken (a bit each), and 1 while everyone is in Hell. */
+  curse?: [string, number, number]
   /** Parts still lying about: id and where. */
   parts: [string, number, number, number][]
   /** Parts the team carries (shared, as in Black Ops 3). */
@@ -93,6 +95,8 @@ export type CoopMessage =
   | { t: 'use'; what: 'trap'; index: number }
   | { t: 'use'; what: 'bottle'; index: number }
   | { t: 'use'; what: 'pour' }
+  | { t: 'use'; what: 'seal'; index: number }
+  | { t: 'use'; what: 'portal' }
   | { t: 'use'; what: 'window'; index: number }
   | { t: 'lure'; p: [number, number, number]; s: number }
   // either way (a guest reviving another guest goes through the host: `target`)

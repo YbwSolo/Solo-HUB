@@ -188,6 +188,30 @@ try {
   // And back again, from the scores: the choice is on the game-over page too.
   check(await host.evaluate(() => /Next: Zombies/.test(document.querySelector(".menu-gameover-actions .over-change")?.textContent ?? "")), "the scores page says what is next, with a way to change it");
   check(await guest.evaluate(() => /the host picks/.test(document.querySelector(".menu-gameover-actions .over-change")?.textContent ?? "")), "and tells a guest the host picks");
+
+  // Hell, together (the second quest, hell.ts). The guest asks for the portal; the host takes everyone down; the
+  // guest sees the Devil as the Devil; and when the host kills him the ending runs for both and both have won.
+  for (const ink of [host, guest]) await ink.evaluate(() => { window.__deadInk.mission.invincible = true; });
+  // The host picked the game from the pause menu: back into it first (a paused host pauses the world).
+  if (!(await host.evaluate(() => window.__deadInk.player.playing))) await host.evaluate(() => document.querySelector("#walk-start").click());
+  check(await until(host, () => window.__deadInk.player.playing && window.__deadInk.mission.state.phase === "active") && await until(guest, () => window.__deadInk.player.hasStarted && window.__deadInk.mission.state.phase === "active"), "both are in the new game");
+  await host.evaluate(() => { const m = window.__deadInk.mission; m.setPower(true, true); });
+  check(await until(host, () => window.__deadInk.mission.curseStep === "seals"), "the power on, the seals wake on the host");
+  check(await until(guest, () => window.__deadInk.mission.curseStep === "seals" && window.__deadInk.mission.seals.every((seal) => seal.shown)), "the guest sees the seals wake when the host turns the power on");
+  await host.evaluate(() => { const m = window.__deadInk.mission; m.breakSeal(0, 1); m.breakSeal(1, 1); m.breakSeal(2, 1); });
+  check(await until(guest, () => window.__deadInk.mission.curseStep === "portal" && window.__deadInk.mission.portal.open && window.__deadInk.mission.seals.every((seal) => seal.broken)), "and the portal open, the three seals broken");
+  await host.evaluate(() => { const m = window.__deadInk.mission; m.usePortal(1); m.descent = 0.05; });
+  check(await until(host, () => window.__deadInk.mission.inHellNow) && await until(guest, () => window.__deadInk.mission.inHellNow), "a guest steps in, and both are taken down");
+  const landed = await Promise.all([host, guest].map((ink) => ink.evaluate(() => { const p = window.__deadInk.player.body.position; return [p.x, p.z]; })));
+  check(landed.every(([x, z]) => Math.hypot(x - 40, z + 150) < 20) && Math.hypot(landed[0][0] - landed[1][0], landed[0][1] - landed[1][1]) > 2, `each at their own place on Hell's floor (${JSON.stringify(landed.map((p) => p.map(Math.round)))})`);
+  await host.evaluate(() => { window.__deadInk.mission.devilTimer = 0.05; });
+  check(await until(host, () => !!window.__deadInk.mission.devil, null, 120000), "the Devil climbs out on the host");
+  check(await until(guest, () => { const m = window.__deadInk.mission, z = m.director.zombies.find((zombie) => zombie.state === "chase" && zombie.brute?.devil); return !!z && m.liveBoss() === z && !!z.actor.rig.bones.head.getObjectByName("Devil wear"); }, null, 120000), "and the guest sees him as the Devil, horns and all, with his name on the bar");
+  await host.evaluate(() => { const m = window.__deadInk.mission, z = m.devil; m.director.kill(z); m.killed(z.position.clone(), z); });
+  check(await until(host, () => window.__deadInk.mission.epilogue.active) && await until(guest, () => window.__deadInk.mission.epilogue.active && !window.__deadInk.mission.inHellNow, null, 120000), "killed, the ending runs for both");
+  for (const ink of [host, guest]) await ink.evaluate(() => { window.__deadInk.mission.epilogue.elapsed = 17.9; });
+  const wonBoth = await Promise.all([host, guest].map((ink) => until(ink, () => window.__deadInk.mission.state.phase === "dead" && document.querySelector("#gameover-page-title")?.textContent === "The curse is lifted", null, 120000)));
+  check(wonBoth.every(Boolean), "and both have won: the scores say the curse is lifted");
 } catch (error) {
   console.log("FAIL", error.message);
   failed = true;

@@ -53,11 +53,13 @@ import { REVIVE, SecondDraftRevive } from './revive'
 import { DECOY, DollBuy, animateDoll, inkDoll } from './decoy'
 import { THROW_RELEASE } from '../weapons'
 import { BENCH_PLACE, BUILDS, BuildSite, PARTS, POWER_PLACE, PartPickup, PowerSwitch, SHIELD, fromBehind, type BuildId, type PartId } from './buildables'
-import { ARMORY_PAGE, CAREER_PAGE, RECORDS_PAGE, SHOP_PAGE, beginGame, deadInkHome, grantXp, installCosmetics, recordBruteKill, recordGameEnd, recordKill, recordQuestComplete, recordRound, recordStormSurvived, setAwards, startingPistolOf, type ChallengeUnlock } from './cosmetics'
+import { ARMORY_PAGE, CAREER_PAGE, RECORDS_PAGE, SHOP_PAGE, beginGame, deadInkHome, grantXp, installCosmetics, recordBruteKill, recordGameEnd, recordKill, recordCurseLifted, recordQuestComplete, recordRound, recordStormSurvived, setAwards, startingPistolOf, type ChallengeUnlock } from './cosmetics'
 import { XP } from './cosmetics/career'
 import { awardsFor, sanitizeAwards, type AwardStats } from '../shared/awards'
 import { DEAD_INK_GAME_OVER } from './summary'
 import { MAP_NAME } from './game-picker'
+import { ENDING, HELL, HELL_BOUNDS, PORTAL_PLACE, Portal, SEAL_PLACES, Seal, createHell, devilRise, dressDevil, hellArrivals, hellGap, type Hell } from './hell'
+import { Epilogue } from './epilogue'
 import { LowHealthWarning } from './lowhealth'
 import { getSettings, lookScale, subscribeSettings, volumeFor } from '../settings'
 import { addDressing } from './dressing'
@@ -355,6 +357,18 @@ export class ZombiesRuntime {
   private soulStreams: SoulStreams | null = null
   private bottles = 0
   editor: Zombie | null = null
+  // ---- The second quest, "The Curse" (hell.ts): seals, the portal, Hell, the Devil, and the people after.
+  private hell: Hell
+  private seals: Seal[] = []
+  private portal: Portal | null = null
+  curseStep: 'asleep' | 'seals' | 'portal' | 'descent' | 'devil' | 'lifted' = 'asleep'
+  private descent = 0
+  private devilTimer = -1
+  devil: Zombie | null = null
+  inHellNow = false
+  private hellSky: THREE.Color | THREE.Texture | null = null
+  private epilogue!: Epilogue
+  private won = false
   private editorTimer = -1
   /** 0..1: how deep in a Blot's gas the player is (it drives the screen effect); damage owed, paid in whole points. */
   gasExposure = 0
@@ -437,6 +451,7 @@ export class ZombiesRuntime {
   private knifeCooldown = 0
   private lastHurt = -100
   private strandTimer = 0
+  private burnTimer = 0
   private safePosition = new THREE.Vector3()
   private hitFlash = 0
   private impactPoint: THREE.Vector3 | null = null
@@ -476,6 +491,10 @@ export class ZombiesRuntime {
     if (!camera.perspective.parent) scene.add(camera.perspective)
     // Dead Ink is drawn in pen and then washed with colour (unless the player would rather have the bare page).
     colourWorld(scene)
+    // Hell stands in the same world, a long way south, from the first frame: the map's fingerprint takes it in.
+    this.hell = createHell()
+    scene.add(this.hell.root)
+    this.epilogue = new Epilogue(scene, document.body)
     this.weapons = new FirstPersonWeapons({ scene, camera: camera.perspective, world: player.world,
       aimDistance: (origin, direction, maxDistance) => this.director?.aimDistance(origin, direction, maxDistance) ?? maxDistance,
       emit: event => this.emit(event), onShot: shot => this.shot(shot), braced: () => this.player.crouched && !this.player.sliding })
@@ -583,6 +602,9 @@ export class ZombiesRuntime {
       const hash = geometryHash(this.scene)
       for (const door of doors) if (SEALED.some(seal => seal.door === door.name)) { door.userData.missionLocked = true; setDoorOpen(door, false, true) }
       this.doors = doors
+      // The slab that shuts Hell's wall goes in now, after the fingerprint (the bake has it out), and Hell is solid.
+      this.hell.root.add(this.hell.plug)
+      this.player.world.addObject(this.hell.root)
       this.player.world.refresh()
       const response = await fetch(`${import.meta.env?.BASE_URL ?? '/'}nav/compound.json`)
       if (!response.ok) throw new Error(`navigation data: HTTP ${response.status}`)
@@ -590,6 +612,8 @@ export class ZombiesRuntime {
       if (this.disposed) return
       if (graph.geometry && graph.geometry !== hash) console.warn(`Dead Ink: navigation graph was baked for geometry ${graph.geometry}, map is ${hash}. Rebake with scripts/build-navgraph.ts.`)
       this.graph = graph
+      // Nothing walks into Hell or out of it.
+      graph.closeGap(...hellGap())
       // Zombies leave ladders alone: a climb of theirs that passes through one of these is refused.
       const ladders = ladderBoxes(this.player.actions.ladders)
       this.director = new ZombieDirector({ ladders, scene: this.scene, world: this.player.world, doors: doors.filter(door => !door.userData.missionLocked), graph, emit: event => this.emit(event),
@@ -619,6 +643,12 @@ export class ZombiesRuntime {
       const floor = this.player.world.floor(this.spawn.clone().setY(0.6), 1, 1.5, 0.28)
       if (Number.isFinite(floor)) this.spawn.y = floor
       this.placeStations()
+      // The second quest's things: three seals on ground a zombie can walk, and the portal by where you start.
+      const ground = (x: number, z: number) => { const at = new THREE.Vector3(x, 0, z), spot = graph.nearest(at, 6); return spot >= 0 ? graph.point(spot) : at }
+      this.seals = SEAL_PLACES.map(([x, z]) => new Seal(ground(x, z)))
+      const door = ground(...PORTAL_PLACE)
+      this.portal = new Portal(door, Math.atan2(this.spawn.x - door.x, this.spawn.z - door.z))
+      this.scene.add(...this.seals.map(seal => seal.root), this.portal.root)
       // Mini map: its plan is built once, here, from the map as it now stands.
       this.minimap = new Minimap(this.zombieHud.root, { scene: this.scene, bounds: this.world.bounds, graph, home: this.spawn, power: this.powerSwitch?.point ?? null })
       // Junk, graffiti and hidden details, kept off every station, the doll wall and the skulls.
@@ -959,6 +989,15 @@ export class ZombiesRuntime {
         : this.carried.has('lever') ? 'Put the lever back on the power switch' : 'The power switch has lost its lever'
       targets.push({ object: power.root, point: power.point, kind: 'mission', descending: false, label, use: () => this.usePower(power) })
     }
+    if (!this.pvp) {
+      for (const seal of this.seals) {
+        if (!seal.shown || seal.broken || seal.point.distanceTo(eye) > HELL.seal.reach) continue
+        targets.push({ object: seal.root, point: seal.point, kind: 'mission', descending: false, label: `Break the seal (${HELL.seal.cost})`, use: () => this.breakSeal(this.seals.indexOf(seal)) })
+      }
+      const portal = this.portal
+      if (portal?.open && this.curseStep === 'portal' && portal.point.distanceTo(eye) < 3.4)
+        targets.push({ object: portal.root, point: portal.point, kind: 'mission', descending: false, label: this.paired ? 'Go down to Hell (everyone goes)' : 'Go down to Hell', use: () => this.usePortal() })
+    }
     for (const well of this.wells) {
       if (!well.bottleWaiting || well.point.distanceTo(eye) > 3) continue
       targets.push({ object: well.root, point: well.point, kind: 'mission', descending: false, label: 'Take the bottle of ink', use: () => this.takeBottle(well) })
@@ -1016,6 +1055,7 @@ export class ZombiesRuntime {
     for (const site of this.sites.values()) site.reset()
     for (const trap of this.traps) trap.reset()
     this.questStep = 'power'; this.bottles = 0; this.editor = null; this.editorTimer = -1
+    this.resetCurse()
     this.gasExposure = 0; this.gasDamage = 0; document.body.style.removeProperty('--dead-ink-gas')
     for (const well of this.wells) well.reset()
     this.soulStreams?.clear()
@@ -1232,6 +1272,11 @@ export class ZombiesRuntime {
   private questLine(souls: number) {
     // No quest in a fight between players.
     if (this.pvp) return null
+    // Once the way down is open, the second quest has the line.
+    if (this.curseStep === 'portal') return 'A way down has opened where you began'
+    if (this.curseStep === 'descent') return 'Going down'
+    if (this.curseStep === 'devil') return this.devil || this.liveBoss() ? 'Kill the Devil' : 'Something is coming'
+    if (this.curseStep === 'lifted') return null
     if (this.questStep === 'power' && this.powerSwitch) {
       if (this.powerSwitch.state === 'ready') return 'Pull the power switch'
       return this.carried.has('lever') ? 'Fit the lever on the power switch' : 'Find the power lever (it glints)'
@@ -1309,6 +1354,195 @@ export class ZombiesRuntime {
     const item = freshWeapon(`last-word-${Math.floor(this.state.elapsed * 1000)}`, 'lmg')
     this.weapons.give({ ...item, wonder: 'lastWord', reserve: 900 })
     this.zombieHud.announce('The Last Word', 4, 'powerup')
+  }
+
+  // ---------------------------------------------------------------- the second quest: Hell
+
+  private resetCurse() {
+    this.curseStep = 'asleep'; this.descent = 0; this.devilTimer = -1; this.devil = null; this.won = false
+    for (const seal of this.seals) { seal.mend(); seal.show(false) }
+    this.portal?.setOpen(false)
+    this.epilogue.end()
+    delete document.body.dataset.deadInkEpilogue; delete document.body.dataset.deadInkWon
+    const title = document.querySelector('#gameover-page-title')
+    if (title?.hasAttribute('data-lost')) { title.textContent = title.getAttribute('data-lost'); title.removeAttribute('data-lost') }
+    this.setHell(false)
+  }
+
+  /** The red light and black sky of Hell, on or off. */
+  private setHell(on: boolean) {
+    if (on === this.inHellNow && (on || !document.querySelector('.hell-tint'))) return
+    this.inHellNow = on
+    if (on) { this.hellSky ??= this.scene.background as THREE.Color | THREE.Texture | null; this.scene.background = new THREE.Color(0x1c0406) }
+    else if (this.hellSky) { this.scene.background = this.hellSky; this.hellSky = null }
+    const tint = document.querySelector('.hell-tint')
+    if (!on) tint?.remove()
+    else if (!tint && !this.hud.reducedMotion) document.body.append(Object.assign(document.createElement('div'), { className: 'hell-tint' }))
+    this.invalidate()
+  }
+
+  /** Put this player down somewhere, facing a point, as a new game puts them at the start. */
+  private setDown(at: THREE.Vector3, facing: THREE.Vector3) {
+    const floor = this.player.world.floor(at.clone().setY(at.y + 1.2), 0.3, 3)
+    const place = at.clone().setY(Number.isFinite(floor) ? floor : at.y)
+    this.player.releaseKeys(); this.cancelInput()
+    this.player.body.teleport(place)
+    this.player.world.refresh()
+    this.player.body.update(1 / 60, new THREE.Vector3(), false)
+    this.player.actions.syncCamera(this.camera.perspective)
+    this.camera.perspective.lookAt(facing.x, place.y + 1.7, facing.z)
+    this.safePosition.copy(this.player.body.position)
+    this.invalidate()
+  }
+
+  private updateCurse(dt: number) {
+    for (const seal of this.seals) seal.update(dt)
+    this.portal?.update(dt)
+    if (this.inHellNow) this.hell.update(dt)
+    // The Devil wears the Devil's own, on every screen; a body handed back to the pool takes it off.
+    for (const zombie of this.director?.zombies ?? []) dressDevil(zombie.actor, !!zombie.brute?.devil && zombie.state !== 'idle')
+    if (this.pvp) return
+    // The moat is fire: it burns whoever stands in it (each player their own feet).
+    if (this.inHellNow && this.isActive() && !this.epilogue.active) {
+      const p = this.player.body.position, out = Math.hypot(p.x - HELL.x, p.z - HELL.z)
+      if (out > HELL.floor + 0.5 && out < HELL.moat + 1.5 && p.y < 0.8 && (this.burnTimer -= dt) <= 0) { this.burnTimer = 0.25; this.damage(Math.round(HELL.burn * 0.25), 'gas') }
+    }
+    if (this.isGuest) return
+    if (this.curseStep === 'asleep' && this.power && this.state.phase === 'active') {
+      this.curseStep = 'seals'
+      for (const seal of this.seals) seal.show(true)
+      this.shout('Something under the compound is awake', 4)
+      this.hud.notify('Three seals are burning somewhere on the map. Break them.', 5)
+    }
+    if (this.curseStep === 'descent' && (this.descent -= dt) <= 0) this.enterHell()
+    if (this.devilTimer > 0 && (this.devilTimer -= dt) <= 0) this.spawnDevil()
+  }
+
+  private breakSeal(index: number, from?: number) {
+    const seal = this.seals[index]
+    if (!seal || !seal.shown || seal.broken || this.curseStep !== 'seals') return false
+    if (from === undefined) {
+      if (!this.isActive() || seal.point.distanceTo(this.camera.perspective.position) > HELL.seal.reach + 0.6 || !this.spend(HELL.seal.cost)) return false
+      if (this.isGuest) { this.coop.send({ t: 'use', what: 'seal', index }); return true }
+    }
+    seal.break()
+    this.shockwaves.emit(seal.root.position.clone(), 4)
+    this.emit({ kind: 'boss-slam', position: seal.point.clone(), radius: 120 })
+    const left = this.seals.filter(s => !s.broken).length
+    if (left) { this.shout(left === 1 ? 'One seal left' : `${left} seals left`, 3); return true }
+    this.curseStep = 'portal'
+    this.portal?.setOpen(true)
+    this.shout('A way down has opened', 5, 'powerup')
+    this.hud.notify('The portal is in the yard where you began. Everyone goes together.', 6)
+    if (this.portal) this.emit({ kind: 'boss-roar', position: this.portal.point.clone(), radius: 400 })
+    return true
+  }
+
+  private usePortal(from?: number) {
+    if (this.curseStep !== 'portal' || !this.portal?.open) return false
+    if (from === undefined) {
+      if (!this.isActive() || this.portal.point.distanceTo(this.camera.perspective.position) > 4.2) return false
+      if (this.isGuest) { this.coop.send({ t: 'use', what: 'portal' }); return true }
+    }
+    this.curseStep = 'descent'
+    this.descent = HELL.countdown
+    this.shout('Going down', HELL.countdown, 'powerup')
+    return true
+  }
+
+  /** The host takes everyone down: the compound's dead are left behind, and the Devil is on his way. */
+  private enterHell() {
+    this.descent = 0
+    this.curseStep = 'devil'
+    this.director?.clear()
+    this.devilTimer = HELL.devilDelay
+    this.goToHell()
+  }
+
+  /** This player, in Hell: set down at their own place on the floor, under the red sky. */
+  private goToHell() {
+    this.setHell(true)
+    const places = hellArrivals()
+    // Down but not out: you arrive on your feet.
+    if (this.down === 1) this.getUp()
+    this.setDown(places[this.coop.id % places.length], devilRise())
+    if (!this.hud.reducedMotion) this.zombieHud.flash()
+    this.zombieHud.announce('HELL', 4, 'powerup')
+    this.hud.notify('Kill the Devil. The fire round the edge burns.', 5)
+    this.emit({ kind: 'boss-roar', position: devilRise().setY(3), radius: 400 })
+  }
+
+  /** The Devil climbs out of his circle: the Brute's body and moves, four times its health, in his own dress. */
+  private spawnDevil() {
+    const director = this.director, graph = this.graph
+    if (!director || !graph) return
+    const node = graph.nearest(devilRise(), 4)
+    const spot = node >= 0 ? graph.point(node) : null
+    const feet = this.player.body.position
+    const health = Math.round(BOSS.health(Math.max(this.rounds.round, 8), 1 + this.matesHere().length) * HELL.devilHealth * DIFFICULTY[this.difficulty].health)
+    const devil = spot && director.spawn(spot, health, 'run', Math.atan2(feet.x - spot.x, feet.z - spot.z), true, true)
+    if (!devil) { this.devilTimer = 1; return }
+    this.devil = devil
+    if (devil.brute) { devil.brute.editor = true; devil.brute.devil = true }
+    this.riseMarks.emit(devil.position); this.shockwaves.emit(devil.position.clone(), 9)
+    this.shout('The Devil', 4)
+    this.emit({ kind: 'boss-roar', position: devil.position.clone().setY(devil.position.y + 3), radius: 400 })
+  }
+
+  /** The Devil is dead. The host says so; every player watches what follows, and has won. */
+  private liftCurse() {
+    this.devil = null
+    this.devilTimer = -1
+    this.curseStep = 'lifted'
+    this.director?.clear()
+    this.award(5000)
+    this.beginEpilogue()
+  }
+
+  /** Back in the yard, the light, and the people the dead turn out to have been. */
+  private beginEpilogue() {
+    if (this.epilogue.active || this.won) return
+    this.won = true
+    this.setHell(false)
+    this.setStorm(false); this.setCrawl(false)
+    // In the yard where the game began, looking at them from the gate side.
+    const centre = new THREE.Vector3(ENDING.x, 0, ENDING.z), facing = ENDING.facing
+    this.epilogue.begin(centre, facing, (x, z) => { const floor = this.player.world.floor(new THREE.Vector3(x, centre.y + 1.5, z), 0.3, 4); return Number.isFinite(floor) ? floor : centre.y })
+    this.portal?.setOpen(false)
+    if (this.down === 1) this.getUp()
+    this.setDown(this.epilogue.seat(this.coop.id), centre)
+    this.player.movementLocked = true
+    document.body.dataset.deadInkEpilogue = 'true'
+    this.sting('song')
+    this.toastUnlocks(recordCurseLifted())
+  }
+
+  /** The ending has run: the game is over, and it is a win. The scores, as after any game. */
+  private winGame() {
+    delete document.body.dataset.deadInkEpilogue
+    this.player.movementLocked = false
+    if (this.state.phase !== 'active') return
+    this.state.phase = 'dead'
+    this.player.pause(); this.player.actions.reset(); this.cancelInput()
+    this.settleGame()
+    document.body.dataset.deadInkWon = 'true'
+    const title = document.querySelector('#gameover-page-title')
+    if (title && !title.hasAttribute('data-lost')) { title.setAttribute('data-lost', title.textContent ?? ''); title.textContent = 'The curse is lifted' }
+  }
+
+  /** On a guest: the host's word on the second quest. Seals, the portal, the way down and the way back. */
+  private followCurse(curse: [string, number, number]) {
+    const [step, broken, down] = curse
+    const known = ['asleep', 'seals', 'portal', 'descent', 'devil', 'lifted'] as const
+    const next = known.find(name => name === step) ?? 'asleep'
+    const shown = next !== 'asleep'
+    this.seals.forEach((seal, i) => { if (seal.shown !== shown) seal.show(shown); if (broken & (1 << i)) seal.break(); else if (seal.broken) seal.mend() })
+    if (this.portal && this.portal.open !== (next === 'portal' || next === 'descent')) this.portal.setOpen(next === 'portal' || next === 'descent')
+    const before = this.curseStep
+    this.curseStep = next
+    if (!this.player.hasStarted || this.state.phase !== 'active') return
+    if (down === 1 && !this.inHellNow && next === 'devil') this.goToHell()
+    if (next === 'lifted' && before !== 'lifted') this.beginEpilogue()
   }
 
   // ---------------------------------------------------------------- co-op
@@ -1572,6 +1806,7 @@ export class ZombiesRuntime {
       parts: this.parts.map(p => [p.id, Math.round(p.root.position.x * 100) / 100, Math.round(p.root.position.y * 100) / 100, Math.round(p.root.position.z * 100) / 100]),
       carried: [...this.carried], placed, power: this.powerSwitch?.state ?? 'broken', shieldOnBench: this.shieldOnBench ? 1 : 0,
       traps: this.traps.map(t => [t.state, Math.round(t.timer * 10) / 10]), quest: this.questStep,
+      curse: [this.curseStep, this.seals.reduce((bits, seal, i) => bits | (seal.broken ? 1 << i : 0), 0), this.inHellNow ? 1 : 0],
       wells: this.wells.map(w => [w.awake ? 1 : 0, w.souls, w.bottleTaken ? 1 : 0]), bottles: this.bottles,
       win: this.barriers?.counts(), wp: [0, 1, 2, 3].map(id => this.barriers?.ledger.paidBy(`p${id + 1}`, this.rounds.round) ?? 0),
     }
@@ -1601,6 +1836,7 @@ export class ZombiesRuntime {
     // The quest was finished while this player was a guest: the reward is theirs too.
     if (w.quest === 'done' && this.questStep !== 'done' && this.player.hasStarted) this.giveLastWord()
     this.questStep = w.quest as QuestStep
+    if (w.curse) this.followCurse(w.curse)
     w.wells.forEach(([awake, souls, taken], i) => {
       const well = this.wells[i]
       if (!well) return
@@ -1742,6 +1978,8 @@ export class ZombiesRuntime {
         else if (m.what === 'trap') { const trap = this.traps[m.index]; if (trap && trap.state === 'idle' && this.power) { trap.start(); this.emit({ kind: 'pack-work', position: trap.point.clone(), radius: 20 }) } }
         else if (m.what === 'bottle') { const well = this.wells[m.index]; if (well?.takeBottle()) { this.bottles++; this.hud.notify(`${this.mateName(from)} took a bottle of ink (${this.bottles} of ${this.wells.length}).`, 2.5) } }
         else if (m.what === 'pour') this.pourInk(true)
+        else if (m.what === 'seal') this.breakSeal(m.index, from)
+        else if (m.what === 'portal') this.usePortal(from)
         else if (m.what === 'window') this.partnerRebuild(m.index, from)
         break
       case 'lure': this.partnerLures.push({ position: toVector(m.p), left: m.s }); break
@@ -1893,7 +2131,7 @@ export class ZombiesRuntime {
     mapLabel.className = 'dead-ink-mode'
     mapLabel.textContent = 'Map '
     const maps = document.createElement('select')
-    for (const [value, text] of [['compound', 'The Compound'], ['city', 'Paper Street (player against player)']]) {
+    for (const [value, text] of [['compound', MAP_NAME], ['city', 'Paper Street (player against player)']]) {
       const option = document.createElement('option')
       option.value = value; option.textContent = text
       maps.append(option)
@@ -1971,7 +2209,7 @@ export class ZombiesRuntime {
   private tellLobby() {
     this.lobbyTold = 8
     this.coop.describe({ public: this.publicGame, name: this.playerName, mode: MODES[this.mode].label,
-      map: this.inCity ? 'Paper Street' : 'The Compound', started: this.player.hasStarted && this.state.phase === 'active' })
+      map: this.inCity ? 'Paper Street' : MAP_NAME, started: this.player.hasStarted && this.state.phase === 'active' })
   }
 
   /** Change the PvP map, as the mode is changed: the host's choice, followed by the guests, and a new match if one is on. */
@@ -2116,7 +2354,7 @@ export class ZombiesRuntime {
       const off = to.addScaledVector(dir, -along).length()
       if (off < (zombie.boss ? 1.6 : 0.85) + along * 0.012 && along < enemyAlong) { enemy = zombie; enemyAlong = along }
     }
-    if (enemy) return { kind: 'enemy', id: enemy.id, label: enemy.brute?.editor ? 'The Editor' : enemy.boss ? 'The Brute' : 'Zombie',
+    if (enemy) return { kind: 'enemy', id: enemy.id, label: enemy.brute?.devil ? 'The Devil' : enemy.brute?.editor ? 'The Editor' : enemy.boss ? 'The Brute' : 'Zombie',
       position: enemy.position.clone().setY(enemy.position.y + (enemy.boss ? BOSS.scale * 1.95 : 1.95)) }
     // Things you can use or pick up.
     // Each with what a double ping on it says: never danger, only what to do with it.
@@ -2470,7 +2708,7 @@ export class ZombiesRuntime {
    * guest has no Brute of its own: its bosses are the host's, drawn from the snapshot.
    */
   private liveBoss(editor = true): Zombie | null {
-    if (!this.isGuest) return editor && this.editor?.state === 'chase' ? this.editor : this.bruteHunting ? this.brute : null
+    if (!this.isGuest) return editor && this.devil?.state === 'chase' ? this.devil : editor && this.editor?.state === 'chase' ? this.editor : this.bruteHunting ? this.brute : null
     const bosses = this.director?.zombies.filter(z => z.brute && z.state === 'chase') ?? []
     return (editor ? bosses.find(z => z.brute!.editor) : undefined) ?? bosses.find(z => !z.brute!.editor) ?? null
   }
@@ -2657,6 +2895,7 @@ export class ZombiesRuntime {
         this.coop.send({ t: 'soul', p: vec(from), i: this.wells.indexOf(best) })
       }
     }
+    if (zombie && zombie === this.devil) { this.liftCurse(); return }
     if (zombie && zombie === this.editor) { this.finishQuest(position); return }
     if (weapon?.packed && !weapon.special) this.inkBurst(position, weapon.packLevel ?? 1)
     if (zombie && zombie === this.brute) {
@@ -2993,6 +3232,7 @@ export class ZombiesRuntime {
 
   /** `knock`: a shove added to your speed (the Brute's blows throw you), m/s. */
   damage(amount: number, cause: 'zombie' | 'fall' | 'gas', source?: THREE.Vector3, knock?: THREE.Vector3) {
+    if (this.epilogue.active || this.descent > 0) return
     if (this.invincible || this.reviveGrace > 0 || this.down || this.pvpDead > 0 || this.pvpOut || this.pvpOver > 0 || !(amount > 0)) return
     // A pause menu is no shelter in a fight with other players.
     if (!this.isActive() && !(this.pvp && this.menuOpenInGame())) return
@@ -3266,16 +3506,8 @@ export class ZombiesRuntime {
     if (winner !== null) { this.coop.send({ t: 'pvp-over', win: winner }); this.pvpEnd(winner) }
   }
 
-  private gameOver(source?: THREE.Vector3) {
-    this.state.phase = 'dead'
-    this.playerHits.clear(); this.deaths++
-    const direction = source ? this.camera.perspective.position.clone().sub(source) : undefined
-    this.death.begin(this.camera.perspective, this.player.body.position, this.player.world, this.hud.reducedMotion, direction)
-    this.weapons.beginDeath()
-    this.player.pause(); this.player.actions.reset(); this.cancelInput()
-    this.player.body.velocity.set(0, 0, 0)
-    this.audio.beginDeath()
-    this.hud.setScoped(false); this.hud.clearThreat(); this.hud.setDeath(this.death)
+  /** The game has ended, lost or won: the Ink, the awards and the report the scores page shows. */
+  private settleGame() {
     // Ink for the Armory (round x 10 + kills + headshots x 2 + challenge rewards), and the game-over page's report.
     const report = recordGameEnd({ round: this.state.round, kills: this.state.kills, headshots: this.state.headshots,
       shotsFired: this.shotsFired, shotsHit: this.shotsHit, elapsed: this.state.elapsed,
@@ -3290,6 +3522,19 @@ export class ZombiesRuntime {
       this.receiveAwards(awards)
     } else if (!this.paired) grantXp(XP.award * (report.awards?.find(a => a.player === this.coop.id)?.awards.filter(a => a.id !== 'standing').length ?? 0), 'Awards')
     this.hud.notify(`+${report.inkTotal} Ink`, 3)
+  }
+
+  private gameOver(source?: THREE.Vector3) {
+    this.state.phase = 'dead'
+    this.playerHits.clear(); this.deaths++
+    const direction = source ? this.camera.perspective.position.clone().sub(source) : undefined
+    this.death.begin(this.camera.perspective, this.player.body.position, this.player.world, this.hud.reducedMotion, direction)
+    this.weapons.beginDeath()
+    this.player.pause(); this.player.actions.reset(); this.cancelInput()
+    this.player.body.velocity.set(0, 0, 0)
+    this.audio.beginDeath()
+    this.hud.setScoped(false); this.hud.clearThreat(); this.hud.setDeath(this.death)
+    this.settleGame()
     this.lowHealth.clear()
     delete document.body.dataset.deadInkOneHit
     // As in Call of Duty: the fall, then ink, then the map from above under GAME OVER while the requiem plays.
@@ -3504,7 +3749,7 @@ export class ZombiesRuntime {
     if ((active || this.hostMenuKeepsWorld()) && this.director) {
       this.state.elapsed += dt
       const body = this.player.body
-      const b = this.inCity ? CITY_BOUNDS : this.world.bounds
+      const b = this.inCity ? CITY_BOUNDS : this.inHellNow ? HELL_BOUNDS : this.world.bounds
       if (body.position.y < -12 || body.position.x < b.minX || body.position.x > b.maxX || body.position.z < b.minZ || body.position.z > b.maxZ) {
         body.teleport(this.safePosition); this.player.actions.syncCamera(this.camera.perspective)
         this.hud.notify('That is the edge of the map.', 3)
@@ -3549,7 +3794,7 @@ export class ZombiesRuntime {
     {
       // Rounds: announce, feed zombies in, and hand back any that found nowhere to stand. A boss does not
       // hold a round open: it carries on into the next ones until it is killed.
-      const events = stepRounds(this.rounds, dt, roundAlive(this.director.zombies), 1 + this.matesHere().length, DIFFICULTY[this.difficulty].spawnDelay * (this.storm ? STORM.spawnDelay : this.crawl ? CRAWL_ROUND.spawnDelay : 1))
+      const events = stepRounds(this.rounds, this.epilogue.active || this.descent > 0 ? 0 : dt, roundAlive(this.director.zombies), 1 + this.matesHere().length, DIFFICULTY[this.difficulty].spawnDelay * (this.storm ? STORM.spawnDelay : this.crawl ? CRAWL_ROUND.spawnDelay : 1))
       this.state.round = this.rounds.round
       if (events.roundStarted) {
         this.dropper.newRound(); this.sting('roundStart')
@@ -3659,6 +3904,7 @@ export class ZombiesRuntime {
       this.powerSwitch?.update(dt)
       this.updateTraps(dt)
       this.updateQuest(dt)
+      this.updateCurse(dt)
       for (const machine of this.perkMachines) {
         machine.update(dt)
         // Walk up to a machine and it plays its jingle (not again for a while).
@@ -3736,6 +3982,13 @@ export class ZombiesRuntime {
       this.revive.crawl = this.down === 1 ? Math.hypot(this.player.body.velocity.x, this.player.body.velocity.z) : 0
       this.revive.applyCamera(this.camera.perspective, this.hud.reducedMotion)
     }
+    // The ending has the camera while it runs; when it is over, so is the game.
+    if (this.epilogue.active) {
+      const running = this.epilogue.update(document.hidden ? 0 : dt, this.camera.perspective, this.hud.reducedMotion)
+      if (!this.isGuest && this.director?.zombies.some(z => z.state === 'chase')) this.director.clear()
+      this.invalidate()
+      if (!running) this.winGame()
+    }
     deathVisible = this.death.active && this.player.enabled && !this.player.immersive
     if (deathVisible) {
       // The fall until the screen has gone to ink; then the flight has the camera. The fall's clock stops
@@ -3771,7 +4024,8 @@ export class ZombiesRuntime {
     }
     this.selfAvatar?.setColor(isTeamMode(this.mode) ? TEAMS[teamOf(this.coop.id)].color : PLAYER_COLORS[this.coop.id] ?? PLAYER_COLORS[0], isTeamMode(this.mode))
     this.selfAvatar?.update(dt, out.outside ? this.myState() : null)
-    this.weapons.setHidden(out.outside)
+    // No gun in the picture while the ending runs.
+    this.weapons.setHidden(out.outside || this.epilogue.active)
     this.bottle.update(dt)
     this.syringe.update(dt, this.reviving > 0 ? this.reviving / this.reviveTime() : 1)
     const held = this.weapons.current
@@ -3789,11 +4043,11 @@ export class ZombiesRuntime {
     this.chargeMeter.update(this.player.playing && held?.special === 'inkCannon' ? this.weapons.chargeLevel : null, !!held?.packed)
     this.zombieHud.update(running, this.state.round, this.state.points)
     const boss = this.liveBoss()
-    this.zombieHud.boss(boss ? boss.health / boss.maxHealth : null, boss?.brute?.editor ? 'THE EDITOR' : 'THE BRUTE', !!boss?.brute?.enraged)
+    this.zombieHud.boss(boss ? boss.health / boss.maxHealth : null, boss?.brute?.devil ? 'THE DEVIL' : boss?.brute?.editor ? 'THE EDITOR' : 'THE BRUTE', !!boss?.brute?.enraged)
     this.zombieHud.grenades(this.grenadeCount, this.dollCount)
     // Mini map: you, the stations (this runtime's perk machines, box, Pack-a-Punch, power, gates), parts, teammates.
     // The mini map is the compound's: no use on Paper Street.
-    if (this.minimap) this.minimap.off = this.inCity
+    if (this.minimap) this.minimap.off = this.inCity || this.inHellNow
     this.minimap?.update(dt, this.player.body.position, yaw, this, this.parts, this.minimapMates(), this.player.playing)
     this.updateMusic()
     // The heart shows health as a share of your maximum, which Thick Ink raises.
@@ -3834,7 +4088,7 @@ export class ZombiesRuntime {
     for (const skull of this.skulls) skull.object.removeFromParent()
     delete document.body.dataset.deadInkStorm
     delete document.body.dataset.deadInkOneHit
-    this.coop.close(); for (const id of [...this.mates.keys()]) this.dropMate(id); this.powerMarker.dispose(); this.syringe.dispose(); this.gameOverFlight.dispose(); delete document.body.dataset.deadInkOver
+    this.coop.close(); for (const id of [...this.mates.keys()]) this.dropMate(id); this.powerMarker.dispose(); this.syringe.dispose(); this.gameOverFlight.dispose(); this.epilogue.dispose(); this.setHell(false); delete document.body.dataset.deadInkEpilogue; delete document.body.dataset.deadInkWon; delete document.body.dataset.deadInkOver
     for (const part of this.parts) part.dispose()
     for (const site of this.sites.values()) site.dispose()
     this.powerSwitch?.dispose()

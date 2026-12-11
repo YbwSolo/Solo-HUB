@@ -278,3 +278,16 @@ body[data-reduced-motion='true'] .build-guide-marker { animation: none; }
 
 /* The next game, on the scores: across both columns, above Play again and Main menu. */
 .menu-gameover-actions .over-change { grid-column: 1 / -1; min-height: 44px !important; font-size: 15px !important; }
+
+/* Hell: the light goes red while you are down there (a sheet over the world, under the HUD). */
+.hell-tint { position: fixed; inset: 0; z-index: 3; pointer-events: none; background: radial-gradient(ellipse at 50% 60%, rgba(255, 120, 70, 0.92), rgba(170, 20, 20, 0.9)); mix-blend-mode: multiply; }
+/* The curse lifted: light at each end, the words, the title. */
+.dead-ink-epilogue { position: fixed; inset: 0; z-index: 2147481000; pointer-events: none; font-family: Georgia, 'Times New Roman', serif; }
+.dead-ink-epilogue .epilogue-flash { position: absolute; inset: 0; background: #fffdf5; opacity: 0; }
+.dead-ink-epilogue .epilogue-caption { position: absolute; left: 50%; bottom: 11%; transform: translateX(-50%); margin: 0; padding: 8px 18px; max-width: min(900px, 86vw); text-align: center; font-size: clamp(20px, 2.6vw, 34px); color: #111; background: rgba(255, 253, 245, 0.86); border-radius: 4px; opacity: 0; }
+.dead-ink-epilogue .epilogue-caption:empty { display: none; }
+.dead-ink-epilogue .epilogue-title { position: absolute; left: 0; right: 0; top: 16%; display: grid; justify-items: center; gap: 6px; color: #111; opacity: 0; text-shadow: 0 0 18px #fffdf5, 0 0 6px #fffdf5; }
+.dead-ink-epilogue .epilogue-title strong { font-size: clamp(34px, 6vw, 84px); letter-spacing: 0.08em; }
+.dead-ink-epilogue .epilogue-title span { font-size: clamp(16px, 2vw, 26px); letter-spacing: 0.3em; text-transform: uppercase; }
+body[data-dead-ink-epilogue="true"] #mission-hud, body[data-dead-ink-epilogue="true"] .mission-death { visibility: hidden; }
+body[data-dead-ink-won="true"] #gameover-page-title { color: #0b6b2e; }

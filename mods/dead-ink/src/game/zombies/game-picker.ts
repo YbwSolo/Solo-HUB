@@ -2,7 +2,7 @@ import { MODES, type GameMode } from './pvp'
 
 export type Arena = 'compound' | 'city'
 /** What the zombies map is called, everywhere it is named. */
-export const MAP_NAME = 'The Compound'
+export const MAP_NAME = 'StuckInHell'
 export type PickerHost = {
   mode(): GameMode
   arena(): Arena
@@ -27,7 +27,7 @@ const ICONS: Record<GameMode, string> = {
   snipe: '<circle cx="24" cy="24" r="17"/><path d="M24 7v34M7 24h34"/><path d="M24 18v12M18 24h12" stroke-width="1.2"/>',
 }
 const MAPS: { id: Arena; label: string; blurb: string; drawing: string; zombies: boolean }[] = [
-  { id: 'compound', label: 'The Compound', blurb: 'The walled camp: yards, towers and warehouses', zombies: true,
+  { id: 'compound', label: MAP_NAME, blurb: 'The walled camp, and what is under it', zombies: true,
     drawing: '<path d="M4 50h112M10 50V30h30v20M16 30V20h18v10M52 50V14h8v36M48 14h16M50 14l6-8 6 8M72 50V34h36v16M72 34l18-10 18 10M84 50V40h10v10"/>' },
   { id: 'city', label: 'Paper Street', blurb: 'An abandoned city block: shops, a car park, a bus', zombies: false,
     drawing: '<path d="M4 50h112M8 50V22h18v28M12 28h4M18 28h4M12 36h4M18 36h4M30 50V12h22v38M35 18h4M43 18h4M35 26h4M43 26h4M35 34h4M43 34h4M56 50V28h20v22M60 34h12M60 40h12M80 50V18h14v32M84 24h6M84 32h6M98 50V36h16v14M100 42h12"/>' },
@@ -114,6 +114,6 @@ export class GamePicker {
       card.setAttribute('aria-pressed', String(id === arena))
     }
     this.note.textContent = !mine ? 'The host picks the game and the map. You will follow them in.'
-      : mode === 'zombies' ? 'Zombies is played on The Compound for now. Paper Street is for the player-against-player games.' : ''
+      : mode === 'zombies' ? `Zombies is played on ${MAP_NAME} for now. Paper Street is for the player-against-player games.` : ''
   }
 }

@@ -57,6 +57,8 @@ export const BRUTE_BITS = { shift: 14, move: 7 << 14, enraged: 1 << 17, unmasked
 export type BruteState = {
   /** The quest's Editor rather than the Brute: the name on its health bar. */
   editor: boolean
+  /** Solo Hub: the Devil, at the end of the second quest. An Editor to the game (a quest's boss), with its own name and dress. */
+  devil: boolean
   move: BruteMove | null
   /** Seconds into the move. */
   t: number
@@ -100,7 +102,7 @@ export type BruteState = {
 
 function freshState(maxHealth: number): BruteState {
   return {
-    editor: false, move: null, t: 0, stun: 0, cause: null, locked: false, heading: 0, run: 0, limit: 0, stopped: -1, hit: new Set(),
+    editor: false, devil: false, move: null, t: 0, stun: 0, cause: null, locked: false, heading: 0, run: 0, limit: 0, stopped: -1, hit: new Set(),
     struck: false, torn: false, released: false, aimId: '', exit: new THREE.Vector3(),
     cool: { slam: 3, charge: 4, throw: 3, burrow: 15, gap: 1.5 }, enraged: false,
     mask: maxHealth * BOSS.mask.share, maskMax: maxHealth * BOSS.mask.share, wear: 0,
@@ -1408,7 +1410,7 @@ export class Brutes {
   /** The three numbers a Brute's snapshot row carries after the zombies' own. */
   columns(z: Zombie): [number, number, number] {
     const b = z.brute!
-    return [round2(b.t), b.editor ? 1 : 0, b.wear]
+    return [round2(b.t), b.devil ? 2 : b.editor ? 1 : 0, b.wear]
   }
 
   /**
@@ -1420,7 +1422,8 @@ export class Brutes {
     const move = MOVES[(flags & BRUTE_BITS.move) >> BRUTE_BITS.shift] ?? null
     const t = row[12] ?? 0, enraged = !!(flags & BRUTE_BITS.enraged), unmasked = !!(flags & BRUTE_BITS.unmasked)
     const seen = b.seen, before = seen.t
-    b.editor = row[13] === 1
+    b.editor = row[13] === 1 || row[13] === 2
+    b.devil = row[13] === 2
     const wear = row[14] ?? 0
     if (wear !== b.wear) { b.wear = wear; this.wearMask(z) }
     b.enraged = enraged

@@ -43,7 +43,7 @@ try {
   const motion = await ink.evaluate(() => ({ system: matchMedia("(prefers-reduced-motion: reduce)").matches, game: window.__deadInk.mission.hud.reducedMotion, box: document.querySelector("#mission-motion").checked, body: document.body.dataset.reducedMotion }));
   check(motion.system && motion.game === false && motion.box === false && motion.body === "false", `Windows asking for reduced motion does not switch the game's animations off; only the box in Options does (${JSON.stringify(motion)})`);
   let chosen = await picker();
-  check(/^Game Zombies The Compound Change$/i.test(chosen.button) && chosen.byStart === "walk-start" && !chosen.open, `by Start, one button says what is set (${chosen.button})`);
+  check(/^Game Zombies StuckInHell Change$/i.test(chosen.button) && chosen.byStart === "walk-start" && !chosen.open, `by Start, one button says what is set (${chosen.button})`);
   await pick(".game-pick");
   chosen = await picker();
   check(chosen.open && chosen.games === 7 && chosen.maps === 2 && chosen.picked === "zombies+compound" && chosen.cityOff, `it opens a screen with a card for each game and map; Zombies has The Compound only (${JSON.stringify(chosen)})`);
@@ -56,7 +56,7 @@ try {
   await ink.waitForTimeout(1500);
   await ink.keyboard.press("Escape");
   chosen = await picker();
-  check(chosen.mode === "zombies" && !chosen.open && /Zombies The Compound/i.test(chosen.button), "back to Zombies, and Escape closes the screen");
+  check(chosen.mode === "zombies" && !chosen.open && /Zombies StuckInHell/i.test(chosen.button), "back to Zombies, and Escape closes the screen");
   const friendsCard = await ink.evaluate(() => ({ bridge: typeof window.__SOLO_HUB?.invite, note: document.querySelector(".mp-friends .mp-hint")?.textContent ?? "" }));
   check(friendsCard.bridge === "function" && /No friends yet/.test(friendsCard.note), `the Multiplayer page has the hub's friends list (here: ${friendsCard.note})`);
   await ink.click("#walk-start");

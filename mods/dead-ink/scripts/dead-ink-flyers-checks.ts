@@ -430,8 +430,13 @@ const shot = (from: THREE.Vector3, to: THREE.Vector3, damage: number): Shot =>
   assert.equal(seen.get(6)?.others, zombiesInRound(6, 1), 'round 6 is an ordinary round')
   assert.equal(state.phase, 'break', 'the storm round ends')
   assert.deepEqual(seen.get(7), { flyers: pack7.flyers, sprinters: pack7.sprinters, others: 0 }, `round 7 brings its pack: ${pack7.flyers} Inkwings and ${pack7.sprinters} sprinters`)
-  assert(lastKill && Math.abs(lastKill.y - w.world.floor(lastKill.clone().setY(lastKill.y + 2.2), 0.1, 3)) < 0.01,
-    'the last one fell where the Max Ammo drops, on the ground (runtime.stormReward drops it at the last kill)')
+  // Solo Hub: the last one may be killed while it is still climbing out of the ground (its feet a metre under
+  // it); which one is last depends on where they rise, and that moved when the walking graph grew to take Hell
+  // in. What matters is what runtime.stormReward does with the place: it looks for the ground from 2.2 m above
+  // the kill, and the Max Ammo goes there. So: there is ground to find, and the kill was at it or under it.
+  const dropFloor = lastKill ? w.world.floor(lastKill.clone().setY(lastKill.y + 2.2), 0.1, 3) : NaN
+  assert(lastKill && Number.isFinite(dropFloor) && lastKill.y - dropFloor < 0.01 && dropFloor - lastKill.y < 1.6,
+    `the last one fell where the Max Ammo drops, on the ground (runtime.stormReward drops it at the last kill; ${lastKill?.y.toFixed(2)} over ${dropFloor.toFixed(2)})`)
   assert.equal(flyers.alive, 0, 'none left over')
 }
 {

@@ -27,7 +27,7 @@ export const CASE_CAMOS = ['stripes', 'woodland', 'digital', 'obsidian', 'gold',
   // Solo Hub's fourth set. Seven of them move.
   'hazard', 'carbon', 'leopard', 'bone', 'damascus', 'frost', 'roses', 'venom', 'brimstone', 'blood-moon', 'hellfire', 'glitch', 'sakura', 'koi'] as const
 /** Moving camos that are only earned, each from an account challenge. Worn on any gun. */
-export const EARNED_CAMOS = ['toxic', 'storm', 'holo', 'plasma'] as const
+export const EARNED_CAMOS = ['toxic', 'storm', 'holo', 'plasma', 'redeemed'] as const
 /** Challenge camos, Tier 1 to Tier 4 of each gun's challenges, then Diamond for mastering every gun. */
 export const CHALLENGE_CAMOS = ['crosshatch', 'blueprint', 'red-ink', 'black-gold', 'diamond'] as const
 export const CAMOS = [...CASE_CAMOS, ...CHALLENGE_CAMOS, ...EARNED_CAMOS] as const
@@ -110,6 +110,7 @@ export const CATALOGUE: readonly CosmeticItem[] = [
   sourced('camo', 'storm', 'Thunderhead', 'legendary', 'Rolling storm cloud, split by lightning', 'challenge'),
   sourced('camo', 'holo', 'Holo Foil', 'legendary', 'Cut foil that turns through every colour', 'challenge'),
   sourced('camo', 'plasma', 'Plasma', 'mythic', 'Violet and cyan plasma, alive and never still', 'challenge'),
+  sourced('camo', 'redeemed', 'Redeemed', 'legendary', 'White light breaking through black rock, feathers falling past it', 'challenge'),
   challengeCamo('crosshatch', 'Crosshatch', 'uncommon', 'Dense pen hatching, drawn over and over'),
   challengeCamo('blueprint', 'Blueprint', 'rare', 'White construction lines on blue paper'),
   challengeCamo('red-ink', 'Red Ink', 'epic', 'Paper soaked through with red'),

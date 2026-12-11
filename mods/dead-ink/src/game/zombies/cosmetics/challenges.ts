@@ -36,7 +36,7 @@ export const WEAPON_TIERS: readonly WeaponTier[] = [
   { tier: 4, metric: 'deepKills', goal: 200, camo: 'black-gold', label: n => `${n.toLocaleString('en-GB')} kills at round ${DEEP_ROUND} or later` },
 ]
 
-export type AccountMetric = 'bestRound' | 'bruteKills' | 'storms' | 'kills' | 'headshots' | 'editions'
+export type AccountMetric = 'bestRound' | 'bruteKills' | 'storms' | 'kills' | 'headshots' | 'editions' | 'curses'
 /** `reward`: a cosmetic the challenge unlocks as well as its Ink. */
 export type AccountChallenge = { id: string; metric: AccountMetric; goal: number; ink: number; title: string; label: string; reward?: string }
 export const ACCOUNT_CHALLENGES: readonly AccountChallenge[] = [
@@ -50,6 +50,7 @@ export const ACCOUNT_CHALLENGES: readonly AccountChallenge[] = [
   { id: 'headshots-1000', metric: 'headshots', goal: 1000, ink: 1000, title: 'Headhunter', label: '1,000 headshot kills', reward: 'camo:holo' },
   { id: 'kills-5000', metric: 'kills', goal: 5000, ink: 1500, title: 'Marathon', label: '5,000 kills', reward: 'camo:plasma' },
   { id: 'last-edition', metric: 'editions', goal: 1, ink: 2000, title: 'The Last Edition', label: 'Finish the main quest' },
+  { id: 'curse-lifted', metric: 'curses', goal: 1, ink: 3000, title: 'Curse Breaker', label: 'Kill the Devil and lift the curse', reward: 'camo:redeemed' },
 ]
 
 export type WeaponStats = Record<WeaponMetric, number>
@@ -78,7 +79,7 @@ const zeroStats = (): WeaponStats => ({ kills: 0, headshots: 0, packedKills: 0, 
 export function freshChallenges(): ChallengeState {
   return {
     weapons: Object.fromEntries(CHALLENGE_WEAPONS.map(name => [name, zeroStats()])) as Record<WeaponName, WeaponStats>,
-    account: { bestRound: 0, bruteKills: 0, storms: 0, kills: 0, headshots: 0, editions: 0 },
+    account: { bestRound: 0, bruteKills: 0, storms: 0, kills: 0, headshots: 0, editions: 0, curses: 0 },
     done: [],
   }
 }

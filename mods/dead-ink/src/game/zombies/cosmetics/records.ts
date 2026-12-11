@@ -19,7 +19,7 @@ export const RECORD_CATEGORIES: readonly { id: RecordCategory; label: string; be
   { id: 'round20', label: 'Fastest to round 20', better: 'low', unit: 'time' },
   { id: 'kills', label: 'Most kills', better: 'high', unit: 'kills' },
 ]
-export const RECORD_MAPS: Record<string, string> = { compound: 'The Compound' }
+export const RECORD_MAPS: Record<string, string> = { compound: 'StuckInHell' }
 
 export const recordKey = (map: string, mode: RecordMode, difficulty: string) => `${map}|${mode}|${difficulty}`
 

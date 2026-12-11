@@ -368,10 +368,10 @@ const CAMO_CODE: Record<GunSkin, number> = { 'last-word': 25, stripes: 0, woodla
   tide: 17, static: 18, ember: 19, aurora: 20, toxic: 21, storm: 22, holo: 23, plasma: 24,
   // Solo Hub's fourth set (codes 26 on; 25 is The Last Word's).
   hazard: 26, carbon: 27, leopard: 28, bone: 29, damascus: 30, frost: 31, roses: 32, venom: 33,
-  brimstone: 34, 'blood-moon': 35, hellfire: 36, glitch: 37, sakura: 38, koi: 39 }
+  brimstone: 34, 'blood-moon': 35, hellfire: 36, glitch: 37, sakura: 38, koi: 39, redeemed: 40 }
 /** Camos that move: their shared clock runs while one is drawn. */
 const ANIMATED_CAMOS: readonly GunSkin[] = ['last-word', 'diamond', 'nebula', 'circuit', 'molten', 'tide', 'static', 'ember', 'aurora', 'toxic', 'storm', 'holo', 'plasma',
-  'frost', 'brimstone', 'blood-moon', 'hellfire', 'glitch', 'sakura', 'koi']
+  'frost', 'brimstone', 'blood-moon', 'hellfire', 'glitch', 'sakura', 'koi', 'redeemed']
 const camoMaterials = new Map<GunSkin, THREE.MeshBasicMaterial>()
 /**
  * Seconds for the animated camos (Diamond's glints), shared by every copy. Advanced as the material draws,
@@ -812,6 +812,30 @@ export function camoMaterial(id: GunSkin) {
             vec2 rq = p / 0.06;
             float ring = fract(length(fract(rq) - 0.5) * 3.0 - camoTime * 0.35);
             return c + vec3(0.5, 0.8, 0.9) * (1.0 - smoothstep(0.0, 0.08, abs(ring - 0.5))) * 0.16 * step(0.5, camoHash(floor(rq)));
+          #elif CAMO == 40
+            // Redeemed: black rock breaking open on white-gold light, the cracks widening and closing like breath,
+            // and pale feathers coming down across it.
+            float t = camoTime;
+            vec2 q = p / 0.03;
+            vec2 i = floor(q), f = fract(q);
+            float d1 = 8.0, d2 = 8.0;
+            for (int y = -1; y <= 1; y++) for (int x = -1; x <= 1; x++) {
+              vec2 o = vec2(float(x), float(y));
+              vec2 r = o + vec2(camoHash(i + o), camoHash(i + o + 17.3)) - f;
+              float d = dot(r, r);
+              if (d < d1) { d2 = d1; d1 = d; } else if (d < d2) d2 = d;
+            }
+            float wide = 0.1 + 0.07 * sin(t * 0.9 + camoFbm(p * 6.0) * 6.2831);
+            float light = 1.0 - smoothstep(0.0, wide, sqrt(d2) - sqrt(d1));
+            vec3 rock = vec3(0.03, 0.028, 0.035) + vec3(0.07) * camoFbm(p * 50.0);
+            vec3 c = mix(rock, vec3(1.0, 0.86, 0.5), light) + vec3(1.0, 0.97, 0.9) * pow(light, 4.0) * 0.6;
+            vec2 fq = vec2(p.x + sin(t * 0.7 + p.y * 30.0) * 0.004, p.y + t * 0.012) / 0.028;
+            vec2 fi = floor(fq), ff = fract(fq) - 0.5;
+            float lean = (camoHash(fi) - 0.5) * 1.6;
+            vec2 g = vec2(cos(lean) * ff.x - sin(lean) * ff.y, sin(lean) * ff.x + cos(lean) * ff.y);
+            float feather = (1.0 - smoothstep(0.1, 0.13, length(g * vec2(2.6, 1.0)))) * step(0.72, camoHash(fi + 3.0));
+            float quill = 1.0 - smoothstep(0.0, 0.02, abs(g.x));
+            return mix(c, mix(vec3(0.97, 0.96, 0.93), vec3(0.6, 0.6, 0.62), quill * 0.6), feather);
           #elif CAMO == 10
             // Ink Nebula: violet ink swirled through with pink, drifting slowly, pricked with twinkling stars.
             float t = camoTime * 0.12;

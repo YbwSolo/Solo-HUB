@@ -120,6 +120,12 @@ export function recordQuestComplete(): ChallengeUnlock[] {
   return settleNow(true)
 }
 
+/** The second quest finished: the Devil dead, the curse lifted. */
+export function recordCurseLifted(): ChallengeUnlock[] {
+  loadProfile().challenges.account.curses++
+  return settleNow(true)
+}
+
 export function recordStormSurvived(): ChallengeUnlock[] {
   loadProfile().challenges.account.storms++
   return settleNow(true)
