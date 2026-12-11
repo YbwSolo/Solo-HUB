@@ -30,6 +30,10 @@ import { Hotbar } from '../shared/hotbar'
 import { seeded, weighted, type Random } from '../shared/random'
 import { colourWorld } from './colour'
 import { CHARACTER_PAGE, lookCode, myLook } from './cosmetics/character'
+import './story/story.css'
+import { Story } from './story/story'
+import { CREW_PAGE, nextCallout } from './story/crew'
+import { BLADE, GOON_KINDS, canFinish, cleanLine, guard as meetBlow, heatDamage, heatSpeed, nextCut, type GoonKind, type Grade } from './story/rules'
 import { ZombieDirector, ladderBoxes, type Zombie, type ZombieGait, type ZombieTarget } from './director'
 import { bruteDue, roundAlive } from './brute'
 import { NavGraph, geometryHash, type NavData } from './navgraph'
@@ -210,7 +214,7 @@ export const DEAD_INK_COPY: MenuCopy = {
   missionPage: false,
   modeLink: { label: 'Hostage mission', href: './' },
   controls: [['Knife', 'V'], ['Grenade', 'G'], ['Ink Doll', 'T'], ['Switch weapon', 'Wheel'], ['Crouch (at a sprint: slide)', 'C'], ['Lean left / right', 'Q / E'], ['Slide again as you land from a jump to go faster', 'Space, C'], ['Sniper zoom out / in (scoped)', 'Z / X'], ['Inspect weapon', 'B'], ['Third person / first person', 'H'], ['Ping (twice: danger)', 'Middle click or N']],
-  pages: [ARMORY_PAGE, CHARACTER_PAGE, SHOP_PAGE, CAREER_PAGE, RECORDS_PAGE], home: deadInkHome, mode: 'zombies', gameOver: DEAD_INK_GAME_OVER,
+  pages: [ARMORY_PAGE, CHARACTER_PAGE, CREW_PAGE, SHOP_PAGE, CAREER_PAGE, RECORDS_PAGE], home: deadInkHome, mode: 'zombies', gameOver: DEAD_INK_GAME_OVER,
 }
 
 /**
@@ -233,7 +237,20 @@ export class ZombiesRuntime {
   private selfAvatar: PartnerAvatar | null = null
   /** The game mode: zombies, or player against player (pvp.ts). The host's choice; guests follow it. */
   mode: GameMode = savedMode()
-  get pvp() { return this.mode !== 'zombies' }
+  get pvp() { return this.mode !== 'zombies' && this.mode !== 'story' }
+  /** Get Back (story/): the campaign, played together like zombies but with blades and a story to walk through. */
+  get storyOn() { return this.mode === 'story' }
+  private story!: Story
+  /** The blade: seconds the click has been held (-1: not), a cut asked for, the last cut and the seconds since it ended, seconds until the next move may start, the blow about to land, and seconds the guard has been up (-1: down). */
+  private bladePress = -1
+  private bladeWant = false
+  private bladeLast = -1
+  private bladeSince = 99
+  private bladeWait = 0
+  private bladeLand: { in: number; reach: number; arc: number; damage: number; most: number } | null = null
+  private guardFor = -1
+  private calloutWait = 0
+  private storyWatched = false
   private modeSelect: HTMLSelectElement | null = null
   /** The map for player against player: the compound's starting yard, or Paper Street (city.ts). The host's choice. */
   arena: 'compound' | 'city' = savedArena()
@@ -512,6 +529,29 @@ export class ZombiesRuntime {
     colourWorld(scene, this.deadEnd)
     this.epilogue = new Epilogue(scene, document.body)
     this.guide = new Guide(document.body)
+    this.story = new Story({
+      runs: () => !this.isGuest,
+      players: () => [...(this.down || this.state.phase !== 'active' ? [] : [{ id: this.coop.id, feet: this.player.body.position }]),
+        ...this.matesHere().filter(mate => mate.state.dn === 0).map(mate => ({ id: mate.id, feet: mate.avatar.feet }))],
+      names: () => { const names: string[] = []; names[this.coop.id] = this.playerName; for (const mate of this.matesHere()) names[mate.id] = mate.state.name || `Player ${mate.id + 1}`; return names.filter(Boolean) },
+      origin: DEAD_END,
+      floor: (x, z) => { const y = this.player.world.floor(new THREE.Vector3(x, 2.2, z), 0.3, 4); return Number.isFinite(y) ? new THREE.Vector3(x, y, z) : null },
+      spawn: (kind, at, health) => {
+        const feet = this.playerTargets().filter(target => target.alive).map(target => target.feet).sort((a, b) => a.distanceToSquared(at) - b.distanceToSquared(at))[0] ?? this.player.body.position
+        return !!this.director?.spawnGoon(at, kind, health, Math.atan2(feet.x - at.x, feet.z - at.z))
+      },
+      alive: () => this.director?.aliveCount ?? 0,
+      toughness: () => DIFFICULTY[this.difficulty].health,
+      announce: (text, seconds) => this.shout(text, seconds),
+      setDown: (at, look) => this.setDown(at, look),
+      sync: () => {},
+      finished: mark => this.storyWon(mark),
+      sound: kind => {
+        if (kind === 'stage') this.sting('roundStart')
+        else if (kind === 'boil') this.emit({ kind: 'ink-burst', position: this.player.body.position.clone(), radius: 12 })
+        else this.audio.play({ kind: 'bullet-hit', intensity: 1 })
+      },
+    }, document.body)
     this.weapons = new FirstPersonWeapons({ scene, camera: camera.perspective, world: player.world,
       aimDistance: (origin, direction, maxDistance) => this.director?.aimDistance(origin, direction, maxDistance) ?? maxDistance,
       emit: event => this.emit(event), onShot: shot => this.shot(shot), braced: () => this.player.crouched && !this.player.sliding })
@@ -635,12 +675,13 @@ export class ZombiesRuntime {
       // Zombies leave ladders alone: a climb of theirs that passes through one of these is refused.
       const ladders = ladderBoxes(this.player.actions.ladders)
       this.director = new ZombieDirector({ ladders, scene: this.scene, world: this.player.world, doors: doors.filter(door => !door.userData.missionLocked), graph, emit: event => this.emit(event),
-        damagePlayer: (id, amount, source, knock) => {
-          const n = Math.round(amount * DIFFICULTY[this.difficulty].damage * earlyHitScale(this.rounds.round))
+        damagePlayer: (id, amount, source, knock, struck) => {
+          const n = Math.round(amount * DIFFICULTY[this.difficulty].damage * (this.storyOn ? 1 : earlyHitScale(this.rounds.round)))
+          const blow = struck?.goon ? { index: this.director!.zombies.indexOf(struck), heavy: struck.heavy } : undefined
           // Targets are p1 for the host, p2 to p4 for guests 1 to 3.
           const player = Number(id.slice(1)) - 1
-          if (player === 0) this.damage(n, 'zombie', source, knock)
-          else if (player > 0) this.coop.send({ t: 'hurt', n, s: source ? vec(source) : undefined, k: knock ? vec(knock) : undefined }, { to: player })
+          if (player === 0) this.damage(n, 'zombie', source, knock, blow)
+          else if (player > 0) this.coop.send({ t: 'hurt', n, s: source ? vec(source) : undefined, k: knock ? vec(knock) : undefined, z: blow?.index, hv: blow?.heavy ? 1 : undefined }, { to: player })
         },
         // Whom the Brute's attacks can hurt, even while an Ink Doll has the zombies' attention.
         players: () => this.playerTargets(),
@@ -870,6 +911,8 @@ export class ZombiesRuntime {
     window.addEventListener('mousedown', event => {
       if (!this.isActive() || event.target !== document.querySelector('#world')) return
       void this.audio.unlock()
+      // Get Back: the click is the blade, and the other button the guard.
+      if (this.storyOn) { if (event.button === 0) this.bladePress = 0; if (event.button === 2) this.setGuard(true); this.invalidate(); return }
       if (event.button === 0) this.weapons.trigger(true)
       if (event.button === 2) {
         this.aiming = this.weapons.canAim && !this.aiming
@@ -877,7 +920,15 @@ export class ZombiesRuntime {
       }
       this.invalidate()
     }, options)
-    window.addEventListener('mouseup', event => { if (event.button === 0) this.weapons.trigger(false) }, options)
+    window.addEventListener('mouseup', event => {
+      if (this.storyOn) {
+        // Let go before the thrust: it is a cut.
+        if (event.button === 0 && this.bladePress >= 0) { this.bladeWant = true; this.bladePress = -1 }
+        if (event.button === 2) this.setGuard(false)
+        return
+      }
+      if (event.button === 0) this.weapons.trigger(false)
+    }, options)
     window.addEventListener('blur', () => this.cancelInput(), options)
     document.addEventListener('pointerlockchange', () => { if (!this.player.playing) this.cancelInput() }, options)
     document.addEventListener('visibilitychange', () => { if (document.hidden) this.cancelInput() }, options)
@@ -909,7 +960,7 @@ export class ZombiesRuntime {
     if (pauser && fresh && this.isActive()) this.player.pause()
   }
   private matesPaused = new Set<string>()
-  private cancelInput() { this.aiming = false; this.weapons.cancel() }
+  private cancelInput() { this.aiming = false; this.weapons.cancel(); this.bladePress = -1; this.bladeWant = false; this.setGuard(false) }
 
   private keyDown = (event: KeyboardEvent) => {
     // Q and E lean (the controller's keys). A scoped sniper zooms with Z and X.
@@ -917,6 +968,14 @@ export class ZombiesRuntime {
     if (event.ctrlKey || event.metaKey || event.altKey || (event.repeat && !zoomKey) || !this.player.enabled || this.player.immersive) return
     if (event.target instanceof HTMLElement && event.target.closest('button,input,select,textarea,summary,[contenteditable="true"]')) return
     if (!this.isActive()) return
+    // Get Back: Enter skips a cutscene (the host's key), F finishes, V cuts. No guns, so none of their keys.
+    if (this.storyOn && event.code !== 'KeyJ' && event.code !== 'KeyH') {
+      if (event.code === 'Enter' && this.story.skipScene()) event.preventDefault()
+      else if (event.code === 'KeyF' && this.finisher()) event.preventDefault()
+      else if (event.code === 'KeyV' && !this.story.watching) { this.bladeWant = true; event.preventDefault() }
+      this.invalidate()
+      return
+    }
     // G throws a grenade and T an Ink Doll.
     if (event.code === 'KeyT') {
       if (!event.repeat && this.throwDoll()) { event.preventDefault(); this.invalidate() }
@@ -1391,6 +1450,7 @@ export class ZombiesRuntime {
   /** What the guide shows now: the main quest's next place, the second quest's, and the nearest gate still shut. */
   private guideItems(): GuideItem[] {
     const items: GuideItem[] = [], feet = this.player.body.position
+    if (this.storyOn) { const next = this.story.guide(feet.y); return next ? [{ id: 'main', tone: 'red', ...next }] : [] }
     const nearest = <T,>(list: readonly T[], at: (item: T) => THREE.Vector3) => list.reduce<T | null>((best, item) => !best || at(item).distanceTo(feet) < at(best).distanceTo(feet) ? item : best, null)
     // The main quest.
     let main: { point: THREE.Vector3 | null; label: string } | null = null
@@ -1438,6 +1498,10 @@ export class ZombiesRuntime {
     if ((document.body.dataset.deadInkGuide === 'true') !== led) document.body.dataset.deadInkGuide = String(led)
     if (!show || (this.tipTimer -= dt) > 0) return
     this.tipTimer = 1
+    if (this.storyOn) {
+      if (this.story.fighting) this.tip('blade', 'Click to cut, and keep clicking to chain cuts. Hold the click for a lunging thrust. Hold right mouse to guard: raise it just as a blow comes in to parry it, then press F to finish them.', 13)
+      return
+    }
     // Which shut gates can be walked up to from here: a step either side of each, over the zombies' own ground.
     if (this.graph && this.zones) {
       const graph = this.graph
@@ -1455,6 +1519,159 @@ export class ZombiesRuntime {
     if (this.zones && shut.length === this.zones.gates.length && shut.some(gate => this.state.points >= gate.spec.cost)) this.tip('gate', 'You can afford a gate. Follow the green marker and press F at it to open more of the map.', 8)
     if (this.rounds.round >= 3 && this.weapons.slots.filter(Boolean).length < 2) this.tip('wall', 'A second gun helps: walk up to a gun drawn on a wall and press F to buy it.', 7)
     if (this.rounds.round >= 2 && !this.power) this.tip('power', 'Find the power lever (the black marker), fit it on the switch and turn the power on: perks, traps and the quest need it.', 8)
+  }
+
+  // ---------------------------------------------------------------- Get Back: the campaign (story/)
+
+  /** A game starts (or the mode changes): into the story, blade out; or out of it, blade away. */
+  private storyBegin() {
+    this.bladePress = -1; this.bladeWant = false; this.bladeLast = -1; this.bladeSince = 99; this.bladeWait = 0; this.bladeLand = null; this.guardFor = -1
+    this.calloutWait = 0; this.storyWatched = false
+    if (!this.storyOn) {
+      if (this.story.active || this.weapons.bladeOut) { this.story.end(); this.weapons.setBlade(false) }
+      delete document.body.dataset.deadInkStory
+      return
+    }
+    this.director?.clear()
+    this.zombieHud.quest(null)
+    if (this.tipped.size) this.hud.notify('', 0)
+    this.weapons.restore({ slots: [null, null], selected: 0, pickups: [], nextId: this.weapons.snapshot().nextId })
+    this.weapons.setBlade(true)
+    this.grenadeCount = 0
+    this.story.begin()
+    const { at, look } = this.story.startPlace(this.coop.id)
+    this.setDown(at, look)
+    this.updateGuide(0)
+  }
+
+  private setGuard(on: boolean) {
+    if (on && (!this.storyOn || !this.isActive() || this.down || this.story.watching)) return
+    if (on === this.guardFor >= 0) return
+    this.guardFor = on ? 0 : -1
+    this.weapons.bladeGuard(on)
+    if (on) this.bladeWant = false
+  }
+
+  /** Every frame of a story game: the story's own clock, then the blade. */
+  private storyFrame(dt: number) {
+    const story = this.story
+    if (!this.storyOn || !story.active) { if (document.body.dataset.deadInkStory) delete document.body.dataset.deadInkStory; return }
+    story.update(dt)
+    const watching = story.watching || story.phase === 'done'
+    const mode = watching ? 'watching' : 'playing'
+    if (document.body.dataset.deadInkStory !== mode) document.body.dataset.deadInkStory = mode
+    this.player.movementLocked = watching
+    if (watching) {
+      this.storyWatched = true
+      this.bladePress = -1; this.bladeWant = false; this.bladeLand = null; this.setGuard(false); story.setPrompt(null)
+      if (this.down === 1) this.getUp()
+      return
+    }
+    if (this.storyWatched) {
+      // The cutscene let go of the camera: back behind your own eyes, looking where the story goes next.
+      this.storyWatched = false
+      const { look } = story.startPlace(this.coop.id)
+      this.setDown(this.player.body.position.clone(), look)
+    }
+    this.calloutWait -= dt
+    if (this.isActive() && !this.down) this.bladeFrame(dt)
+    else story.setPrompt(null)
+  }
+
+  /** The blade: a click is a cut and the next click the next cut of the chain; a held click is a thrust. */
+  private bladeFrame(dt: number) {
+    const story = this.story, weapons = this.weapons, speed = heatSpeed(story.heat)
+    this.bladeSince += dt; this.bladeWait -= dt
+    if (this.guardFor >= 0) { this.guardFor += dt; this.bladeWant = false; this.bladePress = -1 }
+    const eye = this.camera.perspective.getWorldPosition(new THREE.Vector3())
+    const forward = this.camera.perspective.getWorldDirection(new THREE.Vector3())
+    if (this.bladePress >= 0 && (this.bladePress += dt) >= BLADE.thrust.hold && this.bladeWait <= 0) {
+      const thrust = BLADE.thrust
+      this.bladePress = -1; this.bladeWant = false
+      weapons.bladeDo('thrust', thrust.time * speed)
+      this.bladeLand = { in: thrust.land * speed, reach: thrust.reach, arc: thrust.arc, damage: thrust.damage, most: 1 }
+      this.bladeWait = thrust.time * speed; this.bladeLast = -1; this.bladeSince = 99
+      // The whole body goes in behind the point.
+      if (this.player.body.grounded) this.player.body.velocity.addScaledVector(forward.clone().setY(0).normalize(), thrust.lunge)
+      this.emit({ kind: 'drop', position: eye.clone(), radius: 3 })
+    }
+    if (this.bladeWant && this.bladeWait <= 0) {
+      this.bladeWant = false
+      const index = nextCut(this.bladeLast, this.bladeSince), cut = BLADE.cuts[index]
+      weapons.bladeDo(cut.name, cut.time * speed)
+      this.bladeLand = { in: cut.land * speed, reach: cut.reach, arc: cut.arc, damage: cut.damage, most: index === 2 ? 5 : 2 }
+      // The next cut may start a little before this one has come to rest: that is what makes it a chain.
+      this.bladeWait = cut.time * speed * 0.8; this.bladeLast = index; this.bladeSince = -cut.time * speed
+      this.emit({ kind: 'drop', position: eye.clone(), radius: 3 })
+    }
+    const land = this.bladeLand
+    if (land && (land.in -= dt) <= 0) {
+      this.bladeLand = null
+      const damage = Math.round(land.damage * heatDamage(story.heat))
+      if (this.isGuest) this.coop.send({ t: 'knife', o: vec(eye), f: vec(forward), range: land.reach, damage, arc: land.arc, most: land.most })
+      else {
+        const hits = this.director?.slash(eye, forward, land.reach, land.arc, damage, land.most) ?? []
+        this.bladeHits(hits.map(hit => ({ point: hit.reaction.point, dealt: hit.dealt, id: hit.zombie.id, lethal: hit.lethal, kind: hit.zombie.goon ?? 'younger' as GoonKind })), false)
+        for (const hit of hits) if (hit.lethal) this.killed(hit.zombie.position, hit.zombie)
+      }
+    }
+    story.setPrompt(this.bladeWait <= 0.1 && this.director?.finishable(eye, forward) ? 'F  ·  FINISH' : null)
+  }
+
+  /** What this player's blade just did, on their own screen: the marks, the heat, the score, and sometimes a word. */
+  private bladeHits(hits: { point: THREE.Vector3; dealt: number; id: string; lethal: boolean; kind: GoonKind }[], finisher: boolean) {
+    if (!hits.length) return
+    this.hitFlash = 0.15
+    this.weapons.jolt(finisher ? 0.03 : 0.008 + 0.004 * hits.length)
+    for (const hit of hits) {
+      this.hits.hit(hit.point, hit.dealt, hit.id, false, hit.lethal)
+      this.story.heatEvent('hit')
+      if (!hit.lethal) continue
+      this.state.kills++; this.state.knifeKills++
+      this.award(this.story.kill(hit.kind, finisher))
+      if (hit.kind === 'boss') this.story.flash(`${this.story.chapter.boss.toUpperCase()} IS DOWN`)
+    }
+    if (finisher) {
+      this.state.health = Math.min(this.maxHealth(), this.state.health + BLADE.finisher.heal)
+      if (hits.some(hit => hit.lethal)) this.story.flash('FINISHED')
+    }
+    // The crew talks: after a finisher, and now and then after a kill.
+    if (hits.some(hit => hit.lethal) && (finisher || this.story.run.kills % 4 === 0) && this.calloutWait <= 0) {
+      this.calloutWait = 6
+      const text = nextCallout()
+      this.story.say(this.playerName, text)
+      this.coop.send({ t: 'say', x: text, by: this.coop.id })
+    }
+  }
+
+  /** F, with someone reeling or nearly done in front of you. */
+  private finisher() {
+    if (!this.storyOn || !this.director || this.down || this.story.watching || this.bladeWait > 0.1) return false
+    const eye = this.camera.perspective.getWorldPosition(new THREE.Vector3())
+    const forward = this.camera.perspective.getWorldDirection(new THREE.Vector3())
+    const target = this.director.finishable(eye, forward)
+    if (!target || !target.goon) return false
+    this.weapons.bladeDo('finish', BLADE.finisher.time)
+    this.bladeWait = BLADE.finisher.time; this.bladeLast = -1; this.bladeWant = false; this.bladePress = -1
+    this.emit({ kind: 'drop', position: eye.clone(), radius: 3 })
+    if (this.isGuest) { this.coop.send({ t: 'use', what: 'finish', index: this.director.zombies.indexOf(target), f: vec(forward) }); return true }
+    const kind = target.goon, hit = this.director.finish(target, forward)
+    this.bladeHits([{ point: hit.reaction.point, dealt: hit.dealt, id: hit.zombie.id, lethal: hit.lethal, kind }], true)
+    if (hit.lethal) this.killed(hit.zombie.position, hit.zombie)
+    return true
+  }
+
+  /** The chapter is done and its result has been seen: the game ends, won, on the scores. */
+  private storyWon(mark: Grade) {
+    this.player.movementLocked = false
+    delete document.body.dataset.deadInkStory
+    if (this.state.phase !== 'active') return
+    this.state.phase = 'dead'
+    this.player.pause(); this.player.actions.reset(); this.cancelInput()
+    this.settleGame()
+    document.body.dataset.deadInkWon = 'true'
+    const title = document.querySelector('#gameover-page-title')
+    if (title && !title.hasAttribute('data-lost')) { title.setAttribute('data-lost', title.textContent ?? ''); title.textContent = `${this.story.chapter.title} is yours · ${mark}` }
   }
 
   // ---------------------------------------------------------------- the second quest: Hell
@@ -1718,7 +1935,7 @@ export class ZombiesRuntime {
       air: this.player.body.grounded ? undefined : 1,
       sp: this.player.sprinting && body.grounded && !this.player.sliding ? 1 : undefined,
       ch: lookCode(myLook()),
-      ac: this.weapons.knifing ? 2 : this.weapons.throwing ? 3 : this.weapons.reloading ? 1 : undefined,
+      ac: this.storyOn ? (this.guardFor >= 0 ? 6 : this.weapons.bladeMove === 'thrust' || this.weapons.bladeMove === 'finish' ? 7 : this.weapons.bladeBusy ? 5 : 4) : this.weapons.knifing ? 2 : this.weapons.throwing ? 3 : this.weapons.reloading ? 1 : undefined,
       cr: this.player.sliding ? 2 : this.player.crouched ? 1 : undefined,
       ln: Math.abs(this.player.lean) > 0.05 ? Math.round(this.player.lean * 10) / 10 : undefined,
       cm: this.weapons.worn?.camo ?? undefined, fit: this.weapons.worn?.fit || undefined,
@@ -1909,6 +2126,7 @@ export class ZombiesRuntime {
       traps: this.traps.map(t => [t.state, Math.round(t.timer * 10) / 10]), quest: this.questStep,
       curse: [this.curseStep, this.seals.reduce((bits, seal, i) => bits | (seal.broken ? 1 << i : 0), 0), this.inHellNow ? 1 : 0],
       wells: this.wells.map(w => [w.awake ? 1 : 0, w.souls, w.bottleTaken ? 1 : 0]), bottles: this.bottles,
+      story: this.storyOn ? this.story.state() : undefined,
       win: this.barriers?.counts(), wp: [0, 1, 2, 3].map(id => this.barriers?.ledger.paidBy(`p${id + 1}`, this.rounds.round) ?? 0),
     }
   }
@@ -1938,6 +2156,7 @@ export class ZombiesRuntime {
     if (w.quest === 'done' && this.questStep !== 'done' && this.player.hasStarted) this.giveLastWord()
     this.questStep = w.quest as QuestStep
     if (w.curse) this.followCurse(w.curse)
+    if (w.story && this.storyOn) this.story.follow(w.story)
     w.wells.forEach(([awake, souls, taken], i) => {
       const well = this.wells[i]
       if (!well) return
@@ -2008,12 +2227,21 @@ export class ZombiesRuntime {
         if (m.k) { this.state.kills += m.k; this.state.headshots += m.h ?? 0; for (let i = 0; i < m.k; i++) this.toastUnlocks(recordKill({ weapon: this.weapons.current?.special ? null : this.weapons.current?.name ?? null, headshot: i < (m.h ?? 0), packed: !!this.weapons.current?.packed, packLevel: this.weapons.current?.packLevel, round: this.rounds.round, special: !!this.weapons.current?.special })) }
         break
       case 'hit':
+        if (this.storyOn && m.g !== undefined) { this.bladeHits([{ point: toVector(m.pt), dealt: m.dealt, id: m.id, lethal: !!m.lethal, kind: GOON_KINDS[m.g] ?? 'younger' }], !!m.fin); break }
         this.hitFlash = 0.15
         this.hits.hit(toVector(m.pt), m.dealt, m.id, !!m.head, !!m.lethal)
         if (!m.pt) break
         this.shotsHit += this.pullHit ? 0 : 1; this.pullHit = true
         break
-      case 'hurt': this.damage(m.n, 'zombie', m.s ? toVector(m.s) : undefined, m.k ? toVector(m.k) : undefined); break
+      case 'hurt': this.damage(m.n, 'zombie', m.s ? toVector(m.s) : undefined, m.k ? toVector(m.k) : undefined, m.z !== undefined ? { index: m.z, heavy: !!m.hv } : undefined); break
+      case 'say': {
+        // A callout: a guest's goes to the host, who shows it and passes it on; nobody is shown their own twice.
+        const by = from ?? m.by ?? 0, text = cleanLine(m.x)
+        if (by === this.coop.id || !text) break
+        this.story.say(this.mateName(by), text)
+        if (this.coop.role === 'host' && from !== undefined) this.coop.send({ t: 'say', x: text, by: from })
+        break
+      }
       case 'announce': this.zombieHud.announce(m.text, m.s, m.tone); break
       case 'sting': this.music.sting(m.name); break
       case 'gate': {
@@ -2063,6 +2291,16 @@ export class ZombiesRuntime {
       case 'door': { const door = this.doors[m.i]; if (door && !door.userData.missionLocked) setDoorOpen(door, m.o === 1); break }
       case 'blast': this.partnerBlast(toVector(m.p), m.r, m.dmg, from, m.k); break
       case 'use':
+        if (m.what === 'parry' || m.what === 'finish') {
+          const goon = this.director?.zombies[m.index]
+          if (!this.storyOn || !goon || goon.state !== 'chase' || !goon.goon) break
+          if (m.what === 'parry') { this.director!.stun(goon, goon.goon === 'boss' ? BLADE.guard.bossStun : BLADE.guard.stun); break }
+          if (!canFinish(goon.stun > 0, goon.health, goon.maxHealth, goon.goon === 'boss')) break
+          const kind = goon.goon, hit = this.director!.finish(goon, toVector(m.f))
+          this.coop.send({ t: 'hit', pt: vec(hit.reaction.point), dealt: hit.dealt, id: hit.zombie.id, head: 0, lethal: hit.lethal ? 1 : 0, g: GOON_KINDS.indexOf(kind), fin: 1 }, { to: from })
+          if (hit.lethal) { this.partnerKills++; this.killed(hit.zombie.position, hit.zombie, null, false, from) }
+          break
+        }
         if (m.what === 'gate') {
           const gate = this.zones?.gates.find(g => g.spec.id === m.id)
           if (gate && gate.state === 'closed') {
@@ -2165,6 +2403,15 @@ export class ZombiesRuntime {
   }
 
   private partnerKnife(m: Extract<CoopMessage, { t: 'knife' }>, from: number) {
+    if (this.storyOn) {
+      // Get Back: a guest's cut or thrust, through everyone it reaches. The guest keeps its own score.
+      const hits = this.director?.slash(toVector(m.o), toVector(m.f).normalize(), Math.min(4, m.range), Math.min(90, m.arc ?? 40), Math.min(400, m.damage), Math.min(5, m.most ?? 1)) ?? []
+      for (const hit of hits) {
+        this.coop.send({ t: 'hit', pt: vec(hit.reaction.point), dealt: hit.dealt, id: hit.zombie.id, head: 0, lethal: hit.lethal ? 1 : 0, g: GOON_KINDS.indexOf(hit.zombie.goon ?? 'younger') }, { to: from })
+        if (hit.lethal) { this.partnerKills++; this.killed(hit.zombie.position, hit.zombie, null, false, from) }
+      }
+      return
+    }
     const hit = this.director?.knife(toVector(m.o), toVector(m.f).normalize(), m.range, m.damage, !!this.timers.instaKill)
     if (!hit) return
     const points = pointsForHit({ lethal: hit.lethal, zone: hit.reaction.zone, knife: true })
@@ -2974,6 +3221,8 @@ export class ZombiesRuntime {
 
   /** A kill by the player: the Brute pays and always leaves a Max Ammo; others may drop a power-up. */
   private killed(position: THREE.Vector3, zombie?: Zombie, weapon?: WeaponItem | null, headshot = false, byGuest?: number) {
+    // Get Back keeps its own score (story.ts), and nothing drops.
+    if (this.storyOn) { this.lastKillAt = position.clone(); return }
     const byPartner = byGuest !== undefined
     const credit = (points: number) => byPartner ? this.coop.send({ t: 'award', n: this.timers.doublePoints ? points * 2 : points }, { to: byGuest }) : this.award(points)
     if (!byPartner) {
@@ -3349,8 +3598,40 @@ export class ZombiesRuntime {
   }
 
   /** `knock`: a shove added to your speed (the Brute's blows throw you), m/s. */
-  damage(amount: number, cause: 'zombie' | 'fall' | 'gas', source?: THREE.Vector3, knock?: THREE.Vector3) {
+  damage(amount: number, cause: 'zombie' | 'fall' | 'gas', source?: THREE.Vector3, knock?: THREE.Vector3, blow?: { index: number; heavy: boolean }) {
     if (this.epilogue.active || this.descent > 0) return
+    if (this.storyOn) {
+      // Nobody is hurt while a cutscene runs or the result is up.
+      if (this.story.watching || this.story.phase === 'done') return
+      if (cause === 'zombie' && source && amount > 0 && this.isActive() && !this.down) {
+        // The guard: a blow from in front is turned, and one met as the guard comes up is beaten aside.
+        const yaw = new THREE.Euler().setFromQuaternion(this.camera.perspective.quaternion, 'YXZ').y
+        const to = source.clone().sub(this.player.body.position).setY(0).normalize()
+        const angle = THREE.MathUtils.radToDeg(Math.acos(THREE.MathUtils.clamp(-Math.sin(yaw) * to.x - Math.cos(yaw) * to.z, -1, 1)))
+        const met = meetBlow(this.guardFor, angle, !!blow?.heavy)
+        if (met.kind !== 'open') {
+          const point = this.player.body.position.clone().setY(this.player.body.position.y + 1.35).addScaledVector(to, 0.5)
+          this.sparks.emit(point, new THREE.Vector3(0, 1, 0), met.kind === 'parry' ? 12 : 5)
+          this.audio.play({ kind: 'bullet-hit', intensity: met.kind === 'parry' ? 1 : 0.6 })
+          this.weapons.jolt(met.kind === 'parry' ? 0.012 : 0.022)
+        }
+        if (met.kind === 'parry') {
+          const attacker = (blow ? this.director?.zombies[blow.index] : null) ?? this.director?.near(source) ?? null
+          if (attacker) {
+            if (this.isGuest) this.coop.send({ t: 'use', what: 'parry', index: this.director!.zombies.indexOf(attacker) })
+            else this.director!.stun(attacker, attacker.goon === 'boss' ? BLADE.guard.bossStun : BLADE.guard.stun)
+          }
+          this.weapons.bladeDo('parry', 0.34)
+          this.story.heatEvent('parry')
+          this.invalidate()
+          return
+        }
+        if (met.kind === 'broken') this.story.flash('GUARD BROKEN')
+        amount = Math.round(amount * met.taken)
+        if (!(amount > 0)) return
+      }
+      if (amount > 0) this.story.hurt(amount)
+    }
     if (this.invincible || this.reviveGrace > 0 || this.down || this.pvpDead > 0 || this.pvpOut || this.pvpOver > 0 || !(amount > 0)) return
     // A pause menu is no shelter in a fight with other players.
     if (!this.isActive() && !(this.pvp && this.menuOpenInGame())) return
@@ -3400,7 +3681,7 @@ export class ZombiesRuntime {
 
   // ---------------------------------------------------------------- player against player (pvp.ts)
 
-  private pvpKey() { return this.pvp ? `${this.mode}|${this.arena}` : 'zombies' }
+  private pvpKey() { return this.pvp ? `${this.mode}|${this.arena}` : this.mode }
 
   /** Who my shots can hit: every standing player on another side. */
   private pvpTargets() {
@@ -3415,7 +3696,8 @@ export class ZombiesRuntime {
     this.pvpRound = 0; this.pvpWins = {}; this.pvpIn = []; this.pvpOut = false; this.pvpPhase = 'wait'; this.pvpClock = 1.5
     this.player.movementLocked = false
     this.syncPickers()
-    if (!this.pvp) { this.pvpBar.hidden = true; return }
+    if (!this.pvp) { this.pvpBar.hidden = true; this.storyBegin(); return }
+    this.storyBegin()
     // A tip from a zombies game a moment ago has no place in a fight between players.
     if (this.tipped.size) this.hud.notify('', 0)
     this.updateGuide(0)
@@ -3880,8 +4162,9 @@ export class ZombiesRuntime {
       this.coopFrame(dt)
       // Health comes back after a few seconds without being hit, as in Call of Duty.
       if (this.state.phase === 'active' && !this.down && this.state.elapsed - this.lastHurt > PLAYER_HEALTH.regenDelay)
-        this.state.health = Math.min(this.maxHealth(), this.state.health + PLAYER_HEALTH.regenPerSecond * dt)
+        this.state.health = Math.min(this.maxHealth(), this.state.health + PLAYER_HEALTH.regenPerSecond * (this.storyOn ? 0.2 : 1) * dt)
       this.afterStep(dt)
+      this.storyFrame(dt)
     } else if (deathPlaying && this.director) {
       // The horde keeps moving while you fall.
       this.state.elapsed += dt
@@ -3913,6 +4196,8 @@ export class ZombiesRuntime {
   /** The host (or a solo game): rounds, spawns and the zombies' own thinking. */
   private hostStep(dt: number, target: () => readonly ZombieTarget[]) {
     if (!this.director || this.pvp) return
+    // Get Back: no rounds. The story feeds the other side in (story.ts); here they only think.
+    if (this.storyOn) { this.director.update(this.story.watching ? 0 : dt, target()); return }
     {
       // Rounds: announce, feed zombies in, and hand back any that found nowhere to stand. A boss does not
       // hold a round open: it carries on into the next ones until it is killed.
@@ -4111,6 +4396,8 @@ export class ZombiesRuntime {
       this.invalidate()
       if (!running) this.winGame()
     }
+    // Get Back's cutscenes have the camera while they run.
+    if (this.storyOn && this.story.camera(this.camera.perspective, this.hud.reducedMotion)) this.invalidate()
     deathVisible = this.death.active && this.player.enabled && !this.player.immersive
     if (deathVisible) {
       // The fall until the screen has gone to ink; then the flight has the camera. The fall's clock stops
@@ -4147,7 +4434,7 @@ export class ZombiesRuntime {
     this.selfAvatar?.setColor(isTeamMode(this.mode) ? TEAMS[teamOf(this.coop.id)].color : PLAYER_COLORS[this.coop.id] ?? PLAYER_COLORS[0], isTeamMode(this.mode))
     this.selfAvatar?.update(dt, out.outside ? this.myState() : null)
     // No gun in the picture while the ending runs.
-    this.weapons.setHidden(out.outside || this.epilogue.active)
+    this.weapons.setHidden(out.outside || this.epilogue.active || (this.storyOn && (this.story.watching || this.story.phase === 'done')))
     this.bottle.update(dt)
     this.syringe.update(dt, this.reviving > 0 ? this.reviving / this.reviveTime() : 1)
     const held = this.weapons.current
@@ -4210,7 +4497,7 @@ export class ZombiesRuntime {
     for (const skull of this.skulls) skull.object.removeFromParent()
     delete document.body.dataset.deadInkStorm
     delete document.body.dataset.deadInkOneHit
-    this.coop.close(); for (const id of [...this.mates.keys()]) this.dropMate(id); this.powerMarker.dispose(); this.syringe.dispose(); this.gameOverFlight.dispose(); this.epilogue.dispose(); this.guide.dispose(); delete document.body.dataset.deadInkGuide; this.setHell(false); delete document.body.dataset.deadInkEpilogue; delete document.body.dataset.deadInkWon; delete document.body.dataset.deadInkOver
+    this.coop.close(); for (const id of [...this.mates.keys()]) this.dropMate(id); this.powerMarker.dispose(); this.syringe.dispose(); this.gameOverFlight.dispose(); this.epilogue.dispose(); this.story.dispose(); this.guide.dispose(); delete document.body.dataset.deadInkGuide; this.setHell(false); delete document.body.dataset.deadInkEpilogue; delete document.body.dataset.deadInkWon; delete document.body.dataset.deadInkOver
     for (const part of this.parts) part.dispose()
     for (const site of this.sites.values()) site.dispose()
     this.powerSwitch?.dispose()

@@ -14,6 +14,8 @@ import { BOSS, PLAYER_HEALTH } from './rules'
 import { InkGore, restoreParts, setPartLost } from './gore'
 import { BLOT, GasClouds, bloatCentre, bloatDripPoint, setBloat } from './gas'
 import { addHorror, setHorror } from './horror'
+import { ARMS, easeArm, mixArm, poseArms as poseBladeArms, setGoonLook, type ArmPose } from './story/goons'
+import { BLADE, BOSS_HEAVY, GOONS, GOON_KINDS, canFinish, finisherDamage, type GoonKind } from './story/rules'
 import { WINDOW } from './windows'
 import { Brutes, bruteSpeed, type BruteState } from './brute'
 import { Inkwings } from './flyers'
@@ -203,6 +205,14 @@ export type Zombie = {
   slow?: number
   /** Coming in through a boarded window (windows.ts), until it is inside. */
   window: WindowJob | null
+  /**
+   * Get Back (story/): a person with a blade, not a zombie. `stun`: seconds left reeling from a parry;
+   * `blows`: how many it has thrown; `heavy`: the one in hand breaks a held guard.
+   */
+  goon: GoonKind | null
+  stun: number
+  blows: number
+  heavy: boolean
 }
 
 /**
@@ -253,6 +263,10 @@ type WindowJob = {
   arm: 1 | -1
   seen: number
 }
+/** In a row for the guests: which of Get Back's people it is (its place in GOON_KINDS + 1), reeling, and a heavy blow in hand. */
+const GOON_FLAG = { shift: 24, stun: 1 << 26, heavy: 1 << 27 } as const
+const goonFlags = (z: Zombie) => z.goon ? ((GOON_KINDS.indexOf(z.goon) + 1) << GOON_FLAG.shift) | (z.stun > 0 ? GOON_FLAG.stun : 0) | (z.heavy ? GOON_FLAG.heavy : 0) : 0
+
 /** Snapshot flag bits for a zombie tearing at a window, or climbing through one; the window's index + 1 above them. */
 const WINDOW_FLAG = { tear: 512, vault: 1024, shift: 11 } as const
 /** In a zombie's row for the guests: it is a Skitter. */
@@ -300,7 +314,8 @@ export type ZombieContext = {
   doors: THREE.Group[]
   emit: EmitSound
   /** A swipe (or one of the Brute's attacks) landed on a player; `knock`, a shove to add to their speed. */
-  damagePlayer: (targetId: string, amount: number, source: THREE.Vector3, knock?: THREE.Vector3) => void
+  /** `from`: who struck (Get Back's goons, whose blows can be met with a guard). */
+  damagePlayer: (targetId: string, amount: number, source: THREE.Vector3, knock?: THREE.Vector3, from?: Zombie) => void
   /** The players the Brute's attacks can hurt, even while an Ink Doll has the zombies' attention. Defaults to the targets. */
   players?: () => readonly ZombieTarget[]
   onHit?: (hit: HitReaction) => void
@@ -427,7 +442,7 @@ export class ZombieDirector {
         rise: 0, crowded: 0, climb: null, voice: 0, carriage: randomCarriage('walk'), flinch: 0, flinchBack: 0, flinchSide: 0,
         boss: false, brute: null, direct: false, directTimer: 0, sideBias: 0, sideTimer: 0,
         crawler: false, skitter: false, leap: 0, leapWait: 0, crawlFall: 0, crawled: 0, pitch: 0, lift: 0.82, blot: false, drip: 0, lost: { head: false, L: false, R: false }, gibbed: false,
-        window: null,
+        window: null, goon: null, stun: 0, blows: 0, heavy: false,
       })
     }
   }
@@ -448,6 +463,22 @@ export class ZombieDirector {
     this.wake(zombie, floor, health, gait, facing, rise, boss, blot, skitter)
     if (rise) this.context.onRise?.(zombie.position.clone())
     return zombie
+  }
+
+  /** Get Back: one of the other side, on their feet at `position` (story/rules.ts has their numbers). */
+  spawnGoon(position: THREE.Vector3, kind: GoonKind, health: number, facing = 0): Zombie | null {
+    const zombie = this.spawn(position, health, 'run', facing)
+    if (zombie) this.makeGoon(zombie, kind)
+    return zombie
+  }
+
+  private makeGoon(zombie: Zombie, kind: GoonKind) {
+    zombie.goon = kind
+    // Upright, on the balls of the feet: a person, not a corpse.
+    zombie.carriage = { lean: 0.07, nod: 0, tilt: 0, droopL: 0, droopR: 0, limp: 0, phase: Math.random() * Math.PI * 2 }
+    zombie.actor.root.scale.setScalar(GOONS[kind].scale)
+    setHorror(zombie.actor, false)
+    setGoonLook(zombie.actor, kind, this.zombies.indexOf(zombie))
   }
 
   /** Bring a pooled body into play at `at`, whole and fresh (spawn, and co-op puppets on the guest). */
@@ -475,6 +506,7 @@ export class ZombieDirector {
     zombie.lost.head = zombie.lost.L = zombie.lost.R = false; zombie.gibbed = false
     zombie.blot = blot && !boss; zombie.drip = 0.5
     zombie.window = null
+    zombie.goon = null; zombie.stun = 0; zombie.blows = 0; zombie.heavy = false
     if (zombie.blot) {
       // Weighed down by its belly: a heavy lean, a limp, both arms hanging low.
       const c = zombie.carriage
@@ -484,6 +516,7 @@ export class ZombieDirector {
     const { actor } = zombie
     actor.root.scale.setScalar(boss ? BOSS.scale : 1)
     restoreParts(actor)
+    setGoonLook(actor, null)
     setHorror(actor, !boss)
     setBloat(actor, zombie.blot)
     // The Brute's build and state (after restoreParts, which sets its bones back to size).
@@ -548,6 +581,8 @@ export class ZombieDirector {
       if (zombie.rise > 0) { this.rise(zombie, target, dt); continue }
       // The Brute thinks for itself (brute.ts), but for climbing up a ledge.
       if (zombie.brute && !zombie.climb) { this.brutes.update(zombie, target, dt); continue }
+      // People do not groan.
+      if (zombie.goon) zombie.voice = 9
       zombie.voice -= dt
       if (zombie.voice <= 0) {
         // Groans carry; sprinters scream, and more often.
@@ -568,6 +603,8 @@ export class ZombieDirector {
       zombie.recover = Math.max(0, zombie.recover - dt)
       zombie.avoidTimer = Math.max(0, zombie.avoidTimer - dt)
       if (zombie.avoidTimer <= 0 && zombie.blocked >= 0 && zombie.stuck <= 0) zombie.blocked = -1
+      // Reeling from a parry: the blow is lost, and it stands open until it has its feet again.
+      if (zombie.stun > 0) { zombie.stun = Math.max(0, zombie.stun - dt); zombie.stagger = Math.max(zombie.stagger, zombie.stun); zombie.swing = 0 }
       if (target) {
         const dx = target.feet.x - zombie.position.x, dz = target.feet.z - zombie.position.z
         const flat = Math.hypot(dx, dz), level = Math.abs(target.feet.y - zombie.position.y) < 1.3
@@ -585,13 +622,20 @@ export class ZombieDirector {
             const now = Math.hypot(target.feet.x - zombie.position.x, target.feet.z - zombie.position.z)
             // Only if nothing solid stands between them: no swipes through walls or windows.
             if (target.alive && now <= attack.reach + extra && Math.abs(target.feet.y - zombie.position.y) < 1.5 && this.canTouch(zombie, target.feet))
-              this.context.damagePlayer(target.id, attack.damage, zombie.position.clone().add(new THREE.Vector3(0, lowOf(zombie) ? 0.4 : 1.3, 0)))
+              this.context.damagePlayer(target.id, attack.damage, zombie.position.clone().add(new THREE.Vector3(0, lowOf(zombie) ? 0.4 : 1.3, 0)), undefined, zombie)
             this.context.emit({ kind: 'zombie-swipe', position: zombie.position.clone(), radius: 10 })
           }
           if (zombie.swing <= 0) zombie.recover = attack.recover
         } else if (flat <= attack.range + extra && (level || extra > 0) && zombie.recover <= 0 && zombie.stagger <= 0) {
+          if (zombie.goon) {
+            // A bat always breaks a guard; every few of a boss's blows is the big one.
+            zombie.blows++
+            zombie.heavy = GOONS[zombie.goon].heavy || (zombie.goon === 'boss' && zombie.blows % BOSS_HEAVY.every === 0)
+            zombie.swing = attackOf(zombie).swing; zombie.swingLanded = false
+          } else {
           zombie.swing = attack.swing; zombie.swingLanded = false
           this.context.emit({ kind: zombie.boss ? 'boss-growl' : 'zombie-snarl', position: zombie.position.clone().setY(zombie.position.y + 1.6), radius: 14 })
+          }
         } else if (zombie.crowded > CROWD.claw && flat <= attack.range + CROWD.reach && level && zombie.recover <= 0 && zombie.stagger <= 0 && !zombie.crawler) {
           // Behind the front row with no way round: it claws at its prey over the others instead of
           // standing there. Out of reach, so it cannot land, and quiet, or a crowd would never stop snarling.
@@ -655,7 +699,7 @@ export class ZombieDirector {
       if (z.state === 'idle') return
       if (this.flyers.owns(z)) { rows.push(this.flyers.row(z, i)); return }
       const flags = (z.crawler ? 1 : 0) | (z.blot ? 2 : 0) | (z.boss ? 4 : 0) | (z.lost.head ? 8 : 0) | (z.lost.L ? 16 : 0) | (z.lost.R ? 32 : 0)
-        | (z.gibbed ? 64 : 0) | (z.climb ? 128 : 0) | (z.skitter ? SKITTER_FLAG : 0) | windowFlags(z) | this.brutes.flags(z)
+        | (z.gibbed ? 64 : 0) | (z.climb ? 128 : 0) | (z.skitter ? SKITTER_FLAG : 0) | windowFlags(z) | this.brutes.flags(z) | goonFlags(z)
       // Climbing out of the ground is posed from where it stands, so the guest needs that spot, not the body's.
       const p = z.climb ? z.actor.root.position : z.position
       const row: ZombieSnap = [i, z.state === 'dead' ? 2 : 1, round2(p.x), round2(p.y), round2(p.z), round2(z.yaw), GAITS.indexOf(z.gait),
@@ -691,6 +735,9 @@ export class ZombieDirector {
         this.wake(zombie, goal, 1, GAITS[gait] ?? 'walk', yaw, rise > 0, !!(flags & 4), !!(flags & 2), !!(flags & SKITTER_FLAG))
         zombie.rise = rise
       }
+      const goon = GOON_KINDS[((flags >> GOON_FLAG.shift) & 3) - 1]
+      if (goon && zombie.goon !== goon && zombie.state !== 'idle') this.makeGoon(zombie, goon)
+      if (zombie.goon) { zombie.stun = flags & GOON_FLAG.stun ? 1 : 0; zombie.heavy = !!(flags & GOON_FLAG.heavy); zombie.voice = 9 }
       if (zombie.state === 'chase') {
         const away = scratch.v.set(-Math.sin(zombie.yaw), 0, -Math.cos(zombie.yaw))
         if (flags & 1 && !lowOf(zombie)) this.makeCrawler(zombie, away)
@@ -716,7 +763,7 @@ export class ZombieDirector {
       const swingStarted = swing > 0 && zombie.swing <= 0
       zombie.swing = swing
       if (zombie.brute) { zombie.moving = moving === 1; this.brutes.read(zombie, row) }
-      if (swingStarted) this.context.emit({ kind: zombie.boss ? 'boss-growl' : 'zombie-snarl', position: zombie.position.clone().setY(zombie.position.y + 1.6), radius: 14 })
+      if (swingStarted && !zombie.goon) this.context.emit({ kind: zombie.boss ? 'boss-growl' : 'zombie-snarl', position: zombie.position.clone().setY(zombie.position.y + 1.6), radius: 14 })
       zombie.voice -= dt
       if (zombie.voice <= 0) {
         const sprint = zombie.gait === 'sprint' && !zombie.boss && !zombie.crawler && !zombie.blot && !zombie.skitter
@@ -1032,6 +1079,11 @@ export class ZombieDirector {
     bend(bones.chest, c.lean * 0.5 + lunge * 0.15 - jolt * zombie.flinchBack * 0.22, lunge * 0.3, 0)
     bend(bones.head, c.nod - lunge * 0.45 - jolt * zombie.flinchBack * 0.4, sway * 1.5, c.tilt + sway)
     if (lunge > 0) zombie.actor.root.position.addScaledVector(scratch.v.set(Math.sin(zombie.yaw), 0, Math.cos(zombie.yaw)), lunge * 0.3)
+    // Reeling from a parry: thrown back on its heels, head back, swaying.
+    if (zombie.stun > 0) {
+      const sway = Math.sin(this.time * 7 + c.phase) * 0.08
+      bend(bones.spine, -0.3, 0, sway); bend(bones.chest, -0.22, 0, sway); bend(bones.head, -0.35, 0, -sway)
+    }
   }
 
   /**
@@ -1831,6 +1883,79 @@ export class ZombieDirector {
     return this.applyHit(best, instaKill && !best.boss ? best.health : damage, 'torso', point, flatForward, undefined, undefined)
   }
 
+  // ---------------------------------------------------------------- Get Back: the blade (story/rules.ts)
+
+  /**
+   * A cut: everyone standing within `reach` and within `arc` degrees either side of `forward` takes `damage`,
+   * the nearest first, `most` at the most. A thrust is a cut with a narrow arc and `most` of one.
+   */
+  slash(origin: THREE.Vector3, forward: THREE.Vector3, reach: number, arc: number, damage: number, most = 4): ZombieHit[] {
+    const flat = forward.clone().setY(0).normalize(), cos = Math.cos(THREE.MathUtils.degToRad(arc))
+    const inside: { zombie: Zombie; distance: number; chest: THREE.Vector3 }[] = []
+    for (const zombie of this.zombies) {
+      if (zombie.state !== 'chase') continue
+      const chest = this.flyers.centre(zombie) ?? zombie.position.clone().add(new THREE.Vector3(0, 1.1, 0))
+      const to = chest.clone().sub(origin)
+      const distance = Math.hypot(to.x, to.z)
+      if (distance > reach || Math.abs(to.y) > 1.5) continue
+      // Chest to chest there is no angle to speak of: anyone that close is in the way of the blade.
+      if (distance > 0.7 && to.setY(0).normalize().dot(flat) < cos) continue
+      if (!this.context.world.visible(origin, chest, zombie.actor.root)) continue
+      inside.push({ zombie, distance, chest })
+    }
+    inside.sort((a, b) => a.distance - b.distance)
+    return inside.slice(0, Math.max(1, most)).map(({ zombie, chest }) => this.applyHit(zombie, damage, 'torso', chest, flat, undefined, undefined))
+  }
+
+  /** The one a finisher would take now: reeling or nearly dead, in reach, in front, in sight. Null when there is none. */
+  finishable(origin: THREE.Vector3, forward: THREE.Vector3): Zombie | null {
+    const flat = forward.clone().setY(0).normalize(), cos = Math.cos(THREE.MathUtils.degToRad(BLADE.finisher.arc))
+    let best: Zombie | null = null, bestDistance: number = BLADE.finisher.reach
+    for (const zombie of this.zombies) {
+      if (zombie.state !== 'chase' || !zombie.goon || !canFinish(zombie.stun > 0, zombie.health, zombie.maxHealth, zombie.goon === 'boss')) continue
+      const chest = zombie.position.clone().add(new THREE.Vector3(0, 1.1, 0)), to = chest.clone().sub(origin)
+      const distance = Math.hypot(to.x, to.z)
+      if (distance > bestDistance || Math.abs(to.y) > 1.5) continue
+      if (distance > 0.7 && to.setY(0).normalize().dot(flat) < cos) continue
+      if (!this.context.world.visible(origin, chest, zombie.actor.root)) continue
+      best = zombie; bestDistance = distance
+    }
+    return best
+  }
+
+  /** The finisher itself: it dies of it in a burst of ink (a boss with plenty left only loses a piece of itself). */
+  finish(zombie: Zombie, direction: THREE.Vector3): ZombieHit {
+    const flat = direction.clone().setY(0).normalize()
+    const damage = finisherDamage(zombie.health, zombie.maxHealth, zombie.goon === 'boss')
+    const point = zombie.position.clone().add(new THREE.Vector3(0, 1.3 * zombie.actor.root.scale.y, 0))
+    if (damage >= zombie.health) {
+      if (this.random() < 0.5) this.popHead(zombie, flat)
+      else this.loseArm(zombie, this.random() < 0.5 ? 'L' : 'R', flat)
+    }
+    this.gore.spray(point, flat, 30, this.groundUnder(zombie), 3)
+    this.gore.splat(zombie.position.clone(), 1.2)
+    zombie.stun = 0
+    return this.applyHit(zombie, damage, 'torso', point, flat, undefined, undefined)
+  }
+
+  /** A parry beat this one's blade aside: it reels, open, for `seconds`. */
+  stun(zombie: Zombie, seconds: number) {
+    if (zombie.state !== 'chase') return
+    zombie.stun = Math.max(zombie.stun, seconds); zombie.swing = 0; zombie.recover = 0
+    this.context.emit({ kind: 'enemy-hit', position: zombie.position.clone().setY(zombie.position.y + 1.3), radius: 14, zone: 'arm' })
+  }
+
+  /** The living body nearest `point` (a blow's source), within `within` metres on the ground. */
+  near(point: THREE.Vector3, within = 1.2): Zombie | null {
+    let best: Zombie | null = null, bestDistance = within
+    for (const zombie of this.zombies) {
+      if (zombie.state !== 'chase') continue
+      const distance = Math.hypot(zombie.position.x - point.x, zombie.position.z - point.z)
+      if (distance < bestDistance) { best = zombie; bestDistance = distance }
+    }
+    return best
+  }
+
   /** `blast`: for a blast, how far out this zombie was (0 at the centre, 1 at the edge). */
   private applyHit(zombie: Zombie, damage: number, zone: HitZone, point: THREE.Vector3, direction: THREE.Vector3,
     bone: BoneName | undefined, weapon: Shot['weapon'], blast?: number): ZombieHit {
@@ -1850,6 +1975,9 @@ export class ZombieDirector {
       // Call of Duty zombies barely flinch: a short stagger, no full reaction pause, and a jolt of the
       // upper body away from the bullet. The Brute does not stagger at all, or a stream of bullets would hold it.
       if (!zombie.boss) zombie.stagger = Math.max(zombie.stagger, 0.12)
+      // Get Back: a cut stops a younger in his tracks and spoils the blow he was drawing back for. A bat and a
+      // boss come through it.
+      if (zombie.goon === 'younger') { zombie.stagger = Math.max(zombie.stagger, 0.42); if (!zombie.swingLanded) zombie.swing = 0 }
       zombie.flinch = FLINCH_SECONDS
       zombie.flinchBack = direction.x * Math.sin(zombie.yaw) + direction.z * Math.cos(zombie.yaw) < 0 ? 1 : -1
       zombie.flinchSide = direction.x * Math.cos(zombie.yaw) - direction.z * Math.sin(zombie.yaw)
@@ -2438,6 +2566,7 @@ const aimDelta = new THREE.Quaternion()
  * the right arm goes up high and chops down past horizontal, the left comes up with it.
  */
 function reachArms(zombie: Zombie, time = -1) {
+  if (zombie.goon) { goonArms(zombie, time); return }
   const c = zombie.carriage, attack = attackOf(zombie)
   const swingPhase = zombie.swing > 0 ? 1 - zombie.swing / attack.swing : -1
   const bounce = time >= 0 ? Math.sin(time * (zombie.gait === 'walk' ? 5.2 : 10.5) + c.phase) * (zombie.gait === 'walk' ? 0.08 : 0.22) : 0
@@ -2452,15 +2581,50 @@ function reachArms(zombie: Zombie, time = -1) {
   poseArms(zombie, left, right)
 }
 
+/**
+ * Get Back: how one of the other side holds and uses what is in its hand. Each pose is where the upper arm and
+ * the forearm point, [forward, up, to its own right], for the left arm and the right (which has the blade).
+ *
+ * At rest it stands in a guard: the empty hand up in front of the face to check and to grab, the blade held
+ * back by the hip where it cannot be taken. A cut is drawn back and high first (that is what you watch for),
+ * comes down and across the body, and follows through past the far hip. A bat goes up over the head in both
+ * hands and comes straight down. A boss thrusts: the blade back at the ribs, then the whole arm in a line.
+ */
+function goonArms(zombie: Zombie, time: number) {
+  const { GUARD, CUT_BACK, CUT_THROUGH, CUT_END, BAT_READY, BAT_UP, BAT_DOWN, THRUST_BACK, THRUST_OUT, REEL } = ARMS, ease = easeArm
+  const kind = zombie.goon!, attack = attackOf(zombie)
+  const big = kind === 'bat' || (kind === 'boss' && zombie.heavy)
+  const rest = kind === 'bat' ? BAT_READY : GUARD
+  let pose: ArmPose = rest
+  if (zombie.stun > 0) pose = REEL
+  else if (zombie.swing > 0) {
+    const p = 1 - zombie.swing / attack.swing, w = attack.windup / attack.swing
+    const back = big ? BAT_UP : kind === 'boss' ? THRUST_BACK : CUT_BACK, through = big ? BAT_DOWN : kind === 'boss' ? THRUST_OUT : CUT_THROUGH
+    // Back slowly enough to be seen, in fast, and a moment held at the end of it before the guard comes back.
+    if (p < w) pose = mixArm(rest, back, ease(p / (w * 0.7)))
+    else if (p < w + 0.1) pose = mixArm(back, through, ease((p - w) / 0.1))
+    else if (p < w + 0.25) pose = big || kind === 'boss' ? through : mixArm(through, CUT_END, ease((p - w - 0.1) / 0.15))
+    else pose = mixArm(big || kind === 'boss' ? through : CUT_END, rest, ease((p - w - 0.25) / Math.max(0.05, 0.75 - w)))
+  }
+  // The guard is never still: the hands ride the stride, and breathe when it stands.
+  const bob = time >= 0 ? Math.sin(time * 9 + zombie.carriage.phase) * 0.07 : Math.sin(performance.now() / 380 + zombie.carriage.phase) * 0.025
+  poseBladeArms(zombie.actor.rig.bones as Record<string, THREE.Object3D>, zombie.yaw, pose, bob, zombie.lost)
+}
+
 /** Swipe numbers for this zombie: the Brute's are slower, longer and heavier; a crawler's shorter. */
 /** Down on the ground, whichever way it got there: a legless crawler or a Skitter. */
 const lowOf = (zombie: Zombie) => zombie.crawler || zombie.skitter
 
 function attackOf(zombie: Zombie) {
+  if (zombie.goon) {
+    const spec = GOONS[zombie.goon].attack
+    return zombie.goon === 'boss' && zombie.heavy ? { ...spec, windup: BOSS_HEAVY.windup, swing: BOSS_HEAVY.swing, damage: BOSS_HEAVY.damage } : spec
+  }
   return zombie.boss ? BOSS.attack : { ...(zombie.crawler ? CRAWL.attack : zombie.skitter ? SKITTER.attack : ATTACK), damage: PLAYER_HEALTH.zombieHit }
 }
 
 function speedOf(zombie: Zombie) {
+  if (zombie.goon) return GOONS[zombie.goon].speed * (zombie.slow ?? 1)
   return (zombie.boss ? bruteSpeed(zombie) : zombie.crawler ? CRAWL.speed : zombie.skitter ? SKITTER.speed * (zombie.leap > 0 ? SKITTER.leap.boost : 1) : zombie.blot ? BLOT.speed : ZOMBIE_SPEED[zombie.gait]) * (zombie.slow ?? 1)
 }
 

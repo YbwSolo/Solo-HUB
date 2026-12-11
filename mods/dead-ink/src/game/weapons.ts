@@ -96,6 +96,63 @@ const KNIFE_SLASH: [number, V3, V3][] = [
   [0.33, [-0.32, -0.24, -0.5], [0.3, Math.PI + 1.25, 1.65]],
   [KNIFE_TIME, [-0.1, -0.52, -0.34], [0.5, Math.PI + 0.9, 1.2]],
 ]
+/**
+ * Get Back (Solo Hub, our own): the blade as the only weapon. Each move is where the grip is and how the knife
+ * is turned, in camera space, at fractions of the move's time: [fraction, grip, rotation (YXZ), free hand].
+ *
+ * It is held as a knife is held to fight with: at guard the blade sits low and forward by the right hip, point
+ * up and in, and the empty hand is up in front of the chest to check and to cover. The forehand cut is thrown
+ * from the shoulder, high right to low left, with the edge leading; the backhand comes back along a rising
+ * line from where the first one ended, so the two are one motion; the sweep goes wide and flat across
+ * everything in front. The thrust draws the grip back to the ribs, then puts the whole arm behind the point.
+ * The guard is the blade across the body with the free hand behind it; a parry beats outward from there.
+ */
+type BladeKey = [number, V3, V3, V3]
+const BLADE_REST: BladeKey = [0, [0.19, -0.2, -0.4], [-0.35, Math.PI + 0.55, 0.35], [-0.2, -0.24, -0.36]]
+const BLADE_MOVES: Record<'forehand' | 'backhand' | 'sweep' | 'thrust' | 'finish' | 'parry', BladeKey[]> = {
+  forehand: [
+    [0.24, [0.38, 0.08, -0.3], [-0.8, Math.PI + 0.05, 1.45], [-0.16, -0.2, -0.4]],
+    [0.42, [0.1, -0.05, -0.52], [-0.2, Math.PI + 0.7, 1.55], [-0.24, -0.28, -0.3]],
+    [0.6, [-0.33, -0.25, -0.5], [0.3, Math.PI + 1.25, 1.65], [-0.3, -0.34, -0.24]],
+    [1, [-0.26, -0.27, -0.42], [0.15, Math.PI + 1.15, 1.3], [-0.3, -0.32, -0.26]],
+  ],
+  backhand: [
+    [0.2, [-0.36, -0.2, -0.36], [0.2, Math.PI + 1.45, 1.2], [-0.3, -0.34, -0.24]],
+    [0.42, [-0.05, -0.08, -0.56], [-0.1, Math.PI + 0.45, -1.2], [-0.26, -0.3, -0.28]],
+    [0.6, [0.4, 0.06, -0.44], [-0.35, Math.PI - 0.5, -1.45], [-0.2, -0.26, -0.34]],
+    [1, [0.34, -0.06, -0.38], [-0.4, Math.PI - 0.1, -0.6], [-0.2, -0.24, -0.36]],
+  ],
+  sweep: [
+    [0.3, [0.5, -0.02, -0.22], [-0.25, Math.PI - 0.35, 1.5], [-0.14, -0.18, -0.42]],
+    [0.48, [0.12, -0.1, -0.6], [0, Math.PI + 0.7, 1.57], [-0.26, -0.3, -0.28]],
+    [0.64, [-0.46, -0.14, -0.42], [0.2, Math.PI + 1.5, 1.57], [-0.34, -0.36, -0.2]],
+    [1, [-0.3, -0.26, -0.4], [0.15, Math.PI + 1.2, 1.3], [-0.3, -0.32, -0.26]],
+  ],
+  thrust: [
+    [0.26, [0.27, -0.25, -0.16], [0.02, Math.PI + 0.12, 1.2], [-0.12, -0.14, -0.5]],
+    [0.42, [0.06, -0.11, -0.8], [0.02, Math.PI + 0.04, 1.35], [-0.26, -0.32, -0.22]],
+    [0.62, [0.06, -0.11, -0.78], [0.02, Math.PI + 0.04, 1.35], [-0.26, -0.32, -0.22]],
+    [1, [0.2, -0.21, -0.38], [-0.3, Math.PI + 0.5, 0.5], [-0.2, -0.24, -0.36]],
+  ],
+  finish: [
+    [0.3, [0.2, 0.2, -0.3], [-1.35, Math.PI + 0.1, 0.2], [-0.1, -0.12, -0.56]],
+    [0.46, [0.08, -0.22, -0.62], [-0.75, Math.PI + 0.15, 0.3], [-0.14, -0.2, -0.56]],
+    [0.7, [0.1, -0.34, -0.6], [-0.6, Math.PI + 0.3, 0.6], [-0.14, -0.2, -0.54]],
+    [1, [0.2, -0.22, -0.4], [-0.35, Math.PI + 0.55, 0.35], [-0.2, -0.24, -0.36]],
+  ],
+  parry: [
+    [0.3, [-0.2, 0.05, -0.56], [-0.15, Math.PI + 1.2, 0.55], [0.02, -0.16, -0.36]],
+    [1, [0.02, -0.06, -0.44], [-0.1, Math.PI + 1.38, 0.2], [0.06, -0.2, -0.34]],
+  ],
+}
+/** The guard: the blade across the body at chest height, edge out, the free hand behind it. */
+const BLADE_BLOCK: BladeKey = [0, [0.02, -0.06, -0.44], [-0.1, Math.PI + 1.38, 0.2], [0.06, -0.2, -0.34]]
+export type BladeMove = keyof typeof BLADE_MOVES
+type BladePose = { p: V3; r: V3; l: V3 }
+const bladePose = (key: BladeKey): BladePose => ({ p: [...key[1]] as V3, r: [...key[2]] as V3, l: [...key[3]] as V3 })
+const mixBlade = (a: BladePose, b: BladePose, k: number): BladePose => ({
+  p: a.p.map((v, i) => v + (b.p[i] - v) * k) as V3, r: a.r.map((v, i) => v + (b.r[i] - v) * k) as V3, l: a.l.map((v, i) => v + (b.l[i] - v) * k) as V3 })
+
 const THROW_PATH: [number, V3, V3][] = [
   [0.06, [0.26, -0.28, -0.34], [0.1, Math.PI, 0]],
   [0.2, [0.25, 0.02, -0.22], [-0.9, Math.PI + 0.2, 0.3]],
@@ -127,7 +184,7 @@ export class FirstPersonWeapons {
   private root = new THREE.Group()
   /** Out of sight for a while (the rescue campaign's scout drone view). */
   private hidden = false
-  setHidden(hidden: boolean) { this.hidden = hidden; this.root.visible = this.enabled && !!this.current && !hidden }
+  setHidden(hidden: boolean) { this.hidden = hidden; this.root.visible = this.enabled && (!!this.current || !!this.blade) && !hidden }
   private mount = new THREE.Group()
   private rightHand = new THREE.Group()
   private leftHand = new THREE.Group()
@@ -210,6 +267,12 @@ export class FirstPersonWeapons {
   private turnRate = 0
   private swap: { time: number; outgoing: Gun | null } | null = null
   private knifeTime: number | null = null
+  /**
+   * Get Back: the blade is the weapon (no gun at all). `move` is what it is doing, `from` the pose that move
+   * started in, `guard` how far the guard is up (0 to 1).
+   */
+  private blade: { move: BladeMove | null; time: number; duration: number; from: BladePose; now: BladePose; guard: number; guarding: boolean } | null = null
+  private bladeLeft = new THREE.Vector3()
   /** A throw in progress, and what is in the hand for it. */
   private throwTime: number | null = null
   private throwModel: THREE.Object3D | null = null
@@ -610,6 +673,77 @@ export class FirstPersonWeapons {
     return true
   }
 
+  // ---------------------------------------------------------------- Get Back: the blade as the weapon
+
+  /** Take the blade out for good (no gun in either slot), or put it away again. */
+  setBlade(on: boolean) {
+    if (on === !!this.blade) return
+    if (!on) { this.blade = null; this.hideKnife(); return }
+    this.cancel()
+    this.blade = { move: null, time: 0, duration: 0, from: bladePose(BLADE_REST), now: bladePose(BLADE_REST), guard: 0, guarding: false }
+    this.showKnife()
+  }
+  get bladeOut() { return !!this.blade }
+  /** In the middle of a cut, a thrust or a finisher (the guard can still come up under it). */
+  get bladeBusy() { return !!this.blade?.move && this.blade.move !== 'parry' }
+  get bladeMove() { return this.blade?.move ?? null }
+  get guarding() { return !!this.blade?.guarding }
+  /** Start a move; it takes `seconds`. What it hits, and when, is the mode's business. */
+  bladeDo(move: BladeMove, seconds: number) {
+    const blade = this.blade
+    if (!blade || this.disposed || !this.enabled) return false
+    blade.from = { p: [...blade.now.p] as V3, r: [...blade.now.r] as V3, l: [...blade.now.l] as V3 }
+    blade.move = move; blade.time = 0; blade.duration = Math.max(0.05, seconds)
+    return true
+  }
+  /** Raise or drop the guard. */
+  bladeGuard(on: boolean) { if (this.blade) this.blade.guarding = on }
+  /** A jolt of the view: a cut landing, a blow met. `amount` is radians of roll at its worst. */
+  jolt(amount: number) {
+    if (this.frame.reducedMotion) return
+    this.shake.amplitude = Math.max(this.shake.amplitude, amount); this.shake.time = 0; this.shake.sign = Math.random() < 0.5 ? -1 : 1
+  }
+
+  private stepBlade(delta: number) {
+    const blade = this.blade
+    if (!blade) return
+    if (!this.knifeShown && this.throwTime === null) this.showKnife()
+    blade.guard += ((blade.guarding ? 1 : 0) - blade.guard) * (1 - Math.exp(-delta * 22))
+    if (!blade.move) { this.bladeSettle += delta; return }
+    blade.time += delta
+    if (blade.time >= blade.duration) { blade.from = { ...blade.now }; blade.move = null; blade.time = 0; this.bladeSettle = 0 }
+  }
+
+  /** Where the blade and the free hand are this frame. */
+  private poseBlade(motion: boolean) {
+    const blade = this.blade!
+    const rest = bladePose(BLADE_REST)
+    let pose: BladePose
+    if (blade.move) {
+      const keys = BLADE_MOVES[blade.move], u = motion ? Math.min(1, blade.time / blade.duration) : 0.5
+      let i = 0
+      while (i < keys.length - 1 && u > keys[i][0]) i++
+      const to = bladePose(keys[i]), from = i === 0 ? blade.from : bladePose(keys[i - 1]), t0 = i === 0 ? 0 : keys[i - 1][0]
+      pose = mixBlade(from, to, smooth(u, t0, keys[i][0]))
+    } else {
+      // Back to the guard stance from wherever the last move left the hand.
+      pose = mixBlade(blade.from, rest, motion ? 1 - Math.exp(-9 * this.bladeSettle) : 1)
+    }
+    // The guard comes up over whatever else the hand was doing (a parry has its own beat).
+    if (blade.guard > 0.001 && blade.move !== 'parry') pose = mixBlade(pose, bladePose(BLADE_BLOCK), blade.guard)
+    // Never quite still: it breathes at rest and rides the stride on the move.
+    if (motion && !blade.move) {
+      const t = performance.now() / 1000, walk = Math.min(1, this.frame.moving)
+      pose.p[1] += Math.sin(t * 1.7) * 0.006 + Math.sin(t * 9.5) * 0.012 * walk
+      pose.p[0] += Math.cos(t * 4.75) * 0.01 * walk
+      pose.l[1] += Math.sin(t * 1.7 + 0.8) * 0.006 - Math.sin(t * 9.5) * 0.012 * walk
+    }
+    blade.now = pose
+    this.mount.position.set(...pose.p); this.mount.rotation.set(pose.r[0], pose.r[1], pose.r[2], 'YXZ')
+    this.bladeLeft.set(...pose.l)
+  }
+  private bladeSettle = 0
+
   /** The knife is in the hand now: slashing, or showing off during an idle flourish. */
   private get knifeShown() { return this.knifeHand.visible }
 
@@ -639,6 +773,8 @@ export class FirstPersonWeapons {
   }
 
   private hideKnife() {
+    // Get Back: the blade never leaves the hand.
+    if (this.blade) { if (this.knifeModel) this.knifeModel.visible = true; return }
     this.knifeHand.visible = false
     if (this.model && !this.swap?.outgoing) this.model.visible = true
   }
@@ -777,7 +913,7 @@ export class FirstPersonWeapons {
     this.checkObstruction()
     this.setScope(this.current?.name === 'sniper' && frame.aiming && !this.reloading && this.switchTime <= 0 && !this.obstructed)
     // A scoped rifle is represented by the scope overlay; hide the viewmodel to avoid near-plane clipping.
-    this.root.visible = (!!this.current || this.knifeTime !== null || this.throwTime !== null) && !this.scopeActive
+    this.root.visible = (!!this.current || this.knifeTime !== null || this.throwTime !== null || !!this.blade) && !this.scopeActive
     this.lower += ((this.obstructed ? 1 : 0) - this.lower) * Math.min(1, delta * 15)
     this.watchIdle(delta, frame)
     this.pose(delta)
@@ -862,6 +998,7 @@ export class FirstPersonWeapons {
 
   /** Switch, knife and flourish clocks. */
   private stepAnimations(delta: number) {
+    this.stepBlade(delta)
     if (this.swap) {
       this.swap.time += delta
       if (this.swap.outgoing && this.swap.time >= SWAP_OUT) {
@@ -928,6 +1065,7 @@ export class FirstPersonWeapons {
    * flourish, alternating. Any input stops it at once.
    */
   private watchIdle(delta: number, frame: WeaponFrame) {
+    if (this.blade) { this.idleTime = 0; return }
     const busy = this.held || this.pendingShot || this.reloading || this.switchTime > 0 || !!this.swap || this.knifeTime !== null || this.throwTime !== null ||
       frame.aiming || frame.moving > 0.05 || this.turnRate > 0.35 || this.obstructed || this.scopeActive || !this.current ||
       !!frame.hitPose && frame.hitPose.weaponPosition.lengthSq() + frame.hitPose.weaponRotation.lengthSq() > 1e-6
@@ -1119,7 +1257,8 @@ export class FirstPersonWeapons {
     // at a sprint (the gun is carried up in one hand), and to show the watch.
     // Dead Ink only (`lively`): in the rescue campaign a pistol stays in one hand, as its author made it.
     const cup = this.frame.lively && pistol && !knife && !offhand ? (1 - this.run) * (1 - inspect) : 0
-    this.leftHand.visible = !knife && !offhand && (!pistol || cup > 0.01 || showWrist || this.reloadElapsed !== null && this.reloadElapsed >= 0)
+    const bladeHand = !!this.blade && this.throwTime === null
+    this.leftHand.visible = bladeHand || !knife && !offhand && (!pistol || cup > 0.01 || showWrist || this.reloadElapsed !== null && this.reloadElapsed >= 0)
     const leftArm = this.arms[1]
     leftArm.upper.visible = leftArm.fore.visible = leftArm.elbow.visible = this.leftHand.visible || !!offhand
     const support = held?.userData.support?.clone() ?? new THREE.Vector3(0, 0.035, 0.145)
@@ -1127,7 +1266,7 @@ export class FirstPersonWeapons {
     if (held?.userData.support) support.y += 0.026
     if (pump) support.z += pump.position.z - this.partRest.get(pump)!.z
     // Pistols stay in the right hand; the reload hand enters and leaves below view.
-    const left = pistol || knife ? new THREE.Vector3(-0.28, -0.7, -0.12)
+    const left = bladeHand ? this.bladeLeft.clone() : pistol || knife ? new THREE.Vector3(-0.28, -0.7, -0.12)
       : this.root.worldToLocal(this.mount.localToWorld(support))
     if (cup > 0) left.lerp(this.root.worldToLocal(this.mount.localToWorld(PISTOL_SUPPORT.clone())), cup)
     // High enough that the watch behind the hand clears the bottom of a 16:9 screen, left of the hotbar.
@@ -1312,6 +1451,7 @@ export class FirstPersonWeapons {
   private poseKnife(motion: boolean) {
     const m = this.mount
     const set = (p: V3, r: V3) => { m.position.set(...p); m.rotation.set(r[0], r[1], r[2], 'YXZ') }
+    if (this.blade && this.throwTime === null) { this.poseBlade(motion); return }
     if (this.throwTime !== null) {
       const t = this.throwTime
       if (!this.knifeShown) {

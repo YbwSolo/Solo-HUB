@@ -215,6 +215,38 @@ try {
   for (const ink of [host, guest]) await ink.evaluate(() => { window.__deadInk.mission.epilogue.elapsed = 17.9; });
   const wonBoth = await Promise.all([host, guest].map((ink) => until(ink, () => window.__deadInk.mission.state.phase === "dead" && document.querySelector("#gameover-page-title")?.textContent === "The curse is lifted", null, 120000)));
   check(wonBoth.every(Boolean), "and both have won: the scores say the curse is lifted");
+
+  // Get Back, together (story/). The host picks the campaign from the scores; the guest is taken along into its
+  // cutscene; both see the other side as people; a guest's cut, parry and finisher go through the host; and what
+  // a player says is read on the other's screen.
+  await host.evaluate(() => { const m = window.__deadInk.mission; localStorage.removeItem("dead-ink-story"); m.setMode("story", true); m.restart(); document.querySelector("#walk-start").click(); });
+  check(await until(host, () => window.__deadInk.player.playing && window.__deadInk.mission.story.phase === "intro"), "the host starts Get Back from the scores: the chapter's cutscene");
+  if (!(await guest.evaluate(() => window.__deadInk.player.playing))) await guest.evaluate(() => document.querySelector("#walk-start").click());
+  check(await until(guest, () => { const m = window.__deadInk.mission; return m.mode === "story" && window.__deadInk.player.playing && m.story.active && m.story.phase === "intro" && m.weapons.bladeOut && m.player.movementLocked; }, null, 120000), "the guest is taken along: the same cutscene, blade out, nobody moving");
+  await host.evaluate(() => { window.__deadInk.mission.story.skipScene(); });
+  check(await until(guest, () => { const m = window.__deadInk.mission; return m.story.phase === "go" && !m.player.movementLocked; }, null, 120000), "the host skips it, for both");
+  for (const ink of [host, guest]) await ink.evaluate(() => { const m = window.__deadInk.mission; m.invincible = true; m.player.body.teleport(new m.player.body.position.constructor(213 - 25 + (m.isGuest ? 3 : 0), 0, 11 - 6)); m.player.world.refresh(); });
+  check(await until(host, () => window.__deadInk.mission.story.phase === "fight" && window.__deadInk.mission.director.aliveCount >= 4, null, 120000), "at the shop the fight starts on the host, with more of them for two");
+  check(await until(guest, () => { const m = window.__deadInk.mission, out = m.director.zombies.filter((z) => z.state === "chase"); return m.story.phase === "fight" && out.length >= 4 && out.every((z) => z.goon === "younger" && /^younger:/.test(z.actor.root.userData.goonLook)); }, null, 120000), "and the guest sees them as the same people, dressed and armed");
+  // One of them, put in front of the guest on the host (where they really are).
+  const bringToGuest = async () => {
+    const at = await guest.evaluate(() => { const m = window.__deadInk.mission, p = m.player.body.position, f = m.camera.perspective.getWorldDirection(p.clone()).setY(0).normalize(); return [p.x + f.x * 1.6, p.y, p.z + f.z * 1.6]; });
+    const index = await host.evaluate(([x, y, z]) => { const m = window.__deadInk.mission, d = m.director, to = new m.player.body.position.constructor(x, y, z); const goon = d.zombies.filter((g) => g.state === "chase").sort((a, b) => a.position.distanceTo(to) - b.position.distanceTo(to))[0]; if (!goon) return -1; goon.health = goon.maxHealth = 5000; d.relocate(goon, to); return d.zombies.indexOf(goon); }, at);
+    await until(guest, ([i, x, z]) => { const g = window.__deadInk.mission.director.zombies[i]; return !!g && g.state === "chase" && Math.hypot(g.position.x - x, g.position.z - z) < 0.6; }, [index, at[0], at[2]], 60000);
+    return index;
+  };
+  let index = await bringToGuest();
+  await guest.evaluate(() => { window.__deadInk.mission.bladeWant = true; });
+  check(await until(host, (i) => window.__deadInk.mission.director.zombies[i].health === 5000 - 55, index, 60000), "the guest's cut lands on the host's copy of him, for what a forehand does");
+  check(await until(guest, () => window.__deadInk.mission.story.heat.value > 0, null, 30000), "and the guest's own screen knows it hit");
+  await guest.evaluate((i) => { const m = window.__deadInk.mission, g = m.director.zombies[i]; m.invincible = false; m.setGuard(true); m.damage(20, "zombie", g.position.clone().setY(g.position.y + 1.3), undefined, { index: i, heavy: false }); m.setGuard(false); m.invincible = true; }, index);
+  check(await until(host, (i) => window.__deadInk.mission.director.zombies[i].stun > 0, index, 30000), "the guest's parry makes him reel on the host");
+  check(await until(guest, (i) => window.__deadInk.mission.director.zombies[i].stun > 0 && /FINISH/.test(document.querySelector(".story-prompt").textContent), index, 60000), "the guest sees him reel, and is offered the finisher");
+  await until(guest, () => window.__deadInk.mission.bladeWait <= 0 && window.__deadInk.mission.bladeLand === null, null, 30000);
+  check(await guest.evaluate(() => window.__deadInk.mission.finisher()), "the guest takes it");
+  check(await until(host, (i) => window.__deadInk.mission.director.zombies[i].state !== "chase", index, 30000), "and he is dead on the host");
+  check(await until(guest, () => { const m = window.__deadInk.mission; return m.story.run.finishers === 1 && m.story.run.kills === 1 && m.state.kills >= 1; }, null, 30000), "the kill and the finisher are the guest's own");
+  check(await until(host, () => [...document.querySelectorAll(".story-says li")].some((li) => /David/.test(li.textContent)), null, 30000), "and what the guest said about it is on the host's screen, under the guest's name");
 } catch (error) {
   console.log("FAIL", error.message);
   failed = true;

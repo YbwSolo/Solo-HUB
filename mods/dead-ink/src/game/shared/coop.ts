@@ -7,6 +7,7 @@ import { CAMOS, type CamoId } from '../zombies/cosmetics/catalogue'
 import { fittedFromCode, mountAttachments } from '../zombies/cosmetics/attachments'
 import { solveArm } from '../zombies/director'
 import { dressActor, parseLook } from '../zombies/cosmetics/character'
+import { crewArms, giveBlade, poseArms } from '../zombies/story/goons'
 import type { WeaponName } from '../types'
 import './coop.css'
 
@@ -55,7 +56,7 @@ export type PlayerState = {
   fit?: string
   /** Dead Ink: at a sprint, and what the hands are doing: 1 reloading, 2 swinging the knife, 3 throwing a grenade. */
   sp?: 1
-  ac?: 1 | 2 | 3
+  ac?: 1 | 2 | 3 | 4 | 5 | 6 | 7
   /** Dead Ink: the player's character, as its code (cosmetics/character.ts): body, top, trousers, head, face. */
   ch?: string
   /** Dead Ink player against player: deaths, and the gun game's rung (how many guns are behind you). */
@@ -213,6 +214,9 @@ export class PartnerAvatar {
   private doing: { kind: 1 | 2 | 3; time: number } | null = null
   private lastAction = 0
   private blade: THREE.Mesh | null = null
+  /** Get Back: the blade as the weapon (`ac` 4 and up), and what it is doing. */
+  private crewBlade: THREE.Object3D | null = null
+  private crewMove = { kind: 0, time: 0 }
   private side = new THREE.Vector3()
   /** Your own body, for the third-person view: it is exactly where you are, with no easing behind. */
   local = false
@@ -300,7 +304,21 @@ export class PartnerAvatar {
    */
   private hands(dt: number, actor: EnemyActor, state: PlayerState) {
     const now = state.ac ?? 0
-    if (now !== this.lastAction) { if (now) this.doing = { kind: now, time: 0 }; this.lastAction = now }
+    // Get Back: no gun. The blade is in the right hand, and the arms are the blade's (story/goons.ts).
+    if (now >= 4) {
+      this.crewBlade ??= giveBlade(actor, 'younger')
+      this.crewBlade.visible = true
+      actor.gun.visible = false
+      if (this.blade) this.blade.visible = false
+      if (now !== this.crewMove.kind) this.crewMove = { kind: now, time: 0 }
+      this.crewMove.time += dt
+      this.lastAction = now; this.doing = null
+      actor.root.updateMatrixWorld(true)
+      poseArms(actor.rig.bones as Record<string, THREE.Object3D>, this.yaw, crewArms(now, this.crewMove.time), state.mv ? Math.sin(performance.now() / 110) * 0.06 : Math.sin(performance.now() / 400) * 0.02)
+      return
+    }
+    if (this.crewBlade?.visible) { this.crewBlade.visible = false; actor.gun.visible = this.armed }
+    if (now !== this.lastAction) { if (now) this.doing = { kind: now as 1 | 2 | 3, time: 0 }; this.lastAction = now }
     const doing = this.doing
     if (this.blade) this.blade.visible = false
     if (!doing) return

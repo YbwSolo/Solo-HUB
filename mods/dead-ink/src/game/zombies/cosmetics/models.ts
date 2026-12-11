@@ -171,7 +171,78 @@ function heartline(): Gun {
   return tint(model, { handle: HATCH_DENSE, ring: ROSE, edge: GLOW, spine: VIOLET_DARK })
 }
 
-export const KNIFE_BUILDERS: Record<KnifeId, () => Gun> = { combat, bayonet, cleaver, karambit, butterfly, heartline }
+// Solo Hub: Get Back's blades. Our own shapes; nobody's name is on them.
+const CORD = new THREE.MeshBasicMaterial({ color: 0x4f6b3a, toneMapped: false })
+const GRIP = new THREE.MeshBasicMaterial({ color: 0x2a2c2e, toneMapped: false })
+
+/** A long hooked blade: saw teeth along the back, slots cut through the flat, a cord-wrapped grip with a lanyard ring. */
+function reaper(): Gun {
+  const model = gun('pistol', 'pistol', false, [0, 0, 0.43], [0, 0, 0], (g, parts) => {
+    const handle = group(parts, 'handle', g)
+    handle.add(box(0.026, 0.03, 0.135, [0, 0, -0.022]))
+    ribs(handle, -0.08, 0.035, 12, 0.026, 0.03)
+    handle.add(part(new THREE.TorusGeometry(0.011, 0.003, 8, 16), metal, [0, 0, -0.1], [0, 90, 0]))
+    const back: [number, number][] = [[0.05, 0.016]]
+    for (let z = 0.075; z < 0.2; z += 0.03) back.push([z, 0.016], [z + 0.011, 0.025], [z + 0.019, 0.016])
+    g.add(plate([...back, [0.25, 0.014], [0.32, 0.004], [0.385, -0.02], [0.43, -0.056], [0.375, -0.046], [0.3, -0.034], [0.2, -0.03], [0.125, -0.034], [0.105, -0.022], [0.05, -0.02]], 0.005))
+    for (const x of [0.003, -0.003]) {
+      g.add(line([[x, -0.004, 0.09], [x, 0.002, 0.14]], 131, 2.2))
+      g.add(line([[x, -0.006, 0.16], [x, -0.001, 0.215]], 132, 2.2))
+      g.add(line([[x, -0.012, 0.24], [x, -0.016, 0.3], [x, -0.03, 0.35]], 133, 2.2))
+      g.add(line([[x, -0.027, 0.07], [x, -0.027, 0.2], [x, -0.04, 0.37]], 134, 0.9))
+    }
+  }, 'cosmetic:knife:reaper')
+  return tint(model, { handle: CORD })
+}
+
+/** A machete: a long plain blade that widens toward a heavy, raked tip. */
+function machete(): Gun {
+  const model = gun('pistol', 'pistol', false, [0, 0, 0.46], [0, 0, 0], (g, parts) => {
+    const handle = group(parts, 'handle', g)
+    handle.add(box(0.024, 0.032, 0.13, [0, 0, -0.022]))
+    for (const z of [-0.06, -0.02, 0.02]) handle.add(tube(0.004, 0.027, [0, 0, z], metal, [0, 0, 90]))
+    handle.add(box(0.026, 0.02, 0.02, [0, -0.012, -0.09]))
+    g.add(plate([[0.045, 0.014], [0.3, 0.02], [0.42, 0.024], [0.46, 0.006], [0.43, -0.04], [0.33, -0.046], [0.045, -0.02]], 0.004))
+    for (const x of [0.0025, -0.0025]) g.add(line([[x, -0.012, 0.06], [x, -0.03, 0.34], [x, -0.03, 0.43]], 141, 0.9))
+  }, 'cosmetic:knife:machete')
+  return tint(model, { handle: GRIP })
+}
+
+/** A hunting knife: a short drop-point blade and a thick moulded grip with a finger groove. */
+function hunter(): Gun {
+  const model = gun('pistol', 'pistol', false, [0, 0, 0.2], [0, 0, 0], (g, parts) => {
+    const handle = group(parts, 'handle', g)
+    handle.add(box(0.027, 0.034, 0.118, [0, 0, -0.015]))
+    handle.add(box(0.028, 0.012, 0.03, [0, -0.02, 0.028]))
+    handle.add(box(0.028, 0.014, 0.022, [0, -0.02, -0.066]))
+    ribs(handle, -0.05, 0.02, 6, 0.027, 0.034)
+    const inlay = group(parts, 'inlay', g)
+    for (const x of [0.0142, -0.0142]) inlay.add(box(0.001, 0.016, 0.07, [x, 0.004, -0.02]))
+    g.add(plate([[0.045, 0.017], [0.13, 0.017], [0.175, 0.008], [0.2, -0.008], [0.165, -0.024], [0.07, -0.026], [0.045, -0.018]], 0.005))
+    for (const x of [0.003, -0.003]) g.add(line([[x, -0.016, 0.06], [x, -0.016, 0.15], [x, -0.008, 0.19]], 151, 0.9))
+  }, 'cosmetic:knife:hunter')
+  return tint(model, { handle: CORD, inlay: GRIP })
+}
+
+/** A clip-point bowie with a guard over the knuckles: three rings, a spike on each, saw teeth by the hilt. */
+function knuckle(): Gun {
+  const model = gun('pistol', 'pistol', false, [0, 0, 0.27], [0, 0, 0], (g, parts) => {
+    const handle = group(parts, 'handle', g)
+    handle.add(box(0.024, 0.028, 0.115, [0, 0.004, -0.015]))
+    for (const z of [-0.05, -0.015, 0.02]) {
+      handle.add(part(new THREE.TorusGeometry(0.0125, 0.004, 8, 16), metal, [0, -0.024, z], [0, 90, 0]))
+      handle.add(part(new THREE.ConeGeometry(0.005, 0.014, 6), metal, [0, -0.044, z], [180, 0, 0]))
+    }
+    handle.add(box(0.024, 0.012, 0.012, [0, -0.012, -0.073]))
+    const back: [number, number][] = [[0.045, 0.018]]
+    for (let z = 0.06; z < 0.13; z += 0.022) back.push([z, 0.018], [z + 0.008, 0.026], [z + 0.014, 0.018])
+    g.add(plate([...back, [0.19, 0.018], [0.225, 0.006], [0.27, 0.01], [0.235, -0.02], [0.17, -0.03], [0.045, -0.024]], 0.005))
+    for (const x of [0.003, -0.003]) g.add(line([[x, -0.02, 0.055], [x, -0.021, 0.17], [x, -0.012, 0.235]], 161, 0.9))
+  }, 'cosmetic:knife:knuckle')
+  return tint(model, { handle: GRIP })
+}
+
+export const KNIFE_BUILDERS: Record<KnifeId, () => Gun> = { combat, bayonet, cleaver, karambit, butterfly, heartline, reaper, machete, hunter, knuckle }
 
 // ---------------------------------------------------------------- watches
 

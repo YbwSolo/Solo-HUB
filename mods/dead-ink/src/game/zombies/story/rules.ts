@@ -1,0 +1,250 @@
+/**
+ * Get Back (Solo Hub, our own): a campaign fought with a blade and nothing else. These are its rules, pure
+ * and checked in Node (scripts/story-checks.ts); story.ts runs the chapters and runtime.ts does the playing.
+ *
+ * The fight is close and has a rhythm: cuts chain into each other, a held press is a lunging thrust, the guard
+ * turns most of a blow and, raised at the last moment, beats the blade aside and leaves its owner open. Someone
+ * left open (or nearly dead) can be finished. Every hit heats you up; kept hot, you boil over.
+ */
+export type CutName = 'forehand' | 'backhand' | 'sweep'
+export type Cut = { name: CutName; /** Seconds the cut takes, and when in it the edge lands. */ time: number; land: number;
+  /** Metres it reaches, half the angle it covers (degrees), and what it does to whoever is inside both. */ reach: number; arc: number; damage: number }
+
+export const BLADE = {
+  /** The chain: a forehand cut, the backhand that comes back from it, then a wide sweep through everyone in front. */
+  cuts: [
+    { name: 'forehand', time: 0.36, land: 0.14, reach: 2.4, arc: 50, damage: 55 },
+    { name: 'backhand', time: 0.34, land: 0.13, reach: 2.4, arc: 50, damage: 55 },
+    { name: 'sweep', time: 0.5, land: 0.2, reach: 2.7, arc: 80, damage: 90 },
+  ] as readonly Cut[],
+  /** Seconds after a cut ends in which the next press carries the chain on; later, it starts again. */
+  chain: 0.75,
+  /** Hold the press this long and it is a thrust: one target, a long reach, and a lunge of `lunge` m/s behind it. */
+  thrust: { hold: 0.26, time: 0.52, land: 0.16, reach: 3.2, arc: 18, damage: 140, lunge: 6.5 },
+  guard: {
+    /** A blow from within this many degrees of where you look is met by the guard. */
+    front: 75,
+    /** The share of a blow the guard turns; of a heavy blow (a bat), which breaks through. */
+    cut: 0.75, heavyCut: 0.35,
+    /** Raised this recently (seconds) it is a parry: nothing gets through, and the attacker reels for `stun`. */
+    parry: 0.3, stun: 2.4, bossStun: 1.3,
+  },
+  finisher: {
+    /** Who can be finished: anyone reeling from a parry, or below this share of their health, within reach and in front. */
+    reach: 2.8, arc: 60, below: 0.34,
+    /** What it gives back, and what it does to a boss who is not yet low enough to die of it. */
+    heal: 30, bossDamage: 320, time: 0.62,
+  },
+} as const
+
+/** The cut the next press makes: `last` is the one before (-1 for none), `since` the seconds since it ended. */
+export function nextCut(last: number, since: number) {
+  return last < 0 || since > BLADE.chain ? 0 : (last + 1) % BLADE.cuts.length
+}
+
+export type GuardResult = { kind: 'open' | 'block' | 'broken' | 'parry'; /** The share of the blow that lands. */ taken: number }
+/**
+ * What the guard does with a blow. `heldFor`: seconds the guard has been up (negative or NaN when it is down);
+ * `angle`: degrees between where the player looks and where the blow comes from; `heavy`: a bat, which a held
+ * guard only half stops (a parry still turns it).
+ */
+export function guard(heldFor: number, angle: number, heavy: boolean): GuardResult {
+  if (!(heldFor >= 0) || !(Math.abs(angle) <= BLADE.guard.front)) return { kind: 'open', taken: 1 }
+  if (heldFor <= BLADE.guard.parry) return { kind: 'parry', taken: 0 }
+  return heavy ? { kind: 'broken', taken: 1 - BLADE.guard.heavyCut } : { kind: 'block', taken: 1 - BLADE.guard.cut }
+}
+
+/** May this one be finished? A boss only when it reels. */
+export function canFinish(stunned: boolean, health: number, maxHealth: number, boss: boolean) {
+  if (!(health > 0)) return false
+  return stunned || (!boss && health <= maxHealth * BLADE.finisher.below)
+}
+/** What a finisher does: kills, or, to a boss with plenty left, takes a piece out of it. */
+export function finisherDamage(health: number, maxHealth: number, boss: boolean) {
+  return boss && health > maxHealth * BLADE.finisher.below ? Math.min(health - 1, BLADE.finisher.bossDamage) : health
+}
+
+// ---------------------------------------------------------------- heat
+
+export const HEAT = {
+  full: 100, hit: 4, kill: 12, parry: 16, finisher: 24,
+  /** Seconds without landing anything before it starts to cool, and how fast it cools. */
+  hold: 4, cool: 9,
+  /** Boiling over: seconds it lasts, what it does to your damage and to the time a cut takes. */
+  boil: 9, damage: 1.6, speed: 0.78,
+  /** A hit taken costs this much (a blocked one nothing). */
+  hurt: 10,
+} as const
+export type HeatEvent = 'hit' | 'kill' | 'parry' | 'finisher' | 'hurt'
+export type Heat = { value: number; /** Seconds of boiling left. */ boil: number; /** Seconds since anything landed. */ idle: number }
+export const coldHeat = (): Heat => ({ value: 0, boil: 0, idle: 0 })
+/** Something happened. Returns true when this is what tipped it over. */
+export function heatUp(heat: Heat, event: HeatEvent) {
+  if (event === 'hurt') { if (heat.boil <= 0) heat.value = Math.max(0, heat.value - HEAT.hurt); return false }
+  heat.idle = 0
+  if (heat.boil > 0) return false
+  heat.value = Math.min(HEAT.full, heat.value + HEAT[event])
+  if (heat.value < HEAT.full) return false
+  heat.boil = HEAT.boil
+  return true
+}
+export function coolHeat(heat: Heat, dt: number) {
+  heat.idle += dt
+  if (heat.boil > 0) {
+    heat.boil = Math.max(0, heat.boil - dt)
+    heat.value = HEAT.full * heat.boil / HEAT.boil
+    return
+  }
+  if (heat.idle > HEAT.hold) heat.value = Math.max(0, heat.value - HEAT.cool * dt)
+}
+export const heatDamage = (heat: Heat) => heat.boil > 0 ? HEAT.damage : 1
+export const heatSpeed = (heat: Heat) => heat.boil > 0 ? HEAT.speed : 1
+
+// ---------------------------------------------------------------- the run: combo, score, grade
+
+export const COMBO = { /** Seconds between kills before the count drops. */ hold: 6, /** Each kill in a run is worth this much more, up to `most` kills. */ step: 0.1, most: 20 } as const
+export type Run = { combo: number; best: number; left: number; score: number; kills: number; finishers: number; parries: number; hurt: number; seconds: number }
+export const newRun = (): Run => ({ combo: 0, best: 0, left: 0, score: 0, kills: 0, finishers: 0, parries: 0, hurt: 0, seconds: 0 })
+/** A kill worth `points` before the run's own multiplier. Returns what it scored. */
+export function scoreKill(run: Run, points: number, finisher: boolean) {
+  run.combo++; run.left = COMBO.hold; run.best = Math.max(run.best, run.combo); run.kills++
+  if (finisher) run.finishers++
+  const scored = Math.round(points * (finisher ? 1.5 : 1) * (1 + Math.min(run.combo - 1, COMBO.most) * COMBO.step))
+  run.score += scored
+  return scored
+}
+export function stepRun(run: Run, dt: number) {
+  run.seconds += dt
+  if (run.combo > 0 && (run.left -= dt) <= 0) run.combo = 0
+}
+export const GRADES = ['S', 'A', 'B', 'C', 'D'] as const
+export type Grade = typeof GRADES[number]
+/** The mark for a chapter: the score against its par, a letter down for every 150 health lost past the first 100. */
+export function grade(run: Run, par: number): Grade {
+  const share = run.score / Math.max(1, par)
+  const base = share >= 1 ? 0 : share >= 0.75 ? 1 : share >= 0.5 ? 2 : share >= 0.25 ? 3 : 4
+  const drop = Math.max(0, Math.floor((run.hurt - 100) / 150))
+  return GRADES[Math.min(GRADES.length - 1, base + drop)]
+}
+
+// ---------------------------------------------------------------- who you fight
+
+export type GoonKind = 'younger' | 'bat' | 'boss'
+export type GoonAttack = { range: number; windup: number; reach: number; swing: number; recover: number; damage: number }
+export type GoonSpec = { health: number; speed: number; attack: GoonAttack; /** Its blows break a held guard. */ heavy: boolean; points: number; scale: number }
+/**
+ * Slower to strike than a zombie and plain to read: the blade comes back before it comes in, and that is the
+ * moment to raise the guard. A bat takes twice as long and cannot simply be blocked.
+ */
+export const GOONS: Record<GoonKind, GoonSpec> = {
+  younger: { health: 110, speed: 4.6, heavy: false, points: 100, scale: 1,
+    attack: { range: 1.7, windup: 0.5, reach: 2.05, swing: 0.9, recover: 0.8, damage: 20 } },
+  bat: { health: 220, speed: 3.3, heavy: true, points: 180, scale: 1.08,
+    attack: { range: 2.0, windup: 0.9, reach: 2.4, swing: 1.3, recover: 1.1, damage: 42 } },
+  boss: { health: 1500, speed: 4.0, heavy: false, points: 1500, scale: 1.22,
+    attack: { range: 2.1, windup: 0.58, reach: 2.5, swing: 1.0, recover: 0.55, damage: 30 } },
+}
+export const GOON_KINDS: readonly GoonKind[] = ['younger', 'bat', 'boss']
+/** Every third blow of a boss is a heavy one: slower, harder, through a held guard. */
+export const BOSS_HEAVY = { every: 3, windup: 0.95, swing: 1.35, damage: 48 } as const
+/** More of them for more of you, and each a little tougher. */
+export const crowd = (count: number, players: number) => Math.round(count * (1 + 0.5 * (Math.max(1, Math.min(4, players)) - 1)))
+export const goonHealth = (kind: GoonKind, players: number, difficulty: number) =>
+  Math.round(GOONS[kind].health * difficulty * (kind === 'boss' ? 1 + 0.6 * (Math.max(1, Math.min(4, players)) - 1) : 1))
+
+// ---------------------------------------------------------------- the chapters
+
+/** A place in a chapter's block: metres east and south of the block's middle. */
+export type Spot = readonly [number, number]
+export type Wave = { /** How many of each, for one player. */ younger?: number; bat?: number; boss?: 1; /** Where they come from. */ from: readonly Spot[] }
+export type Stage = {
+  id: string
+  /** What the guide says while you walk there, and while you fight there. */
+  go: string; fight: string
+  /** Where it is, and how close anyone has to come to start it. */
+  at: Spot; radius: number
+  waves: readonly Wave[]
+  /** Said when the last of them is down (the crew's own words come from callouts). */
+  after?: string
+}
+export type Line = { /** 'crew': one of the players, in turn; 'them': the other side; '': the narrator. */ who: 'crew' | 'them' | ''; name?: string; text: string }
+export type Chapter = {
+  id: string; number: number; title: string; place: string
+  /** The other side, and who leads them here. */
+  rivals: string; boss: string
+  start: Spot; facing: number
+  intro: readonly Line[]; outro: readonly Line[]
+  stages: readonly Stage[]
+  /** The score a clean run makes with one player. */
+  par: number
+}
+
+/**
+ * Chapter one. The crew's lock-up was turned over while they were out: the drive with the tape on it is gone,
+ * and the Cinders filmed themselves taking it. The one holding the phone was Kettle, and Kettle runs Dead End.
+ */
+export const CHAPTERS: readonly Chapter[] = [{
+  id: 'dead-end', number: 1, title: 'Dead End', place: 'Dead End estate', rivals: 'the Cinders', boss: 'Kettle',
+  start: [-37, 0], facing: Math.PI / 2,
+  intro: [
+    { who: '', text: 'Friday night. The lock-up door was hanging off when you got back.' },
+    { who: '', text: 'The drive is gone. A year of work, the whole tape. They filmed themselves taking it, and posted it.' },
+    { who: 'crew', text: 'Who was holding the phone?' },
+    { who: 'crew', text: 'Kettle. You can hear him laughing on it. He runs Dead End for the Cinders.' },
+    { who: 'crew', text: 'Then that is where we start. No noise. Blades, and we walk out with the tape.' },
+    { who: '', text: 'Dead End estate. Nobody lives here now but them.' },
+  ],
+  outro: [
+    { who: 'them', name: 'Kettle', text: 'It is not here. You think they would leave it with me?' },
+    { who: 'crew', text: 'Then whose is it now?' },
+    { who: 'them', name: 'Kettle', text: 'Ask Twice. He counts everything that comes in. Canal side.' },
+    { who: '', text: 'Kettle’s phone is still unlocked. The video is on it, and so is where it was sent.' },
+    { who: '', text: 'Dead End is yours. The tape is not, yet.' },
+  ],
+  stages: [
+    { id: 'shop', go: 'Take the corner shop', fight: 'Clear the corner shop', at: [-25, -11], radius: 9,
+      waves: [{ younger: 4, from: [[-34, -25], [-14, -24], [-36, -14]] }],
+      after: 'First ones down. They know you are here now.' },
+    { id: 'garage', go: 'Check the garage', fight: 'Hold the garage', at: [-22, 13], radius: 8,
+      waves: [{ younger: 3, bat: 1, from: [[-36, 24], [-12, 24], [-34, 8]] }, { younger: 3, bat: 1, from: [[-8, 8], [-36, 24], [-14, 25]] }],
+      after: 'The drive’s case is on the bench. Empty. Somebody moved it tonight.' },
+    { id: 'market', go: 'Cut through the market', fight: 'Clear the market', at: [19, 15], radius: 10,
+      waves: [{ younger: 5, from: [[34, 24], [8, 24], [35, 9]] }, { younger: 4, bat: 2, from: [[30, 6], [34, 24], [6, 22]] }],
+      after: 'That is the last of his runners. He is in the car park.' },
+    { id: 'kettle', go: 'Find Kettle in the car park', fight: 'Kettle', at: [22, -15], radius: 11,
+      waves: [{ boss: 1, younger: 2, from: [[30, -24], [12, -24], [36, -12]] }] },
+  ],
+  par: 5200,
+}]
+
+/** How many a stage puts up against `players`, in all. */
+export function stageCount(stage: Stage, players: number) {
+  return stage.waves.reduce((sum, wave) => sum + crowd(wave.younger ?? 0, players) + crowd(wave.bat ?? 0, players) + (wave.boss ?? 0), 0)
+}
+/** The goons of one wave, in the order they come. */
+export function waveKinds(wave: Wave, players: number): GoonKind[] {
+  const kinds: GoonKind[] = []
+  if (wave.boss) kinds.push('boss')
+  for (let i = 0; i < crowd(wave.bat ?? 0, players); i++) kinds.push('bat')
+  for (let i = 0; i < crowd(wave.younger ?? 0, players); i++) kinds.push('younger')
+  return kinds
+}
+
+// ---------------------------------------------------------------- the crew's own words
+
+export const CREW = { nameMax: 18, lines: 6, lineMax: 44 } as const
+export const DEFAULT_CREW = 'The Lock-Up'
+/** What a crew says when its players have written nothing of their own. */
+export const DEFAULT_CALLOUTS: readonly string[] = ['Say less.', 'Next.', 'That one was for the tape.', 'Stay on your feet.', 'Mind the edge.', 'Who else?']
+/** A line somebody typed, made safe to show and to send: one line, no markup, no longer than it may be. */
+export function cleanLine(value: unknown, max: number = CREW.lineMax) {
+  return String(value ?? '').replace(/[\u0000-\u001f\u007f<>]/g, ' ').replace(/\s+/g, ' ').trim().slice(0, max)
+}
+export function cleanCallouts(value: unknown): string[] {
+  return (Array.isArray(value) ? value : []).map(line => cleanLine(line)).filter(Boolean).slice(0, CREW.lines)
+}
+/** The line to shout now: the player's own in turn, or the stock ones. */
+export function pickCallout(own: readonly string[], turn: number) {
+  const lines = own.length ? own : DEFAULT_CALLOUTS
+  return lines[Math.abs(Math.floor(turn)) % lines.length]
+}

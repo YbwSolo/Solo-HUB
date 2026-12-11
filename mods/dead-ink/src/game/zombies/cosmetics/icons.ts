@@ -222,6 +222,10 @@ const KNIVES: Record<string, string> = {
     <path d="M27 33c7 0 11 1 15 6" fill="none" stroke="${PINK}" stroke-width="6" stroke-linecap="round" class="mythic-halo"/>
     <path d="M26 27c8-2 14 2 16 12-4-5-8-6-15-6z" fill="${VIOLET}" stroke="currentColor" stroke-width="2.2" stroke-linejoin="round"/>
     <path d="M27.5 33.2c7 0 10.5 1.3 14 5" fill="none" stroke="${PINK}" stroke-width="2" stroke-linecap="round" class="mythic-pulse"/>`,
+  reaper: `<path d="M2 30h12v6H2z" fill="#4f6b3a" stroke="currentColor" stroke-width="2"/><path d="M14 28h4l2-3 2 3 2-3 2 3 2-3 2 3h6c5 1 8 5 10 11-5-3-9-4-14-4H14z" ${paper}/><path d="M20 33h6M29 33h5" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/>`,
+  machete: `<path d="M2 31h12v5H2z" ${paper}/><path d="M14 30h20c5-1 9-1 12 1-1 5-4 8-8 9H14z" ${paper}/><path d="M16 37h22" stroke="currentColor" stroke-width="1.2"/>`,
+  hunter: `<path d="M3 29h17v8H3z" fill="#4f6b3a" stroke="currentColor" stroke-width="2"/><path d="M8 29v8M13 29v8" stroke="currentColor" stroke-width="1.2"/><path d="M20 28h14c4 1 8 3 10 6-4 3-9 4-14 4H20z" ${paper}/>`,
+  knuckle: `<path d="M3 28h16v5H3z" ${paper}/><circle cx="6.5" cy="37" r="3" ${paper}/><circle cx="12" cy="37" r="3" ${paper}/><circle cx="17.5" cy="37" r="3" ${paper}/><path d="M19 27h17l8-3c-1 6-5 10-11 11H19z" ${paper}/><path d="M22 27l1.5-2 1.5 2 1.5-2 1.5 2" fill="none" stroke="currentColor" stroke-width="1.2"/>`,
   combat: `<path d="M4 30h14v6H4z" ${paper}/><path d="M18 27v12" ${stroke}/><path d="M20 30h18l6-4v-2c-6 1-14 2-24 2z" ${paper}/><path d="M8 30v6M12 30v6" stroke="currentColor" stroke-width="1.2"/>`,
   bayonet: `<path d="M2 30h13v6H2z" ${paper}/><path d="M15 25v14" ${stroke}/><circle cx="15" cy="22" r="3" ${paper}/><path d="M17 30h24l5 3-5 3H17z" ${paper}/><path d="M20 33h20" stroke="currentColor" stroke-width="1.4"/>`,
   cleaver: `<path d="M4 34h12v5H4z" ${paper}/><path d="M16 22h26v18H16z" ${paper}/><circle cx="37" cy="27" r="2.4" ${paper}/><path d="M16 38h26" stroke="currentColor" stroke-width="1.2"/>`,
