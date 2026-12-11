@@ -1,6 +1,8 @@
 import { MODES, type GameMode } from './pvp'
 
 export type Arena = 'compound' | 'city'
+/** What the zombies map is called, everywhere it is named. */
+export const MAP_NAME = 'The Compound'
 export type PickerHost = {
   mode(): GameMode
   arena(): Arena

@@ -57,6 +57,7 @@ import { ARMORY_PAGE, CAREER_PAGE, RECORDS_PAGE, SHOP_PAGE, beginGame, deadInkHo
 import { XP } from './cosmetics/career'
 import { awardsFor, sanitizeAwards, type AwardStats } from '../shared/awards'
 import { DEAD_INK_GAME_OVER } from './summary'
+import { MAP_NAME } from './game-picker'
 import { LowHealthWarning } from './lowhealth'
 import { getSettings, lookScale, subscribeSettings, volumeFor } from '../settings'
 import { addDressing } from './dressing'
@@ -238,6 +239,10 @@ export class ZombiesRuntime {
   /** The Multiplayer page's public list and custom rules, whether this game is on the list, and when the relay was last told. */
   private multiplayer: MultiplayerPanel | null = null
   private gamePicker: GamePicker | null = null
+  /** Which of the host's games this is. On the host it goes up with every game started; a guest goes where it goes. */
+  private gameNo = 0
+  private overChange: HTMLButtonElement | null = null
+  private hostGame = -1
   private publicGame = (() => { try { return localStorage.getItem('dead-ink-public') === '1' } catch { return false } })()
   private lobbyTold = 0
   private farDefault: number | undefined
@@ -768,12 +773,14 @@ export class ZombiesRuntime {
     this.partnerLures = []
     this.pings.clear()
     this.pvpBegin()
-    if (this.coop.role === 'host') { this.sendSync(); this.coop.send({ t: 'start' }) }
+    if (this.coop.role === 'host') { this.gameNo++; this.sendSync(); this.coop.send({ t: 'start' }) }
   }
 
-  restart() {
+  /** A new game. `stay`: a player in the middle of one keeps the mouse (a guest following the host into the next). */
+  restart(stay = false) {
     this.death.reset(); this.weapons.resetDeath(); this.playerHits.clear(); this.gameOverFlight.end(); delete document.body.dataset.deadInkOver
-    this.player.pause(); this.cancelInput(); this.audio.reset(); this.player.actions.reset()
+    if (!stay) this.player.pause()
+    this.player.releaseKeys(); this.cancelInput(); this.audio.reset(); this.player.actions.reset()
     this.player.movementLocked = false
     this.blood.restore(undefined)
     this.stepTime = 0; this.interactionTime = 0; this.hitFlash = 0; this.lastCaptionAt = -100; this.wheelAmount = 0
@@ -1391,7 +1398,7 @@ export class ZombiesRuntime {
   private sendSync(to?: number) {
     if (this.coop.role !== 'host' || !this.paired) return
     this.coop.send({ t: 'sync', gates: (this.zones?.gates ?? []).filter(g => g.state !== 'closed').map(g => g.spec.id), power: this.power,
-      box: this.box ? this.boxSpots.indexOf(this.box.spot) : 0, seed: this.seed, difficulty: this.difficulty, gm: this.mode, mp: this.arena, cfg: [pvpRules.goal, pvpRules.rounds, pvpRules.respawn] }, to === undefined ? undefined : { to })
+      box: this.box ? this.boxSpots.indexOf(this.box.spot) : 0, seed: this.seed, difficulty: this.difficulty, gm: this.mode, mp: this.arena, g: this.gameNo, cfg: [pvpRules.goal, pvpRules.rounds, pvpRules.respawn] }, to === undefined ? undefined : { to })
   }
 
   /** In a round: power-ups teammates walk into, bleeding out, reviving, the last stand's bar, and the game's end. */
@@ -1471,7 +1478,7 @@ export class ZombiesRuntime {
     this.sendTimer = 1 / COOP.sendRate
     if (this.coop.role === 'host') {
       const debris = this.director?.brutes.debris.rows() ?? []
-      this.coop.send({ t: 'tick', gm: this.mode, mp: this.arena, fz: getSettings().coopPause ? 1 : 0, dr: this.doors.map(door => door.userData.open ? 1 : 0).join(''), z: this.director?.snapshot() ?? [], r: this.rounds.round, ph: this.rounds.phase, players: [this.myState(), ...this.matesHere().map(mate => mate.state)],
+      this.coop.send({ t: 'tick', gm: this.mode, mp: this.arena, g: this.gameNo, fz: getSettings().coopPause ? 1 : 0, dr: this.doors.map(door => door.userData.open ? 1 : 0).join(''), z: this.director?.snapshot() ?? [], r: this.rounds.round, ph: this.rounds.phase, players: [this.myState(), ...this.matesHere().map(mate => mate.state)],
         storm: this.storm, ...(this.crawl ? { cw: 1 as const } : {}), pw: this.power ? 1 : 0, pk: this.packBuilt ? 1 : 0, w: this.worldState(), ...(debris.length ? { bd: debris } : {}) })
     } else {
       this.coop.send({ t: 'me', me: this.myState() })
@@ -1625,6 +1632,7 @@ export class ZombiesRuntime {
         if (Array.isArray(m.cfg)) { setPvpRules({ goal: m.cfg[0], rounds: m.cfg[1], respawn: m.cfg[2] }); this.multiplayer?.sync() }
         if (m.mp === 'city' || m.mp === 'compound') this.setArena(m.mp, false)
         if (isMode(m.gm)) this.setMode(m.gm, false)
+        this.followGame(m.g)
         for (const gate of this.zones?.gates ?? []) if (m.gates.includes(gate.spec.id) && gate.state === 'closed') this.zones!.open(gate)
         if (m.power !== this.power) this.setPower(m.power, false)
         const spot = this.boxSpots[m.box]
@@ -1635,6 +1643,7 @@ export class ZombiesRuntime {
         // Every tick says which game the host is playing, so a guest that missed the change still ends up in it.
         if ((m.mp === 'city' || m.mp === 'compound') && m.mp !== this.arena) this.setArena(m.mp, false)
         if (isMode(m.gm) && m.gm !== this.mode) this.setMode(m.gm, false)
+        this.followGame(m.g)
         const newRound = this.lastTick && m.r > this.lastTick.r
         this.lastTick = m
         if (m.dr) this.followDoors(m.dr)
@@ -1902,6 +1911,17 @@ export class ZombiesRuntime {
       setArena: arena => { if (arena !== this.arena) this.setArena(arena, true) },
     }, this.abort.signal)
     choice.append(this.gamePicker.button, label, mapLabel)
+    // The same choice on the scores after a game, so the next game can be a different one without anyone leaving
+    // the room: pick it here, press Play again, and the party is taken along.
+    const actions = document.querySelector('.menu-gameover-actions')
+    if (actions) {
+      const next = document.createElement('button')
+      next.type = 'button'; next.className = 'menu-secondary over-change'
+      next.addEventListener('click', () => this.gamePicker?.open(), { signal: this.abort.signal })
+      actions.prepend(next)
+      this.overChange = next
+      this.abort.signal.addEventListener('abort', () => next.remove())
+    }
     const start = document.querySelector('#walk-start')
     if (start?.parentElement) start.insertAdjacentElement('beforebegin', choice)
     else slot.append(choice)
@@ -1939,6 +1959,10 @@ export class ZombiesRuntime {
   /** The two pickers by the Start button show what will be played. Zombies has one map so far; a guest follows the host. */
   private syncPickers() {
     this.gamePicker?.sync()
+    if (this.overChange) {
+      const map = this.pvp && this.arena === 'city' ? 'Paper Street' : MAP_NAME
+      this.overChange.textContent = this.isGuest ? `Next: ${MODES[this.mode].label} on ${map} (the host picks)` : `Next: ${MODES[this.mode].label} on ${map} · Change`
+    }
     if (this.modeSelect) { this.modeSelect.value = this.mode; this.modeSelect.disabled = this.isGuest }
     if (this.arenaSelect) { this.arenaSelect.value = this.pvp ? this.arena : 'compound'; this.arenaSelect.disabled = this.isGuest || !this.pvp }
   }
@@ -1962,6 +1986,20 @@ export class ZombiesRuntime {
     // The host's own change sets the whole game up again for it, started or still at the menu (Start then begins
     // the game that was chosen); a guest already playing is moved across.
     if (this.pvp && this.ready && this.state.phase === 'active' && (mine || this.player.hasStarted)) { if (mine) this.restart(); else this.pvpBegin() }
+  }
+
+  /**
+   * The host started another game: a rematch, or a different game or map. Everyone in the room goes with it, so a
+   * party stays a party from one game to the next. Someone playing stays in, set down at the start of the new
+   * game; someone looking at the scores or a menu finds the new game waiting behind Resume.
+   */
+  private followGame(g: unknown) {
+    if (!this.isGuest || typeof g !== 'number' || g === this.hostGame) return
+    const first = this.hostGame < 0
+    this.hostGame = g
+    if (first || !this.ready || !this.player.hasStarted) return
+    this.restart(this.player.playing)
+    this.hud.notify(`${this.mateName(0)} started ${MODES[this.mode].label}.`, 3.5)
   }
 
   /** Change the mode. The host's change goes to the guests and, mid-game, starts the new mode for everyone. */
@@ -3055,6 +3093,7 @@ export class ZombiesRuntime {
 
   /** Back into the fight: full health, this life's guns, somewhere away from the others (or where the round puts you), safe for a moment. */
   private pvpRespawn(place?: THREE.Vector3, roundGun?: WeaponName) {
+    this.player.releaseKeys()
     this.pvpDead = 0; this.pvpOut = false
     this.state.health = this.maxHealth()
     this.reviveGrace = PVP.shield
@@ -3087,6 +3126,7 @@ export class ZombiesRuntime {
 
   /** You are dead: tell everyone who did it, and wait to come back. A fall or the gas is nobody's kill. */
   private pvpDie() {
+    this.player.releaseKeys()
     const last = this.pvpLast && this.state.elapsed - this.lastHurt < 0.5 ? this.pvpLast : null
     this.pvpLast = null
     // One life a round in the round modes: out until the next. Otherwise back in a few seconds.

@@ -300,9 +300,18 @@ export class FirstPersonController {
     this.invalidate()
   }
 
+  /** Solo Hub: let every held key go and stand up straight. Called when the player is killed, comes back, or a new game starts. */
+  releaseKeys() {
+    this.pressed.clear()
+    this.leanAmount = 0
+    this.useKey = false
+  }
+
   update(dt: number) {
-    if (!this.enabled || this.immersive || !this.playing) return false
+    // Not playing (dead, paused, on a menu): the lean is not being run, so it must not be left where it was.
+    if (!this.enabled || this.immersive || !this.playing) { this.leanAmount = 0; return false }
     if (this.movementLocked) {
+      this.leanAmount = 0
       this.prompt.hidden = true; this.marker.hidden = true; this.status.textContent = 'Escaping by jeep'
       return true
     }

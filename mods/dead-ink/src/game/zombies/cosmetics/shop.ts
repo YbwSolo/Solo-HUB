@@ -16,7 +16,7 @@ const OFFER_WEIGHTS: Record<Rarity, number> = { common: 30, uncommon: 26, rare: 
 export const FEATURED_OFF = 0.25
 export const DAILY_OFFERS = 6
 /** Items only the Shop sells, always on its shelf. */
-export const PERMANENT_OFFERS = ['camo:love-letter'] as const
+export const PERMANENT_OFFERS = ['camo:love-letter', 'camo:sakura'] as const
 
 /** Today's shop day, "2026-09-29" (UTC). */
 export const shopDay = (date = new Date()) => date.toISOString().slice(0, 10)

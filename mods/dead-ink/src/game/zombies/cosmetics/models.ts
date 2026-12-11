@@ -365,9 +365,13 @@ export type GunSkin = CamoId | 'last-word'
 const CAMO_CODE: Record<GunSkin, number> = { 'last-word': 25, stripes: 0, woodland: 1, digital: 2, obsidian: 3, gold: 4,
   crosshatch: 5, blueprint: 6, 'red-ink': 7, 'black-gold': 8, diamond: 9, nebula: 10,
   'ink-wash': 11, newsprint: 12, topo: 13, 'love-letter': 14, circuit: 15, molten: 16,
-  tide: 17, static: 18, ember: 19, aurora: 20, toxic: 21, storm: 22, holo: 23, plasma: 24 }
+  tide: 17, static: 18, ember: 19, aurora: 20, toxic: 21, storm: 22, holo: 23, plasma: 24,
+  // Solo Hub's fourth set (codes 26 on; 25 is The Last Word's).
+  hazard: 26, carbon: 27, leopard: 28, bone: 29, damascus: 30, frost: 31, roses: 32, venom: 33,
+  brimstone: 34, 'blood-moon': 35, hellfire: 36, glitch: 37, sakura: 38, koi: 39 }
 /** Camos that move: their shared clock runs while one is drawn. */
-const ANIMATED_CAMOS: readonly GunSkin[] = ['last-word', 'diamond', 'nebula', 'circuit', 'molten', 'tide', 'static', 'ember', 'aurora', 'toxic', 'storm', 'holo', 'plasma']
+const ANIMATED_CAMOS: readonly GunSkin[] = ['last-word', 'diamond', 'nebula', 'circuit', 'molten', 'tide', 'static', 'ember', 'aurora', 'toxic', 'storm', 'holo', 'plasma',
+  'frost', 'brimstone', 'blood-moon', 'hellfire', 'glitch', 'sakura', 'koi']
 const camoMaterials = new Map<GunSkin, THREE.MeshBasicMaterial>()
 /**
  * Seconds for the animated camos (Diamond's glints), shared by every copy. Advanced as the material draws,
@@ -642,6 +646,172 @@ export function camoMaterial(id: GunSkin) {
             vec3 c = mix(vec3(0.07, 0.0, 0.26), vec3(0.05, 0.85, 1.0), smoothstep(-0.55, 0.55, v));
             float line = 1.0 - smoothstep(0.0, 0.07, abs(fract(v * 3.0) - 0.5));
             return c + vec3(1.0, 0.25, 0.8) * line * 0.7 + vec3(0.6, 0.3, 1.0) * pow(max(0.0, v), 3.0);
+          #elif CAMO == 26
+            // Hazard Tape: yellow and black on the slant, scuffed where it has been handled.
+            float band = step(0.5, fract((p.x + p.y) * 34.0));
+            float scuff = smoothstep(0.62, 0.7, camoFbm(p * 70.0)) * 0.55;
+            vec3 c = mix(vec3(0.95, 0.66, 0.02), vec3(0.012), band);
+            return mix(c, vec3(0.35, 0.3, 0.2), scuff * (1.0 - band * 0.6));
+          #elif CAMO == 27
+            // Carbon Weave: over-and-under tows, each catching the light along its length.
+            vec2 q = p / 0.0075;
+            vec2 i = floor(q), f = fract(q);
+            float over = mod(i.x + i.y, 2.0);
+            float along = over > 0.5 ? f.x : f.y, across = over > 0.5 ? f.y : f.x;
+            float sheen = 0.35 + 0.65 * sin(along * 3.1416);
+            float gap = smoothstep(0.0, 0.12, across) * smoothstep(0.0, 0.12, 1.0 - across);
+            return vec3(0.012, 0.013, 0.016) + vec3(0.17, 0.18, 0.2) * sheen * gap * (0.6 + 0.4 * over);
+          #elif CAMO == 28
+            // Snow Leopard: broken rosettes on pale fur, a grey heart in each.
+            vec2 q = p / 0.034;
+            vec2 i = floor(q), f = fract(q);
+            vec2 at = vec2(0.36 + 0.28 * camoHash(i), 0.36 + 0.28 * camoHash(i + 9.1));
+            vec2 d = f - at;
+            float r = length(d) / (0.24 + 0.1 * camoHash(i + 3.3));
+            float gapAt = atan(d.y, d.x) + camoHash(i + 5.5) * 6.2831;
+            float ring = smoothstep(0.5, 0.6, r) * (1.0 - smoothstep(1.0, 1.1, r)) * step(-0.6, sin(gapAt * 2.0));
+            float heart = 1.0 - smoothstep(0.5, 0.66, r);
+            vec3 fur = vec3(0.86, 0.8, 0.68) * (0.88 + 0.12 * camoNoise(p * 120.0));
+            return mix(mix(fur, vec3(0.42, 0.34, 0.24), heart * 0.85), vec3(0.015), ring);
+          #elif CAMO == 29
+            // Boneyard: old ivory, crazed with fine cracks and stained in the hollows.
+            vec2 q = p / 0.02;
+            vec2 i = floor(q), f = fract(q);
+            float d1 = 8.0, d2 = 8.0;
+            for (int y = -1; y <= 1; y++) for (int x = -1; x <= 1; x++) {
+              vec2 o = vec2(float(x), float(y));
+              vec2 r = o + vec2(camoHash(i + o), camoHash(i + o + 17.3)) - f;
+              float d = dot(r, r);
+              if (d < d1) { d2 = d1; d1 = d; } else if (d < d2) d2 = d;
+            }
+            float crack = 1.0 - smoothstep(0.0, 0.05, sqrt(d2) - sqrt(d1));
+            float stain = smoothstep(0.45, 0.75, camoFbm(p * 22.0));
+            vec3 ivory = mix(vec3(0.93, 0.89, 0.76), vec3(0.6, 0.5, 0.33), stain * 0.6);
+            return mix(ivory, vec3(0.1, 0.07, 0.04), crack * 0.85);
+          #elif CAMO == 30
+            // Damascus: folded steel, the layers showing as wandering light and dark bands.
+            float fold = camoFbm(p * 7.0) * 1.1 + camoFbm(p * 19.0 + 4.0) * 0.3;
+            float layer = sin(p.y * 150.0 + p.x * 30.0 + fold * 6.2831);
+            float fine = sin(p.y * 420.0 + fold * 40.0) * 0.12;
+            return mix(vec3(0.07, 0.075, 0.085), vec3(0.62, 0.65, 0.7), smoothstep(-0.35, 0.35, layer + fine));
+          #elif CAMO == 31
+            // Frostbite: ice creeping over dark steel in feathered needles, glinting as it catches the light.
+            float n = camoFbm(p * 16.0 + 2.0);
+            float needles = abs(sin((p.x * 1.7 + p.y) * 150.0 + camoFbm(p * 40.0) * 9.0)) * abs(sin((p.x - p.y * 1.4) * 120.0 + n * 12.0));
+            float ice = smoothstep(0.38, 0.6, n);
+            vec3 c = mix(vec3(0.02, 0.05, 0.1), vec3(0.62, 0.86, 1.0), ice * (0.45 + 0.55 * needles));
+            vec2 cell = floor(p / 0.006);
+            float glint = step(0.94, camoHash(cell)) * pow(max(0.0, sin(camoTime * (1.0 + camoHash(cell + 4.0) * 2.5) + camoHash(cell + 8.0) * 6.2831)), 10.0);
+            return c + vec3(1.0) * glint * ice;
+          #elif CAMO == 32
+            // Black Roses: black blooms on deep red, each a spiral of petals with a lit edge.
+            vec2 q = p / 0.05;
+            vec2 i = floor(q), f = fract(q) - 0.5;
+            f += (vec2(camoHash(i), camoHash(i + 6.6)) - 0.5) * 0.24;
+            float r = length(f), a = atan(f.y, f.x);
+            float petal = sin(a * 3.0 + r * 30.0 + camoHash(i + 2.2) * 6.2831);
+            float bloom = 1.0 - smoothstep(0.34, 0.4, r);
+            float edge = smoothstep(0.55, 0.95, petal) * bloom;
+            vec3 ground = vec3(0.3, 0.008, 0.02) * (0.75 + 0.5 * camoFbm(p * 30.0));
+            vec3 rose = mix(vec3(0.004, 0.003, 0.005), vec3(0.55, 0.05, 0.1), edge);
+            float leaf = (1.0 - smoothstep(0.02, 0.05, abs(f.y + 0.38 + f.x * 0.4))) * step(0.0, f.x) * (1.0 - bloom);
+            return mix(mix(ground, vec3(0.01, 0.06, 0.03), leaf), rose, bloom);
+          #elif CAMO == 33
+            // Venom: overlapping snake scales, violet at the root and acid green at the tip.
+            vec2 q = vec2(p.x / 0.022, p.y / 0.017);
+            q.x += mod(floor(q.y), 2.0) * 0.5;
+            vec2 f = fract(q) - vec2(0.5, 0.0);
+            float d = length(f * vec2(1.0, 0.9));
+            float scale = 1.0 - smoothstep(0.52, 0.6, d);
+            float rim = smoothstep(0.4, 0.56, d) * scale;
+            vec3 c = mix(vec3(0.15, 0.0, 0.26), vec3(0.3, 0.95, 0.1), smoothstep(0.1, 0.9, f.y + camoHash(floor(q)) * 0.25));
+            return mix(vec3(0.01, 0.0, 0.02), c, scale) * (1.0 - rim * 0.75);
+          #elif CAMO == 34
+            // Brimstone: black rock split by cracks, the sulphur in them breathing yellow.
+            vec2 q = p / 0.024;
+            vec2 i = floor(q), f = fract(q);
+            float d1 = 8.0, d2 = 8.0;
+            for (int y = -1; y <= 1; y++) for (int x = -1; x <= 1; x++) {
+              vec2 o = vec2(float(x), float(y));
+              vec2 r = o + vec2(camoHash(i + o), camoHash(i + o + 17.3)) - f;
+              float d = dot(r, r);
+              if (d < d1) { d2 = d1; d1 = d; } else if (d < d2) d2 = d;
+            }
+            float crack = 1.0 - smoothstep(0.0, 0.14, sqrt(d2) - sqrt(d1));
+            float breath = 0.6 + 0.4 * sin(camoTime * 1.3 + camoFbm(p * 8.0) * 9.0);
+            vec3 rock = vec3(0.02, 0.018, 0.016) + vec3(0.07, 0.06, 0.05) * camoFbm(p * 60.0);
+            return rock + (vec3(1.0, 0.78, 0.05) * pow(crack, 2.5) + vec3(0.9, 0.3, 0.0) * crack * 0.35) * breath;
+          #elif CAMO == 35
+            // Blood Moon: a red night, cloud drifting across it, and a pale moon in every other pane.
+            float t = camoTime * 0.05;
+            float cloud = camoFbm(p * 13.0 + vec2(t, 0.0)) * 0.65 + camoFbm(p * 31.0 - vec2(t * 1.6, 0.0)) * 0.35;
+            vec3 sky = mix(vec3(0.05, 0.0, 0.006), vec3(0.42, 0.015, 0.02), smoothstep(0.3, 0.75, cloud));
+            vec2 q = p / 0.07;
+            vec2 i = floor(q), f = fract(q) - 0.5;
+            float has = step(0.5, camoHash(i + 1.7));
+            float moon = (1.0 - smoothstep(0.16, 0.18, length(f))) * has;
+            float crater = smoothstep(0.5, 0.7, camoFbm(f * 14.0 + i));
+            float halo = (1.0 - smoothstep(0.16, 0.4, length(f))) * has;
+            vec3 c = sky + vec3(0.55, 0.05, 0.03) * halo * 0.6;
+            c = mix(c, mix(vec3(1.0, 0.72, 0.6), vec3(0.78, 0.36, 0.3), crater), moon);
+            return mix(c, sky * 0.7, smoothstep(0.62, 0.8, cloud) * 0.7);
+          #elif CAMO == 36
+            // Hellfire: flame climbing the gun from below, white at the root, red at the tongue, ash above.
+            float t = camoTime;
+            float h = p.y * 9.0 + 0.55;
+            float lick = camoFbm(vec2(p.x * 46.0, p.y * 20.0 - t * 1.6)) * 0.75 + camoFbm(vec2(p.x * 95.0 + 3.0, p.y * 44.0 - t * 2.7)) * 0.25;
+            float fire = clamp(lick * 1.7 - max(h, 0.3) + min(0.0, h + 0.3) * -0.12, 0.0, 0.8);
+            vec3 c = vec3(0.012, 0.006, 0.006) + vec3(0.05, 0.01, 0.0) * camoFbm(p * 50.0);
+            c = mix(c, vec3(0.75, 0.03, 0.0), smoothstep(0.0, 0.25, fire));
+            c = mix(c, vec3(1.0, 0.45, 0.02), smoothstep(0.2, 0.5, fire));
+            c = mix(c, vec3(1.0, 0.95, 0.7), smoothstep(0.55, 0.9, fire));
+            vec2 cell = floor(vec2(p.x / 0.006, (p.y - t * 0.035) / 0.006));
+            float spark = step(0.965, camoHash(cell)) * (1.0 - smoothstep(0.1, 0.4, length(fract(vec2(p.x / 0.006, (p.y - t * 0.035) / 0.006)) - 0.5)));
+            return c + vec3(1.0, 0.6, 0.1) * spark;
+          #elif CAMO == 37
+            // Glitch: a picture that will not hold. Blocks slip sideways, the colours come apart, lines scan it.
+            float t = floor(camoTime * 7.0);
+            float row = floor(p.y / 0.011);
+            float slip = (camoHash(vec2(row, t)) - 0.5) * step(0.72, camoHash(vec2(row * 3.1, t + 5.0))) * 0.06;
+            vec2 q = vec2(p.x + slip, p.y);
+            float r = step(0.5, camoNoise(vec2(floor((q.x + 0.004) / 0.013), row) * 0.9 + t * 0.13));
+            float g = step(0.5, camoNoise(vec2(floor(q.x / 0.013), row) * 0.9 + t * 0.13));
+            float b = step(0.5, camoNoise(vec2(floor((q.x - 0.004) / 0.013), row) * 0.9 + t * 0.13));
+            vec3 c = vec3(r * 0.95, g * 0.9, b) * 0.9 + vec3(0.02, 0.0, 0.05);
+            float scan = 0.82 + 0.18 * step(0.5, fract(p.y * 380.0));
+            float tear = step(0.985, camoHash(vec2(row, t + 9.0)));
+            return mix(c * scan, vec3(1.0, 0.0, 0.6), tear);
+          #elif CAMO == 38
+            // Cherry Blossom: a dark bough, and petals coming down past it on the slant, turning as they fall.
+            float t = camoTime;
+            vec3 c = mix(vec3(0.93, 0.62, 0.72), vec3(0.8, 0.38, 0.55), camoFbm(p * 12.0));
+            float bough = 1.0 - smoothstep(0.004, 0.007, abs(p.y - 0.01 - sin(p.x * 24.0) * 0.012 - camoFbm(p * 30.0) * 0.012));
+            c = mix(c, vec3(0.16, 0.07, 0.06), bough);
+            for (int k = 0; k < 2; k++) {
+              float fk = float(k);
+              vec2 q = vec2(p.x + t * (0.006 + fk * 0.004), p.y + t * (0.016 + fk * 0.008)) / (0.034 - fk * 0.009);
+              vec2 i = floor(q), f = fract(q) - 0.5;
+              f += (vec2(camoHash(i + fk), camoHash(i + 4.4 + fk)) - 0.5) * 0.5;
+              float spin = t * (1.0 + camoHash(i) * 2.0) + camoHash(i + 2.0) * 6.2831;
+              vec2 g = vec2(cos(spin) * f.x - sin(spin) * f.y, sin(spin) * f.x + cos(spin) * f.y);
+              float petal = (1.0 - smoothstep(0.2, 0.24, length(g * vec2(1.0, 1.8)))) * step(0.35, camoHash(i + 8.0 + fk));
+              c = mix(c, mix(vec3(1.0, 0.78, 0.86), vec3(1.0, 0.97, 0.98), smoothstep(-0.12, 0.15, g.x)), petal);
+            }
+            return c;
+          #elif CAMO == 39
+            // Koi Pond: orange and white fish turning under dark water, rings spreading on top of it.
+            float t = camoTime * 0.25;
+            vec2 w = p * 16.0;
+            vec2 warp = vec2(camoFbm(w + vec2(t, 0.0)), camoFbm(w + vec2(4.0, -t)));
+            float body = camoFbm(w * 1.4 + warp * 2.2 + vec2(-t * 0.6, t * 0.4));
+            float blotch = camoFbm(w * 3.1 + warp * 1.5 + 6.0);
+            vec3 water = mix(vec3(0.0, 0.03, 0.05), vec3(0.0, 0.12, 0.16), camoFbm(w * 0.7 - t));
+            vec3 fish = mix(vec3(0.97, 0.94, 0.9), vec3(1.0, 0.36, 0.03), smoothstep(0.42, 0.52, blotch));
+            fish = mix(fish, vec3(0.03), smoothstep(0.7, 0.74, blotch));
+            vec3 c = mix(water, fish, smoothstep(0.56, 0.6, body));
+            vec2 rq = p / 0.06;
+            float ring = fract(length(fract(rq) - 0.5) * 3.0 - camoTime * 0.35);
+            return c + vec3(0.5, 0.8, 0.9) * (1.0 - smoothstep(0.0, 0.08, abs(ring - 0.5))) * 0.16 * step(0.5, camoHash(floor(rq)));
           #elif CAMO == 10
             // Ink Nebula: violet ink swirled through with pink, drifting slowly, pricked with twinkling stars.
             float t = camoTime * 0.12;

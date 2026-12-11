@@ -23,7 +23,9 @@ export const CASE_CAMOS = ['stripes', 'woodland', 'digital', 'obsidian', 'gold',
   // The second set: two of them move (Circuit Ink's pulses, Molten Ink's flow).
   'ink-wash', 'newsprint', 'topo', 'love-letter', 'circuit', 'molten',
   // The third set, all of them moving: waves, static, sparks and northern lights.
-  'tide', 'static', 'ember', 'aurora'] as const
+  'tide', 'static', 'ember', 'aurora',
+  // Solo Hub's fourth set. Seven of them move.
+  'hazard', 'carbon', 'leopard', 'bone', 'damascus', 'frost', 'roses', 'venom', 'brimstone', 'blood-moon', 'hellfire', 'glitch', 'sakura', 'koi'] as const
 /** Moving camos that are only earned, each from an account challenge. Worn on any gun. */
 export const EARNED_CAMOS = ['toxic', 'storm', 'holo', 'plasma'] as const
 /** Challenge camos, Tier 1 to Tier 4 of each gun's challenges, then Diamond for mastering every gun. */
@@ -90,6 +92,20 @@ export const CATALOGUE: readonly CosmeticItem[] = [
   item('camo', 'static', 'Dead Channel', 'epic', 'A screen of static, with bars of colour tearing across it'),
   item('camo', 'ember', 'Ember', 'epic', 'Charcoal that still glows, sparks climbing off it'),
   item('camo', 'aurora', 'Northern Ink', 'legendary', 'Green and violet curtains of light over a night sky'),
+  item('camo', 'hazard', 'Hazard Tape', 'common', 'Yellow and black on the slant, scuffed with use'),
+  item('camo', 'carbon', 'Carbon Weave', 'uncommon', 'Woven carbon, every tow catching the light'),
+  item('camo', 'leopard', 'Snow Leopard', 'uncommon', 'Broken rosettes on pale fur'),
+  item('camo', 'bone', 'Boneyard', 'rare', 'Old ivory, crazed with cracks'),
+  item('camo', 'damascus', 'Damascus', 'rare', 'Folded steel, its layers wandering light and dark'),
+  item('camo', 'frost', 'Frostbite', 'rare', 'Ice creeping over dark steel, glinting'),
+  item('camo', 'roses', 'Black Roses', 'epic', 'Black blooms on deep red'),
+  item('camo', 'venom', 'Venom', 'epic', 'Snake scales, violet at the root and acid green at the tip'),
+  item('camo', 'brimstone', 'Brimstone', 'epic', 'Black rock, the sulphur in its cracks breathing yellow'),
+  item('camo', 'blood-moon', 'Blood Moon', 'epic', 'A red night with cloud drifting across pale moons'),
+  item('camo', 'hellfire', 'Hellfire', 'legendary', 'Flame climbing the gun, sparks coming off it'),
+  item('camo', 'glitch', 'Glitch', 'legendary', 'A picture that will not hold: slipping, splitting, scanning'),
+  sourced('camo', 'sakura', 'Cherry Blossom', 'legendary', 'Petals coming down past a dark bough', 'shop'),
+  item('camo', 'koi', 'Koi Pond', 'legendary', 'Orange and white fish turning under dark water'),
   sourced('camo', 'toxic', 'Toxic Drip', 'epic', 'Black lacquer with neon green running down it', 'challenge'),
   sourced('camo', 'storm', 'Thunderhead', 'legendary', 'Rolling storm cloud, split by lightning', 'challenge'),
   sourced('camo', 'holo', 'Holo Foil', 'legendary', 'Cut foil that turns through every colour', 'challenge'),

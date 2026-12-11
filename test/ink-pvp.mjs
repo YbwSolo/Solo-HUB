@@ -169,6 +169,25 @@ try {
   check(await until(guest, () => window.__deadInk.mission.pvpOver > 0), "for the guest too");
   // No name tag gives an enemy away.
   check(await host.evaluate(() => [...document.querySelectorAll(".coop-tag")].every((tag) => tag.hidden)), "an enemy's name tag is hidden");
+
+  // The party stays a party from one game to the next. The match is over; the host picks a different game on
+  // the screen of cards and it starts for everyone: nobody leaves the room, and the guest (who pressed nothing)
+  // is in the new game with the host, set down at its start, still two players in the same room.
+  const roomCodes = await Promise.all([host, guest].map((ink) => ink.evaluate(() => window.__deadInk.mission.coop.code)));
+  await guest.evaluate(() => { const m = window.__deadInk.mission; m.state.points = 4321; m.state.kills = 9; });
+  const gameBefore = await host.evaluate(() => window.__deadInk.mission.gameNo);
+  await host.evaluate(() => document.exitPointerLock?.());
+  await host.keyboard.press("Escape");
+  await host.waitForTimeout(800);
+  check(await host.evaluate(() => { const button = document.querySelector(".game-pick"); if (!button?.offsetParent) return false; button.click(); return !document.querySelector(".game-pick-screen").hidden; }), "paused in the middle of a game, the host still has the choice of game");
+  await host.evaluate(() => { document.querySelector('.game-card[data-mode="zombies"]').click(); document.querySelector(".game-pick-done").click(); });
+  check(await until(host, (was) => window.__deadInk.mission.mode === "zombies" && window.__deadInk.mission.gameNo > was, gameBefore), "picking Zombies starts a new game on the host");
+  check(await until(guest, () => { const m = window.__deadInk.mission; return m.mode === "zombies" && m.hostGame === m.lastTick?.g && m.state.phase === "active" && m.state.points < 4321 && m.state.kills === 0; }, null, 60000), "the guest is taken into it: Zombies, a fresh game, without pressing anything");
+  const stillIn = await Promise.all([host, guest].map((ink) => ink.evaluate(() => { const m = window.__deadInk.mission; return { code: m.coop.code, mates: m.matesHere().length, pvp: m.pvp }; })));
+  check(stillIn[0].code === roomCodes[0] && stillIn[1].code === roomCodes[1] && roomCodes[0] === roomCodes[1] && stillIn.every((a) => a.mates === 1 && !a.pvp), `nobody left the room (${JSON.stringify(stillIn)})`);
+  // And back again, from the scores: the choice is on the game-over page too.
+  check(await host.evaluate(() => /Next: Zombies/.test(document.querySelector(".menu-gameover-actions .over-change")?.textContent ?? "")), "the scores page says what is next, with a way to change it");
+  check(await guest.evaluate(() => /the host picks/.test(document.querySelector(".menu-gameover-actions .over-change")?.textContent ?? "")), "and tells a guest the host picks");
 } catch (error) {
   console.log("FAIL", error.message);
   failed = true;

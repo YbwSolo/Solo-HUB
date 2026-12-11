@@ -175,6 +175,21 @@ try {
   await ink.keyboard.up("KeyQ");
   check(await ink.evaluate(() => window.__deadInk.mission.grenadeCount) === await (async () => { await ink.keyboard.press("KeyQ"); await ink.waitForTimeout(300); return ink.evaluate(() => window.__deadInk.mission.grenadeCount); })(), "Q no longer throws a grenade");
   await until(() => Math.abs(window.__deadInk.player.lean) < 0.05);
+  // A lean is never left where it was. It used to be: held while you were killed or a round ended (you cannot
+  // move then, so the lean was not being run and stayed, the view tilted the whole time), or held as the game was
+  // paused or ended.
+  await ink.keyboard.down("KeyQ");
+  await until(() => window.__deadInk.player.lean < -0.8);
+  await ink.evaluate(() => { window.__deadInk.player.movementLocked = true; });
+  check(await until(() => window.__deadInk.player.lean === 0), "held while you cannot move (killed, between rounds), the lean straightens");
+  await ink.evaluate(() => { window.__deadInk.player.movementLocked = false; });
+  await until(() => window.__deadInk.player.lean < -0.8);
+  // What being killed and coming back in do (`releaseKeys`): the key is forgotten, so you stand straight even
+  // though the finger never left it.
+  await ink.evaluate(() => window.__deadInk.player.releaseKeys());
+  await ink.waitForTimeout(1500);
+  check(await ink.evaluate(() => Math.abs(window.__deadInk.player.lean) < 0.05), "and after being killed or coming back the key is forgotten: you stand straight");
+  await ink.keyboard.up("KeyQ");
 
   // Third person: the camera is out behind you while a frame is drawn, and back at your eye in between.
   await ink.keyboard.press("KeyH");
@@ -257,11 +272,11 @@ try {
     const before = m.myState().ch;
     [...document.querySelectorAll("button, a, [role=tab]")].find((n) => n.textContent.trim() === "Character").click();
     await wait(400);
-    for (const [part, choice] of [["body", 5], ["top", 6], ["legs", 1], ["hat", 3], ["face", 1]]) document.querySelector(`[data-part="${part}"][data-choice="${choice}"]`).click();
+    for (const [part, choice] of [["body", 5], ["top", 6], ["legs", 1], ["hat", 3], ["face", 1], ["back", 2], ["shoes", 1], ["gloves", 3]]) document.querySelector(`[data-part="${part}"][data-choice="${choice}"]`).click();
     await wait(200);
     return { before, after: m.myState().ch, stored: localStorage.getItem("dead-ink-character"), pressed: document.querySelectorAll('.character [aria-pressed="true"]').length, doll: !!document.querySelector(".char-doll svg") };
   });
-  check(character.before === "0.0.0.0.0" && character.after === "5.6.1.3.1" && character.stored === "5.6.1.3.1" && character.pressed === 5 && character.doll, `the Character page dresses you, keeps it, and tells the lobby (${JSON.stringify(character)})`);
+  check(character.before === "0.0.0.0.0.0.0.0" && character.after === "5.6.1.3.1.2.1.3" && character.stored === "5.6.1.3.1.2.1.3" && character.pressed === 8 && character.doll, `the Character page dresses you, keeps it, and tells the lobby (${JSON.stringify(character)})`);
   // The gunsmith: a box for each place a part goes, the gun's numbers as bars, the parts for the chosen place.
   const smith = await ink.evaluate(async () => {
     const wait = (ms) => new Promise((r) => setTimeout(r, ms));

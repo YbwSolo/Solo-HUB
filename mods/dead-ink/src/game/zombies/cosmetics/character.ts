@@ -7,8 +7,9 @@ import './character.css'
 /**
  * Your character (Solo Hub, our own): what the others see you as, and what you see of yourself in third
  * person. A body colour, a top and trousers painted onto the stickman, something on the head and something
- * on the face. All of it free and chosen on the Character page; kept in this browser and sent to the lobby
- * as a short code (`ch` in a player's state: five numbers, the place of each choice in its list).
+ * on the face, something on the back, shoes and gloves. All of it free and chosen on the Character page; kept
+ * in this browser and sent to the lobby as a short code (`ch` in a player's state: a number for each part, the
+ * place of the choice in its list; a build that knows fewer parts reads the ones it knows).
  *
  * Lists only ever grow at the end, so a code from an older build still means what it meant.
  */
@@ -18,28 +19,50 @@ export const BODIES: Choice[] = [
   { id: 'orange', label: 'Orange', colour: 0xe08a1e }, { id: 'purple', label: 'Purple', colour: 0x9b4fd6 }, { id: 'red', label: 'Red', colour: 0xd63a4a },
   { id: 'teal', label: 'Teal', colour: 0x1fa8a0 }, { id: 'pink', label: 'Pink', colour: 0xd64fa0 }, { id: 'slate', label: 'Slate', colour: 0x566070 },
   { id: 'gold', label: 'Gold', colour: 0xc9a227 },
+  { id: 'white', label: 'White', colour: 0xe8e4da }, { id: 'black', label: 'Black', colour: 0x222222 }, { id: 'lime', label: 'Lime', colour: 0x8fd62a },
+  { id: 'crimson', label: 'Crimson', colour: 0x8e1020 }, { id: 'ice', label: 'Ice', colour: 0x9fd8ef }, { id: 'brown', label: 'Brown', colour: 0x8a5a36 },
+  { id: 'navy', label: 'Navy', colour: 0x1e2a56 }, { id: 'violet', label: 'Violet', colour: 0x5b2a8a },
 ]
 export const TOPS: Choice[] = [
   { id: 'none', label: 'None' }, { id: 'white', label: 'White', colour: 0xd9d5ca }, { id: 'black', label: 'Black', colour: 0x1c1c1c },
   { id: 'red', label: 'Red', colour: 0xc8323f }, { id: 'blue', label: 'Blue', colour: 0x2a5fbf }, { id: 'green', label: 'Green', colour: 0x2f8a45 },
   { id: 'yellow', label: 'Yellow', colour: 0xe8c12a }, { id: 'purple', label: 'Purple', colour: 0x7d3fc4 }, { id: 'orange', label: 'Orange', colour: 0xe0741e },
   { id: 'pink', label: 'Pink', colour: 0xe06aa8 }, { id: 'olive', label: 'Olive', colour: 0x6f7f4a }, { id: 'sky', label: 'Sky', colour: 0x6fb8e6 },
+  { id: 'crimson', label: 'Crimson', colour: 0x8e1020 }, { id: 'navy', label: 'Navy', colour: 0x1e2a56 }, { id: 'teal', label: 'Teal', colour: 0x1f9a92 },
+  { id: 'brown', label: 'Brown', colour: 0x7a4f2e }, { id: 'grey', label: 'Grey', colour: 0x7a7f86 }, { id: 'gold', label: 'Gold', colour: 0xc9a227 },
+  { id: 'lime', label: 'Lime', colour: 0x8fd62a }, { id: 'cream', label: 'Cream', colour: 0xe6d9b8 },
 ]
 export const LEGS: Choice[] = [
   { id: 'none', label: 'None' }, { id: 'denim', label: 'Denim', colour: 0x3f5f9a }, { id: 'black', label: 'Black', colour: 0x1c1c1c },
   { id: 'khaki', label: 'Khaki', colour: 0xb9a06a }, { id: 'grey', label: 'Grey', colour: 0x7a7f86 }, { id: 'red', label: 'Red', colour: 0xb02a36 },
   { id: 'olive', label: 'Olive', colour: 0x5f6f3e }, { id: 'white', label: 'White', colour: 0xd9d5ca }, { id: 'purple', label: 'Purple', colour: 0x5e3a9a },
+  { id: 'navy', label: 'Navy', colour: 0x1e2a56 }, { id: 'teal', label: 'Teal', colour: 0x1f9a92 }, { id: 'orange', label: 'Orange', colour: 0xd9701c },
+  { id: 'forest', label: 'Forest', colour: 0x3c4f28 }, { id: 'pink', label: 'Pink', colour: 0xd96aa0 }, { id: 'yellow', label: 'Yellow', colour: 0xe0bb2a },
 ]
 export const HATS: Choice[] = [
   { id: 'none', label: 'Nothing' }, { id: 'cap', label: 'Cap' }, { id: 'beanie', label: 'Beanie' }, { id: 'headphones', label: 'Headphones' },
   { id: 'helmet', label: 'Helmet' }, { id: 'crown', label: 'Crown' }, { id: 'top-hat', label: 'Top hat' }, { id: 'horns', label: 'Horns' },
   { id: 'halo', label: 'Halo' }, { id: 'mohawk', label: 'Mohawk' },
+  { id: 'bucket', label: 'Bucket hat' }, { id: 'cowboy', label: 'Cowboy hat' }, { id: 'wizard', label: 'Wizard hat' }, { id: 'party', label: 'Party hat' },
+  { id: 'cat-ears', label: 'Cat ears' }, { id: 'bunny-ears', label: 'Bunny ears' }, { id: 'antenna', label: 'Antennae' }, { id: 'afro', label: 'Afro' },
+  { id: 'flame', label: 'Flame' }, { id: 'hard-hat', label: 'Hard hat' },
 ]
-export const FACES: Choice[] = [{ id: 'none', label: 'Nothing' }, { id: 'bandana', label: 'Bandana' }, { id: 'mask', label: 'Mask' }, { id: 'visor', label: 'Visor' }]
+export const FACES: Choice[] = [{ id: 'none', label: 'Nothing' }, { id: 'bandana', label: 'Bandana' }, { id: 'mask', label: 'Mask' }, { id: 'visor', label: 'Visor' },
+  { id: 'shades', label: 'Shades' }, { id: 'skull', label: 'Skull paint' }, { id: 'gas-mask', label: 'Gas mask' }, { id: 'clown-nose', label: 'Red nose' },
+  { id: 'eye-patch', label: 'Eye patch' }, { id: 'beard', label: 'Beard' }, { id: 'goggles', label: 'Goggles' }]
+export const BACKS: Choice[] = [{ id: 'none', label: 'Nothing' }, { id: 'backpack', label: 'Backpack' }, { id: 'cape', label: 'Cape' }, { id: 'wings', label: 'Wings' },
+  { id: 'bat-wings', label: 'Bat wings' }, { id: 'katana', label: 'Sword' }, { id: 'guitar', label: 'Guitar' }, { id: 'jetpack', label: 'Jetpack' },
+  { id: 'shield', label: 'Shield' }, { id: 'balloon', label: 'Balloon' }]
+export const SHOES: Choice[] = [{ id: 'none', label: 'None' }, { id: 'white', label: 'White', colour: 0xe8e4da }, { id: 'black', label: 'Black', colour: 0x1c1c1c },
+  { id: 'red', label: 'Red', colour: 0xc8323f }, { id: 'blue', label: 'Blue', colour: 0x2a5fbf }, { id: 'yellow', label: 'Yellow', colour: 0xe8c12a },
+  { id: 'brown', label: 'Brown', colour: 0x7a4f2e }, { id: 'green', label: 'Green', colour: 0x2f8a45 }, { id: 'pink', label: 'Pink', colour: 0xe06aa8 }]
+export const GLOVES_WORN: Choice[] = [{ id: 'none', label: 'None' }, { id: 'black', label: 'Black', colour: 0x1c1c1c }, { id: 'white', label: 'White', colour: 0xe8e4da },
+  { id: 'red', label: 'Red', colour: 0xc8323f }, { id: 'yellow', label: 'Yellow', colour: 0xe8c12a }, { id: 'brown', label: 'Brown', colour: 0x7a4f2e },
+  { id: 'pink', label: 'Pink', colour: 0xe06aa8 }, { id: 'green', label: 'Green', colour: 0x2f8a45 }]
 
-export type Look = { body: number; top: number; legs: number; hat: number; face: number }
-const PARTS: [keyof Look, Choice[]][] = [['body', BODIES], ['top', TOPS], ['legs', LEGS], ['hat', HATS], ['face', FACES]]
-export const PLAIN_LOOK: Look = { body: 0, top: 0, legs: 0, hat: 0, face: 0 }
+export type Look = { body: number; top: number; legs: number; hat: number; face: number; back: number; shoes: number; gloves: number }
+const PARTS: [keyof Look, Choice[]][] = [['body', BODIES], ['top', TOPS], ['legs', LEGS], ['hat', HATS], ['face', FACES], ['back', BACKS], ['shoes', SHOES], ['gloves', GLOVES_WORN]]
+export const PLAIN_LOOK: Look = { body: 0, top: 0, legs: 0, hat: 0, face: 0, back: 0, shoes: 0, gloves: 0 }
 const KEY = 'dead-ink-character'
 const listeners = new Set<() => void>()
 
@@ -73,7 +96,9 @@ export function onLookChange(listener: () => void) { listeners.add(listener); re
 
 const TOP_BONES = /^(spine|chest|shoulder|upper_arm)/, LEG_BONES = /^(hips|thigh|shin)/
 const flat = (colour: number) => new THREE.MeshBasicMaterial({ color: colour, toneMapped: false, side: THREE.DoubleSide })
-const GOLD = 0xe6b422, CLOTH = 0xc8323f
+const GOLD = 0xe6b422, CLOTH = 0xc8323f, DARK = 0x1c1c1c, PALE = 0xf2efe6
+/** How far up the leg a shoe comes, in the figure's own metres. */
+const SHOE_TOP = 0.13
 
 /**
  * Dress a stickman. `base` is the colour the lobby gives the player (their own, or their team's); in a team
@@ -90,11 +115,15 @@ export function dressActor(actor: EnemyActor, look: Look, base: number, team = f
   const geometry = mesh.geometry, count = geometry.getAttribute('position').count
   const skinIndex = geometry.getAttribute('skinIndex'), skinWeight = geometry.getAttribute('skinWeight')
   const colours = (geometry.getAttribute('color') as THREE.BufferAttribute | undefined) ?? new THREE.BufferAttribute(new Float32Array(count * 3), 3)
-  const kinds = mesh.skeleton.bones.map(bone => TOP_BONES.test(bone.name) ? top : LEG_BONES.test(bone.name) ? legs : body)
+  const gloves = GLOVES_WORN[look.gloves]?.colour === undefined ? null : new THREE.Color(GLOVES_WORN[look.gloves].colour)
+  const shoes = SHOES[look.shoes]?.colour === undefined ? null : new THREE.Color(SHOES[look.shoes].colour)
+  const kinds = mesh.skeleton.bones.map(bone => TOP_BONES.test(bone.name) ? top : LEG_BONES.test(bone.name) ? legs : gloves && /^hand/.test(bone.name) ? gloves : body)
+  // The figure has no foot bones: its feet are the bottom of the shins, as it stands at rest.
+  const position = geometry.getAttribute('position'), shins = mesh.skeleton.bones.map(bone => /^shin/.test(bone.name))
   for (let i = 0; i < count; i++) {
     let best = 0, weight = -1
     for (let k = 0; k < 4; k++) if (skinWeight.getComponent(i, k) > weight) { weight = skinWeight.getComponent(i, k); best = skinIndex.getComponent(i, k) }
-    const colour = kinds[best] ?? body
+    const colour = shoes && shins[best] && position.getY(i) < SHOE_TOP ? shoes : kinds[best] ?? body
     colours.setXYZ(i, colour.r, colour.g, colour.b)
   }
   colours.needsUpdate = true
@@ -103,10 +132,14 @@ export function dressActor(actor: EnemyActor, look: Look, base: number, team = f
   if (!material.vertexColors) { material.vertexColors = true; material.needsUpdate = true }
   material.color.setHex(0xffffff)
 
-  // What is worn on the head and the face rides the head bone.
-  const head = actor.rig.bones.head
-  const old = head.getObjectByName('Character wear')
-  if (old) { old.removeFromParent(); old.traverse(part => { const m = part as THREE.Mesh; if (m.isMesh) { m.geometry.dispose(); (m.material as THREE.Material).dispose() } }) }
+  // What is worn on the head and the face rides the head bone; what is on the back rides the chest.
+  const head = actor.rig.bones.head, chest = actor.rig.bones.chest
+  for (const [bone, name] of [[head, 'Character wear'], [chest, 'Character back']] as const) {
+    const old = bone.getObjectByName(name)
+    if (old) { old.removeFromParent(); old.traverse(part => { const m = part as THREE.Mesh; if (m.isMesh) { m.geometry.dispose(); (m.material as THREE.Material).dispose() } }) }
+  }
+  const accent = team ? base : TOPS[look.top]?.colour ?? CLOTH
+  if (look.back) wearBack(actor, chest, BACKS[look.back]?.id, accent)
   if (!look.hat && !look.face) return
   const frame = frameOf(actor, head, 0.6)
   if (!frame) return
@@ -125,7 +158,6 @@ export function dressActor(actor: EnemyActor, look: Look, base: number, team = f
     wear.add(part)
     return part
   }
-  const accent = team ? base : TOPS[look.top]?.colour ?? CLOTH
   const crownY = 0.15
   switch (HATS[look.hat]?.id) {
     case 'cap':
@@ -174,6 +206,62 @@ export function dressActor(actor: EnemyActor, look: Look, base: number, team = f
         add(new THREE.ConeGeometry(0.15 * R, 0.62 * R, 4), accent, [0, Math.cos(a) * 1.18, -Math.sin(a) * 1.18], [-a, 0, 0])
       }
       break
+    case 'bucket':
+      add(new THREE.CylinderGeometry(0.86 * R, 1.02 * R, 0.62 * R, 18), accent, [0, 0.86, 0])
+      add(new THREE.CylinderGeometry(1.02 * R, 1.55 * R, 0.3 * R, 20, 1, true), accent, [0, 0.42, 0])
+      add(new THREE.CylinderGeometry(1.03 * R, 1.03 * R, 0.1 * R, 18), PALE, [0, 0.6, 0])
+      break
+    case 'cowboy':
+      add(new THREE.CylinderGeometry(1.75 * R, 1.75 * R, 0.07 * R, 22), 0x7a4f2e, [0, 0.62, 0]).scale.set(1, 1, 0.82)
+      add(new THREE.CylinderGeometry(0.7 * R, 0.9 * R, 0.8 * R, 18), 0x7a4f2e, [0, 1.02, 0])
+      add(new THREE.CylinderGeometry(0.91 * R, 0.91 * R, 0.14 * R, 18), DARK, [0, 0.72, 0])
+      for (const side of [-1, 1]) add(new THREE.CylinderGeometry(0.5 * R, 0.5 * R, 0.08 * R, 10, 1, false, 0, Math.PI), 0x7a4f2e, [side * 1.45, 0.72, 0], [0, 0, side * 0.9])
+      break
+    case 'wizard':
+      add(new THREE.CylinderGeometry(1.6 * R, 1.6 * R, 0.07 * R, 22), 0x3a2a7a, [0, 0.62, 0])
+      add(new THREE.ConeGeometry(0.95 * R, 2.0 * R, 16), 0x3a2a7a, [0, 1.62, -0.06], [-0.12, 0, 0])
+      add(new THREE.CylinderGeometry(0.93 * R, 0.96 * R, 0.16 * R, 16), GOLD, [0, 0.74, 0])
+      for (const [x, y, z] of [[0.4, 1.3, 0.5], [-0.3, 1.7, 0.36], [0.1, 2.1, 0.16]] as const) add(new THREE.OctahedronGeometry(0.11 * R), GOLD, [x, y, z])
+      break
+    case 'party':
+      add(new THREE.ConeGeometry(0.58 * R, 1.3 * R, 14), accent, [0, 1.5, 0])
+      for (let i = 0; i < 3; i++) add(new THREE.TorusGeometry((0.48 - i * 0.15) * R, 0.045 * R, 5, 16), PALE, [0, 1.0 + i * 0.34, 0], [Math.PI / 2, 0, 0])
+      add(new THREE.SphereGeometry(0.17 * R, 8, 6), PALE, [0, 2.2, 0])
+      break
+    case 'cat-ears':
+      for (const side of [-1, 1]) {
+        add(new THREE.ConeGeometry(0.34 * R, 0.6 * R, 4), DARK, [side * 0.6, 1.02, 0.05], [0, Math.PI / 4, -side * 0.35])
+        add(new THREE.ConeGeometry(0.19 * R, 0.36 * R, 4), 0xe06aa8, [side * 0.6, 0.98, 0.16], [0, Math.PI / 4, -side * 0.35])
+      }
+      break
+    case 'bunny-ears':
+      for (const side of [-1, 1]) {
+        add(new THREE.CapsuleGeometry(0.19 * R, 1.0 * R, 4, 10), PALE, [side * 0.42, 1.62, 0], [0, 0, -side * 0.16]).scale.set(1, 1, 0.5)
+        add(new THREE.CapsuleGeometry(0.1 * R, 0.8 * R, 4, 8), 0xe06aa8, [side * 0.42, 1.62, 0.08], [0, 0, -side * 0.16]).scale.set(1, 1, 0.4)
+      }
+      break
+    case 'antenna':
+      for (const side of [-1, 1]) {
+        add(new THREE.CylinderGeometry(0.035 * R, 0.035 * R, 0.8 * R, 6), DARK, [side * 0.42, 1.3, 0], [0, 0, -side * 0.3])
+        add(new THREE.SphereGeometry(0.15 * R, 10, 8), 0x3dff8a, [side * 0.54, 1.72, 0])
+      }
+      break
+    case 'afro':
+      add(new THREE.SphereGeometry(1.42 * R, 20, 12, 0, Math.PI * 2, 0, Math.PI * 0.56), DARK, [0, 0.34, -0.12])
+      for (let i = 0; i < 9; i++) {
+        const a = i / 9 * Math.PI * 2
+        add(new THREE.SphereGeometry(0.42 * R, 8, 6), DARK, [Math.sin(a) * 1.22, 0.2 + (i % 2) * 0.16, Math.cos(a) * 1.22 - 0.12])
+      }
+      break
+    case 'flame':
+      for (const [x, z, h, colour] of [[0, 0, 1.5, 0xff7a0a], [0.42, 0.1, 1.05, 0xe0321e], [-0.42, 0.1, 1.1, 0xe0321e], [0.14, -0.4, 1.15, 0xe0321e], [0, 0.12, 0.9, 0xffd23a]] as const)
+        add(new THREE.ConeGeometry(0.4 * R, h * R, 7), colour, [x, 0.72 + h / 2, z], [z * 0.5, 0, -x * 0.5])
+      break
+    case 'hard-hat':
+      add(new THREE.SphereGeometry(1.14 * R, 18, 9, 0, Math.PI * 2, 0, Math.PI * 0.5), 0xe8c12a, [0, 0.3, 0])
+      add(new THREE.CylinderGeometry(1.3 * R, 1.3 * R, 0.07 * R, 20), 0xe8c12a, [0, 0.32, 0.12])
+      add(new THREE.BoxGeometry(0.2 * R, 0.14 * R, 2.0 * R), 0xc9a21e, [0, 1.36, 0])
+      break
   }
   switch (FACES[look.face]?.id) {
     case 'bandana':
@@ -187,8 +275,134 @@ export function dressActor(actor: EnemyActor, look: Look, base: number, team = f
     case 'visor':
       add(new THREE.SphereGeometry(1.08 * R, 16, 4, Math.PI / 2 - 1.15, 2.3, Math.PI * 0.34, Math.PI * 0.15), 0x3fd6ff)
       break
+    case 'shades':
+      for (const side of [-1, 1]) add(new THREE.SphereGeometry(0.32 * R, 10, 8), DARK, [side * 0.4, 0.26, 0.9]).scale.set(1, 0.8, 0.35)
+      add(new THREE.BoxGeometry(0.34 * R, 0.07 * R, 0.07 * R), DARK, [0, 0.3, 1.0])
+      for (const side of [-1, 1]) add(new THREE.BoxGeometry(0.06 * R, 0.06 * R, 1.0 * R), DARK, [side * 0.9, 0.3, 0.42], [0, side * 0.3, 0])
+      break
+    case 'skull':
+      add(new THREE.SphereGeometry(1.06 * R, 16, 12, Math.PI / 2 - 1.2, 2.4, Math.PI * 0.12, Math.PI * 0.72), PALE)
+      for (const side of [-1, 1]) add(new THREE.SphereGeometry(0.27 * R, 10, 8), DARK, [side * 0.38, 0.26, 0.92]).scale.set(1, 1.1, 0.4)
+      add(new THREE.ConeGeometry(0.12 * R, 0.24 * R, 3), DARK, [0, -0.06, 1.05])
+      for (let i = -2; i <= 2; i++) add(new THREE.BoxGeometry(0.035 * R, 0.3 * R, 0.04 * R), DARK, [i * 0.15, -0.5, 0.9 - Math.abs(i) * 0.035], [0.25, 0, 0])
+      add(new THREE.BoxGeometry(0.76 * R, 0.035 * R, 0.04 * R), DARK, [0, -0.5, 0.9], [0.25, 0, 0])
+      break
+    case 'gas-mask':
+      add(new THREE.SphereGeometry(1.08 * R, 16, 10, Math.PI / 2 - 1.05, 2.1, Math.PI * 0.26, Math.PI * 0.56), 0x2e3328)
+      for (const side of [-1, 1]) {
+        add(new THREE.CylinderGeometry(0.26 * R, 0.26 * R, 0.1 * R, 14), 0x9fd8ef, [side * 0.4, 0.26, 0.98], [Math.PI / 2 - 0.25, 0, side * 0.35])
+        add(new THREE.CylinderGeometry(0.3 * R, 0.3 * R, 0.34 * R, 14), 0x4f5c33, [side * 0.52, -0.52, 0.92], [Math.PI / 2 - 0.3, 0, -side * 0.5])
+      }
+      add(new THREE.CylinderGeometry(0.16 * R, 0.2 * R, 0.26 * R, 12), DARK, [0, -0.3, 1.12], [Math.PI / 2, 0, 0])
+      break
+    case 'clown-nose':
+      add(new THREE.SphereGeometry(0.22 * R, 12, 10), 0xe0222e, [0, 0, 1.06])
+      break
+    case 'eye-patch':
+      add(new THREE.SphereGeometry(0.3 * R, 10, 8), DARK, [0.4, 0.26, 0.92]).scale.set(1, 1, 0.3)
+      add(new THREE.TorusGeometry(1.03 * R, 0.035 * R, 5, 24), DARK, [0, 0.3, 0], [Math.PI / 2 - 0.12, 0.38, 0])
+      break
+    case 'beard':
+      add(new THREE.SphereGeometry(1.08 * R, 16, 8, Math.PI / 2 - 1.25, 2.5, Math.PI * 0.6, Math.PI * 0.4), 0x5a3a22)
+      add(new THREE.ConeGeometry(0.42 * R, 0.7 * R, 8), 0x5a3a22, [0, -1.0, 0.6], [Math.PI - 0.35, 0, 0])
+      break
+    case 'goggles':
+      for (const side of [-1, 1]) {
+        add(new THREE.CylinderGeometry(0.33 * R, 0.33 * R, 0.24 * R, 14), 0x7a4f2e, [side * 0.4, 0.28, 0.92], [Math.PI / 2, 0, 0])
+        add(new THREE.CylinderGeometry(0.25 * R, 0.25 * R, 0.26 * R, 14), 0x9fd8ef, [side * 0.4, 0.28, 0.93], [Math.PI / 2, 0, 0])
+      }
+      add(new THREE.TorusGeometry(1.04 * R, 0.07 * R, 5, 24), DARK, [0, 0.28, 0], [Math.PI / 2, 0, 0])
+      break
   }
   head.add(wear)
+}
+
+/** What is carried on the back: built in the chest's own space (x to its right, y up, z out of the front), in metres. */
+function wearBack(actor: EnemyActor, chest: THREE.Bone, id: string | undefined, accent: number) {
+  const frame = frameOf(actor, chest, 0.5)
+  if (!frame || !id) return
+  const back = new THREE.Group()
+  back.name = 'Character back'
+  back.userData.noCollision = true
+  back.applyMatrix4(new THREE.Matrix4().makeBasis(frame.right, frame.up, frame.forward).setPosition(frame.centre))
+  const D = frame.back
+  const add = (geometry: THREE.BufferGeometry, colour: number, at: [number, number, number] = [0, 0, 0], turn: [number, number, number] = [0, 0, 0], parent: THREE.Object3D = back) => {
+    const part = new THREE.Mesh(geometry, flat(colour))
+    part.position.set(...at)
+    part.rotation.set(...turn)
+    part.userData.noCollision = true
+    part.frustumCulled = false
+    parent.add(part)
+    return part
+  }
+  /** A flat outline, standing in the plane of the back. */
+  const sheet = (points: [number, number][]) => new THREE.ShapeGeometry(new THREE.Shape(points.map(([x, y]) => new THREE.Vector2(x, y))))
+  switch (id) {
+    case 'backpack':
+      add(new THREE.BoxGeometry(0.27, 0.32, 0.13), accent, [0, 0, -D - 0.06])
+      add(new THREE.BoxGeometry(0.2, 0.13, 0.05), DARK, [0, -0.06, -D - 0.145])
+      add(new THREE.BoxGeometry(0.28, 0.06, 0.14), DARK, [0, 0.15, -D - 0.06])
+      for (const side of [-1, 1]) add(new THREE.BoxGeometry(0.04, 0.3, 0.02), DARK, [side * 0.1, 0.02, D + 0.004])
+      break
+    case 'cape': {
+      const cape = add(sheet([[-0.17, 0], [0.17, 0], [0.3, -0.86], [0.16, -0.8], [0, -0.88], [-0.16, -0.8], [-0.3, -0.86]]), accent, [0, 0.12, -D - 0.02], [0.16, 0, 0])
+      cape.name = 'Cape'
+      add(new THREE.BoxGeometry(0.36, 0.05, 0.05), accent, [0, 0.12, -D + 0.01])
+      add(new THREE.SphereGeometry(0.03, 8, 6), GOLD, [0, 0.11, D + 0.01])
+      break
+    }
+    case 'wings': case 'bat-wings': {
+      const bat = id === 'bat-wings'
+      const outline: [number, number][] = bat
+        ? [[0, 0.02], [0.2, 0.36], [0.62, 0.42], [0.54, 0.2], [0.44, 0.06], [0.4, -0.1], [0.28, -0.02], [0.22, -0.2], [0.12, -0.06], [0.04, -0.2]]
+        : [[0, 0.02], [0.16, 0.34], [0.5, 0.44], [0.62, 0.3], [0.56, 0.02], [0.44, -0.2], [0.3, -0.34], [0.16, -0.4], [0.06, -0.22]]
+      for (const side of [-1, 1]) {
+        const wing = add(sheet(outline), bat ? 0x5a0d16 : PALE, [side * 0.03, 0.04, -D - 0.02], [0, side * (Math.PI / 2 - 1.1) + (side < 0 ? Math.PI : 0), 0])
+        wing.name = side < 0 ? 'Wing L' : 'Wing R'
+      }
+      break
+    }
+    case 'katana': {
+      const holder = new THREE.Group()
+      holder.position.set(0, 0.02, -D - 0.035); holder.rotation.z = 0.7
+      back.add(holder)
+      add(new THREE.BoxGeometry(0.035, 0.74, 0.02), DARK, [0, -0.06, 0], [0, 0, 0], holder)
+      add(new THREE.BoxGeometry(0.09, 0.02, 0.05), GOLD, [0, 0.32, 0], [0, 0, 0], holder)
+      add(new THREE.CylinderGeometry(0.016, 0.016, 0.22, 8), accent, [0, 0.44, 0], [0, 0, 0], holder)
+      break
+    }
+    case 'guitar': {
+      const holder = new THREE.Group()
+      holder.position.set(0, -0.02, -D - 0.045); holder.rotation.z = -0.6
+      back.add(holder)
+      add(new THREE.CylinderGeometry(0.15, 0.15, 0.06, 18), accent, [0, -0.2, 0], [Math.PI / 2, 0, 0], holder)
+      add(new THREE.CylinderGeometry(0.11, 0.11, 0.06, 16), accent, [0, -0.02, 0], [Math.PI / 2, 0, 0], holder)
+      add(new THREE.CylinderGeometry(0.04, 0.04, 0.062, 12), DARK, [0, -0.1, 0], [Math.PI / 2, 0, 0], holder)
+      add(new THREE.BoxGeometry(0.045, 0.5, 0.03), 0x7a4f2e, [0, 0.3, 0], [0, 0, 0], holder)
+      add(new THREE.BoxGeometry(0.07, 0.12, 0.03), DARK, [0, 0.6, 0], [0, 0, 0], holder)
+      break
+    }
+    case 'jetpack':
+      for (const side of [-1, 1]) {
+        add(new THREE.CylinderGeometry(0.065, 0.065, 0.32, 12), 0x8a8f98, [side * 0.085, 0, -D - 0.07])
+        add(new THREE.SphereGeometry(0.065, 12, 6, 0, Math.PI * 2, 0, Math.PI / 2), 0xc8323f, [side * 0.085, 0.16, -D - 0.07])
+        add(new THREE.ConeGeometry(0.075, 0.1, 12, 1, true), DARK, [side * 0.085, -0.2, -D - 0.07])
+        add(new THREE.ConeGeometry(0.045, 0.2, 8), 0xff9a1e, [side * 0.085, -0.33, -D - 0.07], [Math.PI, 0, 0]).name = 'Jet flame'
+      }
+      add(new THREE.BoxGeometry(0.2, 0.2, 0.05), DARK, [0, 0, -D - 0.025])
+      break
+    case 'shield':
+      add(new THREE.CylinderGeometry(0.24, 0.24, 0.035, 24), 0x8a8f98, [0, 0, -D - 0.04], [Math.PI / 2, 0, 0])
+      add(new THREE.CylinderGeometry(0.19, 0.19, 0.04, 24), accent, [0, 0, -D - 0.045], [Math.PI / 2, 0, 0])
+      add(new THREE.SphereGeometry(0.06, 12, 6, 0, Math.PI * 2, 0, Math.PI / 2), GOLD, [0, 0, -D - 0.06], [-Math.PI / 2, 0, 0])
+      break
+    case 'balloon':
+      add(new THREE.CylinderGeometry(0.004, 0.004, 0.7, 4), DARK, [0.16, 0.42, -D - 0.02], [0, 0, -0.12])
+      add(new THREE.SphereGeometry(0.17, 16, 12), accent, [0.2, 0.92, -D - 0.02]).scale.set(1, 1.18, 1)
+      add(new THREE.ConeGeometry(0.03, 0.04, 6), accent, [0.2, 0.71, -D - 0.02])
+      break
+  }
+  chest.add(back)
 }
 
 // ---- The Character page ------------------------------------------------------------------------------------
@@ -210,18 +424,50 @@ function doll(look: Look) {
     horns: `<path d="M72 44q-14-10-8-30q8 14 20 20z" fill="#c8323f"/><path d="M128 44q14-10 8-30q-8 14-20 20z" fill="#c8323f"/>`,
     halo: `<ellipse cx="100" cy="16" rx="30" ry="8" fill="none" stroke="#e6b422" stroke-width="6"/>`,
     mohawk: `<path d="M88 44l4-34 6 20 4-26 6 26 6-18 2 32z" fill="${accent}"/>`,
+    bucket: `<path d="M70 52l6-28h48l6 28z" fill="${accent}"/><path d="M52 62q48-22 96 0l-8 6q-40-16-80 0z" fill="${accent}"/><rect x="72" y="44" width="56" height="6" fill="#f2efe6"/>`,
+    cowboy: `<path d="M40 54q60 22 120 0q-8-10-26-8l-6-30q-28-12-56 0l-6 30q-18-2-26 8z" fill="#7a4f2e"/><rect x="72" y="40" width="56" height="7" fill="#1c1c1c"/>`,
+    wizard: `<path d="M100-8l30 58H70z" fill="#3a2a7a"/><ellipse cx="100" cy="52" rx="56" ry="9" fill="#3a2a7a"/><rect x="72" y="42" width="56" height="7" fill="#e6b422"/><path d="M104 14l2 6 6 2-6 2-2 6-2-6-6-2 6-2z" fill="#e6b422"/>`,
+    party: `<path d="M100-2l22 46H78z" fill="${accent}"/><path d="M90 20h20M84 32h32" stroke="#f2efe6" stroke-width="4"/><circle cx="100" cy="-4" r="7" fill="#f2efe6"/>`,
+    'cat-ears': `<path d="M68 52l4-30 24 16zM132 52l-4-30-24 16z" fill="#1c1c1c"/><path d="M75 44l2-14 11 8zM125 44l-2-14-11 8z" fill="#e06aa8"/>`,
+    'bunny-ears': `<rect x="74" y="-8" width="18" height="56" rx="9" fill="#f2efe6" transform="rotate(-8 83 40)"/><rect x="108" y="-8" width="18" height="56" rx="9" fill="#f2efe6" transform="rotate(8 117 40)"/><rect x="79" y="0" width="8" height="40" rx="4" fill="#e06aa8" transform="rotate(-8 83 40)"/><rect x="113" y="0" width="8" height="40" rx="4" fill="#e06aa8" transform="rotate(8 117 40)"/>`,
+    antenna: `<path d="M86 40l-10-30M114 40l10-30" stroke="#1c1c1c" stroke-width="3"/><circle cx="75" cy="8" r="7" fill="#3dff8a"/><circle cx="125" cy="8" r="7" fill="#3dff8a"/>`,
+    afro: `<path d="M52 74a48 52 0 0 1 96 0q4-10-2-22q4-14-10-22q-4-14-20-14q-16-10-32 0q-16 0-20 14q-14 8-10 22q-6 12-2 22z" fill="#1c1c1c"/>`,
+    flame: `<path d="M70 50q-6-22 10-34q0 14 8 16q-2-24 14-38q-2 20 10 30q4-10 2-18q18 16 16 44z" fill="#e0321e"/><path d="M84 50q-2-14 8-22q2 10 8 10q0-12 6-18q6 14 10 30z" fill="#ffd23a"/>`,
+    'hard-hat': `<path d="M60 62a40 40 0 0 1 80 0z" fill="#e8c12a"/><rect x="54" y="58" width="100" height="8" rx="4" fill="#e8c12a"/><rect x="95" y="20" width="10" height="40" rx="4" fill="#c9a21e"/>`,
   } as Record<string, string>)[HATS[look.hat]?.id ?? ''] ?? ''
   const face = ({
     bandana: `<path d="M65 80h70a36 36 0 0 1-70 0z" fill="${accent}"/>`,
     mask: `<ellipse cx="100" cy="76" rx="26" ry="30" fill="#f2efe6"/><circle cx="89" cy="68" r="5" fill="#1c1c1c"/><circle cx="111" cy="68" r="5" fill="#1c1c1c"/>`,
     visor: `<rect x="66" y="60" width="68" height="14" rx="7" fill="#3fd6ff"/>`,
+    shades: `<rect x="74" y="60" width="24" height="15" rx="6" fill="#1c1c1c"/><rect x="102" y="60" width="24" height="15" rx="6" fill="#1c1c1c"/><path d="M98 65h4M66 64h8M126 64h8" stroke="#1c1c1c" stroke-width="3"/>`,
+    skull: `<path d="M68 70a32 32 0 0 1 64 0v14q-6 22-32 22t-32-22z" fill="#f2efe6"/><ellipse cx="88" cy="68" rx="8" ry="9" fill="#1c1c1c"/><ellipse cx="112" cy="68" rx="8" ry="9" fill="#1c1c1c"/><path d="M100 78l-4 8h8z" fill="#1c1c1c"/><path d="M84 94h32M88 90v9M94 90v9M100 90v9M106 90v9M112 90v9" stroke="#1c1c1c" stroke-width="2"/>`,
+    'gas-mask': `<path d="M68 62q32-10 64 0v22q-10 22-32 22t-32-22z" fill="#2e3328"/><circle cx="87" cy="70" r="9" fill="#9fd8ef"/><circle cx="113" cy="70" r="9" fill="#9fd8ef"/><circle cx="78" cy="98" r="10" fill="#4f5c33"/><circle cx="122" cy="98" r="10" fill="#4f5c33"/><rect x="93" y="84" width="14" height="14" rx="4" fill="#1c1c1c"/>`,
+    'clown-nose': `<circle cx="100" cy="80" r="8" fill="#e0222e"/>`,
+    'eye-patch': `<path d="M64 58l72 12" stroke="#1c1c1c" stroke-width="3"/><ellipse cx="111" cy="68" rx="10" ry="9" fill="#1c1c1c"/>`,
+    beard: `<path d="M68 80q32 12 64 0q0 22-20 30l-12 14-12-14q-20-8-20-30z" fill="#5a3a22"/>`,
+    goggles: `<rect x="62" y="62" width="76" height="8" fill="#1c1c1c"/><circle cx="87" cy="66" r="12" fill="#7a4f2e"/><circle cx="113" cy="66" r="12" fill="#7a4f2e"/><circle cx="87" cy="66" r="8" fill="#9fd8ef"/><circle cx="113" cy="66" r="8" fill="#9fd8ef"/>`,
   } as Record<string, string>)[FACES[look.face]?.id ?? ''] ?? ''
-  const eyes = look.face === 2 || look.face === 3 ? '' : '<circle cx="89" cy="68" r="4" fill="#fff"/><circle cx="111" cy="68" r="4" fill="#fff"/>'
-  return `<svg viewBox="0 -10 200 330" role="img" aria-label="Your character">
+  const covered = ['mask', 'visor', 'shades', 'skull', 'gas-mask', 'goggles']
+  const eyes = covered.includes(FACES[look.face]?.id ?? '') ? '' : FACES[look.face]?.id === 'eye-patch' ? '<circle cx="89" cy="68" r="4" fill="#fff"/>' : '<circle cx="89" cy="68" r="4" fill="#fff"/><circle cx="111" cy="68" r="4" fill="#fff"/>'
+  const shoes = hex(SHOES[look.shoes]?.colour ?? BODIES[look.body]?.colour ?? AUTO), gloves = hex(GLOVES_WORN[look.gloves]?.colour ?? BODIES[look.body]?.colour ?? AUTO)
+  // What is on the back shows round the edges of the body, drawn first so the body is in front of it.
+  const back = ({
+    backpack: `<rect x="56" y="108" width="88" height="96" rx="14" fill="${accent}"/><rect x="56" y="104" width="88" height="14" rx="6" fill="#1c1c1c"/>`,
+    cape: `<path d="M64 112h72l34 176-24-10-22 14-24-12-24 12-22-14-24 10z" fill="${accent}"/>`,
+    wings: `<path d="M70 130q-50-52-66-20q-6 30 14 56q20 24 52 22zM130 130q50-52 66-20q6 30-14 56q-20 24-52 22z" fill="#f2efe6" stroke="#bdb8aa" stroke-width="2"/>`,
+    'bat-wings': `<path d="M70 132q-40-50-68-30q14 8 12 26q12-6 16 12q10-8 16 10q10-6 24 6zM130 132q40-50 68-30q-14 8-12 26q-12-6-16 12q-10-8-16 10q-10-6-24 6z" fill="#5a0d16"/>`,
+    katana: `<path d="M46 218L150 96" stroke="#1c1c1c" stroke-width="8" stroke-linecap="round"/><path d="M150 96l14-18" stroke="${accent}" stroke-width="7" stroke-linecap="round"/><path d="M142 92l14 12" stroke="#e6b422" stroke-width="5"/>`,
+    guitar: `<path d="M134 196L60 92" stroke="#7a4f2e" stroke-width="9"/><circle cx="140" cy="204" r="26" fill="${accent}"/><circle cx="124" cy="182" r="18" fill="${accent}"/><rect x="48" y="76" width="18" height="24" rx="4" fill="#1c1c1c" transform="rotate(-35 57 88)"/>`,
+    jetpack: `<rect x="48" y="112" width="24" height="84" rx="12" fill="#8a8f98"/><rect x="128" y="112" width="24" height="84" rx="12" fill="#8a8f98"/><path d="M48 124a12 12 0 0 1 24 0zM128 124a12 12 0 0 1 24 0z" fill="#c8323f"/><path d="M52 196l8 30 8-30zM132 196l8 30 8-30z" fill="#ff9a1e"/>`,
+    shield: `<circle cx="100" cy="158" r="62" fill="#8a8f98"/><circle cx="100" cy="158" r="50" fill="${accent}"/>`,
+    balloon: `<path d="M150 150q10-40 4-74" fill="none" stroke="#1c1c1c" stroke-width="2"/><ellipse cx="156" cy="44" rx="24" ry="30" fill="${accent}"/><path d="M152 74h8l-4 8z" fill="${accent}"/>`,
+  } as Record<string, string>)[BACKS[look.back]?.id ?? ''] ?? ''
+  return `<svg viewBox="0 -10 200 330" role="img" aria-label="Your character">${back}
     <rect x="76" y="196" width="20" height="104" rx="10" fill="${legs}"/><rect x="104" y="196" width="20" height="104" rx="10" fill="${legs}"/>
-    <rect x="70" y="292" width="30" height="14" rx="7" fill="${body}"/><rect x="100" y="292" width="30" height="14" rx="7" fill="${body}"/>
+    <rect x="70" y="288" width="30" height="18" rx="7" fill="${shoes}"/><rect x="100" y="288" width="30" height="18" rx="7" fill="${shoes}"/>
     <rect x="42" y="120" width="18" height="52" rx="9" fill="${top}"/><rect x="140" y="120" width="18" height="52" rx="9" fill="${top}"/>
     <rect x="42" y="162" width="18" height="48" rx="9" fill="${body}"/><rect x="140" y="162" width="18" height="48" rx="9" fill="${body}"/>
+    <rect x="40" y="194" width="22" height="20" rx="9" fill="${gloves}"/><rect x="138" y="194" width="22" height="20" rx="9" fill="${gloves}"/>
     <rect x="62" y="112" width="76" height="100" rx="20" fill="${top}"/>
     <rect x="72" y="196" width="56" height="26" rx="10" fill="${legs}"/>
     <rect x="92" y="100" width="16" height="18" fill="${body}"/><circle cx="100" cy="72" r="36" fill="${body}"/>${eyes}${face}${hat}
@@ -238,7 +484,8 @@ function build(body: HTMLElement) {
       <div class="char-doll">${doll(look)}<p>Press H in a game to see yourself. In a team game your body and top are your team's colour.</p></div>
       <div class="char-choices">
         ${group('Body', 'body', BODIES, true)}${group('Top', 'top', TOPS, true)}${group('Trousers', 'legs', LEGS, true)}
-        ${group('On your head', 'hat', HATS, false)}${group('On your face', 'face', FACES, false)}
+        ${group('Shoes', 'shoes', SHOES, true)}${group('Gloves', 'gloves', GLOVES_WORN, true)}
+        ${group('On your head', 'hat', HATS, false)}${group('On your face', 'face', FACES, false)}${group('On your back', 'back', BACKS, false)}
       </div></div>`
   }
   body.addEventListener('click', event => {

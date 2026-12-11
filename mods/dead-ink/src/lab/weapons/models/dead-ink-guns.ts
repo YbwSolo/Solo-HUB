@@ -226,8 +226,11 @@ export function buildPdw(): Gun {
     g.add(box(0.012, 0.006, 0.018, [0, 0.02, 0.108], metal))
 
     // The long straight magazine, well ahead of the grip, withdrawn down on a reload: ribs, witness holes, a base plate.
+    // Solo Hub: the receiver was lifted (`lift`) and the magazine and its well were left where they were, so the
+    // well hung under the gun and the magazine hung under the well, 35 mm of air between them. Both go up with it:
+    // the well into the receiver, the magazine into the well.
     const magazine = new THREE.Group()
-    magazine.position.set(0, -0.045, 0.125)
+    magazine.position.set(0, 0.02, 0.125)
     magazine.add(box(0.026, 0.19, 0.034, [0, -0.07, 0], metal))
     magazine.add(box(0.032, 0.01, 0.04, [0, -0.168, 0], dark))
     magazine.add(box(0.034, 0.003, 0.042, [0, -0.175, 0], metal))
@@ -236,7 +239,7 @@ export function buildPdw(): Gun {
     parts.magazine = magazine
     magazine.userData.grip = new THREE.Vector3(0, -0.15, 0)
     g.add(magazine)
-    g.add(box(0.036, 0.03, 0.05, [0, 0.03, 0.125], dark))
+    g.add(box(0.036, 0.03, 0.05, [0, 0.03 + lift, 0.125], dark))
   }, 'pdw')
 }
 
