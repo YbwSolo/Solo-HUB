@@ -13,12 +13,11 @@ export type PickerHost = {
 }
 
 const PLAYERS: Record<GameMode, string> = {
-  zombies: '1 to 4 players, together', story: '1 to 4 players, together', ffa: '2 to 4 players', tdm: '2 to 4 players, two teams', duel: '2 players',
+  zombies: '1 to 4 players, together', ffa: '2 to 4 players', tdm: '2 to 4 players, two teams', duel: '2 players',
   duel2: '4 players, two teams', gun: '2 to 4 players', snipe: '2 to 4 players',
 }
 /** One small drawing per game, in the game's own pen: black lines on paper, 48 by 48. */
 const ICONS: Record<GameMode, string> = {
-  story: '<path d="M9 41l5-5M12 33l4 4M15 34L36 9c3-1 5 0 5 0s1 2 0 5L18 37z"/><path d="M22 30l14-17"/>',
   zombies: '<path d="M14 44V27l-4-9 3-2 5 8V9l4-1 1 13 2-15 4 0 0 15 3-12 4 1-2 15 4-6 3 2-6 13v10z"/>',
   ffa: '<circle cx="24" cy="24" r="13"/><path d="M24 5v10M24 33v10M5 24h10M33 24h10"/><circle cx="24" cy="24" r="2" fill="currentColor"/>',
   tdm: '<path d="M10 44V8M10 9h13l-3 6 3 6H10M38 44V8M38 9H27l3 6-3 6h11"/>',
@@ -100,8 +99,7 @@ export class GamePicker {
   /** Show what is set, on the button and on the cards, and lock the cards for a guest. */
   sync() {
     const mode = this.host.mode(), mine = this.host.canPick()
-    const together = mode === 'zombies' || mode === 'story'
-    const arena: Arena = together ? 'compound' : this.host.arena()
+    const arena: Arena = mode === 'zombies' ? 'compound' : this.host.arena()
     const map = MAPS.find(m => m.id === arena) ?? MAPS[0]
     this.button.replaceChildren(
       Object.assign(document.createElement('small'), { textContent: mine ? 'Game' : 'Game (the host picks)' }),
@@ -112,11 +110,10 @@ export class GamePicker {
     for (const [id, card] of this.maps) {
       const entry = MAPS.find(m => m.id === id)!
       card.classList.toggle('picked', id === arena)
-      card.disabled = !mine || (together && !entry.zombies)
+      card.disabled = !mine || (mode === 'zombies' && !entry.zombies)
       card.setAttribute('aria-pressed', String(id === arena))
     }
     this.note.textContent = !mine ? 'The host picks the game and the map. You will follow them in.'
-      : mode === 'story' ? `Get Back starts in Dead End, the estate east of ${MAP_NAME}. Name your crew and write your callouts on the Crew page.`
       : mode === 'zombies' ? `Zombies is played on ${MAP_NAME} for now. Paper Street is for the player-against-player games.` : ''
   }
 }

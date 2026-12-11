@@ -31,7 +31,7 @@ export const EARNED_CAMOS = ['toxic', 'storm', 'holo', 'plasma', 'redeemed'] as 
 /** Challenge camos, Tier 1 to Tier 4 of each gun's challenges, then Diamond for mastering every gun. */
 export const CHALLENGE_CAMOS = ['crosshatch', 'blueprint', 'red-ink', 'black-gold', 'diamond'] as const
 export const CAMOS = [...CASE_CAMOS, ...CHALLENGE_CAMOS, ...EARNED_CAMOS] as const
-export const KNIVES = ['combat', 'bayonet', 'cleaver', 'karambit', 'butterfly', 'heartline', 'reaper', 'machete', 'hunter', 'knuckle'] as const
+export const KNIVES = ['combat', 'bayonet', 'cleaver', 'karambit', 'butterfly', 'heartline'] as const
 /** Gloves, drawn on both first-person hands. */
 export const GLOVES = ['work', 'tactical', 'rubber', 'wraps', 'origami', 'boxing', 'bones', 'brute', 'midas', 'heartstring'] as const
 export type WatchId = typeof WATCHES[number]
@@ -122,15 +122,10 @@ export const CATALOGUE: readonly CosmeticItem[] = [
   item('knife', 'karambit', 'Karambit', 'epic', 'Curved claw blade with a finger ring'),
   item('knife', 'butterfly', 'Butterfly', 'legendary', 'Two handles that flip open'),
   item('knife', 'heartline', 'Heartline', 'mythic', 'A karambit whose edge glows pink'),
-  // Solo Hub: the blades Get Back is fought with. Everyone has them from the start.
-  item('knife', 'reaper', 'Reaper', 'rare', 'A long hooked blade, saw-backed and cut through, on a cord-wrapped grip'),
-  item('knife', 'machete', 'Machete', 'uncommon', 'A broad chopping blade, heavy at the tip'),
-  item('knife', 'hunter', 'Hunter', 'common', 'A short drop-point blade on a moulded grip'),
-  item('knife', 'knuckle', 'Knuckle Bowie', 'epic', 'A clip-point blade with a spiked knuckle guard'),
 ]
 
 /** Owned from the first game, so the Armory is never empty and the knife always has a skin. */
-export const STARTING_ITEMS = ['knife:combat', 'knife:reaper', 'knife:machete', 'knife:hunter', 'knife:knuckle']
+export const STARTING_ITEMS = ['knife:combat']
 
 export const cosmeticById = (id: string) => CATALOGUE.find(entry => entry.id === id)
 export const isChallengeCamo = (id: string): id is ChallengeCamoId => (CHALLENGE_CAMOS as readonly string[]).includes(id)

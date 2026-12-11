@@ -360,8 +360,7 @@ test('A version 1 profile keeps its Ink, items and equipment, gains challenges a
   const profile = loadProfile()
   assert.equal(profile.version, 3, 'saved in the current format (3: the Career, records, the Shop and gloves)')
   assert.equal(profile.ink, 1234 + 250 + 750, 'the round 10 and round 20 challenges pay out on migration')
-  // Solo Hub: and the blades everyone starts with now (Get Back's) are added to what it had.
-  assert.deepEqual(profile.owned, ['knife:combat', 'knife:reaper', 'knife:machete', 'knife:hunter', 'knife:knuckle', 'watch:diver', 'camo:gold'])
+  assert.deepEqual(profile.owned, ['knife:combat', 'watch:diver', 'camo:gold'])
   assert.deepEqual([profile.games, profile.bestRound, profile.opened], [9, 22, 4])
   assert.equal(profile.equipped.watch, 'diver')
   assert.equal(profile.equipped.camos.lmg, 'gold', 'LMG and Magnum camos survive a reload')

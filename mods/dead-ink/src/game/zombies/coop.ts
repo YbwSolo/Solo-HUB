@@ -38,8 +38,6 @@ export type WorldState = {
   /** Each inkwell: awake, souls, bottle taken. */
   wells: [0 | 1, number, 0 | 1][]
   bottles: number
-  /** Get Back (story/story.ts): the chapter, the stage, the phase, how many are left here, the crew's name. */
-  story?: [number, number, number, number, string]
   /** Boarded windows (windows.ts): planks up at each, and each player's rebuild points this round, by number (it has a cap). */
   win?: number[]
   wp?: number[]
@@ -55,11 +53,9 @@ export type CoopMessage =
   | { t: 'award'; n: number; k?: number; h?: number; c?: 'boom' | 'wonder' | 'doll' | 'plank' }
   // The end-of-game awards for every player, worked out by the host (../shared/awards.ts).
   | { t: 'awards'; a: import('../shared/awards').PlayerAwards[] }
-  | { t: 'hit'; pt: [number, number, number]; dealt: number; id: string; head: 0 | 1; lethal: 0 | 1; /** Get Back: which kind it was (its place in GOON_KINDS), and whether this was a finisher. */ g?: number; fin?: 1 }
+  | { t: 'hit'; pt: [number, number, number]; dealt: number; id: string; head: 0 | 1; lethal: 0 | 1 }
   // `k`: a shove to add to their speed (the Brute's blows throw a player), m/s.
-  | { t: 'hurt'; n: number; s?: [number, number, number]; k?: [number, number, number]; /** Get Back: which of the other side struck (its place in the pool), and whether the blow breaks a guard. */ z?: number; hv?: 1 }
-  /** Get Back: a player's callout, for everyone to read. `by`: whose it is (the host fills it in when passing a guest's on). */
-  | { t: 'say'; x: string; by?: number }
+  | { t: 'hurt'; n: number; s?: [number, number, number]; k?: [number, number, number] }
   | { t: 'announce'; text: string; s: number; tone?: string }
   | { t: 'sting'; name: 'roundStart' | 'boxSpin' | 'song' }
   | { t: 'gate'; id: string }
@@ -88,7 +84,7 @@ export type CoopMessage =
   | { t: 'stats'; v: Record<string, number> }
   | { t: 'shot'; o: [number, number, number]; d: [number, number, number]; range: number; damage: number; weapon: WeaponName; scale: number; pierce: number; pellet?: number }
   | { t: 'door'; i: number; o: 0 | 1 }
-  | { t: 'knife'; o: [number, number, number]; f: [number, number, number]; range: number; damage: number; /** Get Back: a cut's half-angle in degrees, and how many it can go through. */ arc?: number; most?: number }
+  | { t: 'knife'; o: [number, number, number]; f: [number, number, number]; range: number; damage: number }
   | { t: 'blast'; p: [number, number, number]; r: number; dmg: number; k?: BlastKind }
   | { t: 'use'; what: 'gate'; id: string }
   | { t: 'use'; what: 'box'; guns: WeaponName[] }
@@ -101,9 +97,6 @@ export type CoopMessage =
   | { t: 'use'; what: 'pour' }
   | { t: 'use'; what: 'seal'; index: number }
   | { t: 'use'; what: 'portal' }
-  // Get Back: a guest parried the blow of, or finished, the one at this place in the pool.
-  | { t: 'use'; what: 'parry'; index: number }
-  | { t: 'use'; what: 'finish'; index: number; f: [number, number, number] }
   | { t: 'use'; what: 'window'; index: number }
   | { t: 'lure'; p: [number, number, number]; s: number }
   // either way (a guest reviving another guest goes through the host: `target`)

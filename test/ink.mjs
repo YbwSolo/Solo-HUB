@@ -46,7 +46,7 @@ try {
   check(/^Game Zombies StuckInHell Change$/i.test(chosen.button) && chosen.byStart === "walk-start" && !chosen.open, `by Start, one button says what is set (${chosen.button})`);
   await pick(".game-pick");
   chosen = await picker();
-  check(chosen.open && chosen.games === 8 && chosen.maps === 2 && chosen.picked === "zombies+compound" && chosen.cityOff, `it opens a screen with a card for each game and map; Zombies has The Compound only (${JSON.stringify(chosen)})`);
+  check(chosen.open && chosen.games === 7 && chosen.maps === 2 && chosen.picked === "zombies+compound" && chosen.cityOff, `it opens a screen with a card for each game and map; Zombies has The Compound only (${JSON.stringify(chosen)})`);
   await pick('.game-card[data-mode="tdm"]');
   await pick('.game-card[data-map="city"]');
   await ink.waitForTimeout(1500);

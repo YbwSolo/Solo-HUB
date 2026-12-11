@@ -1,0 +1,41 @@
+/* ThaStreetsOfLondon's main menu (our own): dark, one column, the title and a stack of bars. The pages behind the
+   bars (Character, Crew, Blades, Settings) keep the engine's paper card for now. */
+body.streets[data-dead-ink][data-mission="true"] #walk-pause.menu-host:has(.menu-card[data-page="home"]) { justify-content: flex-start; align-items: center; padding: 0 0 0 clamp(20px, 7vw, 120px);
+  background: linear-gradient(90deg, rgba(9, 9, 11, 0.97) 0%, rgba(9, 9, 11, 0.93) 34%, rgba(9, 9, 11, 0.62) 68%, rgba(9, 9, 11, 0.4) 100%); backdrop-filter: grayscale(1) contrast(1.1); }
+body.streets[data-dead-ink][data-mission="true"] .menu-card[data-page="home"] { width: min(470px, 90vw); max-height: none; padding: 0; background: none; border: 0; border-radius: 0; box-shadow: none; color: #f4f1ea; font-family: Poppins, system-ui, sans-serif; overflow: visible; }
+body.streets .menu-card[data-page="home"]::before, body.streets .menu-card[data-page="home"]::after { display: none !important; }
+body.streets .menu-card[data-page="home"] .menu-modes { display: block; }
+body.streets .menu-card[data-page="home"] .menu-mode.is-other, body.streets .menu-card[data-page="home"] .menu-mode-art, body.streets .menu-card[data-page="home"] .menu-mode-kind { display: none !important; }
+body.streets[data-dead-ink] .menu-card[data-page="home"] .menu-mode.is-current { padding: 0; border: 0; background: none; box-shadow: none; border-radius: 0; }
+body.streets .menu-card[data-page="home"] .menu-mode.is-current::before, body.streets .menu-card[data-page="home"] .menu-mode.is-current::after { display: none !important; }
+body.streets[data-dead-ink] .menu-card[data-page="home"] #mission-menu-title { margin: 0; padding: 0; background: none; transform: none; color: #f4f1ea; font: 800 clamp(40px, 5.4vw, 74px)/0.9 Poppins, system-ui, sans-serif; letter-spacing: -0.02em; text-transform: uppercase; text-shadow: none; white-space: normal; max-width: none; overflow: visible; }
+body.streets .menu-card[data-page="home"] #mission-menu-title::before, body.streets .menu-card[data-page="home"] #mission-menu-title::after { display: none !important; }
+body.streets .menu-card[data-page="home"] #mission-menu-title i { display: block; font-style: normal; font-size: 0.34em; letter-spacing: 0.42em; color: #ffb000; margin-bottom: 0.5em; }
+body.streets .menu-card[data-page="home"] #mission-menu-title b { display: block; font-weight: 800; }
+body.streets .menu-card[data-page="home"] #mission-menu-title b + b { color: transparent; -webkit-text-stroke: 1.5px #f4f1ea; }
+body.streets[data-dead-ink] .menu-card[data-page="home"] #mission-premise { margin: 18px 0 0; color: #a9a69e; font-size: 15px; font-weight: 400; max-width: 34ch; }
+body.streets .menu-card[data-page="home"] .menu-home-extra { margin: 22px 0 0; padding: 14px 0; border-top: 1px solid rgba(244, 241, 234, 0.16); border-bottom: 1px solid rgba(244, 241, 234, 0.16); display: grid; grid-template-columns: 1fr 1fr; gap: 12px 18px; background: none; }
+body.streets .menu-card[data-page="home"] .menu-home-extra div { display: grid; gap: 2px; }
+body.streets .menu-card[data-page="home"] .menu-home-extra span { font-size: 10px; font-weight: 600; letter-spacing: 0.22em; text-transform: uppercase; color: #7d7a73; }
+body.streets .menu-card[data-page="home"] .menu-home-extra strong { font-size: 14px; font-weight: 600; color: #f4f1ea; }
+body.streets .menu-card[data-page="home"] .mission-actions { margin: 22px 0 0; display: grid; gap: 6px; }
+body.streets[data-dead-ink] .menu-card[data-page="home"] .mission-actions button, body.streets[data-dead-ink] .menu-card[data-page="home"] .mission-menu-links button {
+  width: 100%; margin: 0; padding: 13px 18px; text-align: left; border: 0; border-left: 3px solid transparent; border-radius: 0; box-shadow: none; background: rgba(244, 241, 234, 0.07); color: #f4f1ea;
+  font: 600 14px/1.2 Poppins, system-ui, sans-serif; letter-spacing: 0.14em; text-transform: uppercase; cursor: pointer; transform: none; transition: background 0.12s, transform 0.12s, border-color 0.12s; }
+body.streets[data-dead-ink] .menu-card[data-page="home"] .mission-actions button::before, body.streets[data-dead-ink] .menu-card[data-page="home"] .mission-actions button::after { display: none !important; }
+body.streets[data-dead-ink] .menu-card[data-page="home"] .mission-actions button:hover, body.streets[data-dead-ink] .menu-card[data-page="home"] .mission-menu-links button:hover,
+body.streets[data-dead-ink] .menu-card[data-page="home"] .mission-actions button:focus-visible, body.streets[data-dead-ink] .menu-card[data-page="home"] .mission-menu-links button:focus-visible { background: rgba(244, 241, 234, 0.16); border-left-color: #ffb000; transform: translateX(6px); outline: none; }
+body.streets[data-dead-ink] .menu-card[data-page="home"] #walk-start, body.streets[data-dead-ink] .menu-card[data-page="home"] #mission-retry { padding: 17px 18px; background: #ffb000; color: #0b0b0c; font-weight: 800; font-size: 17px; letter-spacing: 0.18em; }
+body.streets[data-dead-ink] .menu-card[data-page="home"] #walk-start:hover, body.streets[data-dead-ink] .menu-card[data-page="home"] #walk-start:focus-visible { background: #ffc233; border-left-color: #0b0b0c; }
+body.streets[data-dead-ink] .menu-card[data-page="home"] .mission-menu-links { margin: 6px 0 0; padding: 0; border: 0; display: grid; gap: 6px; }
+body.streets .menu-card[data-page="home"] [hidden] { display: none !important; }
+body.streets .streets-foot { position: fixed; left: clamp(20px, 7vw, 120px); bottom: 22px; z-index: 2147483000; font: 500 11px Poppins, system-ui, sans-serif; letter-spacing: 0.2em; text-transform: uppercase; color: #6f6c66; pointer-events: none; }
+body.streets[data-dead-ink][data-mission="true"] #walk-pause.menu-host:has(.menu-card[data-page="home"]) { overflow: hidden auto; }
+body.streets[data-dead-ink][data-mission="true"] .menu-card[data-page="home"] { width: min(520px, 90vw) !important; height: auto !important; min-height: 0 !important; max-height: none !important; overflow: visible !important; margin: auto 0; }
+body.streets .menu-card[data-page="home"] section[data-menu-page="home"] { overflow: visible !important; height: auto !important; padding: 0 !important; }
+body.streets .menu-card[data-page="home"] #mission-menu-title b { white-space: nowrap; }
+body.streets[data-dead-ink] .menu-card[data-page="home"] #mission-menu-title { font-size: clamp(38px, 4.9vw, 68px); }
+body.streets[data-dead-ink] .menu-card[data-page="home"] .mission-menu-links { display: grid !important; grid-template-columns: 1fr !important; }
+body.streets[data-dead-ink] .menu-card[data-page="home"] .mission-actions button, body.streets[data-dead-ink] .menu-card[data-page="home"] .mission-menu-links button { width: 100% !important; box-sizing: border-box; justify-self: stretch; box-shadow: none !important; border-radius: 0 !important; border-top: 0 !important; border-right: 0 !important; border-bottom: 0 !important; }
+body.streets .menu-card[data-page="home"] .mission-start-slot { display: grid; }
+body.streets[data-dead-ink][data-mission="true"] #walk-pause.menu-host:has(.menu-card[data-page="home"]) { scrollbar-width: none; }

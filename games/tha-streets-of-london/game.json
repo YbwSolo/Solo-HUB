@@ -1,0 +1,19 @@
+{
+  "name": "ThaStreetsOfLondon",
+  "description": "Your crew, your estate, and the people who took what was yours. A blade-and-fists campaign through London for up to 4.",
+  "minPlayers": 1,
+  "maxPlayers": 4,
+  "controls": "WASD, mouse: click to strike (hold to lunge), right mouse to guard, F to finish, 1 fists, 2 blade, C crouch, H third person",
+  "thumb": "thumb.jpg",
+  "window": true,
+  "entry": "index.html?mode=zombies",
+  "invite": {
+    "param": "join"
+  },
+  "coop": "relay",
+  "credit": "Built on Dead Ink's engine by Ehsan Sarshar, MIT licence",
+  "order": 40,
+  "version": "0.1.0",
+  "nameKey": "dead-ink-name",
+  "nameMax": 16
+}
