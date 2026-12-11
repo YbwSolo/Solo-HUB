@@ -17,3 +17,4 @@ by them on the Crew page and kept on their own computer.
   - Blades: Reaper, Machete, Hunter, Knuckle Bowie and the engine's own, picked on the Blades page.
   - Co-op for up to four through the hub's relay, as Dead Ink's: the host runs the fight; cuts, parries, finishers, callouts and what is in a friend's hands all cross.
   - Checks: `mods/streets/scripts/story-checks.ts`; `test/streets.mjs`, `test/streets-long.mjs`, `test/streets-coop.mjs`.
+- 0.2.0: its own look. It is night: a navy sky, tarmac, stock brick and slate (`render/ink.ts` `WASH`, `zombies/colour.ts`), lights on in some of the windows and a pool of orange under every street lamp (`zombies/city.ts`, drawn only: not solid, and not in the walking graph). Your arms in front of you are your character's: the sleeves of their top, their hands or their gloves.

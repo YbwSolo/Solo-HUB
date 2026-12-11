@@ -33,6 +33,8 @@ here so whoever picks the work up knows what was asked for and where it stands.
 - Chapter one (Dead End) with cutscenes, the Cinders, the boss Kettle; saved progress.
 - Crew page (name and callouts); four new blades.
 - Co-op through the host.
+- 0.2.0: night-time London palette, lit windows, lamp light, arms in your character's colours. (Rain, a moon,
+  shop signs lit, and darker interiors are still to do under "its own look".)
 
 ## Next, in this order
 

@@ -1,1 +1,0 @@
-import{a as e}from"./main-CAmh-q3I.js";export{e as PartnerAvatar};

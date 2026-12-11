@@ -29,7 +29,7 @@ import { DamageIndicator } from '../shared/damage-indicator'
 import { Hotbar } from '../shared/hotbar'
 import { seeded, weighted, type Random } from '../shared/random'
 import { colourWorld } from './colour'
-import { CHARACTER_PAGE, lookCode, myLook } from './cosmetics/character'
+import { BODIES, CHARACTER_PAGE, GLOVES_WORN, TOPS, lookCode, myLook, onLookChange } from './cosmetics/character'
 import './story/story.css'
 import './story/streets-menu.css'
 import { Story, storyProgress } from './story/story'
@@ -267,6 +267,7 @@ export class ZombiesRuntime {
   private guardFor = -1
   private calloutWait = 0
   private storyWatched = false
+  private stopArms: () => void = () => {}
   private modeSelect: HTMLSelectElement | null = null
   /** The map for player against player: the compound's starting yard, or Paper Street (city.ts). The host's choice. */
   arena: 'compound' | 'city' = savedArena()
@@ -546,6 +547,13 @@ export class ZombiesRuntime {
     this.epilogue = new Epilogue(scene, document.body)
     this.guide = new Guide(document.body)
     document.body.classList.add('streets')
+    // Your own arms in front of you are your character's: the sleeves of their top, their hands or their gloves.
+    const dressArms = () => {
+      const look = myLook(), body = BODIES[look.body]?.colour ?? PLAYER_COLORS[this.coop.id] ?? PLAYER_COLORS[0]
+      this.weapons.setArmColours(TOPS[look.top]?.colour ?? 0x2b2d33, GLOVES_WORN[look.gloves]?.colour ?? body)
+    }
+    this.stopArms = onLookChange(dressArms)
+    queueMicrotask(dressArms)
     this.story = new Story({
       runs: () => !this.isGuest,
       players: () => [...(this.down || this.state.phase !== 'active' ? [] : [{ id: this.coop.id, feet: this.player.body.position }]),
@@ -4527,7 +4535,7 @@ export class ZombiesRuntime {
     for (const skull of this.skulls) skull.object.removeFromParent()
     delete document.body.dataset.deadInkStorm
     delete document.body.dataset.deadInkOneHit
-    this.coop.close(); for (const id of [...this.mates.keys()]) this.dropMate(id); this.powerMarker.dispose(); this.syringe.dispose(); this.gameOverFlight.dispose(); this.epilogue.dispose(); this.story.dispose(); this.guide.dispose(); delete document.body.dataset.deadInkGuide; this.setHell(false); delete document.body.dataset.deadInkEpilogue; delete document.body.dataset.deadInkWon; delete document.body.dataset.deadInkOver
+    this.coop.close(); for (const id of [...this.mates.keys()]) this.dropMate(id); this.powerMarker.dispose(); this.syringe.dispose(); this.gameOverFlight.dispose(); this.epilogue.dispose(); this.story.dispose(); this.stopArms(); this.guide.dispose(); delete document.body.dataset.deadInkGuide; this.setHell(false); delete document.body.dataset.deadInkEpilogue; delete document.body.dataset.deadInkWon; delete document.body.dataset.deadInkOver
     for (const part of this.parts) part.dispose()
     for (const site of this.sites.values()) site.dispose()
     this.powerSwitch?.dispose()

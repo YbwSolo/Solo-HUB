@@ -57,6 +57,31 @@ function windows(g: Draft, from: number, to: number, z: number, side: number, fl
   }
 }
 
+/**
+ * ThaStreetsOfLondon: it is night, so some of those windows have a light on, and every lamp that still stands
+ * throws a pool of orange on the road. Drawn only: nothing here is solid, and the walking graph does not see it.
+ */
+const LIT = new THREE.MeshBasicMaterial({ color: 0xffc46a, toneMapped: false, side: THREE.DoubleSide })
+const LIT_COOL = new THREE.MeshBasicMaterial({ color: 0xbfd8ff, toneMapped: false, side: THREE.DoubleSide })
+const POOL = new THREE.MeshBasicMaterial({ color: 0xff9a2e, transparent: true, opacity: 0.15, depthWrite: false, toneMapped: false })
+const BULB = new THREE.MeshBasicMaterial({ color: 0xffd9a0, toneMapped: false })
+function unsolid<T extends THREE.Object3D>(object: T, name: string) { object.name = name; object.userData.noCollision = true; return object }
+/** The lit panes of a facade along x at `z` (as `windows` draws it), turned by `angle` about the block's own middle. */
+function litWindows(root: THREE.Group, cx: number, cz: number, angle: number, from: number, to: number, z: number, side: number, floors: number) {
+  const group = unsolid(new THREE.Group(), 'lit windows')
+  group.position.set(origin.x + cx, 0, origin.z + cz); group.rotation.y = angle
+  const pane = new THREE.PlaneGeometry(1.3, 1.7)
+  for (let floor = 0; floor < floors; floor++) for (let x = from + 1.6; x < to - 1.6; x += 3.4) {
+    const roll = (Math.round(x * 13) * 7 + floor * 11 + Math.round(cx + cz * 3)) % 9
+    if (roll > 3) continue
+    const lit = unsolid(new THREE.Mesh(pane, roll === 3 ? LIT_COOL : LIT), 'lit window')
+    lit.position.set(x, 3.9 + floor * 2.9, z + side * 0.035)
+    if (side < 0) lit.rotation.y = Math.PI
+    group.add(lit)
+  }
+  root.add(group)
+}
+
 /** `at`: where the block stands (Paper Street's own place when left out). `westGap`: a way in through the west tenement, this wide. */
 export function createCityBlock(at: { x: number; z: number } = CITY, westGap = 0, name = 'Paper Street') {
   origin = at
@@ -68,6 +93,8 @@ export function createCityBlock(at: { x: number; z: number } = CITY, westGap = 0
   // The buildings that close the block in: four tall fronts, windows on the faces you can see.
   const north = part('north terrace', 0, -D - 1); north.box(W * 2 + 4, 9.5, 2, 0, 4.75, 0); windows(north, -W, W, 1, 1, 2); add(north)
   const south = part('south terrace', 0, D + 1); south.box(W * 2 + 4, 9.5, 2, 0, 4.75, 0); windows(south, -W, W, -1, -1, 2); add(south)
+  litWindows(root, 0, -D - 1, 0, -W, W, 1, 1, 2); litWindows(root, 0, D + 1, 0, -W, W, -1, -1, 2)
+  for (const side of [-1, 1]) litWindows(root, side * (W + 1), 0, Math.PI / 2, -D, D, side, side, 2)
   for (const side of [-1, 1]) {
     const end = part(side < 0 ? 'west tenement' : 'east tenement', side * (W + 1), 0, Math.PI / 2)
     if (side < 0 && westGap > 0) {
@@ -161,6 +188,9 @@ export function createCityBlock(at: { x: number; z: number } = CITY, westGap = 0
     const lamp = part('street lamp', x, z)
     lamp.cylinder(0.09, 5.2, 0, 2.6, 0, 'roof'); lamp.beam([0, 5.1, 0], [1.2, 5.25, 0], 0.07, 'roof'); lamp.box(0.6, 0.14, 0.3, 1.3, 5.2, 0, 'paper')
     add(lamp)
+    // Its light: the bulb, and the pool it throws on the ground.
+    const bulb = unsolid(new THREE.Mesh(new THREE.BoxGeometry(0.5, 0.06, 0.24), BULB), 'lamp bulb'); bulb.position.set(origin.x + x + 1.3, 5.1, origin.z + z); root.add(bulb)
+    for (const [radius, lift] of [[6.5, 0.03], [3.4, 0.04]] as const) { const pool = unsolid(new THREE.Mesh(new THREE.CircleGeometry(radius, 40), POOL), 'lamp light'); pool.rotation.x = -Math.PI / 2; pool.position.set(origin.x + x + 1.2, lift, origin.z + z); pool.renderOrder = 2; root.add(pool) }
   }
   origin = CITY
   return root

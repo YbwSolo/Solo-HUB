@@ -297,6 +297,9 @@ export class FirstPersonWeapons {
     color: penPalette.paper, toneMapped: false,
     polygonOffset: true, polygonOffsetFactor: 1, polygonOffsetUnits: 1,
   })
+  /** ThaStreetsOfLondon: the hands are their own colour (skin, or gloves); the arms are the sleeves. */
+  private handMaterial = new THREE.MeshBasicMaterial({ color: penPalette.paper, toneMapped: false, polygonOffset: true, polygonOffsetFactor: 1, polygonOffsetUnits: 1 })
+  setArmColours(sleeve: number, hand: number) { this.armMaterial.color.setHex(sleeve); this.handMaterial.color.setHex(hand) }
   // Full upper arms taper through the elbow to a narrower wrist; IK still owns length.
   private upperArmGeometry = new THREE.CylinderGeometry(0.055, 0.075, 1, 24)
   private forearmGeometry = new THREE.CylinderGeometry(0.035, 0.057, 1, 24)
@@ -481,6 +484,7 @@ export class FirstPersonWeapons {
     const side = firing ? 1 : -1
     const add = (geometry: THREE.BufferGeometry, position: [number, number, number], scale?: [number, number, number]) => {
       const shape = this.armShape(geometry)
+      shape.material = this.handMaterial
       shape.position.set(side * position[0], position[1], position[2])
       if (scale) shape.scale.set(...scale)
       hand.add(shape)

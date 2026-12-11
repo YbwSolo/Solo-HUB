@@ -32,7 +32,8 @@ const fills = Object.fromEntries(
  * they were all painted paper white; this gives each its own pale tint, the ground a faint green and the
  * sky a faint blue. Pale on purpose: the pen lines stay the drawing. The rescue campaign never calls it.
  */
-export const WASH = { paper: 0xfcf9f2, roof: 0xdfae98, concrete: 0xe6e3da, glass: 0xc9e2f0, green: 0xc6dfac, rock: 0xd6cec0, ground: 0xecf1dc, sky: 0xe3f0f8 } as const
+// ThaStreetsOfLondon: night. The page is not paper here but a city after dark: tarmac, slate, dull concrete, a navy sky.
+export const WASH = { paper: 0x4a4c53, roof: 0x30343c, concrete: 0x565960, glass: 0x23303f, green: 0x2a3a2c, rock: 0x403d38, ground: 0x2a2c31, sky: 0x0b0f1a } as const
 export function washWorld(scene: THREE.Scene, wash: Record<Fill | 'ground' | 'sky', number> = WASH) {
   for (const name of Object.keys(fills) as Fill[]) fills[name].color.setHex(wash[name])
   scene.background = new THREE.Color(wash.sky)
