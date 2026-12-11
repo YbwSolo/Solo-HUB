@@ -1,1 +1,0 @@
-import{a as e}from"./main-DCSn342X.js";export{e as PartnerAvatar};

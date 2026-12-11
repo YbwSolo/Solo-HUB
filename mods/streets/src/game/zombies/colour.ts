@@ -57,7 +57,9 @@ function wash(colour: number, like: THREE.MeshBasicMaterial) {
 function pick(list: number[], name: string) {
   // The building (the name up to its first part), so its walls are one colour all the way round; a number in
   // the name moves along the list, so five containers are five colours.
-  const owner = name.split(' · ')[0].replace(/\s*#?-?\d+(\.\d+)?$/, ''), number = Number(/(\d+)/.exec(name.split(' · ')[0])?.[1] ?? 0)
+  // In the city every building is a part of the one block, so there each part is its own owner: the terraces,
+  // the shop and the garage are different brick.
+  const owner = (name.startsWith('Paper Street · ') ? name.slice('Paper Street · '.length) : name.split(' · ')[0]).replace(/\s*#?-?\d+(\.\d+)?$/, ''), number = Number(/(\d+)/.exec(name.split(' · ')[0])?.[1] ?? 0)
   let hash = number * 7
   for (let i = 0; i < owner.length; i++) hash = (hash * 31 + owner.charCodeAt(i)) >>> 0
   return list[hash % list.length]
