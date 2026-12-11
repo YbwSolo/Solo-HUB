@@ -454,8 +454,14 @@ export class MissionMenu {
     }
     const dead = state.phase === 'dead', complete = state.phase === 'complete', title = this.titleScreen
     this.card.dataset.title = String(title)
+// A title set as markup (a logo) is put in once and left alone: setting it again every time would make the
+    // picture a new one each time, and a new picture is blank until it has loaded.
+    if (title && this.copy.titleHtml) {
+      if (this.title.dataset.markup !== 'true') { this.title.innerHTML = this.copy.titleHtml; this.title.dataset.markup = 'true' }
+    } else {
+      delete this.title.dataset.markup
     this.title.textContent = title ? this.copy.title : dead ? this.copy.deadTitle : complete ? this.copy.completeTitle : this.hasPlayed ? (this.pausedBy ? `${this.pausedBy} paused.` : 'Paused.') : this.copy.title
-    if (title && this.copy.titleHtml) this.title.innerHTML = this.copy.titleHtml
+    }
     this.premise.hidden = dead && !title && !this.copy.deadPremise
     this.premise.textContent = title ? this.copy.premise : dead && this.copy.deadPremise ? this.copy.deadPremise(state) : complete ? this.copy.completePremise : this.hasPlayed ? this.copy.objective(state) : this.copy.premise
     this.start.hidden = dead || complete

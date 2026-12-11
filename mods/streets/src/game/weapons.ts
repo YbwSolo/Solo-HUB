@@ -108,46 +108,150 @@ const KNIFE_SLASH: [number, V3, V3][] = [
  * The guard is the blade across the body with the free hand behind it; a parry beats outward from there.
  */
 type BladeKey = [number, V3, V3, V3]
-const BLADE_REST: BladeKey = [0, [0.19, -0.2, -0.4], [-0.35, Math.PI + 0.55, 0.35], [-0.2, -0.24, -0.36]]
-const BLADE_MOVES: Record<'forehand' | 'backhand' | 'sweep' | 'thrust' | 'finish' | 'parry', BladeKey[]> = {
-  forehand: [
-    [0.24, [0.38, 0.08, -0.3], [-0.8, Math.PI + 0.05, 1.45], [-0.16, -0.2, -0.4]],
-    [0.42, [0.1, -0.05, -0.52], [-0.2, Math.PI + 0.7, 1.55], [-0.24, -0.28, -0.3]],
-    [0.6, [-0.33, -0.25, -0.5], [0.3, Math.PI + 1.25, 1.65], [-0.3, -0.34, -0.24]],
-    [1, [-0.26, -0.27, -0.42], [0.15, Math.PI + 1.15, 1.3], [-0.3, -0.32, -0.26]],
-  ],
-  backhand: [
-    [0.2, [-0.36, -0.2, -0.36], [0.2, Math.PI + 1.45, 1.2], [-0.3, -0.34, -0.24]],
-    [0.42, [-0.05, -0.08, -0.56], [-0.1, Math.PI + 0.45, -1.2], [-0.26, -0.3, -0.28]],
-    [0.6, [0.4, 0.06, -0.44], [-0.35, Math.PI - 0.5, -1.45], [-0.2, -0.26, -0.34]],
-    [1, [0.34, -0.06, -0.38], [-0.4, Math.PI - 0.1, -0.6], [-0.2, -0.24, -0.36]],
-  ],
-  sweep: [
-    [0.3, [0.5, -0.02, -0.22], [-0.25, Math.PI - 0.35, 1.5], [-0.14, -0.18, -0.42]],
-    [0.48, [0.12, -0.1, -0.6], [0, Math.PI + 0.7, 1.57], [-0.26, -0.3, -0.28]],
-    [0.64, [-0.46, -0.14, -0.42], [0.2, Math.PI + 1.5, 1.57], [-0.34, -0.36, -0.2]],
-    [1, [-0.3, -0.26, -0.4], [0.15, Math.PI + 1.2, 1.3], [-0.3, -0.32, -0.26]],
-  ],
-  thrust: [
-    [0.26, [0.27, -0.25, -0.16], [0.02, Math.PI + 0.12, 1.2], [-0.12, -0.14, -0.5]],
-    [0.42, [0.06, -0.11, -0.8], [0.02, Math.PI + 0.04, 1.35], [-0.26, -0.32, -0.22]],
-    [0.62, [0.06, -0.11, -0.78], [0.02, Math.PI + 0.04, 1.35], [-0.26, -0.32, -0.22]],
-    [1, [0.2, -0.21, -0.38], [-0.3, Math.PI + 0.5, 0.5], [-0.2, -0.24, -0.36]],
-  ],
-  finish: [
-    [0.3, [0.2, 0.2, -0.3], [-1.35, Math.PI + 0.1, 0.2], [-0.1, -0.12, -0.56]],
-    [0.46, [0.08, -0.22, -0.62], [-0.75, Math.PI + 0.15, 0.3], [-0.14, -0.2, -0.56]],
-    [0.7, [0.1, -0.34, -0.6], [-0.6, Math.PI + 0.3, 0.6], [-0.14, -0.2, -0.54]],
-    [1, [0.2, -0.22, -0.4], [-0.35, Math.PI + 0.55, 0.35], [-0.2, -0.24, -0.36]],
-  ],
-  parry: [
-    [0.3, [-0.2, 0.05, -0.56], [-0.15, Math.PI + 1.2, 0.55], [0.02, -0.16, -0.36]],
-    [1, [0.02, -0.06, -0.44], [-0.1, Math.PI + 1.38, 0.2], [0.06, -0.2, -0.34]],
-  ],
+/**
+ * What is in the hand decides how it is held and what it does (ThaStreetsOfLondon). Each stance has where it
+ * rests, where the guard is, and its moves: `a`, `b`, `c` are the chain, `hold` what a held click does, then the
+ * finisher and the parry.
+ *
+ * `short`: a knife. Low and forward by the hip, point up and in; quick cuts from the shoulder, and a thrust.
+ * `long`: a machete or anything as long. Carried up by the shoulder with the blade standing, because that is
+ * where a long blade's weight is easiest; it chops down, slashes flat across everything, and comes back up; held,
+ * it goes right back over the head in both hands and down.
+ * `fists`: both hands up by the chin. A jab from the left, a cross from the right, a hook that comes round wide;
+ * held, a haymaker.
+ */
+export type Stance = 'short' | 'long' | 'fists'
+export type BladeMove = 'a' | 'b' | 'c' | 'hold' | 'finish' | 'parry'
+const STANCES: Record<Stance, { rest: BladeKey; block: BladeKey; moves: Record<BladeMove, BladeKey[]> }> = {
+  short: {
+    rest: [0, [0.19, -0.2, -0.4], [-0.35, Math.PI + 0.55, 0.35], [-0.2, -0.24, -0.36]],
+    block: [0, [0.02, -0.06, -0.44], [-0.1, Math.PI + 1.38, 0.2], [0.06, -0.2, -0.34]],
+    moves: {
+      a: [
+        [0.24, [0.38, 0.08, -0.3], [-0.8, Math.PI + 0.05, 1.45], [-0.16, -0.2, -0.4]],
+        [0.42, [0.1, -0.05, -0.52], [-0.2, Math.PI + 0.7, 1.55], [-0.24, -0.28, -0.3]],
+        [0.6, [-0.33, -0.25, -0.5], [0.3, Math.PI + 1.25, 1.65], [-0.3, -0.34, -0.24]],
+        [1, [-0.26, -0.27, -0.42], [0.15, Math.PI + 1.15, 1.3], [-0.3, -0.32, -0.26]],
+      ],
+      b: [
+        [0.2, [-0.36, -0.2, -0.36], [0.2, Math.PI + 1.45, 1.2], [-0.3, -0.34, -0.24]],
+        [0.42, [-0.05, -0.08, -0.56], [-0.1, Math.PI + 0.45, -1.2], [-0.26, -0.3, -0.28]],
+        [0.6, [0.4, 0.06, -0.44], [-0.35, Math.PI - 0.5, -1.45], [-0.2, -0.26, -0.34]],
+        [1, [0.34, -0.06, -0.38], [-0.4, Math.PI - 0.1, -0.6], [-0.2, -0.24, -0.36]],
+      ],
+      c: [
+        [0.3, [0.5, -0.02, -0.22], [-0.25, Math.PI - 0.35, 1.5], [-0.14, -0.18, -0.42]],
+        [0.48, [0.12, -0.1, -0.6], [0, Math.PI + 0.7, 1.57], [-0.26, -0.3, -0.28]],
+        [0.64, [-0.46, -0.14, -0.42], [0.2, Math.PI + 1.5, 1.57], [-0.34, -0.36, -0.2]],
+        [1, [-0.3, -0.26, -0.4], [0.15, Math.PI + 1.2, 1.3], [-0.3, -0.32, -0.26]],
+      ],
+      hold: [
+        [0.26, [0.27, -0.25, -0.16], [0.02, Math.PI + 0.12, 1.2], [-0.12, -0.14, -0.5]],
+        [0.42, [0.06, -0.11, -0.8], [0.02, Math.PI + 0.04, 1.35], [-0.26, -0.32, -0.22]],
+        [0.62, [0.06, -0.11, -0.78], [0.02, Math.PI + 0.04, 1.35], [-0.26, -0.32, -0.22]],
+        [1, [0.2, -0.21, -0.38], [-0.3, Math.PI + 0.5, 0.5], [-0.2, -0.24, -0.36]],
+      ],
+      finish: [
+        [0.3, [0.2, 0.2, -0.3], [-1.35, Math.PI + 0.1, 0.2], [-0.1, -0.12, -0.56]],
+        [0.46, [0.08, -0.22, -0.62], [-0.75, Math.PI + 0.15, 0.3], [-0.14, -0.2, -0.56]],
+        [0.7, [0.1, -0.34, -0.6], [-0.6, Math.PI + 0.3, 0.6], [-0.14, -0.2, -0.54]],
+        [1, [0.2, -0.22, -0.4], [-0.35, Math.PI + 0.55, 0.35], [-0.2, -0.24, -0.36]],
+      ],
+      parry: [
+        [0.3, [-0.2, 0.05, -0.56], [-0.15, Math.PI + 1.2, 0.55], [0.02, -0.16, -0.36]],
+        [1, [0.02, -0.06, -0.44], [-0.1, Math.PI + 1.38, 0.2], [0.06, -0.2, -0.34]],
+      ],
+    },
+  },
+  long: {
+    rest: [0, [0.27, -0.2, -0.36], [-0.95, Math.PI + 0.3, 0.2], [-0.22, -0.26, -0.34]],
+    block: [0, [0.1, -0.02, -0.46], [-0.75, Math.PI + 1.25, 0.9], [-0.08, -0.06, -0.44]],
+    moves: {
+      // The chop: up over the right shoulder, then straight down the middle.
+      a: [
+        [0.34, [0.3, 0.12, -0.24], [-1.5, Math.PI + 0.15, 0.1], [-0.18, -0.2, -0.4]],
+        [0.52, [0.12, -0.08, -0.58], [-0.35, Math.PI + 0.25, 0.25], [-0.26, -0.3, -0.28]],
+        [0.68, [0.04, -0.36, -0.62], [0.35, Math.PI + 0.3, 0.35], [-0.3, -0.34, -0.24]],
+        [1, [0.02, -0.34, -0.5], [0.2, Math.PI + 0.5, 0.5], [-0.3, -0.32, -0.26]],
+      ],
+      // The slash: wound right back to the right, then flat across everything at chest height.
+      b: [
+        [0.34, [0.56, -0.04, -0.16], [-0.3, Math.PI - 0.55, 1.5], [-0.12, -0.16, -0.44]],
+        [0.52, [0.16, -0.1, -0.62], [-0.05, Math.PI + 0.65, 1.57], [-0.26, -0.3, -0.28]],
+        [0.68, [-0.5, -0.16, -0.4], [0.2, Math.PI + 1.55, 1.57], [-0.36, -0.38, -0.18]],
+        [1, [-0.4, -0.3, -0.36], [0.25, Math.PI + 1.4, 1.2], [-0.34, -0.36, -0.2]],
+      ],
+      // The rise: from where the slash ended, back up and across to the right shoulder.
+      c: [
+        [0.26, [-0.44, -0.34, -0.34], [0.35, Math.PI + 1.5, 1.1], [-0.36, -0.38, -0.18]],
+        [0.48, [-0.02, -0.1, -0.6], [-0.2, Math.PI + 0.4, -1.25], [-0.28, -0.3, -0.26]],
+        [0.66, [0.46, 0.14, -0.44], [-0.6, Math.PI - 0.55, -1.45], [-0.22, -0.26, -0.34]],
+        [1, [0.34, -0.08, -0.36], [-0.9, Math.PI + 0.1, -0.2], [-0.22, -0.26, -0.34]],
+      ],
+      // Held: both hands on it, right back over the head, and down with everything.
+      hold: [
+        [0.4, [0.12, 0.2, -0.2], [-1.75, Math.PI + 0.05, 0.05], [0.04, 0.16, -0.24]],
+        [0.56, [0.04, -0.1, -0.62], [-0.3, Math.PI + 0.1, 0.1], [-0.04, -0.14, -0.56]],
+        [0.72, [0.02, -0.4, -0.62], [0.45, Math.PI + 0.15, 0.2], [-0.06, -0.42, -0.56]],
+        [1, [0.2, -0.24, -0.4], [-0.6, Math.PI + 0.3, 0.2], [-0.22, -0.26, -0.34]],
+      ],
+      finish: [
+        [0.34, [0.14, 0.22, -0.24], [-1.7, Math.PI + 0.05, 0.1], [-0.08, -0.1, -0.56]],
+        [0.5, [0.06, -0.12, -0.64], [-0.2, Math.PI + 0.15, 0.2], [-0.12, -0.18, -0.56]],
+        [0.72, [0.06, -0.38, -0.62], [0.4, Math.PI + 0.2, 0.3], [-0.12, -0.2, -0.54]],
+        [1, [0.27, -0.2, -0.36], [-0.95, Math.PI + 0.3, 0.2], [-0.22, -0.26, -0.34]],
+      ],
+      parry: [
+        [0.3, [-0.14, 0.06, -0.56], [-0.6, Math.PI + 1.1, 1.1], [-0.02, -0.02, -0.44]],
+        [1, [0.1, -0.02, -0.46], [-0.75, Math.PI + 1.25, 0.9], [-0.08, -0.06, -0.44]],
+      ],
+    },
+  },
+  fists: {
+    rest: [0, [0.2, -0.17, -0.34], [-1.05, Math.PI + 0.25, 0.1], [-0.19, -0.15, -0.38]],
+    block: [0, [0.1, -0.06, -0.3], [-1.2, Math.PI + 0.5, 0.2], [-0.1, -0.05, -0.32]],
+    moves: {
+      // The jab: the left hand, straight out and straight back.
+      a: [
+        [0.4, [0.21, -0.18, -0.32], [-1.05, Math.PI + 0.25, 0.1], [-0.03, -0.09, -0.74]],
+        [0.6, [0.21, -0.18, -0.32], [-1.05, Math.PI + 0.25, 0.1], [-0.04, -0.09, -0.7]],
+        [1, [0.2, -0.17, -0.34], [-1.05, Math.PI + 0.25, 0.1], [-0.19, -0.15, -0.38]],
+      ],
+      // The cross: the right hand, through the middle with the shoulder behind it.
+      b: [
+        [0.18, [0.26, -0.18, -0.26], [-1.0, Math.PI + 0.1, 0.1], [-0.2, -0.14, -0.36]],
+        [0.46, [0.03, -0.08, -0.78], [-1.35, Math.PI + 0.05, 0.3], [-0.24, -0.2, -0.3]],
+        [0.62, [0.03, -0.08, -0.74], [-1.35, Math.PI + 0.05, 0.3], [-0.24, -0.2, -0.3]],
+        [1, [0.2, -0.17, -0.34], [-1.05, Math.PI + 0.25, 0.1], [-0.19, -0.15, -0.38]],
+      ],
+      // The hook: the right hand out wide, then round and across at head height.
+      c: [
+        [0.3, [0.5, -0.1, -0.24], [-1.1, Math.PI - 0.5, 0.9], [-0.18, -0.12, -0.4]],
+        [0.5, [0.14, -0.05, -0.6], [-1.2, Math.PI + 0.7, 1.2], [-0.22, -0.18, -0.34]],
+        [0.66, [-0.26, -0.08, -0.46], [-1.1, Math.PI + 1.3, 1.3], [-0.26, -0.22, -0.3]],
+        [1, [0.2, -0.17, -0.34], [-1.05, Math.PI + 0.25, 0.1], [-0.19, -0.15, -0.38]],
+      ],
+      // Held: a haymaker, wound up from behind the hip and thrown with the whole body.
+      hold: [
+        [0.4, [0.46, -0.3, -0.12], [-0.8, Math.PI - 0.3, 0.5], [-0.14, -0.1, -0.44]],
+        [0.58, [0.02, -0.04, -0.8], [-1.4, Math.PI + 0.2, 0.6], [-0.26, -0.24, -0.28]],
+        [0.74, [-0.1, -0.1, -0.72], [-1.3, Math.PI + 0.5, 0.8], [-0.28, -0.26, -0.26]],
+        [1, [0.2, -0.17, -0.34], [-1.05, Math.PI + 0.25, 0.1], [-0.19, -0.15, -0.38]],
+      ],
+      // The finisher: grab with the left, and the right comes down on them.
+      finish: [
+        [0.3, [0.3, 0.14, -0.26], [-1.5, Math.PI + 0.1, 0.2], [-0.06, -0.1, -0.62]],
+        [0.48, [0.06, -0.2, -0.66], [-0.6, Math.PI + 0.2, 0.4], [-0.1, -0.16, -0.6]],
+        [0.7, [0.08, -0.3, -0.62], [-0.5, Math.PI + 0.3, 0.5], [-0.1, -0.18, -0.58]],
+        [1, [0.2, -0.17, -0.34], [-1.05, Math.PI + 0.25, 0.1], [-0.19, -0.15, -0.38]],
+      ],
+      parry: [
+        [0.3, [0.16, -0.02, -0.34], [-1.2, Math.PI + 0.7, 0.4], [-0.3, 0.0, -0.5]],
+        [1, [0.1, -0.06, -0.3], [-1.2, Math.PI + 0.5, 0.2], [-0.1, -0.05, -0.32]],
+      ],
+    },
+  },
 }
-/** The guard: the blade across the body at chest height, edge out, the free hand behind it. */
-const BLADE_BLOCK: BladeKey = [0, [0.02, -0.06, -0.44], [-0.1, Math.PI + 1.38, 0.2], [0.06, -0.2, -0.34]]
-export type BladeMove = keyof typeof BLADE_MOVES
 type BladePose = { p: V3; r: V3; l: V3 }
 const bladePose = (key: BladeKey): BladePose => ({ p: [...key[1]] as V3, r: [...key[2]] as V3, l: [...key[3]] as V3 })
 const mixBlade = (a: BladePose, b: BladePose, k: number): BladePose => ({
@@ -271,7 +375,7 @@ export class FirstPersonWeapons {
    * Get Back: the blade is the weapon (no gun at all). `move` is what it is doing, `from` the pose that move
    * started in, `guard` how far the guard is up (0 to 1).
    */
-  private blade: { move: BladeMove | null; time: number; duration: number; from: BladePose; now: BladePose; guard: number; guarding: boolean } | null = null
+  private blade: { stance: Stance; move: BladeMove | null; time: number; duration: number; from: BladePose; now: BladePose; guard: number; guarding: boolean } | null = null
   private bladeLeft = new THREE.Vector3()
   /** A throw in progress, and what is in the hand for it. */
   private throwTime: number | null = null
@@ -366,23 +470,43 @@ export class FirstPersonWeapons {
     return new THREE.ShapeGeometry(star)
   }
 
-  private mitten(parent: THREE.Group, position: [number, number, number], scale: [number, number, number]) {
-    const shape = this.armShape(this.palmGeometry)
-    shape.position.set(...position)
-    shape.scale.set(scale[0] * 1.12, scale[1] * 1.06, scale[2] * 1.08)
-    parent.add(shape)
-  }
-
+  /**
+   * A hand, closed (ThaStreetsOfLondon; the engine's were mittens). The back of the hand and the heel of the palm,
+   * four fingers each curled right round whatever is held (the grip runs along Z through the hand's middle), the
+   * knuckles standing a little proud, and the thumb laid over the top. Closed on nothing, it is a fist. The left
+   * is the right's mirror.
+   */
   private makeHand(hand: THREE.Group, firing: boolean) {
-    hand.name = firing ? 'Right connected mitten grip' : 'Left connected support mitten'
-    if (firing) {
-      this.mitten(hand, [-0.023, -0.012, -0.010], [0.033, 0.043, 0.036])
-      this.mitten(hand, [-0.002, 0.012, 0.018], [0.020, 0.022, 0.034])
-    } else {
-      this.mitten(hand, [0, -0.022, 0], [0.042, 0.025, 0.045])
-      this.mitten(hand, [-0.030, -0.001, 0.010], [0.017, 0.029, 0.031])
+    hand.name = firing ? 'Right hand, closed round the grip' : 'Left hand, closed'
+    const side = firing ? 1 : -1
+    const add = (geometry: THREE.BufferGeometry, position: [number, number, number], scale?: [number, number, number]) => {
+      const shape = this.armShape(geometry)
+      shape.position.set(side * position[0], position[1], position[2])
+      if (scale) shape.scale.set(...scale)
+      hand.add(shape)
+      return shape
     }
+    // The back of the hand, outside the grip, and the heel of the palm running back to the wrist.
+    add(this.palmGeometry, [-0.03, -0.004, -0.004], [0.0155, 0.033, 0.05])
+    add(this.palmGeometry, [-0.02, -0.03, -0.04], [0.021, 0.021, 0.027])
+    for (let i = 0; i < 4; i++) {
+      // Index to little finger, front to back; each a little shorter and thinner than the one before.
+      const z = 0.036 - i * 0.0225, radius = 0.0238 - i * 0.0009, thick = i === 3 ? 0.0078 : 0.0091
+      const geometry = new THREE.TorusGeometry(radius, thick, 8, 14, 3.45)
+      this.handGeometry.push(geometry)
+      const finger = add(geometry, [0, -0.002, z])
+      // From the knuckle on the outside, down under the grip and up the far side.
+      finger.rotation.z = firing ? 2.95 : Math.PI - 2.95 - 3.45
+      // The finger's end, and its knuckle on the back of the hand.
+      const tip = firing ? 2.95 + 3.45 : Math.PI - 2.95 - 3.45
+      add(this.palmGeometry, [side * Math.cos(tip) * radius, -0.002 + Math.sin(tip) * radius, z], [thick, thick, thick])
+      add(this.palmGeometry, [-0.0265, 0.0165, z], [0.0105, 0.0095, 0.0105])
+    }
+    // The thumb, over the top and pointing along the grip.
+    add(this.palmGeometry, [-0.012, 0.027, 0.006], [0.0098, 0.0092, 0.03]).rotation.y = side * 0.32
+    add(this.palmGeometry, [-0.024, 0.02, -0.028], [0.014, 0.013, 0.02])
   }
+  private handGeometry: THREE.BufferGeometry[] = []
 
   private segment(mesh: THREE.Mesh, start: THREE.Vector3, end: THREE.Vector3) {
     const direction = end.clone().sub(start)
@@ -680,10 +804,18 @@ export class FirstPersonWeapons {
     if (on === !!this.blade) return
     if (!on) { this.blade = null; this.hideKnife(); return }
     this.cancel()
-    this.blade = { move: null, time: 0, duration: 0, from: bladePose(BLADE_REST), now: bladePose(BLADE_REST), guard: 0, guarding: false }
+    this.blade = { stance: 'short', move: null, time: 0, duration: 0, from: bladePose(STANCES.short.rest), now: bladePose(STANCES.short.rest), guard: 0, guarding: false }
     this.showKnife()
   }
   get bladeOut() { return !!this.blade }
+  /** What is in the hand: a knife, something long, or nothing. The hold and every move change with it. */
+  setStance(stance: Stance) {
+    const blade = this.blade
+    if (!blade || blade.stance === stance) return
+    blade.from = { ...blade.now }; blade.stance = stance; blade.move = null; blade.time = 0; this.bladeSettle = 0
+    if (this.knifeModel) this.knifeModel.visible = stance !== 'fists'
+  }
+  get stance() { return this.blade?.stance ?? null }
   /** In the middle of a cut, a thrust or a finisher (the guard can still come up under it). */
   get bladeBusy() { return !!this.blade?.move && this.blade.move !== 'parry' }
   get bladeMove() { return this.blade?.move ?? null }
@@ -708,6 +840,8 @@ export class FirstPersonWeapons {
     const blade = this.blade
     if (!blade) return
     if (!this.knifeShown && this.throwTime === null) this.showKnife()
+    // The equipped knife may have changed in the menu; bare hands hold none.
+    if (this.throwTime === null) { if (blade.stance !== 'fists' && this.knifeModel?.name !== `Knife: ${this.cosmetics?.knife ?? 'combat'}`) this.showKnife(); if (this.knifeModel) this.knifeModel.visible = blade.stance !== 'fists' }
     blade.guard += ((blade.guarding ? 1 : 0) - blade.guard) * (1 - Math.exp(-delta * 22))
     if (!blade.move) { this.bladeSettle += delta; return }
     blade.time += delta
@@ -717,10 +851,10 @@ export class FirstPersonWeapons {
   /** Where the blade and the free hand are this frame. */
   private poseBlade(motion: boolean) {
     const blade = this.blade!
-    const rest = bladePose(BLADE_REST)
+    const stance = STANCES[blade.stance], rest = bladePose(stance.rest)
     let pose: BladePose
     if (blade.move) {
-      const keys = BLADE_MOVES[blade.move], u = motion ? Math.min(1, blade.time / blade.duration) : 0.5
+      const keys = stance.moves[blade.move], u = motion ? Math.min(1, blade.time / blade.duration) : 0.5
       let i = 0
       while (i < keys.length - 1 && u > keys[i][0]) i++
       const to = bladePose(keys[i]), from = i === 0 ? blade.from : bladePose(keys[i - 1]), t0 = i === 0 ? 0 : keys[i - 1][0]
@@ -730,7 +864,7 @@ export class FirstPersonWeapons {
       pose = mixBlade(blade.from, rest, motion ? 1 - Math.exp(-9 * this.bladeSettle) : 1)
     }
     // The guard comes up over whatever else the hand was doing (a parry has its own beat).
-    if (blade.guard > 0.001 && blade.move !== 'parry') pose = mixBlade(pose, bladePose(BLADE_BLOCK), blade.guard)
+    if (blade.guard > 0.001 && blade.move !== 'parry') pose = mixBlade(pose, bladePose(stance.block), blade.guard)
     // Never quite still: it breathes at rest and rides the stride on the move.
     if (motion && !blade.move) {
       const t = performance.now() / 1000, walk = Math.min(1, this.frame.moving)
@@ -774,7 +908,7 @@ export class FirstPersonWeapons {
 
   private hideKnife() {
     // Get Back: the blade never leaves the hand.
-    if (this.blade) { if (this.knifeModel) this.knifeModel.visible = true; return }
+    if (this.blade) { if (this.knifeModel) this.knifeModel.visible = this.blade.stance !== 'fists'; return }
     this.knifeHand.visible = false
     if (this.model && !this.swap?.outgoing) this.model.visible = true
   }
@@ -1822,7 +1956,7 @@ export class FirstPersonWeapons {
     for (const { model } of this.loose.values()) disposeGun(model)
     this.loose.clear()
     this.root.removeFromParent()
-    for (const geometry of [this.upperArmGeometry, this.forearmGeometry, this.jointGeometry, this.palmGeometry, this.flashGeometry]) geometry.dispose()
+    for (const geometry of [this.upperArmGeometry, this.forearmGeometry, this.jointGeometry, this.palmGeometry, this.flashGeometry, ...this.handGeometry]) geometry.dispose()
     this.armMaterial.dispose()
     this.flashMaterial.dispose()
   }

@@ -44,3 +44,7 @@ body[data-dead-ink-story] .hud-hotbar { visibility: hidden; }
 .story:not([data-phase='intro']) .story-card { display: none; }
 /* ThaStreetsOfLondon: there is one game here, so nothing to pick. */
 .game-pick, .game-pick-screen { display: none !important; }
+.story-arm { position: absolute; right: 26px; bottom: 96px; display: grid; justify-items: end; gap: 1px; padding: 6px 12px; background: rgba(255, 253, 245, 0.9); border-radius: 4px; box-shadow: 1px 1px 0 rgba(17, 17, 17, 0.5); }
+.story-arm[hidden] { display: none; }
+.story-arm strong { font-size: 15px; font-weight: 800; letter-spacing: 0.06em; text-transform: uppercase; }
+.story-arm small { font-size: 10px; font-weight: 600; letter-spacing: 0.14em; text-transform: uppercase; opacity: 0.6; }

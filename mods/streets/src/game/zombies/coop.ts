@@ -88,7 +88,7 @@ export type CoopMessage =
   | { t: 'stats'; v: Record<string, number> }
   | { t: 'shot'; o: [number, number, number]; d: [number, number, number]; range: number; damage: number; weapon: WeaponName; scale: number; pierce: number; pellet?: number }
   | { t: 'door'; i: number; o: 0 | 1 }
-  | { t: 'knife'; o: [number, number, number]; f: [number, number, number]; range: number; damage: number; /** Get Back: a cut's half-angle in degrees, and how many it can go through. */ arc?: number; most?: number }
+  | { t: 'knife'; o: [number, number, number]; f: [number, number, number]; range: number; damage: number; /** Get Back: a cut's half-angle in degrees, and how many it can go through. */ arc?: number; most?: number; /** A blow that puts a younger on his heels for this long (a hook). */ dz?: number }
   | { t: 'blast'; p: [number, number, number]; r: number; dmg: number; k?: BlastKind }
   | { t: 'use'; what: 'gate'; id: string }
   | { t: 'use'; what: 'box'; guns: WeaponName[] }

@@ -34,7 +34,8 @@ import './story/story.css'
 import './story/streets-menu.css'
 import { Story, storyProgress } from './story/story'
 import { CREW_PAGE, crewName, nextCallout, onCrewChange } from './story/crew'
-import { BLADE, GOON_KINDS, canFinish, cleanLine, guard as meetBlow, heatDamage, heatSpeed, nextCut, type GoonKind, type Grade } from './story/rules'
+import { BLADE, GOON_KINDS, MOVES, armOf, canFinish, cleanLine, guard as meetBlow, heatDamage, heatSpeed, nextCut, type ArmKind, type GoonKind, type Grade } from './story/rules'
+import { equippedCosmetics } from './cosmetics/profile'
 import { ZombieDirector, ladderBoxes, type Zombie, type ZombieGait, type ZombieTarget } from './director'
 import { bruteDue, roundAlive } from './brute'
 import { NavGraph, geometryHash, type NavData } from './navgraph'
@@ -217,7 +218,7 @@ function streetsHome(slot: HTMLElement) {
 }
 
 export const DEAD_INK_COPY: MenuCopy = {
-  title: 'ThaStreetsOfLondon', titleHtml: '<i>Tha</i><b>Streets</b><b>Of London</b>', premise: 'Your crew. Your ends. Somebody took what was yours.',
+  title: 'ThaStreetsOfLondon', titleHtml: '<img class="streets-logo" src="art/logo.png" alt="ThaStreetsOfLondon" draggable="false">', premise: 'Your crew. Your ends. Somebody took what was yours.',
   begin: 'Play', resume: 'Resume', restart: 'Restart',
   deadTitle: 'You got dropped.', completeTitle: 'You got dropped.', completePremise: '',
   objective: state => { const s = state as ZombieState; return `${s.kills} dropped · ${s.points} score` },
@@ -259,7 +260,10 @@ export class ZombiesRuntime {
   private bladeLast = -1
   private bladeSince = 99
   private bladeWait = 0
-  private bladeLand: { in: number; reach: number; arc: number; damage: number; most: number } | null = null
+  private bladeLand: { in: number; reach: number; arc: number; damage: number; most: number; daze: number } | null = null
+  /** What is in the hand (story/rules.ts MOVES), and whether the player has put the blade away for their fists. */
+  private arm: ArmKind = 'short'
+  private fistsOut = false
   private guardFor = -1
   private calloutWait = 0
   private storyWatched = false
@@ -986,6 +990,7 @@ export class ZombiesRuntime {
       if (event.code === 'Enter' && this.story.skipScene()) event.preventDefault()
       else if (event.code === 'KeyF' && this.finisher()) event.preventDefault()
       else if (event.code === 'KeyV' && !this.story.watching) { this.bladeWant = true; event.preventDefault() }
+      else if (event.code === 'Digit1' || event.code === 'Digit2') { this.fistsOut = event.code === 'Digit1'; event.preventDefault() }
       this.invalidate()
       return
     }
@@ -1587,6 +1592,14 @@ export class ZombiesRuntime {
       this.setDown(this.player.body.position.clone(), look)
     }
     this.calloutWait -= dt
+    // What is in the hand: bare fists, or the equipped blade, held the way its length asks for.
+    const knife = equippedCosmetics().knife
+    const arm: ArmKind = this.fistsOut ? 'fists' : armOf(knife)
+    if (arm !== this.arm || this.weapons.stance !== arm) {
+      this.arm = arm; this.weapons.setStance(arm)
+      this.bladeLast = -1; this.bladeWant = false; this.bladePress = -1
+    }
+    story.setArm(arm === 'fists' ? 'Fists' : knife.charAt(0).toUpperCase() + knife.slice(1), arm === 'fists' ? '2 · blade' : '1 · fists')
     if (this.isActive() && !this.down) this.bladeFrame(dt)
     else story.setPrompt(null)
   }
@@ -1598,11 +1611,12 @@ export class ZombiesRuntime {
     if (this.guardFor >= 0) { this.guardFor += dt; this.bladeWant = false; this.bladePress = -1 }
     const eye = this.camera.perspective.getWorldPosition(new THREE.Vector3())
     const forward = this.camera.perspective.getWorldDirection(new THREE.Vector3())
-    if (this.bladePress >= 0 && (this.bladePress += dt) >= BLADE.thrust.hold && this.bladeWait <= 0) {
-      const thrust = BLADE.thrust
+    const set = MOVES[this.arm]
+    if (this.bladePress >= 0 && (this.bladePress += dt) >= set.hold.hold && this.bladeWait <= 0) {
+      const thrust = set.hold
       this.bladePress = -1; this.bladeWant = false
-      weapons.bladeDo('thrust', thrust.time * speed)
-      this.bladeLand = { in: thrust.land * speed, reach: thrust.reach, arc: thrust.arc, damage: thrust.damage, most: 1 }
+      weapons.bladeDo('hold', thrust.time * speed)
+      this.bladeLand = { in: thrust.land * speed, reach: thrust.reach, arc: thrust.arc, damage: thrust.damage, most: thrust.most, daze: 0 }
       this.bladeWait = thrust.time * speed; this.bladeLast = -1; this.bladeSince = 99
       // The whole body goes in behind the point.
       if (this.player.body.grounded) this.player.body.velocity.addScaledVector(forward.clone().setY(0).normalize(), thrust.lunge)
@@ -1610,9 +1624,9 @@ export class ZombiesRuntime {
     }
     if (this.bladeWant && this.bladeWait <= 0) {
       this.bladeWant = false
-      const index = nextCut(this.bladeLast, this.bladeSince), cut = BLADE.cuts[index]
-      weapons.bladeDo(cut.name, cut.time * speed)
-      this.bladeLand = { in: cut.land * speed, reach: cut.reach, arc: cut.arc, damage: cut.damage, most: index === 2 ? 5 : 2 }
+      const index = nextCut(this.bladeLast, this.bladeSince), cut = set.cuts[index]
+      weapons.bladeDo((['a', 'b', 'c'] as const)[index], cut.time * speed)
+      this.bladeLand = { in: cut.land * speed, reach: cut.reach, arc: cut.arc, damage: cut.damage, most: cut.most, daze: index === 2 ? set.daze : 0 }
       // The next cut may start a little before this one has come to rest: that is what makes it a chain.
       this.bladeWait = cut.time * speed * 0.8; this.bladeLast = index; this.bladeSince = -cut.time * speed
       this.emit({ kind: 'drop', position: eye.clone(), radius: 3 })
@@ -1621,11 +1635,11 @@ export class ZombiesRuntime {
     if (land && (land.in -= dt) <= 0) {
       this.bladeLand = null
       const damage = Math.round(land.damage * heatDamage(story.heat))
-      if (this.isGuest) this.coop.send({ t: 'knife', o: vec(eye), f: vec(forward), range: land.reach, damage, arc: land.arc, most: land.most })
+      if (this.isGuest) this.coop.send({ t: 'knife', o: vec(eye), f: vec(forward), range: land.reach, damage, arc: land.arc, most: land.most, dz: land.daze || undefined })
       else {
         const hits = this.director?.slash(eye, forward, land.reach, land.arc, damage, land.most) ?? []
         this.bladeHits(hits.map(hit => ({ point: hit.reaction.point, dealt: hit.dealt, id: hit.zombie.id, lethal: hit.lethal, kind: hit.zombie.goon ?? 'younger' as GoonKind })), false)
-        for (const hit of hits) if (hit.lethal) this.killed(hit.zombie.position, hit.zombie)
+        for (const hit of hits) { if (hit.lethal) this.killed(hit.zombie.position, hit.zombie); else if (land.daze > 0 && hit.zombie.goon === 'younger') this.director!.stun(hit.zombie, land.daze) }
       }
     }
     story.setPrompt(this.bladeWait <= 0.1 && this.director?.finishable(eye, forward) ? 'F  ·  FINISH' : null)
@@ -1638,7 +1652,7 @@ export class ZombiesRuntime {
     this.weapons.jolt(finisher ? 0.03 : 0.008 + 0.004 * hits.length)
     for (const hit of hits) {
       this.hits.hit(hit.point, hit.dealt, hit.id, false, hit.lethal)
-      this.story.heatEvent('hit')
+      for (let i = 0; i < MOVES[this.arm].heat; i++) this.story.heatEvent('hit')
       if (!hit.lethal) continue
       this.state.kills++; this.state.knifeKills++
       this.award(this.story.kill(hit.kind, finisher))
@@ -1948,7 +1962,7 @@ export class ZombiesRuntime {
       air: this.player.body.grounded ? undefined : 1,
       sp: this.player.sprinting && body.grounded && !this.player.sliding ? 1 : undefined,
       ch: lookCode(myLook()),
-      ac: this.storyOn ? (this.guardFor >= 0 ? 6 : this.weapons.bladeMove === 'thrust' || this.weapons.bladeMove === 'finish' ? 7 : this.weapons.bladeBusy ? 5 : 4) : this.weapons.knifing ? 2 : this.weapons.throwing ? 3 : this.weapons.reloading ? 1 : undefined,
+      ac: this.storyOn ? ((this.arm === 'fists' ? 8 : 4) + (this.guardFor >= 0 ? 2 : this.weapons.bladeMove === 'hold' || this.weapons.bladeMove === 'finish' ? 3 : this.weapons.bladeBusy ? 1 : 0)) as 4 | 5 | 6 | 7 | 8 | 9 | 10 | 11 : this.weapons.knifing ? 2 : this.weapons.throwing ? 3 : this.weapons.reloading ? 1 : undefined,
       cr: this.player.sliding ? 2 : this.player.crouched ? 1 : undefined,
       ln: Math.abs(this.player.lean) > 0.05 ? Math.round(this.player.lean * 10) / 10 : undefined,
       cm: this.weapons.worn?.camo ?? undefined, fit: this.weapons.worn?.fit || undefined,
@@ -2422,6 +2436,7 @@ export class ZombiesRuntime {
       for (const hit of hits) {
         this.coop.send({ t: 'hit', pt: vec(hit.reaction.point), dealt: hit.dealt, id: hit.zombie.id, head: 0, lethal: hit.lethal ? 1 : 0, g: GOON_KINDS.indexOf(hit.zombie.goon ?? 'younger') }, { to: from })
         if (hit.lethal) { this.partnerKills++; this.killed(hit.zombie.position, hit.zombie, null, false, from) }
+        else if (m.dz && hit.zombie.goon === 'younger') this.director!.stun(hit.zombie, Math.min(2, m.dz))
       }
       return
     }
@@ -3621,7 +3636,7 @@ export class ZombiesRuntime {
         const yaw = new THREE.Euler().setFromQuaternion(this.camera.perspective.quaternion, 'YXZ').y
         const to = source.clone().sub(this.player.body.position).setY(0).normalize()
         const angle = THREE.MathUtils.radToDeg(Math.acos(THREE.MathUtils.clamp(-Math.sin(yaw) * to.x - Math.cos(yaw) * to.z, -1, 1)))
-        const met = meetBlow(this.guardFor, angle, !!blow?.heavy)
+        const met = meetBlow(this.guardFor, angle, !!blow?.heavy, MOVES[this.arm].guard)
         if (met.kind !== 'open') {
           const point = this.player.body.position.clone().setY(this.player.body.position.y + 1.35).addScaledVector(to, 0.5)
           this.sparks.emit(point, new THREE.Vector3(0, 1, 0), met.kind === 'parry' ? 12 : 5)

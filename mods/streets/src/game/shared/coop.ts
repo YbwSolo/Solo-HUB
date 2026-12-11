@@ -56,7 +56,7 @@ export type PlayerState = {
   fit?: string
   /** Dead Ink: at a sprint, and what the hands are doing: 1 reloading, 2 swinging the knife, 3 throwing a grenade. */
   sp?: 1
-  ac?: 1 | 2 | 3 | 4 | 5 | 6 | 7
+  ac?: 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9 | 10 | 11
   /** Dead Ink: the player's character, as its code (cosmetics/character.ts): body, top, trousers, head, face. */
   ch?: string
   /** Dead Ink player against player: deaths, and the gun game's rung (how many guns are behind you). */
@@ -307,7 +307,7 @@ export class PartnerAvatar {
     // Get Back: no gun. The blade is in the right hand, and the arms are the blade's (story/goons.ts).
     if (now >= 4) {
       this.crewBlade ??= giveBlade(actor, 'younger')
-      this.crewBlade.visible = true
+      this.crewBlade.visible = now < 8
       actor.gun.visible = false
       if (this.blade) this.blade.visible = false
       if (now !== this.crewMove.kind) this.crewMove = { kind: now, time: 0 }

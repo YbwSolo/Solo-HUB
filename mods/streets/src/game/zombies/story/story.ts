@@ -1,7 +1,7 @@
 import * as THREE from 'three'
 import { CHAPTERS, GOONS, HEAT, coldHeat, coolHeat, crowd, goonHealth, grade, heatUp, newRun, scoreKill, stageCount, stepRun, waveKinds,
   type Chapter, type GoonKind, type Grade, type Heat, type HeatEvent, type Line, type Run, type Spot, type Stage } from './rules'
-import { crewName } from './crew'
+import { crewName, onCrewChange } from './crew'
 
 /**
  * Get Back, running (Solo Hub, our own). A chapter is a walk through a block: go to a place, fight what comes
@@ -88,6 +88,7 @@ export class Story {
   private says = document.createElement('ul')
   private flashText = document.createElement('div')
   private result = document.createElement('div')
+  private armLabel = document.createElement('div')
 
   private queue: GoonKind[] = []
   private wave = 0
@@ -115,8 +116,16 @@ export class Story {
     this.says.className = 'story-says'
     this.flashText.className = 'story-flash'
     this.result.className = 'story-result'
-    this.root.append(this.bars, this.card, this.caption, this.skip, this.meter, this.prompt, this.says, this.flashText, this.result)
+    this.armLabel.className = 'story-arm'
+    this.root.append(this.bars, this.card, this.caption, this.skip, this.meter, this.prompt, this.says, this.flashText, this.armLabel, this.result)
     parent.append(this.root)
+    // The crew's name can be changed on the Crew page at any time before the fighting starts: the game the host
+    // is about to play is that crew's.
+    onCrewChange(() => { if (this.host.runs()) { this.crew = crewName(); this.drawCard() } })
+  }
+
+  private drawCard() {
+    this.card.replaceChildren(Object.assign(document.createElement('small'), { textContent: `Chapter ${this.chapter.number}` }), Object.assign(document.createElement('strong'), { textContent: this.chapter.title }), Object.assign(document.createElement('span'), { textContent: this.crew }))
   }
 
   private place([x, z]: Spot, y = 0) { return new THREE.Vector3(this.host.origin.x + x, y, this.host.origin.z + z) }
@@ -163,7 +172,7 @@ export class Story {
     this.root.dataset.phase = phase
     this.clock = 0
     if (!changed) return
-    if (phase === 'intro') { this.card.innerHTML = ''; this.card.append(Object.assign(document.createElement('small'), { textContent: `Chapter ${this.chapter.number}` }), Object.assign(document.createElement('strong'), { textContent: this.chapter.title }), Object.assign(document.createElement('span'), { textContent: this.crew })) }
+    if (phase === 'intro') this.drawCard()
     if (phase === 'go') this.host.announce(this.current.go, 3)
     if (phase === 'fight') { this.host.announce(this.current.fight, 2.4); this.host.sound('stage') }
     if (phase === 'done') this.showResult()
@@ -234,6 +243,14 @@ export class Story {
 
   /** A word across the middle of the screen for a moment. */
   flash(text: string) { this.flashText.textContent = text; this.flashFor = 0.9; this.flashText.dataset.on = 'true' }
+
+  /** What is in the hand, and the key that changes it. */
+  setArm(name: string, other: string) {
+    const text = `${name}\n${other}`
+    if (this.armLabel.dataset.text === text) return
+    this.armLabel.dataset.text = text
+    this.armLabel.replaceChildren(Object.assign(document.createElement('strong'), { textContent: name }), Object.assign(document.createElement('small'), { textContent: other }))
+  }
 
   /** What the F key would do now, or nothing. */
   setPrompt(text: string | null) {
@@ -368,7 +385,7 @@ export class Story {
     this.meter.dataset.boil = String(heat.boil > 0)
     const combo = this.run.combo > 1 ? `x${this.run.combo}` : ''
     if (this.count.textContent !== combo) this.count.textContent = combo
-    this.meter.hidden = this.watching || this.phase === 'done'
+    this.meter.hidden = this.armLabel.hidden = this.watching || this.phase === 'done'
     if (this.flashFor > 0 && (this.flashFor -= dt) <= 0) this.flashText.dataset.on = 'false'
     for (const line of this.said) line.left -= dt
     while (this.said.length && this.said[0].left <= 0) this.said.shift()!.node.remove()

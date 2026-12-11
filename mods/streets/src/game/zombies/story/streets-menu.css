@@ -39,3 +39,10 @@ body.streets[data-dead-ink] .menu-card[data-page="home"] .mission-menu-links { d
 body.streets[data-dead-ink] .menu-card[data-page="home"] .mission-actions button, body.streets[data-dead-ink] .menu-card[data-page="home"] .mission-menu-links button { width: 100% !important; box-sizing: border-box; justify-self: stretch; box-shadow: none !important; border-radius: 0 !important; border-top: 0 !important; border-right: 0 !important; border-bottom: 0 !important; }
 body.streets .menu-card[data-page="home"] .mission-start-slot { display: grid; }
 body.streets[data-dead-ink][data-mission="true"] #walk-pause.menu-host:has(.menu-card[data-page="home"]) { scrollbar-width: none; }
+/* The game's own logo is the title. */
+body.streets .menu-card[data-page="home"] #mission-menu-title .streets-logo { display: block; width: min(560px, 92vw); height: auto; margin: 0 0 0 -14px; filter: drop-shadow(0 6px 22px rgba(160, 10, 20, 0.45)); user-select: none; }
+body.streets[data-dead-ink] .menu-card[data-page="home"] #mission-premise { margin-top: 6px; }
+body.streets[data-dead-ink] .menu-card[data-page="home"] #walk-start, body.streets[data-dead-ink] .menu-card[data-page="home"] #mission-retry { background: #c8141e; color: #fff; }
+body.streets[data-dead-ink] .menu-card[data-page="home"] #walk-start:hover, body.streets[data-dead-ink] .menu-card[data-page="home"] #walk-start:focus-visible { background: #e01a26; border-left-color: #fff; }
+body.streets[data-dead-ink] .menu-card[data-page="home"] .mission-actions button:hover, body.streets[data-dead-ink] .menu-card[data-page="home"] .mission-menu-links button:hover,
+body.streets[data-dead-ink] .menu-card[data-page="home"] .mission-actions button:focus-visible, body.streets[data-dead-ink] .menu-card[data-page="home"] .mission-menu-links button:focus-visible { border-left-color: #c8141e; }

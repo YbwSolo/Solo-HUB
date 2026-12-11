@@ -6,26 +6,61 @@
  * turns most of a blow and, raised at the last moment, beats the blade aside and leaves its owner open. Someone
  * left open (or nearly dead) can be finished. Every hit heats you up; kept hot, you boil over.
  */
-export type CutName = 'forehand' | 'backhand' | 'sweep'
-export type Cut = { name: CutName; /** Seconds the cut takes, and when in it the edge lands. */ time: number; land: number;
-  /** Metres it reaches, half the angle it covers (degrees), and what it does to whoever is inside both. */ reach: number; arc: number; damage: number }
+export type Cut = { name: string; /** Seconds the cut takes, and when in it the edge lands. */ time: number; land: number;
+  /** Metres it reaches, half the angle it covers (degrees), what it does to whoever is inside both, and how many it can go through. */ reach: number; arc: number; damage: number; most: number }
+/** What a held click does: a thrust, an overhead chop, a haymaker. `lunge`: the push behind it, m/s. */
+export type Hold = Cut & { /** Seconds the click has to be held. */ hold: number; lunge: number }
+/** What is in the hand. A knife and a machete are not swung the same way, and neither is a fist. */
+export type ArmKind = 'fists' | 'short' | 'long'
+export type Moveset = { cuts: readonly Cut[]; hold: Hold;
+  /** The share of a blow its guard turns. */ guard: number;
+  /** Heat for a hit, times this. */ heat: number;
+  /** The third of the chain, landed on a younger, puts him on his heels this long (seconds): open to a finisher. */ daze: number }
+
+export const MOVES: Record<ArmKind, Moveset> = {
+  // A knife: quick, close, and a thrust with the body behind it.
+  short: {
+    cuts: [
+      { name: 'forehand', time: 0.36, land: 0.14, reach: 2.4, arc: 50, damage: 55, most: 2 },
+      { name: 'backhand', time: 0.34, land: 0.13, reach: 2.4, arc: 50, damage: 55, most: 2 },
+      { name: 'sweep', time: 0.5, land: 0.2, reach: 2.7, arc: 80, damage: 90, most: 5 },
+    ],
+    hold: { name: 'thrust', hold: 0.26, time: 0.52, land: 0.16, reach: 3.2, arc: 18, damage: 140, most: 1, lunge: 6.5 },
+    guard: 0.75, heat: 1, daze: 0,
+  },
+  // A machete or anything as long: slower, further, harder, and it goes through a crowd.
+  long: {
+    cuts: [
+      { name: 'chop', time: 0.5, land: 0.25, reach: 3.0, arc: 28, damage: 100, most: 2 },
+      { name: 'slash', time: 0.54, land: 0.27, reach: 3.1, arc: 85, damage: 80, most: 6 },
+      { name: 'rise', time: 0.56, land: 0.25, reach: 3.0, arc: 60, damage: 90, most: 4 },
+    ],
+    hold: { name: 'overhead', hold: 0.3, time: 0.72, land: 0.4, reach: 3.2, arc: 35, damage: 210, most: 2, lunge: 4 },
+    guard: 0.8, heat: 1, daze: 0,
+  },
+  // Bare hands: fast and close. They do not kill quickly, but they heat you up twice as fast, and a hook that
+  // lands leaves a younger open.
+  fists: {
+    cuts: [
+      { name: 'jab', time: 0.24, land: 0.09, reach: 1.9, arc: 30, damage: 22, most: 1 },
+      { name: 'cross', time: 0.28, land: 0.12, reach: 2.0, arc: 30, damage: 30, most: 1 },
+      { name: 'hook', time: 0.38, land: 0.17, reach: 1.9, arc: 65, damage: 42, most: 2 },
+    ],
+    hold: { name: 'haymaker', hold: 0.26, time: 0.56, land: 0.3, reach: 2.2, arc: 40, damage: 85, most: 1, lunge: 5 },
+    guard: 0.6, heat: 2, daze: 1.3,
+  },
+}
+/** How a blade is held: by its length. */
+export const armOf = (knife: string): ArmKind => knife === 'machete' || knife === 'reaper' ? 'long' : 'short'
 
 export const BLADE = {
-  /** The chain: a forehand cut, the backhand that comes back from it, then a wide sweep through everyone in front. */
-  cuts: [
-    { name: 'forehand', time: 0.36, land: 0.14, reach: 2.4, arc: 50, damage: 55 },
-    { name: 'backhand', time: 0.34, land: 0.13, reach: 2.4, arc: 50, damage: 55 },
-    { name: 'sweep', time: 0.5, land: 0.2, reach: 2.7, arc: 80, damage: 90 },
-  ] as readonly Cut[],
   /** Seconds after a cut ends in which the next press carries the chain on; later, it starts again. */
   chain: 0.75,
-  /** Hold the press this long and it is a thrust: one target, a long reach, and a lunge of `lunge` m/s behind it. */
-  thrust: { hold: 0.26, time: 0.52, land: 0.16, reach: 3.2, arc: 18, damage: 140, lunge: 6.5 },
   guard: {
     /** A blow from within this many degrees of where you look is met by the guard. */
     front: 75,
-    /** The share of a blow the guard turns; of a heavy blow (a bat), which breaks through. */
-    cut: 0.75, heavyCut: 0.35,
+    /** The share of a heavy blow (a bat) any held guard turns: it breaks through. */
+    heavyCut: 0.35,
     /** Raised this recently (seconds) it is a parry: nothing gets through, and the attacker reels for `stun`. */
     parry: 0.3, stun: 2.4, bossStun: 1.3,
   },
@@ -39,19 +74,20 @@ export const BLADE = {
 
 /** The cut the next press makes: `last` is the one before (-1 for none), `since` the seconds since it ended. */
 export function nextCut(last: number, since: number) {
-  return last < 0 || since > BLADE.chain ? 0 : (last + 1) % BLADE.cuts.length
+  return last < 0 || since > BLADE.chain ? 0 : (last + 1) % 3
 }
 
 export type GuardResult = { kind: 'open' | 'block' | 'broken' | 'parry'; /** The share of the blow that lands. */ taken: number }
 /**
  * What the guard does with a blow. `heldFor`: seconds the guard has been up (negative or NaN when it is down);
  * `angle`: degrees between where the player looks and where the blow comes from; `heavy`: a bat, which a held
- * guard only half stops (a parry still turns it).
+ * guard only half stops (a parry still turns it); `turned`: the share of a blow this guard turns (a blade's, or
+ * bare forearms').
  */
-export function guard(heldFor: number, angle: number, heavy: boolean): GuardResult {
+export function guard(heldFor: number, angle: number, heavy: boolean, turned: number = MOVES.short.guard): GuardResult {
   if (!(heldFor >= 0) || !(Math.abs(angle) <= BLADE.guard.front)) return { kind: 'open', taken: 1 }
   if (heldFor <= BLADE.guard.parry) return { kind: 'parry', taken: 0 }
-  return heavy ? { kind: 'broken', taken: 1 - BLADE.guard.heavyCut } : { kind: 'block', taken: 1 - BLADE.guard.cut }
+  return heavy ? { kind: 'broken', taken: 1 - BLADE.guard.heavyCut } : { kind: 'block', taken: 1 - turned }
 }
 
 /** May this one be finished? A boss only when it reels. */

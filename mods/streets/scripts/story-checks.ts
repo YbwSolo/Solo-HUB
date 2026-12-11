@@ -3,7 +3,7 @@ import { readFileSync } from 'node:fs'
 import * as THREE from 'three'
 import { NavGraph, type NavData } from '../src/game/zombies/navgraph'
 import { DEAD_END } from '../src/game/zombies/city'
-import { BLADE, BOSS_HEAVY, CHAPTERS, COMBO, CREW, DEFAULT_CALLOUTS, GOONS, HEAT, canFinish, cleanCallouts, cleanLine, coldHeat, coolHeat, crowd, finisherDamage,
+import { BLADE, BOSS_HEAVY, CHAPTERS, MOVES, armOf, COMBO, CREW, DEFAULT_CALLOUTS, GOONS, HEAT, canFinish, cleanCallouts, cleanLine, coldHeat, coolHeat, crowd, finisherDamage,
   goonHealth, grade, guard, heatDamage, heatSpeed, heatUp, newRun, nextCut, pickCallout, scoreKill, stageCount, stepRun, waveKinds } from '../src/game/zombies/story/rules'
 
 // Get Back's rules (story/rules.ts): the blade, the guard, the finisher, the heat, the mark, and chapter one's places.
@@ -15,9 +15,23 @@ assert.equal(nextCut(1, 0.2), 2, 'then the sweep')
 assert.equal(nextCut(2, 0.2), 0, 'and round to the forehand')
 assert.equal(nextCut(1, BLADE.chain + 0.01), 0, 'left too long, the chain starts again')
 assert.equal(nextCut(0, -0.2), 1, 'a click before the cut has ended still carries it on')
-assert(BLADE.cuts[2].arc > BLADE.cuts[0].arc && BLADE.cuts[2].damage > BLADE.cuts[0].damage, 'the sweep is wider and harder than the cuts before it')
-assert(BLADE.thrust.reach > BLADE.cuts[0].reach && BLADE.thrust.damage > BLADE.cuts[2].damage && BLADE.thrust.arc < BLADE.cuts[0].arc, 'the thrust reaches further and hits harder, at one target')
-for (const cut of [...BLADE.cuts, BLADE.thrust]) assert(cut.land < cut.time, 'every move lands before it ends')
+assert(MOVES.short.cuts[2].arc > MOVES.short.cuts[0].arc && MOVES.short.cuts[2].damage > MOVES.short.cuts[0].damage, 'the sweep is wider and harder than the cuts before it')
+assert(MOVES.short.hold.reach > MOVES.short.cuts[0].reach && MOVES.short.hold.damage > MOVES.short.cuts[2].damage && MOVES.short.hold.arc < MOVES.short.cuts[0].arc, 'the thrust reaches further and hits harder, at one target')
+for (const cut of [...MOVES.short.cuts, MOVES.short.hold]) assert(cut.land < cut.time, 'every move lands before it ends')
+
+// What is in the hand changes everything about the swing: a knife, something long, or nothing.
+assert.equal(armOf('machete'), 'long'); assert.equal(armOf('reaper'), 'long'); assert.equal(armOf('hunter'), 'short'); assert.equal(armOf('knuckle'), 'short'); assert.equal(armOf('combat'), 'short')
+for (const [name, set] of Object.entries(MOVES)) {
+  assert.equal(set.cuts.length, 3, `${name}: a chain of three`)
+  for (const move of [...set.cuts, set.hold]) assert(move.land < move.time && move.most >= 1 && move.damage > 0 && move.reach > 1.5, `${name}: ${move.name} lands before it ends, on someone, within reach`)
+  assert(set.hold.damage > Math.max(...set.cuts.map(cut => cut.damage)) && set.hold.hold > 0.2, `${name}: the held blow is its hardest, and takes a real hold`)
+}
+assert(MOVES.long.cuts.every((cut, i) => cut.time > MOVES.short.cuts[i].time && cut.reach > MOVES.short.cuts[i].reach), 'a long blade is slower than a knife and reaches further')
+assert(MOVES.long.cuts[1].arc > MOVES.short.cuts[2].arc - 1 && MOVES.long.cuts[1].most > MOVES.short.cuts[2].most, 'and its flat slash goes through more of them')
+assert(MOVES.fists.cuts.every((cut, i) => cut.time < MOVES.short.cuts[i].time && cut.damage < MOVES.short.cuts[i].damage && cut.reach < MOVES.short.cuts[i].reach), 'fists are faster, closer and lighter than a knife')
+assert(MOVES.fists.heat > MOVES.short.heat && MOVES.fists.daze > 0 && MOVES.short.daze === 0 && MOVES.long.daze === 0, 'but they heat you up faster, and a hook leaves a younger open')
+assert(guard(1, 10, false, MOVES.fists.guard).taken > guard(1, 10, false, MOVES.short.guard).taken && guard(1, 10, false, MOVES.long.guard).taken < guard(1, 10, false, MOVES.short.guard).taken, 'bare forearms turn less of a blow than a knife, a long blade more')
+assert.equal(guard(0.1, 10, false, MOVES.fists.guard).kind, 'parry', 'a parry is a parry with anything')
 
 // The guard.
 assert.deepEqual(guard(-1, 0, false), { kind: 'open', taken: 1 }, 'no guard, the whole blow lands')
@@ -26,7 +40,7 @@ assert.equal(guard(0.1, 10, false).kind, 'parry', 'a guard just raised is a parr
 assert.equal(guard(0.1, 10, true).kind, 'parry', 'and it turns a bat too')
 assert.equal(guard(0.1, 10, false).taken, 0, 'a parry lets nothing through')
 assert.equal(guard(1, 10, false).kind, 'block', 'held longer, it is a block')
-assert(Math.abs(guard(1, 10, false).taken - (1 - BLADE.guard.cut)) < 1e-9, 'which turns most of the blow')
+assert(Math.abs(guard(1, 10, false).taken - (1 - MOVES.short.guard)) < 1e-9, 'which turns most of the blow')
 assert.equal(guard(1, 10, true).kind, 'broken', 'a bat breaks a held guard')
 assert(guard(1, 10, true).taken > guard(1, 10, false).taken && guard(1, 10, true).taken < 1, 'and most of it comes through, but not all')
 assert.equal(guard(0.1, BLADE.guard.front + 5, false).kind, 'open', 'a blow from the side or behind is not met')

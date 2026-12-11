@@ -129,8 +129,21 @@ export function poseArms(bones: Record<string, THREE.Object3D>, yaw: number, pos
   }
 }
 
-/** What a player's stickman does with its blade, as their friends see it: 4 at guard, 5 a cut, 6 the block, 7 a thrust. `time`: seconds into it. */
+const FISTS_UP: ArmPose = { L: [[0.5, -0.55, -0.12], [0.5, 0.8, 0.2]], R: [[0.42, -0.6, 0.18], [0.45, 0.82, -0.15]] }
+const PUNCH_BACK: ArmPose = { L: [[0.55, -0.5, -0.15], [0.55, 0.75, 0.2]], R: [[-0.3, -0.5, 0.5], [0.6, 0.3, 0.2]] }
+const PUNCH_OUT: ArmPose = { L: [[0.3, -0.7, -0.3], [0.4, 0.6, 0.1]], R: [[0.95, 0.1, -0.15], [0.97, 0.12, -0.12]] }
+const FISTS_COVER: ArmPose = { L: [[0.55, -0.35, 0.1], [0.2, 0.9, 0.25]], R: [[0.55, -0.35, -0.1], [0.2, 0.9, -0.25]] }
+/**
+ * What a player's stickman does with what is in its hands, as their friends see it. With a blade: 4 at guard,
+ * 5 a cut, 6 the block, 7 a thrust. With bare fists, the same four from 8. `time`: seconds into it.
+ */
 export function crewArms(kind: number, time: number): ArmPose {
+  if (kind >= 8) {
+    if (kind === 10) return mixArm(FISTS_UP, FISTS_COVER, easeArm(time / 0.1))
+    if (kind === 8) return FISTS_UP
+    const u = time / (kind === 11 ? 0.56 : 0.28)
+    return u < 0.3 ? mixArm(FISTS_UP, PUNCH_BACK, easeArm(u / 0.3)) : u < 0.55 ? mixArm(PUNCH_BACK, PUNCH_OUT, easeArm((u - 0.3) / 0.25)) : u < 0.7 ? PUNCH_OUT : mixArm(PUNCH_OUT, FISTS_UP, easeArm((u - 0.7) / 0.3))
+  }
   const { GUARD, CUT_BACK, CUT_THROUGH, CUT_END, THRUST_BACK, THRUST_OUT, BLOCK } = ARMS
   if (kind === 6) return mixArm(GUARD, BLOCK, easeArm(time / 0.1))
   if (kind === 5) {
