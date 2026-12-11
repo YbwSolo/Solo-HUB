@@ -69,6 +69,23 @@ try {
   });
   const until = (test, timeout = 15000) => ink.waitForFunction(test, null, { timeout }).then(() => true, () => false);
 
+  // The guide: what to do next and where, from the first seconds; J puts it away and brings it back.
+  await ink.waitForTimeout(2500);
+  const guided = await ink.evaluate(() => ({ lines: [...document.querySelectorAll(".guide-list li")].map((li) => li.textContent), marks: [...document.querySelectorAll(".guide-marker")].filter((m) => !m.hidden).map((m) => m.textContent), old: getComputedStyle(document.querySelector(".dead-ink-quest")).display, gate: window.__deadInk.mission.zones.gates.filter((g) => g.state === "closed").map((g) => g.spec.cost).sort((a, b) => a - b)[0] }));
+  check(guided.lines.length >= 2 && /^Quest: /.test(guided.lines[0]) && guided.lines.some((line) => /gate/i.test(line) && line.includes(String(guided.gate))) && guided.marks.length >= 2 && guided.marks.every((m) => / m$/.test(m)) && guided.old === "none", `the guide says what next and where, and points at the cheapest gate (${JSON.stringify(guided)})`);
+  await ink.keyboard.press("KeyJ");
+  await ink.waitForTimeout(700);
+  const unguided = await ink.evaluate(() => ({ list: document.querySelector(".guide-list").hidden, marks: [...document.querySelectorAll(".guide-marker")].filter((m) => !m.hidden).length, old: getComputedStyle(document.querySelector(".dead-ink-quest")).display }));
+  check(unguided.list && unguided.marks === 0 && unguided.old !== "none", `J puts the guide away and the plain quest line is back (${JSON.stringify(unguided)})`);
+  await ink.keyboard.press("KeyJ");
+  await ink.waitForTimeout(700);
+  check(await ink.evaluate(() => !document.querySelector(".guide-list").hidden && localStorage.getItem("dead-ink-guide") === "1"), "and J again brings it back");
+  // Help with a near miss, and the spray of an automatic: on Normal a burst fired a little off a zombie lands.
+  const helped = await ink.evaluate(() => { const d = window.__deadInk, m = d.mission; const shots = []; const real = m.director.assist.bind(m.director); let asked = 0, cone = 0; m.director.assist = (o, dir, range, c) => { asked++; cone = c; return real(o, dir, range, c); };
+    const o = d.camera.perspective.position.clone(), dir = new o.constructor(0, 0, -1).applyQuaternion(d.camera.perspective.quaternion);
+    for (let i = 0; i < 6; i++) { const shot = { origin: o.clone(), direction: dir.clone(), range: 100, damage: 0, weapon: "smg" }; m.state.elapsed += 0.08; m.shot(shot); shots.push(shot.direction.angleTo(dir) * 180 / Math.PI); }
+    m.director.assist = real; return { asked, cone: cone * 180 / Math.PI, first: shots[0], most: Math.max(...shots), difficulty: m.difficulty }; });
+  check(helped.asked === 6 && Math.abs(helped.cone - 3) < 0.01 && helped.first < 0.01 && helped.most > 0.2 && helped.most <= 1.51, `an SMG's burst spreads after the first round, inside its aim help (${JSON.stringify(helped)})`);
   let now = await read();
   check(now.crouch === 0 && !now.crouched && !now.state.cr && !now.state.ln, "standing: no crouch, no lean, nothing sent about either");
   const rules = await ink.evaluate(() => {
@@ -272,11 +289,11 @@ try {
     const before = m.myState().ch;
     [...document.querySelectorAll("button, a, [role=tab]")].find((n) => n.textContent.trim() === "Character").click();
     await wait(400);
-    for (const [part, choice] of [["body", 5], ["top", 6], ["legs", 1], ["hat", 3], ["face", 1], ["back", 2], ["shoes", 1], ["gloves", 3]]) document.querySelector(`[data-part="${part}"][data-choice="${choice}"]`).click();
+    for (const [part, choice] of [["body", 5], ["top", 6], ["legs", 1], ["hat", 3], ["face", 1], ["back", 2], ["shoes", 1], ["gloves", 3], ["topStyle", 3], ["legStyle", 1], ["neck", 1]]) document.querySelector(`[data-part="${part}"][data-choice="${choice}"]`).click();
     await wait(200);
-    return { before, after: m.myState().ch, stored: localStorage.getItem("dead-ink-character"), pressed: document.querySelectorAll('.character [aria-pressed="true"]').length, doll: !!document.querySelector(".char-doll svg") };
+    return { before, after: m.myState().ch, stored: localStorage.getItem("dead-ink-character"), pressed: document.querySelectorAll('.character [aria-pressed="true"]').length, doll: !!document.querySelector(".char-doll svg"), live: !!document.querySelector(".char-stage .char-preview canvas") };
   });
-  check(character.before === "0.0.0.0.0.0.0.0" && character.after === "5.6.1.3.1.2.1.3" && character.stored === "5.6.1.3.1.2.1.3" && character.pressed === 8 && character.doll, `the Character page dresses you, keeps it, and tells the lobby (${JSON.stringify(character)})`);
+  check(character.before === "0.0.0.0.0.0.0.0.0.0.0" && character.after === "5.6.1.3.1.2.1.3.3.1.1" && character.stored === "5.6.1.3.1.2.1.3.3.1.1" && character.pressed === 11 && character.doll && character.live, `the Character page dresses you, keeps it, and tells the lobby (${JSON.stringify(character)})`);
   // The gunsmith: a box for each place a part goes, the gun's numbers as bars, the parts for the chosen place.
   const smith = await ink.evaluate(async () => {
     const wait = (ms) => new Promise((r) => setTimeout(r, ms));

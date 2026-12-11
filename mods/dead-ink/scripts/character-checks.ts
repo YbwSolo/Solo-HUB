@@ -3,7 +3,7 @@ import { readFileSync } from 'node:fs'
 import * as THREE from 'three'
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js'
 import { PartnerAvatar, type PlayerState } from '../src/game/zombies/coop'
-import { BACKS, BODIES, FACES, GLOVES_WORN, HATS, LEGS, PLAIN_LOOK, SHOES, TOPS, lookCode, parseLook } from '../src/game/zombies/cosmetics/character'
+import { BACKS, BODIES, FACES, GLOVES_WORN, HATS, LEGS, LEG_STYLES, NECKS, PLAIN_LOOK, SHOES, TOPS, TOP_STYLES, lookCode, parseLook } from '../src/game/zombies/cosmetics/character'
 
 // The player's character (Solo Hub): its code survives the trip to the lobby and back, nonsense is the plain
 // look, and on the real stickman the top, the trousers and the body are each painted where they belong, the
@@ -13,7 +13,7 @@ GLTFLoader.prototype.loadAsync = async function () {
   return this.parseAsync(bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength), '')
 }
 
-for (const look of [PLAIN_LOOK, { body: 5, top: 6, legs: 1, hat: 3, face: 1, back: 2, shoes: 3, gloves: 1 }, { body: BODIES.length - 1, top: TOPS.length - 1, legs: LEGS.length - 1, hat: HATS.length - 1, face: FACES.length - 1, back: BACKS.length - 1, shoes: SHOES.length - 1, gloves: GLOVES_WORN.length - 1 }])
+for (const look of [PLAIN_LOOK, { body: 5, top: 6, legs: 1, hat: 3, face: 1, back: 2, shoes: 3, gloves: 1, topStyle: 3, legStyle: 1, neck: 2 }, { body: BODIES.length - 1, top: TOPS.length - 1, legs: LEGS.length - 1, hat: HATS.length - 1, face: FACES.length - 1, back: BACKS.length - 1, shoes: SHOES.length - 1, gloves: GLOVES_WORN.length - 1, topStyle: TOP_STYLES.length - 1, legStyle: LEG_STYLES.length - 1, neck: NECKS.length - 1 }])
   assert.deepEqual(parseLook(lookCode(look)), look, `a look survives its code (${lookCode(look)})`)
 for (const junk of [undefined, null, 7, '', 'x', '99.99.99.99.99', '-1.0.0.0.0', '1e9.x.y', '<b>'])
   assert.deepEqual(parseLook(junk), PLAIN_LOOK, `nonsense is the plain look (${String(junk)})`)
@@ -99,9 +99,27 @@ for (let back = 0; back < BACKS.length; back++) {
 }
 void packBox; void chestAt
 
+// How the top and trousers are cut. A T-shirt leaves the forearms bare; long sleeves cover them; a vest leaves the
+// whole arm; a hoodie has a hood behind the head; shorts leave the shins; and something can hang round the neck.
+const onNeck = () => actor.rig.bones.chest.getObjectByName('Character neck')
+const cutOf = (topStyle: number, legStyle: number, neck = 0) => { avatar.update(1 / 60, { ...base, ch: `5.6.1.0.0.0.0.0.${topStyle}.${legStyle}.${neck}` }) }
+const TOP = new THREE.Color(TOPS[6].colour!).getHex(), SKIN = new THREE.Color(BODIES[5].colour!).getHex(), LEG = new THREE.Color(LEGS[1].colour!).getHex()
+const style = (id: string) => TOP_STYLES.findIndex(s => s.id === id), legStyle = (id: string) => LEG_STYLES.findIndex(s => s.id === id)
+cutOf(style('tee'), 0); assert(paint('upper_arm.L') === TOP && paint('forearm.L') === SKIN && !wear(), 'a T-shirt: sleeves to the elbow, nothing on the head')
+cutOf(style('long'), 0); assert(paint('upper_arm.L') === TOP && paint('forearm.L') === TOP && paint('hand.L') === SKIN, 'long sleeves: to the wrist')
+cutOf(style('vest'), 0); assert(paint('chest') === TOP && paint('upper_arm.L') === SKIN, 'a vest: bare arms')
+cutOf(style('hoodie'), 0); assert(paint('forearm.L') === TOP && wear()?.children.length === 1, 'a hoodie: long sleeves and a hood behind the head')
+cutOf(style('two-tone'), 0); assert(paint('chest') === TOP && paint('upper_arm.L') !== TOP && paint('upper_arm.L') !== SKIN, 'two-tone: the sleeves are a darker shade')
+cutOf(style('tee'), legStyle('shorts')); assert(paint('thigh.L') === LEG && paintAt('shin.L', false) === SKIN, 'shorts: bare shins')
+cutOf(style('tee'), legStyle('trousers')); assert(paintAt('shin.L', false) === LEG, 'trousers: to the ankle')
+for (let neck = 0; neck < NECKS.length; neck++) { cutOf(0, 0, neck); assert((neck === 0) === !onNeck(), `${NECKS[neck].id} hangs round the neck`) }
+// With no top chosen there is nothing to cut: the figure stays the body colour whatever the cut says.
+avatar.update(1 / 60, { ...base, ch: `5.0.0.0.0.0.0.0.${style('hoodie')}.1.0` })
+assert(paint('forearm.L') === SKIN && !wear(), 'a cut with no top chosen dresses nothing')
+
 // The plain look in the lobby's colour: one colour all over, nothing worn.
 avatar.update(1 / 60, { ...base, ch: '0.0.0.0.0' })
-assert(!wear() && !onBack(), 'taking it off leaves nothing on the head or the back')
+assert(!wear() && !onBack() && !onNeck(), 'taking it off leaves nothing on the head, the back or the neck')
 for (const bone of ['chest', 'thigh.R', 'head']) assert.equal(paint(bone), new THREE.Color(BLUE).getHex(), `the plain look is the lobby colour all over (${bone})`)
 
 // A team game: the body and the top are the team's, whatever was chosen; trousers and hat stay the player's.
@@ -115,4 +133,4 @@ assert(wear() && wear()!.children.length >= 7, 'and so does the crown')
 avatar.update(1 / 60, { ...base, ch: '<script>' })
 assert(!wear() && paint('thigh.R') === new THREE.Color(TEAM).getHex(), 'a nonsense code dresses nobody')
 avatar.dispose()
-console.log(`character: ok (${BODIES.length} bodies, ${TOPS.length} tops, ${LEGS.length} trousers, ${HATS.length} hats, ${FACES.length} faces, ${BACKS.length} backs, ${SHOES.length} shoes, ${GLOVES_WORN.length} gloves)`)
+console.log(`character: ok (${BODIES.length} bodies, ${TOPS.length} tops, ${LEGS.length} trousers, ${HATS.length} hats, ${FACES.length} faces, ${BACKS.length} backs, ${SHOES.length} shoes, ${GLOVES_WORN.length} gloves, ${TOP_STYLES.length} cuts, ${LEG_STYLES.length} trouser cuts, ${NECKS.length} neck)`)

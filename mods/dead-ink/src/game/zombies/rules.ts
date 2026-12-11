@@ -221,22 +221,38 @@ export const inkwingHealth = (round: number, players: number) =>
  * for one player on the first Crawl and `perCrawl` more on each one after, times `players` for one to four;
  * `health` is their share of a zombie's; `spawnDelay` scales the round's delay between arrivals.
  */
-export const CRAWL_ROUND = { first: 4, every: 7, count: 12, perCrawl: 4, players: [1, 1.7, 2.3, 2.9], health: 0.5, spawnDelay: 0.6 } as const
+export const CRAWL_ROUND = { first: 6, every: 7, count: 12, perCrawl: 4, players: [1, 1.7, 2.3, 2.9], health: 0.5, spawnDelay: 0.6 } as const
 export const isCrawlRound = (round: number) =>
   round >= CRAWL_ROUND.first && (round - CRAWL_ROUND.first) % CRAWL_ROUND.every === 0 && !isBossRound(round) && !isStormRound(round)
-/** Which Crawl a round's is: 1 on round 4, 2 on round 11, and so on. */
+/** Which Crawl a round's is: 1 on round 6, 2 on round 13, and so on. */
 export const crawlNumber = (round: number) => Math.max(1, Math.floor((Math.floor(round) - CRAWL_ROUND.first) / CRAWL_ROUND.every) + 1)
 export const crawlPack = (round: number, players: number) =>
   Math.round((CRAWL_ROUND.count + CRAWL_ROUND.perCrawl * (crawlNumber(round) - 1)) * CRAWL_ROUND.players[Math.min(4, Math.max(1, Math.floor(players))) - 1])
 
 /**
  * Difficulty, our own: health and damage multipliers on Call of Duty's numbers, how many rounds earlier
- * (or later) sprinters take over, and how fast zombies come. Normal is Call of Duty as it is.
+ * (or later) sprinters take over, how fast zombies come, and how much a near miss is helped. Hardcore is Call of Duty as it is.
  */
 export type Difficulty = 'casual' | 'normal' | 'hardcore' | 'realistic'
-export const DIFFICULTY: Record<Difficulty, { label: string; health: number; damage: number; sprintShift: number; spawnDelay: number; blurb: string }> = {
-  casual: { label: 'Casual', health: 0.7, damage: 0.68, sprintShift: -4, spawnDelay: 1.15, blurb: 'Weaker zombies; three hits to go down.' },
-  normal: { label: 'Normal', health: 1, damage: 1, sprintShift: 0, spawnDelay: 1, blurb: 'Call of Duty as it is.' },
-  hardcore: { label: 'Hardcore', health: 1.25, damage: 1, sprintShift: 3, spawnDelay: 0.8, blurb: 'Tougher, faster, sooner.' },
-  realistic: { label: 'Realistic', health: 1.5, damage: 2, sprintShift: 5, spawnDelay: 0.7, blurb: 'One hit downs you without Thick Ink.' },
+export const DIFFICULTY: Record<Difficulty, { label: string; health: number; damage: number; sprintShift: number; spawnDelay: number; /** How far a near miss is bent onto a zombie (director.assist): 1 is the full help, 0 none. */ assist: number; blurb: string }> = {
+  // Solo Hub: players new to this kind of game found it too hard too soon, so Normal is gentler than Call of Duty
+  // (weaker zombies that hit softer, runners and sprinters two rounds later, slower to come) and Call of Duty's own
+  // numbers are Hardcore. Whatever a player had chosen keeps its name and gets the new numbers.
+  casual: { label: 'Casual', health: 0.55, damage: 0.6, sprintShift: -5, spawnDelay: 1.4, assist: 1.4, blurb: 'Weak zombies, slow to come; four hits to go down.' },
+  normal: { label: 'Normal', health: 0.75, damage: 0.8, sprintShift: -2, spawnDelay: 1.2, assist: 1, blurb: 'A fair fight; three hits to go down.' },
+  hardcore: { label: 'Hardcore', health: 1, damage: 1, sprintShift: 0, spawnDelay: 1, assist: 0.5, blurb: 'Call of Duty as it is.' },
+  realistic: { label: 'Realistic', health: 1.4, damage: 2, sprintShift: 4, spawnDelay: 0.75, assist: 0, blurb: 'One hit downs you without Thick Ink. No help with your aim.' },
 }
+
+/**
+ * Solo Hub: help with your aim, against zombies only. A shot that would miss is bent onto the zombie nearest
+ * the line of fire if it is within this many degrees (director.assist), times the difficulty's `assist`.
+ * Wider for guns that are sprayed, narrower for guns that are aimed; half as wide when aiming down the sight.
+ */
+export const AIM_ASSIST: Record<string, number> = { pistol: 2.0, burst: 2.0, magnum: 1.8, smg: 3.0, pdw: 3.2, ak: 2.6, lmg: 2.8, shotgun: 2.4, lever: 1.6, sniper: 1.2 }
+/**
+ * And spread, for the guns that fire by themselves, from the hip: each round after the first leaves a little off
+ * the line (degrees, growing over a burst to `most`), so a spray covers a crowd. It is always inside the aim
+ * help's cone, so on Normal a spray at one zombie still lands.
+ */
+export const AUTO_SPREAD = { first: 0.25, each: 0.22, most: 1.5, aimed: 0.25, rest: 0.35 } as const

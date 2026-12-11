@@ -14,3 +14,10 @@
 .char-options.swatches button[style*="transparent"][aria-pressed="true"] { background: #111; color: #fff; }
 .char-sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
 @media (max-width: 720px) { .character { grid-template-columns: 1fr; } .char-doll { position: static; } .char-doll svg { max-height: 260px; } }
+
+/* The live figure. */
+.char-preview { background: #f6f4ee; border: 2px solid #111; border-radius: 12px; overflow: hidden; }
+.char-preview canvas { display: block; width: 100%; height: min(440px, 52vh); cursor: grab; touch-action: none; }
+.char-preview canvas:active { cursor: grabbing; }
+.char-flat svg { margin-top: 0; }
+@media (max-width: 720px) { .char-preview canvas { height: 280px; } }

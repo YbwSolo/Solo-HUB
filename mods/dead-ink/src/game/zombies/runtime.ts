@@ -36,7 +36,7 @@ import { NavGraph, geometryHash, type NavData } from './navgraph'
 import { pickSpawn } from './spawn'
 import { findWallSpots, type WallSpot } from './placement'
 import { newGame, returnSpawns, stepRounds, type RoundState } from './rounds'
-import { BOSS, DIFFICULTY, MAX_ALIVE, PLAYER_HEALTH, POWERUPS, PRICES, STARTING_POINTS, STORM, CRAWL_ROUND, ZOMBIE_DAMAGE_SCALE, crawlPack, isCrawlRound, isStormRound, movementMix, zombieHealth, type Difficulty, type PowerupKind, earlyHitScale } from './rules'
+import { AIM_ASSIST, AUTO_SPREAD, BOSS, DIFFICULTY, MAX_ALIVE, PLAYER_HEALTH, POWERUPS, PRICES, STARTING_POINTS, STORM, CRAWL_ROUND, ZOMBIE_DAMAGE_SCALE, crawlPack, isCrawlRound, isStormRound, movementMix, zombieHealth, type Difficulty, type PowerupKind, earlyHitScale } from './rules'
 import { BOX_WEIGHTS, WALL_WEAPONS, ZOMBIE_SLOTS, freshWeapon, pointsForHit, rollBox, spareAmmo, startingPistol, wallOffer, RESERVE_MAGAZINES } from './economy'
 import { MysteryBox, WallBuy } from './stations'
 import { ZombieHud } from './hud'
@@ -60,6 +60,7 @@ import { DEAD_INK_GAME_OVER } from './summary'
 import { MAP_NAME } from './game-picker'
 import { ENDING, HELL, HELL_BOUNDS, PORTAL_PLACE, Portal, SEAL_PLACES, Seal, createHell, devilRise, dressDevil, hellArrivals, hellGap, type Hell } from './hell'
 import { Epilogue } from './epilogue'
+import { Guide, type GuideItem } from './guide'
 import { LowHealthWarning } from './lowhealth'
 import { getSettings, lookScale, subscribeSettings, volumeFor } from '../settings'
 import { addDressing } from './dressing'
@@ -368,6 +369,11 @@ export class ZombiesRuntime {
   inHellNow = false
   private hellSky: THREE.Color | THREE.Texture | null = null
   private epilogue!: Epilogue
+  private guide!: Guide
+  /** Tips already given this game, and the gates opened in it (by anyone). */
+  private tipped = new Set<string>()
+  private tipTimer = 0
+  private gateReach = new Set<string>()
   private won = false
   private editorTimer = -1
   /** 0..1: how deep in a Blot's gas the player is (it drives the screen effect); damage owed, paid in whole points. */
@@ -451,6 +457,9 @@ export class ZombiesRuntime {
   private knifeCooldown = 0
   private lastHurt = -100
   private strandTimer = 0
+  /** Rounds in the burst being sprayed, and when the last of them left (the spread of an automatic). */
+  private sprayed = 0
+  private sprayAt = -10
   private burnTimer = 0
   private safePosition = new THREE.Vector3()
   private hitFlash = 0
@@ -495,6 +504,7 @@ export class ZombiesRuntime {
     this.hell = createHell()
     scene.add(this.hell.root)
     this.epilogue = new Epilogue(scene, document.body)
+    this.guide = new Guide(document.body)
     this.weapons = new FirstPersonWeapons({ scene, camera: camera.perspective, world: player.world,
       aimDistance: (origin, direction, maxDistance) => this.director?.aimDistance(origin, direction, maxDistance) ?? maxDistance,
       emit: event => this.emit(event), onShot: shot => this.shot(shot), braced: () => this.player.crouched && !this.player.sliding })
@@ -920,6 +930,7 @@ export class ZombiesRuntime {
       case 'Digit3': this.weapons.switchSlot(2); break
       case 'KeyV': this.knife(); break
       case 'KeyB': if (!this.aiming) this.weapons.inspect(); break
+      case 'KeyJ': this.hud.notify(this.guide.toggle() ? 'Guide on' : 'Guide off (J brings it back)', 1.6); break
       case 'KeyH': this.hud.notify(this.thirdPerson.toggle() ? 'Third person' : 'First person', 1.4); break
       default: return
     }
@@ -1056,6 +1067,7 @@ export class ZombiesRuntime {
     for (const trap of this.traps) trap.reset()
     this.questStep = 'power'; this.bottles = 0; this.editor = null; this.editorTimer = -1
     this.resetCurse()
+    this.tipped.clear(); this.tipTimer = 4
     this.gasExposure = 0; this.gasDamage = 0; document.body.style.removeProperty('--dead-ink-gas')
     for (const well of this.wells) well.reset()
     this.soulStreams?.clear()
@@ -1354,6 +1366,86 @@ export class ZombiesRuntime {
     const item = freshWeapon(`last-word-${Math.floor(this.state.elapsed * 1000)}`, 'lmg')
     this.weapons.give({ ...item, wonder: 'lastWord', reserve: 900 })
     this.zombieHud.announce('The Last Word', 4, 'powerup')
+  }
+
+  // ---------------------------------------------------------------- the guide: what next, and where
+
+  /** A tip, said once a game and no more than three times ever: the things new players did not find by themselves. */
+  private tip(id: string, text: string, seconds = 7) {
+    if (this.tipped.has(id)) return
+    this.tipped.add(id)
+    let told = 0
+    try { told = Number(localStorage.getItem(`dead-ink-tip-${id}`)) || 0; localStorage.setItem(`dead-ink-tip-${id}`, String(told + 1)) } catch { /* said anyway */ }
+    if (told < 3) this.hud.notify(text, seconds)
+  }
+
+  /** What the guide shows now: the main quest's next place, the second quest's, and the nearest gate still shut. */
+  private guideItems(): GuideItem[] {
+    const items: GuideItem[] = [], feet = this.player.body.position
+    const nearest = <T,>(list: readonly T[], at: (item: T) => THREE.Vector3) => list.reduce<T | null>((best, item) => !best || at(item).distanceTo(feet) < at(best).distanceTo(feet) ? item : best, null)
+    // The main quest.
+    let main: { point: THREE.Vector3 | null; label: string } | null = null
+    const power = this.powerSwitch, pack = this.pack, site = this.sites.get('pack')
+    if (this.questStep === 'power' && power) {
+      const lever = this.parts.find(part => part.id === 'lever')
+      main = power.state === 'ready' || this.carried.has('lever') ? { point: power.point, label: 'Power switch' } : lever ? { point: lever.point, label: 'Power lever' } : null
+    } else if (this.questStep === 'pack') {
+      const wanted = site?.missing().filter(id => !this.carried.has(id)) ?? []
+      const part = nearest(this.parts.filter(p => wanted.includes(p.id)), p => p.point)
+      main = part ? { point: part.point, label: PARTS[part.id].label } : site ? { point: site.root.position.clone().setY(site.root.position.y + 1), label: 'Build it here' } : null
+    } else if (this.questStep === 'wells') {
+      const bottle = nearest(this.wells.filter(well => well.bottleWaiting), well => well.point)
+      const thirsty = nearest(this.wells.filter(well => well.awake && !well.full), well => well.point)
+      main = bottle ? { point: bottle.point, label: 'Take the bottle' } : thirsty ? { point: thirsty.point, label: 'Kill zombies here' } : null
+    } else if (this.questStep === 'pour' && pack) main = { point: pack.point, label: 'Pour the ink' }
+    else if (this.questStep === 'editor') { const boss = this.liveBoss(); main = boss ? { point: boss.position.clone().setY(boss.position.y + 3), label: 'The Editor' } : null }
+    if (main && this.curseStep !== 'devil' && this.curseStep !== 'descent') items.push({ id: 'main', tone: 'ink', text: `Quest: ${this.questLine(this.wells.reduce((sum, well) => sum + Math.min(QUEST.souls, well.souls), 0)) ?? main.label}`, ...main })
+    // The second quest.
+    if (this.curseStep === 'seals') {
+      const seal = nearest(this.seals.filter(s => s.shown && !s.broken), s => s.point), left = this.seals.filter(s => !s.broken).length
+      if (seal) items.push({ id: 'curse', tone: 'red', text: `The Curse: break the seals (${this.seals.length - left}/${this.seals.length}) · ${HELL.seal.cost} each`, point: seal.point, label: 'Seal' })
+    } else if (this.curseStep === 'portal' && this.portal) items.push({ id: 'curse', tone: 'red', text: 'The Curse: step into the portal', point: this.portal.point, label: 'Portal' })
+    else if (this.curseStep === 'devil') { const devil = this.liveBoss(); items.push({ id: 'curse', tone: 'red', text: 'The Curse: kill the Devil', point: devil ? devil.position.clone().setY(devil.position.y + 3.4) : null, label: 'The Devil' }) }
+    // More of the map: the nearest gate still shut, green once you can pay for it.
+    if (this.zones && !this.inHellNow) {
+      // Of the gates you can walk up to, the cheapest; of those, the nearest.
+      const shut = this.zones.gates.filter(gate => gate.state === 'closed'), within = shut.filter(gate => this.gateReach.has(gate.spec.id))
+      const pool = within.length ? within : shut, least = Math.min(...pool.map(gate => gate.spec.cost))
+      const gate = nearest(pool.filter(g => g.spec.cost === least), g => this.zones!.nearestPoint(g, feet))
+      if (gate) {
+        const can = this.state.points >= gate.spec.cost
+        items.push({ id: 'gate', tone: can ? 'green' : 'dim', text: can ? `Open ${gate.spec.zone}: ${gate.spec.cost} points, press F at the gate` : `More map: ${gate.spec.zone} gate, ${gate.spec.cost} points`,
+          point: this.zones.nearestPoint(gate, feet).setY(feet.y + 1.5), label: `${gate.spec.zone} · ${gate.spec.cost}` })
+      }
+    }
+    return items
+  }
+
+  private updateGuide(dt: number) {
+    const show = !this.pvp && this.ready && this.player.playing && this.state.phase === 'active' && !this.epilogue.active
+    const items = show ? this.guideItems() : []
+    this.guide.update(this.camera.perspective, items, show)
+    const led = show && this.guide.on && items.some(item => item.id === 'main')
+    if ((document.body.dataset.deadInkGuide === 'true') !== led) document.body.dataset.deadInkGuide = String(led)
+    if (!show || (this.tipTimer -= dt) > 0) return
+    this.tipTimer = 1
+    // Which shut gates can be walked up to from here: a step either side of each, over the zombies' own ground.
+    if (this.graph && this.zones) {
+      const graph = this.graph
+      graph.flow([this.player.body.position])
+      this.gateReach.clear()
+      for (const gate of this.zones.gates) {
+        if (gate.state !== 'closed') continue
+        const [x, z] = gate.spec.centre, nx = Math.sin(gate.spec.angle), nz = Math.cos(gate.spec.angle)
+        if ([-2.2, 2.2].some(step => { const spot = graph.nearest(new THREE.Vector3(x + nx * step, this.player.body.position.y, z + nz * step), 2); return spot >= 0 && Number.isFinite(graph.distance(spot)) })) this.gateReach.add(gate.spec.id)
+      }
+    }
+    // The things new players did not find by themselves, said when they matter.
+    if (this.rounds.round <= 1) this.tip('start', 'Kill zombies for points. Spend them on the guns drawn on the walls and on gates. The markers show where to go (J hides them).', 9)
+    const shut = this.zones?.gates.filter(gate => gate.state === 'closed') ?? []
+    if (this.zones && shut.length === this.zones.gates.length && shut.some(gate => this.state.points >= gate.spec.cost)) this.tip('gate', 'You can afford a gate. Follow the green marker and press F at it to open more of the map.', 8)
+    if (this.rounds.round >= 3 && this.weapons.slots.filter(Boolean).length < 2) this.tip('wall', 'A second gun helps: walk up to a gun drawn on a wall and press F to buy it.', 7)
+    if (this.rounds.round >= 2 && !this.power) this.tip('power', 'Find the power lever (the black marker), fit it on the switch and turn the power on: perks, traps and the quest need it.', 8)
   }
 
   // ---------------------------------------------------------------- the second quest: Hell
@@ -2995,6 +3087,23 @@ export class ZombiesRuntime {
 
   private shot(shot: Shot) {
     if (!this.isActive() || !this.director) return
+    // Against zombies (never players): the spread of a gun that fires by itself, then help with a near miss.
+    if (!this.pvp && !this.weapons.current?.special && shot.weapon !== 'rocket') {
+      const gun = shot.weapon ?? 'pistol', now = this.state.elapsed
+      if (WEAPON_RULES[gun as keyof typeof WEAPON_RULES]?.automatic) {
+        this.sprayed = now - this.sprayAt < AUTO_SPREAD.rest ? this.sprayed + 1 : 0
+        this.sprayAt = now
+        const degrees = this.aiming ? AUTO_SPREAD.aimed : Math.min(AUTO_SPREAD.most, this.sprayed ? AUTO_SPREAD.first + AUTO_SPREAD.each * this.sprayed : 0)
+        if (degrees > 0) {
+          const angle = Math.random() * Math.PI * 2, off = Math.tan(THREE.MathUtils.degToRad(degrees)) * Math.sqrt(Math.random())
+          const right = new THREE.Vector3().crossVectors(shot.direction, new THREE.Vector3(0, 1, 0)).normalize(), upward = new THREE.Vector3().crossVectors(right, shot.direction)
+          shot.direction.addScaledVector(right, Math.cos(angle) * off).addScaledVector(upward, Math.sin(angle) * off).normalize()
+        }
+      }
+      const cone = THREE.MathUtils.degToRad((AIM_ASSIST[gun] ?? 2) * DIFFICULTY[this.difficulty].assist * (this.aiming ? 0.5 : 1))
+      const bent = this.director.assist(shot.origin, shot.direction, shot.range, cone)
+      if (bent) shot.direction.copy(bent)
+    }
     // One burst per trigger pull, not one per shotgun pellet.
     if (!shot.pelletIndex) { this.shotsFired++; this.pullHit = false; if (this.thirdPerson.outside) this.selfAvatar?.fired() }
     if (!shot.pelletIndex) this.sparks.emit(shot.origin, shot.direction, this.weapons.current?.special ? 2 : 4)
@@ -3298,6 +3407,9 @@ export class ZombiesRuntime {
     this.player.movementLocked = false
     this.syncPickers()
     if (!this.pvp) { this.pvpBar.hidden = true; return }
+    // A tip from a zombies game a moment ago has no place in a fight between players.
+    if (this.tipped.size) this.hud.notify('', 0)
+    this.updateGuide(0)
     this.state.kills = 0; this.state.headshots = 0
     this.director?.clear()
     this.zombieHud.quest(null)
@@ -3771,6 +3883,7 @@ export class ZombiesRuntime {
       this.explosions.update(dt); this.nukeCloud.update(dt)
     }
     this.coopIdle(dt)
+    this.updateGuide(dt)
     // Keep frames coming while playing, while the death plays out, and while a partner is connected
     // (their stickman and messages keep moving even with our menu open).
     return this.renderRest(dt, active, deathPlaying) || this.coop.paired
@@ -4088,7 +4201,7 @@ export class ZombiesRuntime {
     for (const skull of this.skulls) skull.object.removeFromParent()
     delete document.body.dataset.deadInkStorm
     delete document.body.dataset.deadInkOneHit
-    this.coop.close(); for (const id of [...this.mates.keys()]) this.dropMate(id); this.powerMarker.dispose(); this.syringe.dispose(); this.gameOverFlight.dispose(); this.epilogue.dispose(); this.setHell(false); delete document.body.dataset.deadInkEpilogue; delete document.body.dataset.deadInkWon; delete document.body.dataset.deadInkOver
+    this.coop.close(); for (const id of [...this.mates.keys()]) this.dropMate(id); this.powerMarker.dispose(); this.syringe.dispose(); this.gameOverFlight.dispose(); this.epilogue.dispose(); this.guide.dispose(); delete document.body.dataset.deadInkGuide; this.setHell(false); delete document.body.dataset.deadInkEpilogue; delete document.body.dataset.deadInkWon; delete document.body.dataset.deadInkOver
     for (const part of this.parts) part.dispose()
     for (const site of this.sites.values()) site.dispose()
     this.powerSwitch?.dispose()

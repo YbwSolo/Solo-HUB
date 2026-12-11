@@ -1729,6 +1729,37 @@ export class ZombieDirector {
     return { nearest, best, distance, normalized }
   }
 
+  /**
+   * Solo Hub: help with a near miss. If the ray hits no zombie, the way to the zombie nearest the line of fire,
+   * when that is within `cone` radians and nothing solid is in between; null to leave the shot as it is. The
+   * point it bends to is the nearest point of the zombie's height to the line, so a shot past the head goes to
+   * the head and a shot past the legs to the legs: it forgives, it does not aim for you.
+   */
+  assist(origin: THREE.Vector3, direction: THREE.Vector3, range: number, cone: number): THREE.Vector3 | null {
+    if (!(cone > 0)) return null
+    const along = direction.clone().normalize()
+    let best: THREE.Vector3 | null = null, least = Math.tan(cone)
+    const foot = new THREE.Vector3(), to = new THREE.Vector3(), point = new THREE.Vector3()
+    for (const zombie of this.zombies) {
+      if (zombie.state !== 'chase') continue
+      if (this.bodyHit(zombie, origin, along, range)) return null
+      const flying = this.flyers.centre(zombie)
+      const scale = zombie.boss ? BOSS.scale : 1
+      const low = flying ? 0 : (zombie.skitter || zombie.crawler ? 0.12 : 0.45) * scale, high = flying ? 0 : (zombie.skitter || zombie.crawler ? 0.5 : 1.62) * scale
+      foot.copy(flying ?? zombie.position)
+      // How far along the ray the zombie is, then the height on it nearest the ray there.
+      const reach = to.copy(foot).sub(origin).dot(along)
+      if (reach < 0.6 || reach > range) continue
+      const lineY = origin.y + along.y * reach
+      point.copy(foot).setY(flying ? foot.y : THREE.MathUtils.clamp(lineY, foot.y + low, foot.y + high))
+      to.copy(point).sub(origin)
+      const distance = to.length(), off = Math.sqrt(Math.max(0, distance * distance - to.dot(along) ** 2)) / Math.max(0.01, to.dot(along))
+      if (off >= least || !this.context.world.visible(origin, point, zombie.actor.root)) continue
+      least = off; best = to.clone().normalize()
+    }
+    return best
+  }
+
   /** Distance to the nearest zombie body along a ray, for the weapon's aim convergence. */
   aimDistance(origin: THREE.Vector3, direction: THREE.Vector3, maxDistance: number) {
     return this.nearestHit(origin, direction, maxDistance).distance

@@ -1488,13 +1488,17 @@ export class FirstPersonWeapons {
     if (item.name === 'shotgun') {
       const right = new THREE.Vector3().crossVectors(direction, Math.abs(direction.y) > 0.98 ? new THREE.Vector3(1, 0, 0) : up).normalize()
       const vertical = new THREE.Vector3().crossVectors(right, direction).normalize()
-      const spread = Math.tan(SHOTGUN_BALLISTICS.halfAngle)
+      // Solo Hub (Dead Ink only, `lively`): a shotgun that really spreads. Half as many pellets again over a cone
+      // two thirds wider, each a little lighter, so a blast covers a doorway and is hard to miss with.
+      const wide = !!this.frame.lively
+      const pellets = wide ? 12 : SHOTGUN_PELLETS
+      const spread = Math.tan(wide ? 7.5 * Math.PI / 180 : SHOTGUN_BALLISTICS.halfAngle)
       const rotation = Math.random() * Math.PI * 2
-      for (let pellet = 0; pellet < SHOTGUN_PELLETS; pellet++) {
+      for (let pellet = 0; pellet < pellets; pellet++) {
         const angle = rotation + pellet * 2.399963
-        const radius = pellet === 0 ? 0 : spread * Math.sqrt(pellet / (SHOTGUN_PELLETS - 1))
+        const radius = pellet === 0 ? 0 : spread * Math.sqrt(pellet / (pellets - 1))
         const ray = direction.clone().addScaledVector(right, Math.cos(angle) * radius).addScaledVector(vertical, Math.sin(angle) * radius).normalize()
-        this.context.onShot({ origin: origin.clone(), direction: ray, range: rules.range, damage: rules.damage, weapon: item.name, pelletIndex: pellet })
+        this.context.onShot({ origin: origin.clone(), direction: ray, range: rules.range, damage: rules.damage * (wide ? 0.8 : 1), weapon: item.name, pelletIndex: pellet })
       }
     } else this.context.onShot({ origin, direction, range: rules.range, damage: rules.damage, weapon: item.name,
       ...(charges(item) ? { charge: this.chargeLevel } : {}) })

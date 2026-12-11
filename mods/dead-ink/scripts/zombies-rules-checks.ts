@@ -62,15 +62,32 @@ assert.equal(hitsToKill(ak * HIT_MULTIPLIERS.head, zombieHealth(1)), 1, 'AK: one
 assert(hitsToKill(pistol, zombieHealth(1)) >= 2 && hitsToKill(pistol, zombieHealth(1)) <= 3, 'pistol: a few body shots at round 1')
 assert(hitsToKill(ak, zombieHealth(10)) >= 8, 'by round 10 zombies are genuinely tougher')
 
-// The Crawl (the Skitters' round): round 4, then every seventh, never a Brute round, never a storm.
+// The Crawl (the Skitters' round): round 6 (it was 4: too soon for new players), then every seventh, never a Brute round, never a storm.
 {
   const crawls = Array.from({ length: 60 }, (_, i) => i + 1).filter(isCrawlRound)
-  assert.deepEqual(crawls.slice(0, 5), [4, 11, 18, 32, 39], `the Crawl comes on rounds 4, 11, 18, then skips the Brute's 25 (${crawls.slice(0, 6)})`)
+  assert.deepEqual(crawls.slice(0, 5), [6, 13, 27, 34, 41], `the Crawl comes on rounds 6 and 13, skips the Brute's 20, then 27, 34, 41 (${crawls.slice(0, 6)})`)
   assert(crawls.every(round => !isBossRound(round) && !isStormRound(round)), 'never on a Brute round or a storm')
-  assert.equal(crawlPack(4, 1), CRAWL_ROUND.count, 'the first Crawl, alone')
-  assert(crawlPack(11, 1) > crawlPack(4, 1), 'more Skitters each Crawl')
-  for (let players = 2; players <= 4; players++) assert(crawlPack(4, players) > crawlPack(4, players - 1), `more of them for ${players} players`)
-  assert(crawlPack(39, 4) < 120, `and never a silly number (${crawlPack(39, 4)} for four players on round 39)`)
+  assert.equal(crawlPack(6, 1), CRAWL_ROUND.count, 'the first Crawl, alone')
+  assert(crawlPack(13, 1) > crawlPack(6, 1), 'more Skitters each Crawl')
+  for (let players = 2; players <= 4; players++) assert(crawlPack(6, players) > crawlPack(6, players - 1), `more of them for ${players} players`)
+  assert(crawlPack(41, 4) < 120, `and never a silly number (${crawlPack(41, 4)} for four players on round 41)`)
 }
 
 console.log('zombies rules checks passed')
+
+// Solo Hub: Normal is gentler than Call of Duty's own numbers, which are Hardcore; each step up is harder in every
+// way, and the help with a near miss goes down to nothing.
+{
+  const { DIFFICULTY, AIM_ASSIST, AUTO_SPREAD } = await import('../src/game/zombies/rules')
+  const order = ['casual', 'normal', 'hardcore', 'realistic'] as const
+  assert.deepEqual([DIFFICULTY.hardcore.health, DIFFICULTY.hardcore.damage, DIFFICULTY.hardcore.sprintShift, DIFFICULTY.hardcore.spawnDelay], [1, 1, 0, 1], 'Hardcore is Call of Duty as it is')
+  for (let i = 1; i < order.length; i++) {
+    const a = DIFFICULTY[order[i - 1]], b = DIFFICULTY[order[i]]
+    assert(b.health > a.health && b.damage >= a.damage && b.sprintShift > a.sprintShift && b.spawnDelay < a.spawnDelay && b.assist < a.assist, `${order[i]} is harder than ${order[i - 1]} in every way`)
+  }
+  assert.equal(Math.ceil(PLAYER_HEALTH.base / (PLAYER_HEALTH.zombieHit * DIFFICULTY.normal.damage)), 3, 'on Normal three hits put you down, late in a game')
+  assert.equal(movementMix(8 + DIFFICULTY.normal.sprintShift).sprint, 0, 'and round 8 has no sprinters yet')
+  assert.equal(DIFFICULTY.realistic.assist, 0, 'Realistic gives no help with your aim')
+  // The spray of an automatic is always inside its own aim help on Normal, so spraying at one zombie still lands.
+  for (const gun of ['smg', 'pdw', 'ak', 'lmg']) assert(AUTO_SPREAD.most < AIM_ASSIST[gun] * DIFFICULTY.normal.assist, `the ${gun}'s spread is inside its aim help`)
+}

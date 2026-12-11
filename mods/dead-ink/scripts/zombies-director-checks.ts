@@ -791,5 +791,33 @@ const run = (seconds: number, targets: ZombieTarget[], fps = 60) => {
   const crawlMs = (performance.now() - t1) / frames
   console.log(`zombies director checks passed: pool of 24 loaded in ${loadSeconds.toFixed(1)} s; ${spawned} chasing zombies cost ${ms.toFixed(2)} ms per frame in Node (${crawlMs.toFixed(2)} ms with ${Math.ceil(living.length / 3)} of them crawling)`)
 }
+// Solo Hub: help with a near miss (director.assist). A shot a little to one side of a zombie in the open is bent
+// onto it, at the height it was fired at; a dead-on shot is left alone; a wide miss is a miss; a narrow cone helps
+// less; and it never bends a shot through a wall.
+{
+  director.clear()
+  // On the open ground outside the south-west corner, twenty metres clear all round.
+  const feet = graph.point(graph.nearest(v(-88, 0, -64), 6))
+  const zombie = director.spawn(feet, 5000, 'walk', 0)!
+  assert(zombie, 'a zombie to shoot at')
+  for (let i = 0; i < 30; i++) director.update(1 / 60, [])
+  const at = zombie.position.clone()
+  const eye = at.clone().add(v(0, 1.5, 12)), chest = at.clone().setY(at.y + 1.2)
+  const aim = (sideDegrees: number, toY = chest.y) => { const d = chest.clone().setY(toY).sub(eye).normalize(); return d.applyAxisAngle(v(0, 1, 0), THREE.MathUtils.degToRad(sideDegrees)) }
+  const shot = (direction: THREE.Vector3) => director.hit({ origin: eye.clone(), direction, range: 60, damage: 1, weapon: 'pistol' }, 60, 1)
+  assert(world.visible(eye, chest, zombie.actor.root), 'the zombie is in the open')
+  assert.equal(director.assist(eye, aim(0), 60, THREE.MathUtils.degToRad(3)), null, 'a shot that is on is left alone')
+  const wide = aim(2.5)
+  assert(!shot(wide.clone()), 'two and a half degrees off is a miss by itself')
+  const bent = director.assist(eye, wide, 60, THREE.MathUtils.degToRad(3))
+  assert(bent && shot(bent.clone()), 'within the cone, the miss is bent onto the zombie')
+  assert.equal(director.assist(eye, wide, 60, THREE.MathUtils.degToRad(1)), null, 'a narrower cone does not reach it')
+  assert.equal(director.assist(eye, aim(9), 60, THREE.MathUtils.degToRad(3)), null, 'a wide miss stays a miss')
+  assert.equal(director.assist(eye, wide, 60, 0), null, 'no help at all when the difficulty gives none')
+  // Fired past the head, it goes to the head; past the knees, low.
+  const high = director.assist(eye, aim(2, at.y + 1.6), 60, THREE.MathUtils.degToRad(3)), lowShot = director.assist(eye, aim(2, at.y + 0.5), 60, THREE.MathUtils.degToRad(3))
+  assert(high && lowShot && high.y > lowShot.y + 0.05, 'the help keeps the height you fired at')
+  director.clear()
+}
 director.dispose()
 world.dispose()

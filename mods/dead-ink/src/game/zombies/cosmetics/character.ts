@@ -31,6 +31,8 @@ export const TOPS: Choice[] = [
   { id: 'crimson', label: 'Crimson', colour: 0x8e1020 }, { id: 'navy', label: 'Navy', colour: 0x1e2a56 }, { id: 'teal', label: 'Teal', colour: 0x1f9a92 },
   { id: 'brown', label: 'Brown', colour: 0x7a4f2e }, { id: 'grey', label: 'Grey', colour: 0x7a7f86 }, { id: 'gold', label: 'Gold', colour: 0xc9a227 },
   { id: 'lime', label: 'Lime', colour: 0x8fd62a }, { id: 'cream', label: 'Cream', colour: 0xe6d9b8 },
+  { id: 'hot-pink', label: 'Hot pink', colour: 0xff3d9a }, { id: 'burgundy', label: 'Burgundy', colour: 0x5e0f24 }, { id: 'mint', label: 'Mint', colour: 0x8fe6c0 },
+  { id: 'charcoal', label: 'Charcoal', colour: 0x33363b },
 ]
 export const LEGS: Choice[] = [
   { id: 'none', label: 'None' }, { id: 'denim', label: 'Denim', colour: 0x3f5f9a }, { id: 'black', label: 'Black', colour: 0x1c1c1c },
@@ -60,9 +62,17 @@ export const GLOVES_WORN: Choice[] = [{ id: 'none', label: 'None' }, { id: 'blac
   { id: 'red', label: 'Red', colour: 0xc8323f }, { id: 'yellow', label: 'Yellow', colour: 0xe8c12a }, { id: 'brown', label: 'Brown', colour: 0x7a4f2e },
   { id: 'pink', label: 'Pink', colour: 0xe06aa8 }, { id: 'green', label: 'Green', colour: 0x2f8a45 }]
 
-export type Look = { body: number; top: number; legs: number; hat: number; face: number; back: number; shoes: number; gloves: number }
-const PARTS: [keyof Look, Choice[]][] = [['body', BODIES], ['top', TOPS], ['legs', LEGS], ['hat', HATS], ['face', FACES], ['back', BACKS], ['shoes', SHOES], ['gloves', GLOVES_WORN]]
-export const PLAIN_LOOK: Look = { body: 0, top: 0, legs: 0, hat: 0, face: 0, back: 0, shoes: 0, gloves: 0 }
+/** How the top is cut, how the trousers are, and what hangs round the neck (the last three numbers of the code). */
+export const TOP_STYLES: Choice[] = [{ id: 'tee', label: 'T-shirt' }, { id: 'long', label: 'Long sleeve' }, { id: 'vest', label: 'Vest' }, { id: 'hoodie', label: 'Hoodie' },
+  { id: 'two-tone', label: 'Two-tone' }, { id: 'striped', label: 'Striped' }, { id: 'jacket', label: 'Open jacket' }]
+export const LEG_STYLES: Choice[] = [{ id: 'trousers', label: 'Trousers' }, { id: 'shorts', label: 'Shorts' }, { id: 'boots', label: 'High boots' }, { id: 'cropped', label: 'Cropped' }]
+export const NECKS: Choice[] = [{ id: 'none', label: 'Nothing' }, { id: 'chain', label: 'Gold chain' }, { id: 'scarf', label: 'Scarf' }, { id: 'tie', label: 'Tie' },
+  { id: 'medal', label: 'Medal' }, { id: 'bandolier', label: 'Bandolier' }, { id: 'bow-tie', label: 'Bow tie' }]
+
+export type Look = { body: number; top: number; legs: number; hat: number; face: number; back: number; shoes: number; gloves: number; topStyle: number; legStyle: number; neck: number }
+const PARTS: [keyof Look, Choice[]][] = [['body', BODIES], ['top', TOPS], ['legs', LEGS], ['hat', HATS], ['face', FACES], ['back', BACKS], ['shoes', SHOES], ['gloves', GLOVES_WORN],
+  ['topStyle', TOP_STYLES], ['legStyle', LEG_STYLES], ['neck', NECKS]]
+export const PLAIN_LOOK: Look = { body: 0, top: 0, legs: 0, hat: 0, face: 0, back: 0, shoes: 0, gloves: 0, topStyle: 0, legStyle: 0, neck: 0 }
 const KEY = 'dead-ink-character'
 const listeners = new Set<() => void>()
 
@@ -94,7 +104,6 @@ export function setMyLook(look: Look) {
 }
 export function onLookChange(listener: () => void) { listeners.add(listener); return () => { listeners.delete(listener) } }
 
-const TOP_BONES = /^(spine|chest|shoulder|upper_arm)/, LEG_BONES = /^(hips|thigh|shin)/
 const flat = (colour: number) => new THREE.MeshBasicMaterial({ color: colour, toneMapped: false, side: THREE.DoubleSide })
 const GOLD = 0xe6b422, CLOTH = 0xc8323f, DARK = 0x1c1c1c, PALE = 0xf2efe6
 /** How far up the leg a shoe comes, in the figure's own metres. */
@@ -117,13 +126,34 @@ export function dressActor(actor: EnemyActor, look: Look, base: number, team = f
   const colours = (geometry.getAttribute('color') as THREE.BufferAttribute | undefined) ?? new THREE.BufferAttribute(new Float32Array(count * 3), 3)
   const gloves = GLOVES_WORN[look.gloves]?.colour === undefined ? null : new THREE.Color(GLOVES_WORN[look.gloves].colour)
   const shoes = SHOES[look.shoes]?.colour === undefined ? null : new THREE.Color(SHOES[look.shoes].colour)
-  const kinds = mesh.skeleton.bones.map(bone => TOP_BONES.test(bone.name) ? top : LEG_BONES.test(bone.name) ? legs : gloves && /^hand/.test(bone.name) ? gloves : body)
+  // How the top and the trousers are cut decides which parts of the arms and legs they cover.
+  const cut = team ? 'tee' : TOP_STYLES[look.topStyle]?.id ?? 'tee', legCut = LEG_STYLES[look.legStyle]?.id ?? 'trousers'
+  const dressed = team || TOPS[look.top]?.colour !== undefined
+  const sleeve = !dressed || cut === 'vest' ? 'none' : cut === 'tee' || cut === 'striped' ? 'short' : 'long'
+  const sleeveColour = cut === 'two-tone' ? top.clone().multiplyScalar(0.45) : top
+  const pale = new THREE.Color(PALE), dark = new THREE.Color(DARK)
+  const legged = LEGS[look.legs]?.colour !== undefined
+  const names = mesh.skeleton.bones.map(bone => bone.name)
   // The figure has no foot bones: its feet are the bottom of the shins, as it stands at rest.
-  const position = geometry.getAttribute('position'), shins = mesh.skeleton.bones.map(bone => /^shin/.test(bone.name))
+  const position = geometry.getAttribute('position')
   for (let i = 0; i < count; i++) {
     let best = 0, weight = -1
     for (let k = 0; k < 4; k++) if (skinWeight.getComponent(i, k) > weight) { weight = skinWeight.getComponent(i, k); best = skinIndex.getComponent(i, k) }
-    const colour = shoes && shins[best] && position.getY(i) < SHOE_TOP ? shoes : kinds[best] ?? body
+    const name = names[best] ?? '', x = position.getX(i), y = position.getY(i), z = position.getZ(i)
+    let colour = body
+    if (/^(spine|chest|shoulder)/.test(name)) {
+      colour = top
+      if (dressed && cut === 'striped' && Math.floor(y / 0.075) % 2 === 0) colour = pale
+      if (dressed && cut === 'jacket' && z > 0.02 && Math.abs(x) < 0.06) colour = pale
+    } else if (/^upper_arm/.test(name)) colour = sleeve === 'none' ? body : sleeveColour
+    else if (/^forearm/.test(name)) colour = sleeve === 'long' ? sleeveColour : body
+    else if (/^hand/.test(name)) colour = gloves ?? body
+    else if (/^(hips|thigh)/.test(name)) colour = legs
+    else if (/^shin/.test(name)) {
+      if (shoes && y < SHOE_TOP) colour = shoes
+      else if (!legged) colour = body
+      else colour = legCut === 'shorts' ? body : legCut === 'boots' && y < 0.42 ? dark : legCut === 'cropped' && y < 0.3 ? body : legs
+    }
     colours.setXYZ(i, colour.r, colour.g, colour.b)
   }
   colours.needsUpdate = true
@@ -134,13 +164,15 @@ export function dressActor(actor: EnemyActor, look: Look, base: number, team = f
 
   // What is worn on the head and the face rides the head bone; what is on the back rides the chest.
   const head = actor.rig.bones.head, chest = actor.rig.bones.chest
-  for (const [bone, name] of [[head, 'Character wear'], [chest, 'Character back']] as const) {
+  for (const [bone, name] of [[head, 'Character wear'], [chest, 'Character back'], [chest, 'Character neck']] as const) {
     const old = bone.getObjectByName(name)
     if (old) { old.removeFromParent(); old.traverse(part => { const m = part as THREE.Mesh; if (m.isMesh) { m.geometry.dispose(); (m.material as THREE.Material).dispose() } }) }
   }
   const accent = team ? base : TOPS[look.top]?.colour ?? CLOTH
   if (look.back) wearBack(actor, chest, BACKS[look.back]?.id, accent)
-  if (!look.hat && !look.face) return
+  if (look.neck) wearNeck(actor, chest, NECKS[look.neck]?.id, accent)
+  const hood = !team && TOP_STYLES[look.topStyle]?.id === 'hoodie' && TOPS[look.top]?.colour !== undefined
+  if (!look.hat && !look.face && !hood) return
   const frame = frameOf(actor, head, 0.6)
   if (!frame) return
   const wear = new THREE.Group()
@@ -159,6 +191,8 @@ export function dressActor(actor: EnemyActor, look: Look, base: number, team = f
     return part
   }
   const crownY = 0.15
+  // A hoodie's hood, down round the back of the head.
+  if (hood) add(new THREE.SphereGeometry(1.2 * R, 16, 8, Math.PI / 2 + 1.25, Math.PI * 2 - 2.5, Math.PI * 0.42, Math.PI * 0.5), top.getHex(), [0, -0.5, -0.28])
   switch (HATS[look.hat]?.id) {
     case 'cap':
       add(new THREE.SphereGeometry(1.08 * R, 18, 8, 0, Math.PI * 2, 0, Math.PI * 0.5), accent, [0, crownY, 0])
@@ -315,6 +349,52 @@ export function dressActor(actor: EnemyActor, look: Look, base: number, team = f
       break
   }
   head.add(wear)
+}
+
+/** What hangs round the neck and down the chest: built in the chest's own space, like what is on the back. */
+function wearNeck(actor: EnemyActor, chest: THREE.Bone, id: string | undefined, accent: number) {
+  const frame = frameOf(actor, chest, 0.5)
+  if (!frame || !id) return
+  const neck = new THREE.Group()
+  neck.name = 'Character neck'
+  neck.userData.noCollision = true
+  neck.applyMatrix4(new THREE.Matrix4().makeBasis(frame.right, frame.up, frame.forward).setPosition(frame.centre))
+  const F = frame.front, T = frame.top
+  const add = (geometry: THREE.BufferGeometry, colour: number, at: [number, number, number], turn: [number, number, number] = [0, 0, 0]) => {
+    const part = new THREE.Mesh(geometry, flat(colour))
+    part.position.set(...at); part.rotation.set(...turn); part.userData.noCollision = true; part.frustumCulled = false
+    neck.add(part)
+    return part
+  }
+  switch (id) {
+    case 'chain':
+      add(new THREE.TorusGeometry(0.105, 0.012, 6, 22), GOLD, [0, T - 0.035, F * 0.42], [Math.PI / 2 - 0.62, 0, 0])
+      add(new THREE.OctahedronGeometry(0.03), GOLD, [0, T - 0.115, F + 0.012])
+      break
+    case 'scarf':
+      add(new THREE.TorusGeometry(0.1, 0.04, 6, 18), accent, [0, T + 0.01, 0], [Math.PI / 2, 0, 0])
+      add(new THREE.BoxGeometry(0.07, 0.24, 0.025), accent, [0.05, T - 0.13, F + 0.015], [0, 0, 0.08])
+      break
+    case 'tie':
+      add(new THREE.BoxGeometry(0.045, 0.04, 0.02), accent, [0, T - 0.03, F + 0.012])
+      add(new THREE.BoxGeometry(0.05, 0.22, 0.014), accent, [0, T - 0.15, F + 0.01])
+      add(new THREE.ConeGeometry(0.035, 0.05, 4), accent, [0, T - 0.28, F + 0.01], [Math.PI, Math.PI / 4, 0])
+      break
+    case 'medal':
+      add(new THREE.BoxGeometry(0.03, 0.1, 0.01), CLOTH, [-0.07, T - 0.09, F + 0.008])
+      add(new THREE.CylinderGeometry(0.032, 0.032, 0.012, 14), GOLD, [-0.07, T - 0.155, F + 0.012], [Math.PI / 2, 0, 0])
+      break
+    case 'bandolier':
+      add(new THREE.BoxGeometry(0.06, 0.46, 0.02), 0x5a3a22, [0, -0.01, F + 0.012], [0, 0, 0.72])
+      for (let i = -2; i <= 2; i++) add(new THREE.CylinderGeometry(0.012, 0.012, 0.05, 6), GOLD, [i * 0.055, -0.01 + i * 0.063, F + 0.03])
+      add(new THREE.BoxGeometry(0.06, 0.46, 0.02), 0x5a3a22, [0, -0.01, -frame.back - 0.012], [0, 0, -0.72])
+      break
+    case 'bow-tie':
+      for (const side of [-1, 1]) add(new THREE.ConeGeometry(0.035, 0.07, 4), accent, [side * 0.04, T - 0.03, F + 0.012], [0, 0, side * Math.PI / 2])
+      add(new THREE.SphereGeometry(0.016, 8, 6), DARK, [0, T - 0.03, F + 0.016])
+      break
+  }
+  chest.add(neck)
 }
 
 /** What is carried on the back: built in the chest's own space (x to its right, y up, z out of the front), in metres. */
@@ -474,6 +554,72 @@ function doll(look: Look) {
   </svg>`
 }
 
+/**
+ * The figure itself, live: the game's own stickman in what you have chosen, holding its pistol as it does in a
+ * game, turning slowly; drag to turn it yourself. It draws only while it is on screen.
+ */
+class CharacterPreview {
+  readonly element = document.createElement('div')
+  failed = false
+  private canvas = document.createElement('canvas')
+  private renderer: THREE.WebGLRenderer | null = null
+  private scene = new THREE.Scene()
+  private camera = new THREE.PerspectiveCamera(28, 0.62, 0.1, 30)
+  private avatar: { update(dt: number, state: unknown): void; actor: unknown } | null = null
+  private state = { id: 1, p: [0, 0, 0] as [number, number, number], yaw: 0.45, pitch: 0, w: 'pistol', mv: 0, dn: 0, pts: 0, kills: 0, name: '', ch: '' }
+  private held: number | null = null
+  private restUntil = 0
+  private frame = 0
+  private last = 0
+  private visible = false
+
+  constructor() {
+    this.element.className = 'char-preview'
+    this.canvas.setAttribute('aria-label', 'Your character, live. Drag to turn.')
+    this.element.append(this.canvas)
+    const floor = new THREE.Mesh(new THREE.CircleGeometry(0.62, 40), new THREE.MeshBasicMaterial({ color: 0xe3dfd3, toneMapped: false }))
+    floor.rotation.x = -Math.PI / 2
+    this.scene.add(floor)
+    this.canvas.addEventListener('pointerdown', event => { this.held = event.clientX; try { this.canvas.setPointerCapture(event.pointerId) } catch { /* nothing to capture */ } })
+    this.canvas.addEventListener('pointermove', event => { if (this.held === null) return; this.state.yaw += (event.clientX - this.held) * 0.012; this.held = event.clientX; this.restUntil = performance.now() + 2500 })
+    const release = () => { this.held = null }
+    this.canvas.addEventListener('pointerup', release); this.canvas.addEventListener('pointercancel', release)
+    new IntersectionObserver(entries => {
+      this.visible = entries.some(entry => entry.isIntersecting)
+      if (this.visible && !this.frame) { this.last = performance.now(); const tick = (now: number) => { this.frame = requestAnimationFrame(tick); this.draw(now) }; this.frame = requestAnimationFrame(tick) }
+      else if (!this.visible) { cancelAnimationFrame(this.frame); this.frame = 0 }
+    }).observe(this.canvas)
+    // The figure is the co-op partner's own (it is what dresses them), fetched when the page is first opened.
+    void import('../coop').then(async ({ PartnerAvatar }) => {
+      const avatar = new PartnerAvatar(this.scene, AUTO)
+      await avatar.load()
+      this.avatar = avatar as unknown as CharacterPreview['avatar']
+    }).catch(() => { this.failed = true })
+  }
+
+  show(code: string) { this.state.ch = code }
+  /** For the checks: the figure is loaded and has been drawn in this look. */
+  get ready() { return !!this.avatar?.actor && !!this.renderer }
+
+  private draw(now: number) {
+    const width = this.canvas.clientWidth, height = this.canvas.clientHeight
+    if (!width || !height || !this.avatar) return
+    try { this.renderer ??= new THREE.WebGLRenderer({ canvas: this.canvas, antialias: true, alpha: true }) } catch { this.failed = true; this.element.hidden = true; cancelAnimationFrame(this.frame); return }
+    const ratio = Math.min(devicePixelRatio || 1, 2)
+    if (this.canvas.width !== Math.round(width * ratio) || this.canvas.height !== Math.round(height * ratio)) { this.renderer.setPixelRatio(ratio); this.renderer.setSize(width, height, false); this.camera.aspect = width / height; this.camera.updateProjectionMatrix() }
+    const dt = Math.min(0.05, (now - this.last) / 1000)
+    this.last = now
+    if (this.held === null && now > this.restUntil && document.body?.dataset.reducedMotion !== 'true') this.state.yaw += dt * 0.5
+    this.avatar.update(dt, this.state)
+    this.camera.position.set(0, 1.2, 4.25)
+    this.camera.lookAt(0, 0.93, 0)
+    this.renderer.render(this.scene, this.camera)
+  }
+}
+let preview: CharacterPreview | null = null
+/** For the checks. */
+export const characterPreview = () => preview
+
 function build(body: HTMLElement) {
   const draw = () => {
     const look = myLook()
@@ -481,12 +627,19 @@ function build(body: HTMLElement) {
       list.map((choice, i) => `<button type="button" data-part="${part}" data-choice="${i}" aria-pressed="${look[part] === i}" title="${choice.label}"${
         swatches ? ` style="--swatch:${choice.colour === undefined ? 'transparent' : hex(choice.colour)}"` : ''}>${swatches && choice.colour !== undefined ? `<span class="char-sr">${choice.label}</span>` : choice.label}</button>`).join('')}</div></section>`
     body.innerHTML = `<div class="character">
-      <div class="char-doll">${doll(look)}<p>Press H in a game to see yourself. In a team game your body and top are your team's colour.</p></div>
+      <div class="char-doll"><div class="char-stage"></div><div class="char-flat" hidden>${doll(look)}</div><p>This is you, as the others see you. Drag to turn. In a team game your body and top are your team's colour.</p></div>
       <div class="char-choices">
-        ${group('Body', 'body', BODIES, true)}${group('Top', 'top', TOPS, true)}${group('Trousers', 'legs', LEGS, true)}
+        ${group('Body', 'body', BODIES, true)}${group('Top', 'top', TOPS, true)}${group('How the top is cut', 'topStyle', TOP_STYLES, false)}
+        ${group('Trousers', 'legs', LEGS, true)}${group('How they are cut', 'legStyle', LEG_STYLES, false)}
         ${group('Shoes', 'shoes', SHOES, true)}${group('Gloves', 'gloves', GLOVES_WORN, true)}
-        ${group('On your head', 'hat', HATS, false)}${group('On your face', 'face', FACES, false)}${group('On your back', 'back', BACKS, false)}
+        ${group('On your head', 'hat', HATS, false)}${group('On your face', 'face', FACES, false)}
+        ${group('Round your neck', 'neck', NECKS, false)}${group('On your back', 'back', BACKS, false)}
       </div></div>`
+    // The live figure is kept from one drawing of the page to the next; without WebGL, the flat drawing stands in.
+    preview ??= new CharacterPreview()
+    body.querySelector('.char-stage')!.append(preview.element)
+    preview.show(lookCode(look))
+    if (preview.failed) body.querySelector<HTMLElement>('.char-flat')!.hidden = false
   }
   body.addEventListener('click', event => {
     const button = (event.target as HTMLElement).closest<HTMLButtonElement>('[data-part]')
