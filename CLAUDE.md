@@ -42,7 +42,7 @@ These are listed under `more` in `games/index.json`, which hubs older than 1.0.6
 
 `games/tha-streets-of-london/` is a build, our own game. Its source is `mods/streets/`: a copy of Dead Ink's engine (MIT, by Ehsan Sarshar) that has gone its own way. Nothing there changes Dead Ink, and Dead Ink's fixes do not arrive there by themselves. `mods/streets/ROADMAP.md` says what the game is to become and what is done.
 
-- It is not on `main` yet. It lives on the `get-back` branch until Shay says who gets it (everything on `main` installs for the students too). Do not merge or push it to `main` without his word.
+- It is live: Shay said on 11 December 2026 that everyone gets it. Work in progress is done on the `get-back` branch; `main` is moved up to it (a fast-forward) only when a version has passed its checks, because a push to `main` reaches every player within minutes.
 - Everything in it is invented: the crews, the people, the places' names. No real person, crew, artist, brand or their likeness, sayings or story goes in. The players' own crew name and callouts are typed by them on the Crew page and kept on their own computer; the game writes none of them.
 - No guns. Blades and fists.
 - To change it: edit `mods/streets/src`, run `mods/streets/solo-build.sh` (it takes the game's assets from `games/tha-streets-of-london/`, so a new nav graph or picture goes there first), `npm test` in `mods/streets`, then from the hub `node test/streets.mjs` (the menu, the fighting, chapter one alone), `node test/streets-long.mjs` (a long blade's own moves) and `node test/streets-coop.mjs` (a host and a guest). Bump `version` in its `game.json`, add a line to its `SOLO_HUB.md`, rebuild the index.

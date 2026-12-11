@@ -19,10 +19,11 @@ here so whoever picks the work up knows what was asked for and where it stands.
 - Characters with more detail than Dead Ink's, and real UK clothing (tracksuits, puffers, balaclavas, hoods up).
 - A clean main menu. His own logo (in `games/tha-streets-of-london/art/logo.png`) is the title.
 
-## Not decided by him yet
+## Decided by him
 
-- Who gets it. Everything on `main` installs for the students at his workplace too. Until he says, it stays on the
-  `get-back` branch and off `main`. Asked three times; do not ask again unprompted, and do not publish it.
+- Everyone gets it (11 December, 23:37): it is on `main` from 0.2.0. Work goes on the `get-back` branch and
+  `main` is fast-forwarded to it when a version has passed its checks.
+- He asked for the work to carry on through the night of 11 to 12 December, in scheduled stretches.
 
 ## Done (0.1.0)
 
