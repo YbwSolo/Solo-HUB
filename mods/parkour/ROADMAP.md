@@ -69,4 +69,18 @@ What it costs, honestly:
 
 ## Done
 
-(nothing yet)
+### Milestone 1, first pass (12 December 2026)
+
+- The collision world (three-mesh-bvh, a capsule pushed out of the triangles), a builder for boxes and ramps with
+  surfaces tagged for sound, and the greybox gym (`src/world/greybox.ts`): a vault lane, a slide lane, a climb
+  lane, 3 m and 5 m gaps, a 16 m wall-run, a chimney, a wall to run up, a ledge to catch, and the flow line.
+- The movement (`src/movement/`): run with acceleration and momentum above top speed, steering that turns slower
+  at speed, jumps (held for higher, tapped for a hop), long jumps, coyote time and jump buffering, slides with a
+  boost and slopes that pull, dive-into-slide (the fall becomes speed), wall-runs (lift, light gravity, along the
+  wall, ends at the wall's end), wall jumps aimed by where you look (and always away from the wall), running up a
+  wall you face, vaults over low things without stopping, mantles, ledge catches and climbing up, stepping up
+  kerbs while running or sliding, hard landings that cost speed unless you slide, falling puts you back.
+- The camera (`src/camera/`): eye height that follows the body, stride bob, wider view at speed, tilt away from
+  the wall, landing dip on a spring, nods on vaults and mantles; every effect has a setting.
+- `npm test`: 25 checks run the real movement headless through every lane and the flow line.
+- A playable copy for Shay as a private Claude artifact ("Parkour movement test"); not in Solo Hub yet.
