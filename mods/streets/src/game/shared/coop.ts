@@ -57,6 +57,8 @@ export type PlayerState = {
   /** Dead Ink: at a sprint, and what the hands are doing: 1 reloading, 2 swinging the knife, 3 throwing a grenade. */
   sp?: 1
   ac?: 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9 | 10 | 11
+  /** ThaStreetsOfLondon: this player's moped (story/bike-rules.ts `packBike`): where, which way, how far up and over, ridden or not. */
+  bk?: number[]
   /** Dead Ink: the player's character, as its code (cosmetics/character.ts): body, top, trousers, head, face. */
   ch?: string
   /** Dead Ink player against player: deaths, and the gun game's rung (how many guns are behind you). */

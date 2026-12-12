@@ -54,3 +54,11 @@ body[data-dead-ink-story] .hud-hotbar { visibility: hidden; }
 .trade-hud strong { font-size: 24px; font-weight: 800; line-height: 1.05; }
 .trade-hud span { display: flex; gap: 8px; font-size: 12px; } .trade-hud small { opacity: 0.6; letter-spacing: 0.1em; text-transform: uppercase; font-size: 10px; align-self: center; } .trade-hud b { font-weight: 700; }
 body[data-dead-ink-story='watching'] .trade-hud { visibility: hidden; }
+/* In the saddle: the speed, and what the riding is coming to. */
+.bike-hud { position: fixed; left: 50%; bottom: 126px; transform: translateX(-50%); z-index: 6; display: grid; grid-template-columns: auto auto; column-gap: 6px; align-items: baseline; justify-items: center; padding: 6px 16px 8px; background: rgba(12, 12, 14, 0.82); color: #f4f1ea; border-bottom: 3px solid #c8141e; font-family: Poppins, system-ui, sans-serif; pointer-events: none; }
+.bike-hud[hidden] { display: none; }
+.bike-hud strong { font-size: 34px; font-weight: 800; line-height: 1; justify-self: end; min-width: 44px; text-align: right; }
+.bike-hud small { font-size: 11px; letter-spacing: 0.12em; text-transform: uppercase; opacity: 0.7; justify-self: start; }
+.bike-hud span { grid-column: 1 / -1; font-size: 11px; letter-spacing: 0.1em; text-transform: uppercase; opacity: 0.65; }
+.bike-hud span[data-live="1"] { opacity: 1; color: #ffd24a; font-weight: 800; font-size: 13px; }
+body[data-dead-ink-story='watching'] .bike-hud { visibility: hidden; }

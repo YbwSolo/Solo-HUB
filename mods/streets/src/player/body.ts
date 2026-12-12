@@ -51,12 +51,25 @@ export class PlayerBody {
     for (let i = 0; i < steps; i++) this.step(step, direction, sprint)
   }
 
-  private step(dt: number, direction: THREE.Vector3, sprint: boolean) {
+  /**
+   * ThaStreetsOfLondon: carried by something with a speed of its own (a moped). The body goes over the ground
+   * at that speed and still collides, climbs kerbs and falls as it does on foot.
+   */
+  carry(dt: number, vx: number, vz: number) {
+    this.landingSpeed = 0
+    const steps = Math.max(1, Math.ceil(Math.min(dt, 0.05) / (1 / 120)))
+    const step = Math.min(dt, 0.05) / steps
+    for (let i = 0; i < steps; i++) { this.velocity.x = vx; this.velocity.z = vz; this.step(step, null, false) }
+  }
+
+  private step(dt: number, direction: THREE.Vector3 | null, sprint: boolean) {
     const wasGrounded = this.grounded
-    const acceleration = 1 - Math.exp(-(wasGrounded ? 18 : 5) * dt)
-    const speed = (sprint ? 7.6 : 4.2) * this.speedScale
-    this.velocity.x += (direction.x * speed - this.velocity.x) * acceleration
-    this.velocity.z += (direction.z * speed - this.velocity.z) * acceleration
+    if (direction) {
+      const acceleration = 1 - Math.exp(-(wasGrounded ? 18 : 5) * dt)
+      const speed = (sprint ? 7.6 : 4.2) * this.speedScale
+      this.velocity.x += (direction.x * speed - this.velocity.x) * acceleration
+      this.velocity.z += (direction.z * speed - this.velocity.z) * acceleration
+    }
     if (wasGrounded && this.velocity.y < 0) this.velocity.y = 0
     this.velocity.y -= 22 * dt
     this.delta.copy(this.velocity).multiplyScalar(dt)

@@ -49,6 +49,15 @@ here so whoever picks the work up knows what was asked for and where it stands.
   hands in front of you are hands. The Cinders are people in their colours, hooded and masked. Six people of
   the estate walk between its corners on the walking graph, stand about, and run from anybody with a blade out
   for someone (`story/people.ts`; each screen walks its own, they are not sent between players).
+- 0.5.0: mopeds. Every player has one, standing by the lock-up when a game starts (Story or The Roads). F gets
+  on and off. W throttle, S brake (held: backs up), A/D steer; Shift with the throttle lifts the front wheel
+  and too long sends you over the back; Space is the back brake and at speed the back slides out; brake and
+  throttle from a standstill is a burnout, and the bars make it a doughnut. Walls take the speed off, and hit
+  hard they throw you. First person over the handlebars; the view goes round with the moped. Wheelie metres,
+  slide seconds and doughnuts are called out and the bests kept. Friends see your moped where it is, ridden or
+  standing (it rides along in your own state, `bk`). Sales can be made from the saddle; the lock-up's jobs
+  cannot. Rules: `story/bike-rules.ts` (`scripts/bike-checks.ts`); scene and sound: `story/bikes.ts`; the
+  engine's hooks: `PlayerBody.carry` and `PlayerController.mount`; the hub's check: `test/streets-bike.mjs`.
 
 ## Next, in this order
 
@@ -65,16 +74,9 @@ here so whoever picks the work up knows what was asked for and where it stands.
    side holding corners; people who talk.
 4. **Interiors.** The lock-up, a flat, the corner shop: doors you walk through, rooms with things in them.
 5. **A bigger map.** Longer London streets joining several estates, so there is somewhere to ride.
-6. **Mopeds and bikes.** Riding, wheelies, drifts, tyre spin. The plan (`story/bikes.ts`, next up):
-   - A moped built from simple shapes with drawn edges; a few parked round the estate; F gets on and off.
-   - Its own ground movement: speed, heading, steer; W throttle, S brake, A/D steer; Shift pulls a wheelie (a
-     balance angle: too far and you are off); Space is the back brake (the rear slides: a drift); brake and
-     throttle together at a standstill is a burnout (smoke, and steering turns it into a doughnut).
-   - Collision by the player's own capsule (`world.fits`, `world.floor`): slide along walls, a hard hit throws
-     you off. The player's body is carried by the bike (`body.teleport`).
-   - First person over the handlebars to begin with (the view tips back in a wheelie and leans in a turn);
-     friends see the moped under you (its heading, pitch and lean ride along in the player's own state).
-   - Style: wheelie distance and drift time shown and kept as bests. No guns from the saddle, ever.
+6. **Mopeds and bikes.** Riding, wheelies, slides, burnouts: done in 0.5.0. Still to do: a third-person view
+   to watch your own wheelie; a passenger; knocking people over; tyre marks; a proper engine sound; more than
+   one kind of bike; somewhere long to ride (item 5).
 7. **Characters and clothes.** A fuller figure and UK clothing.
 8. **More campaign.** Chapter two (Twice, canal side) onward; more kinds of enemy; a harder second run.
 

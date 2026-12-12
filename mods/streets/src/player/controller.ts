@@ -32,6 +32,13 @@ export class FirstPersonController {
   immersive = false
   missionMode = false
   movementLocked = false
+  /**
+   * ThaStreetsOfLondon: what the player is riding. While set, the movement keys go to it (left/right, forward/
+   * back, Shift, Space) and it carries the body itself; there is no jumping, crouching or sliding in the saddle.
+   */
+  mount: ((dt: number, x: number, z: number, shift: boolean, space: boolean) => void) | null = null
+  /** How far the eye sits below standing height in the saddle. */
+  mountDrop = 0
   canPlay: () => boolean = () => true
   onPlayingChange: (playing: boolean) => void = () => {}
   lookSensitivity: () => number = () => 1
@@ -293,7 +300,7 @@ export class FirstPersonController {
     if (movementKeys.includes(event.code) || this.leanKeys?.includes(event.code) || event.code === this.crouchKey) {
       event.preventDefault()
       this.pressed.add(event.code)
-      if (event.code === 'Space' && !event.repeat && !this.actions.traversing && !this.crawling) this.body.jump()
+      if (event.code === 'Space' && !event.repeat && !this.actions.traversing && !this.crawling && !this.mount) this.body.jump()
     }
     if (event.code === 'KeyF' && !event.repeat) { event.preventDefault(); this.actions.activate(this.camera.active) }
     if (event.code === 'KeyR' && !event.repeat && !this.missionMode) { event.preventDefault(); this.respawn() }
@@ -316,7 +323,13 @@ export class FirstPersonController {
       return true
     }
     this.world.refresh()
-    if (!this.actions.updateTraversal(dt)) {
+    if (this.mount) {
+      const x = Number(this.pressed.has('KeyD') || this.pressed.has('ArrowRight')) - Number(this.pressed.has('KeyA') || this.pressed.has('ArrowLeft')) || this.padMove.x
+      const z = Number(this.pressed.has('KeyW') || this.pressed.has('ArrowUp')) - Number(this.pressed.has('KeyS') || this.pressed.has('ArrowDown')) || (Math.abs(this.padMove.y) > 0.3 ? Math.sign(this.padMove.y) : 0)
+      this.mount(dt, x, z, this.pressed.has('ShiftLeft') || this.pressed.has('ShiftRight') || this.padSprint, this.pressed.has('Space'))
+      this.direction.set(0, 0, 0)
+      this.stamina.update(dt, false, false); this.crouchHeld = false; this.slideLeft = 0; this.hopSpeed = 0
+    } else if (!this.actions.updateTraversal(dt)) {
       let x = Number(this.pressed.has('KeyD') || this.pressed.has('ArrowRight')) - Number(this.pressed.has('KeyA') || this.pressed.has('ArrowLeft'))
       let z = Number(this.pressed.has('KeyW') || this.pressed.has('ArrowUp')) - Number(this.pressed.has('KeyS') || this.pressed.has('ArrowDown'))
       // Keys win; otherwise the stick, whose push sets the pace (a light push walks).
@@ -380,7 +393,8 @@ export class FirstPersonController {
     this.loweredBy = 0
     this.actions.syncCamera(this.camera.active, dt)
     this.applyCrouch(dt)
-    this.applyLean(dt)
+    if (this.mount && this.mountDrop) { this.camera.active.position.y -= this.mountDrop; this.loweredBy += this.mountDrop }
+    else this.applyLean(dt)
     const target = this.actions.findTarget(this.camera.active)
     this.prompt.hidden = !target
     this.marker.hidden = !target

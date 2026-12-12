@@ -1,1 +1,0 @@
-import{a as e}from"./main-C9GmjQUQ.js";export{e as PartnerAvatar};
