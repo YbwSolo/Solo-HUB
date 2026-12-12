@@ -38,6 +38,7 @@ import { Civilians, Officers } from './story/people'
 import { CANAL, CANAL_GAP, CANAL_PLACES, createCanalSide } from './canal'
 import { ROOM_AREAS, SERVICE_POINTS, type ServicePoint } from './interiors'
 import { rainDataUrl, skylineDataUrl } from './story/skyline'
+import { jobFor, loadJobsDone, saveJobsDone, type Job } from './story/jobs'
 import { BARS, Bikes } from './story/bikes'
 import { Weather } from './story/weather'
 import { poseArms } from './story/goons'
@@ -638,7 +639,7 @@ export class ZombiesRuntime {
       announce: (text, seconds) => this.shout(text, seconds),
       setDown: (at, look) => this.setDown(at, look),
       sync: () => {},
-      progress: () => ({ name: nameLevel(this.trade.state.sales), house: this.trade.state.house, busy: this.trade.state.raid > 0 || this.trade.state.police > 0 || (this.director?.aliveCount ?? 0) > 0 }),
+      progress: () => ({ name: nameLevel(this.trade.state.sales), house: this.trade.state.house, busy: !!this.job || this.trade.state.raid > 0 || this.trade.state.police > 0 || (this.director?.aliveCount ?? 0) > 0 }),
       clear: () => { const d = this.director; if (d) for (const z of d.zombies) if (z.goon && z.state !== 'idle' && z.state !== 'dead') d.slash(z.position.clone().setY(z.position.y + 1).add(new THREE.Vector3(0, 0, 1)), new THREE.Vector3(0, 0, -1), 3, 120, 99999, 1) },
       sound: kind => {
         if (kind === 'stage') this.sting('roundStart')
@@ -1107,6 +1108,72 @@ export class ZombiesRuntime {
 
   // ---------------------------------------------------------------- the High Road's counters
 
+  // ---------------------------------------------------------------- side jobs (story/jobs.ts)
+
+  private jobsDone = loadJobsDone()
+  private job: { def: Job; left: number; time: number } | null = null
+  private startJob(def: Job) {
+    if (this.story.onJob) { this.hud.notify('Finish what you started first.', 2.5); return false }
+    if (this.isGuest || this.job || !this.director) return false
+    this.job = { def, left: 0, time: def.kind === 'run' ? def.seconds : 0 }
+    this.hud.notify(`${def.who}: “${def.ask}”`, 8)
+    if (def.kind === 'clear') {
+      const feet = this.player.body.position
+      def.goons.forEach((kind, i) => {
+        // In a line along the street, a step apart: room for each, and none of them in a wall.
+        // and if that spot is taken (a bin, a bollard), the next one round it.
+        const [x, z] = def.at
+        for (let attempt = 0; attempt < 10; attempt++) {
+          const spin = attempt * 2.4, reach = attempt * 0.7
+          const px = DEAD_END.x + x + (i - (def.goons.length - 1) / 2) * 1.6 + Math.cos(spin) * reach, pz = DEAD_END.z + z + (i % 2 ? 0.5 : -0.5) + Math.sin(spin) * reach
+          const y = this.player.world.floor(new THREE.Vector3(px, 2.2, pz), 0.3, 4)
+          const at = new THREE.Vector3(px, Number.isFinite(y) ? y : 0, pz)
+          const zombie = this.director!.spawnGoon(at, kind, Math.round((kind === 'bat' ? 230 : 130) * DIFFICULTY[this.difficulty].health), Math.atan2(feet.x - at.x, feet.z - at.z))
+          if (zombie) { zombie.job = true; this.job!.left++; break }
+        }
+      })
+      if (!this.job.left) { this.job = null; return false }
+    }
+    this.sting('roundStart')
+    return true
+  }
+  private jobFrame(dt: number) {
+    const job = this.job
+    if (!job || this.isGuest) return
+    if (job.def.kind === 'run') {
+      const to = job.def.to
+      if (this.placeHere()[0] === to || this.matesHere().some(mate => { const f = mate.avatar.feet; return [...ROOM_AREAS.values()].some(a => a.title === to && f.x > a.minX && f.x < a.maxX && f.z > a.minZ && f.z < a.maxZ) })) this.finishJob()
+      else if ((job.time -= dt) <= 0) this.dropJob(`Too slow. ${job.def.who} will not be asking again today.`, true)
+    } else if (job.left <= 0) this.finishJob()
+  }
+  private finishJob() {
+    const job = this.job
+    if (!job) return
+    this.job = null
+    const state = this.trade.state
+    state.cash += job.def.pay; state.sales += job.def.name
+    this.trade.keep()
+    this.jobsDone.add(job.def.id); saveJobsDone(this.jobsDone)
+    this.hud.notify(`${job.def.who}: “${job.def.thanks}” · £${job.def.pay}`, 6)
+    this.sting('roundStart')
+  }
+  /** The job is off: the crew went down, or was too slow. A run can be asked for again; nothing is paid. */
+  private dropJob(say: string, slow = false) {
+    if (!this.job) return
+    this.job = null
+    for (const zombie of this.director?.zombies ?? []) zombie.job = false
+    this.hud.notify(say, 4)
+    void slow
+  }
+  /** For the guide: where the job is. */
+  private jobGuide(): { text: string; label: string; point: THREE.Vector3 } | null {
+    const job = this.job
+    if (!job) return null
+    if (job.def.kind === 'clear') return { text: `Job for ${job.def.who}: ${job.def.where.toLowerCase()}, ${job.left} left`, label: job.def.where, point: new THREE.Vector3(DEAD_END.x + job.def.at[0], 1.2, DEAD_END.z + job.def.at[1]) }
+    const to = job.def.to, area = [...ROOM_AREAS.values()].find(a => a.title === to)
+    return area ? { text: `Job for ${job.def.who}: get to ${to.toLowerCase()} · ${Math.ceil(job.time)}s`, label: to, point: new THREE.Vector3((area.minX + area.maxX) / 2, 1.2, (area.minZ + area.maxZ) / 2) } : null
+  }
+
   // ---------------------------------------------------------------- where you are
 
   private placeBanner: HTMLElement | null = null
@@ -1143,9 +1210,12 @@ export class ZombiesRuntime {
     for (const point of SERVICE_POINTS.values()) {
       if (Math.abs(point.at[0] - feet.x) > 4 || Math.abs(point.at[2] - feet.z) > 4) continue
       const offer = this.serviceOffer(point)
-      if (!offer) continue
-      out.push({ object: this.serviceObject, point: new THREE.Vector3(...point.at), kind: 'mission', descending: false,
+      if (offer) out.push({ object: this.serviceObject, point: new THREE.Vector3(...point.at), kind: 'mission', descending: false,
         label: offer.cost && cash < offer.cost ? `${offer.label} · need £${offer.cost - cash} more` : offer.label, use: offer.use })
+      // Somebody here has work for the crew (the host takes jobs on; the guests help with them).
+      const job = this.isGuest || this.job ? null : jobFor(point.title, this.jobsDone)
+      if (job) out.push({ object: this.serviceObject, point: new THREE.Vector3(point.at[0] + (offer ? 1.1 : 0), point.at[1], point.at[2]), kind: 'mission', descending: false,
+        label: `Ask ${job.who} about work`, use: () => this.startJob(job) })
     }
     return out
   }
@@ -1644,7 +1714,8 @@ export class ZombiesRuntime {
     const items: GuideItem[] = [], feet = this.player.body.position
     if (this.storyOn) {
       const job = this.story.guide(feet.y), story = job ? [{ id: this.story.roaming ? 'job' : 'main', tone: 'red' as const, ...job }] : []
-      return this.story.roaming ? [...this.trade.guide(feet), ...story] : story
+      const side = this.jobGuide(), work = side ? [{ id: 'main', tone: 'red' as const, ...side }] : []
+      return this.story.roaming ? [...work, ...this.trade.guide(feet), ...(side ? [] : story)] : story
     }
     const nearest = <T,>(list: readonly T[], at: (item: T) => THREE.Vector3) => list.reduce<T | null>((best, item) => !best || at(item).distanceTo(feet) < at(best).distanceTo(feet) ? item : best, null)
     // The main quest.
@@ -1768,7 +1839,7 @@ export class ZombiesRuntime {
     const story = this.story
     if (!this.storyOn || !story.active) { if (document.body.dataset.deadInkStory) delete document.body.dataset.deadInkStory; return }
     story.update(dt)
-    if (!story.watching) this.placeFrame(dt)
+    if (!story.watching) { this.placeFrame(dt); this.jobFrame(dt) }
     // The estate's people are about whenever the game is on; they clear off from anybody with a blade out for someone.
     if (story.active !== this.people.active) { if (story.active) this.people.begin(); else this.people.end() }
     this.people.update(dt, this.director?.zombies.filter(zombie => zombie.goon && zombie.state === 'chase').map(zombie => zombie.position) ?? [], story.watching)
@@ -1886,6 +1957,7 @@ export class ZombiesRuntime {
     this.bikeOff(false)
     this.setGuard(false)
     if (!this.isGuest) this.story.fail()
+    this.dropJob('The job is off.')
     this.tradeDo({ a: 'hospital' })
     this.sentHome()
     this.shout('You woke up at your place', 3)
@@ -3660,6 +3732,8 @@ export class ZombiesRuntime {
     // Get Back keeps its own score (story.ts), and nothing drops.
     if (this.storyOn) {
       this.lastKillAt = position.clone()
+      // One of a job's lot dropped.
+      if (zombie?.job && this.job) { zombie.job = false; this.job.left = Math.max(0, this.job.left - 1) }
       // A robber dropped: what he took comes back, and what he had on him is yours.
       if (zombie?.robber && !this.isGuest && this.trade.active) {
         const state = this.trade.state, cash = ROB.reward[0] + Math.floor(Math.random() * (ROB.reward[1] - ROB.reward[0]))

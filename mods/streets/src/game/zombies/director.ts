@@ -214,6 +214,8 @@ export type Zombie = {
   robber?: boolean
   robbed?: boolean
   robbedLoad?: { bags: number; worth: number }
+  /** Put there by a side job (story/jobs.ts): dropping him counts towards it. */
+  job?: boolean
   stun: number
   blows: number
   heavy: boolean
@@ -473,7 +475,7 @@ export class ZombieDirector {
   spawnGoon(position: THREE.Vector3, kind: GoonKind, health: number, facing = 0): Zombie | null {
     const zombie = this.spawn(position, health, 'run', facing)
     if (zombie) this.makeGoon(zombie, kind)
-    if (zombie) { zombie.robber = false; zombie.robbed = false }
+    if (zombie) { zombie.robber = false; zombie.robbed = false; zombie.job = false }
     return zombie
   }
 

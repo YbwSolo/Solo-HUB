@@ -250,6 +250,7 @@ export const OLD_RAY: Record<string, readonly string[]> = {
     'Kettle? He was a nobody two summers ago. Now he walks about Dead End like he owns the bins.',
     'You want the estate back, people need to know your name first. Sell. Get seen. Then go and see him.',
     'Lose the lock-up and you lose everything. Do your place up before you start a war.',
+    'Half this road needs something doing. Ask around: the caff, the barbers, the snooker hall. They pay, and they talk.',
   ],
   'canal-side': [
     'Twice runs this road from the wharf. Never in the same place two nights running. Hence the name.',

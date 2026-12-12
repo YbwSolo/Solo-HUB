@@ -1,1 +1,0 @@
-import{a as e}from"./main-CzGy_mlC.js";export{e as PartnerAvatar};

@@ -124,4 +124,20 @@ for (const chapter of CHAPTERS) {
   }
   assert(total >= 20 && total <= 45, `${chapter.title} is about a quarter of an hour of fighting alone (${total} to drop)`)
 }
+
+// ---- Side jobs: every giver is a room with a counter, every place is on the walked map, and each pays.
+{
+  const { JOBS, jobFor } = await import('../src/game/zombies/story/jobs')
+  const ids = new Set(JOBS.map(job => job.id))
+  assert.equal(ids.size, JOBS.length, 'every job has its own id')
+  for (const job of JOBS) {
+    assert(job.pay > 0 && job.pay <= 200 && job.name >= 1, `${job.id} pays something and grows the name`)
+    assert(job.ask.length > 20 && job.thanks.length > 10 && job.who.length > 1, `${job.id} is asked for and thanked for`)
+    if (job.kind === 'run') assert(job.seconds >= 20, `${job.id} leaves time to get there`)
+    else assert(job.goons.length >= 1 && job.goons.length <= 5 && !job.goons.includes('boss'), `${job.id} is a few of them, no boss`)
+    if (job.kind === 'clear') assert(graph.nearest(new THREE.Vector3(DEAD_END.x + job.at[0], 0, DEAD_END.z + job.at[1]), 3) >= 0, `${job.id}: ${job.where} is on walkable ground`)
+  }
+  assert.equal(jobFor('THE CAFF', new Set())?.id, 'caff-dine', 'a giver offers their job')
+  assert.equal(jobFor('THE CAFF', new Set(['caff-dine'])), null, 'and nothing once it is done')
+}
 console.log('story checks: ok')

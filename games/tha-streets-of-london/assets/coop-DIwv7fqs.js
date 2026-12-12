@@ -1,0 +1,1 @@
+import{a as e}from"./main-B7aAjXex.js";export{e as PartnerAvatar};

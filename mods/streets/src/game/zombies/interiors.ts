@@ -258,7 +258,7 @@ export function roomKind(title: string): RoomKind {
 export function furnish(room: Room, kind: RoomKind, title = kind as string) {
   const { W, D } = room, [d0, d1] = room.door
   const point = ({ shop: [(4.6 + W - 0.3) / 2, 1.15, D - 2.55], chicken: [W / 2, 1.2, D - 2.85], cafe: [W / 2 + 1, 1.2, D - 2.35], pharmacy: [(4.2 + W - 0.3) / 2, 1.15, D - 2.15],
-    phones: [W / 2, 1.15, D - 2.75], cabs: [W / 2, 1.15, D - 2.95], barber: [1.45, 1.0, 2.0], pub: [W / 2 + 0.5, 1.15, D - 2.45], laundry: [0.95, 1.0, 2.0], greengrocer: [W - 1.45, 1.1, 2.6] } as Partial<Record<RoomKind, [number, number, number]>>)[kind]
+    phones: [W / 2, 1.15, D - 2.75], cabs: [W / 2, 1.15, D - 2.95], barber: [1.45, 1.0, 2.0], pub: [W / 2 + 0.5, 1.15, D - 2.45], laundry: [0.95, 1.0, 2.0], greengrocer: [W - 1.45, 1.1, 2.6], snooker: [W - 0.9, 1.1, 2.5] } as Partial<Record<RoomKind, [number, number, number]>>)[kind]
   if (point) serve(room, title, kind, point[0], point[1], point[2])
   switch (kind) {
     case 'shop': {
