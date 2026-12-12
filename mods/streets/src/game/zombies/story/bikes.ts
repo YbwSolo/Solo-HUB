@@ -1,6 +1,7 @@
 import * as THREE from 'three'
 import type { PlayerBody } from '../../../player/body'
 import { synthOutput } from '../../ui-slot-sound'
+import type { ArmPose } from './goons'
 import { BIKE, newBike, noBests, packBike, readBests, readBike, settleBike, stepBike, type BikeBests, type BikeState } from './bike-rules'
 
 /**
@@ -23,6 +24,8 @@ export type BikesHost = {
   say(text: string): void
 }
 
+/** A rider's arms, out to the bars (story/goons.ts `poseArms`): for a friend's rider, and for your own seen from behind. */
+export const BARS: ArmPose = { L: [[0.5, -0.72, -0.12], [0.8, -0.3, -0.04]], R: [[0.5, -0.72, 0.12], [0.8, -0.3, 0.04]] }
 const SAVE_KEY = 'streets-bike'
 /** Where each player's moped stands when a game starts, in metres from the estate's middle: a row by the lock-up. */
 export const BIKE_HOME: readonly (readonly [number, number])[] = [[-19.5, 8.2], [-18.1, 8.2], [-16.7, 8.2], [-15.3, 8.2]]
@@ -279,10 +282,12 @@ export class Bikes {
   wire() { return this.active ? packBike(this.at.x, this.at.y, this.at.z, this.state, this.riding, this.dropped) : undefined }
 
   /** Every frame: this player's moped and everybody else's drawn where they stand, the smoke, the engine, the dial. */
-  update(dt: number, mates: readonly { id: number; bk?: unknown }[], sleeve: number, hand: number) {
+  update(dt: number, mates: readonly { id: number; bk?: unknown }[], sleeve: number, hand: number, firstPerson = true) {
     if (!this.active) return
     this.clock += dt
     this.draw()
+    // The arms over the bars are the first-person view's own: from behind, the rider's body is there instead.
+    if (this.mine) this.mine.arms.visible = this.riding && firstPerson
     if (this.mine && this.riding) this.mine.arms.traverse(part => { const mesh = part as THREE.Mesh; if (mesh.isMesh && (mesh.name === 'Sleeve' || mesh.name === 'Hand')) (mesh.material as THREE.MeshBasicMaterial).color.setHex(mesh.name === 'Sleeve' ? sleeve : hand) })
     const seen = new Set<number>()
     for (const mate of mates) {

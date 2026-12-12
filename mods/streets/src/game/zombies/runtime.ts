@@ -36,7 +36,9 @@ import { Story, onPlayChange, playKind, setPlayKind, setStoryChapter, storyChapt
 import { Trade } from './story/trade'
 import { Civilians, Officers } from './story/people'
 import { CANAL, CANAL_GAP, createCanalSide } from './canal'
-import { Bikes } from './story/bikes'
+import { BARS, Bikes } from './story/bikes'
+import { Weather } from './story/weather'
+import { poseArms } from './story/goons'
 import { BIKE } from './story/bike-rules'
 import { RAID_FROM, TRADE_SPOTS, lostThem, nameLevel, nick, raidCount, raidDue, raidReward, type TradeAction } from './story/trade-rules'
 import { CREW_PAGE, crewName, nextCallout, onCrewChange } from './story/crew'
@@ -254,7 +256,7 @@ export const DEAD_INK_COPY: MenuCopy = {
   deadPremise: state => { const s = state as ZombieState; return `${s.kills} dropped · ${s.points} score. The stage you reached is saved.` },
   restartWarning: 'This run ends, and you start again from the last place you cleared.',
   missionPage: false,
-  controls: [['Strike (keep clicking to chain)', 'Click'], ['Lunge: thrust or haymaker', 'Hold click'], ['Guard (raise it late to parry)', 'Right mouse'], ['Finish someone reeling', 'F'], ['Fists / blade', '1 / 2'], ['Moped: on and off', 'F'], ['Moped: throttle, brake, steer', 'W S A D'], ['Moped: wheelie', 'Hold Shift'], ['Moped: back brake (slide)', 'Space'],
+  controls: [['Strike (keep clicking to chain)', 'Click'], ['Lunge: thrust or haymaker', 'Hold click'], ['Guard (raise it late to parry)', 'Right mouse'], ['Finish someone reeling', 'F'], ['Fists / blade', '1 / 2'], ['Moped: on and off', 'F'], ['Moped: throttle, brake, steer', 'W S A D'], ['Moped: wheelie', 'Hold Shift'], ['Moped: back brake (slide)', 'Space'], ['See yourself from behind', 'H'],
     ['Crouch (at a sprint: slide)', 'C'], ['Lean left / right', 'Q / E'], ['Third person', 'H'], ['Guide on / off', 'J'], ['Skip a cutscene (host)', 'Enter']],
   pages: [CHARACTER_PAGE, CREW_PAGE, ARMORY_PAGE], home: streetsHome, mode: 'zombies', gameOver: DEAD_INK_GAME_OVER,
 }
@@ -308,6 +310,9 @@ export class ZombiesRuntime {
   /** Mopeds (story/bikes.ts): every player has one; this screen rides its own. */
   private bikes!: Bikes
   private armColours: [number, number] = [0x18191d, 0xb9825a]
+  private ramWait = 0
+  /** Rain and a moon (story/weather.ts): drawn only. */
+  private weather!: Weather
   private lastRaidAt = 0
   private stopPlay: () => void = () => {}
   private modeSelect: HTMLSelectElement | null = null
@@ -596,6 +601,7 @@ export class ZombiesRuntime {
     this.trade = new Trade(scene, { runs: () => !this.isGuest, me: () => this.coop.id, origin: DEAD_END, random: () => Math.random(),
       floor: (x, z) => { const y = this.player.world.floor(new THREE.Vector3(x, 2.2, z), 0.3, 4); return Number.isFinite(y) ? new THREE.Vector3(x, y, z) : null } }, document.body)
     this.people = new Civilians(scene, { graph: () => this.graph, origin: DEAD_END, random: () => Math.random() })
+    this.weather = new Weather(scene, this.player.world)
     this.officers = new Officers(scene, { graph: () => this.graph, origin: DEAD_END, random: () => Math.random() })
     this.bikes = new Bikes(scene, { me: () => this.coop.id, origin: DEAD_END, body: this.player.body, camera: () => this.camera.perspective,
       floor: (x, z) => { const y = this.player.world.floor(new THREE.Vector3(x, 2.2, z), 0.3, 4); return Number.isFinite(y) ? new THREE.Vector3(x, y, z) : null },
@@ -1664,7 +1670,9 @@ export class ZombiesRuntime {
     // The mopeds: there whenever the game is on. Nobody rides through a cutscene, or while they are down.
     if (story.active !== this.bikes.active) { if (story.active) this.bikes.begin(); else { this.bikes.end(); this.player.mount = null } }
     if (this.bikes.riding && (story.watching || story.phase === 'done' || this.down || !this.isActive())) this.bikeOff(false)
-    this.bikes.update(dt, this.paired ? this.matesHere().map(mate => ({ id: mate.id, bk: mate.state.bk })) : [], ...this.armColours)
+    this.bikes.update(dt, this.paired ? this.matesHere().map(mate => ({ id: mate.id, bk: mate.state.bk })) : [], ...this.armColours, !this.thirdPerson.outside)
+    this.bikeRam(dt)
+    this.weather.update(dt, this.camera.perspective, story.active)
     // The Roads go with the story's roam phase, on every screen.
     if (story.roaming !== this.trade.active) {
       this.officers.clear()
@@ -1764,13 +1772,40 @@ export class ZombiesRuntime {
     this.setDown(at, look)
   }
 
+  /**
+   * Into somebody at speed. One of the other side in front of the wheel takes it as a blow (harder the faster you
+   * are going) and reels; the moped loses nearly half its speed. Not a way to hurt anyone who is not out for you:
+   * the estate's people and the police are not there to be hit.
+   */
+  private bikeRam(dt: number) {
+    this.ramWait -= dt
+    const bikes = this.bikes, director = this.director
+    if (!bikes.riding || this.ramWait > 0 || bikes.state.speed < 6 || !director || !director.aliveCount) return
+    const body = this.player.body, forward = new THREE.Vector3(Math.sin(bikes.state.course), 0, Math.cos(bikes.state.course))
+    const inFront = director.zombies.some(zombie => {
+      if (!zombie.goon || zombie.state !== 'chase') return false
+      const dx = zombie.position.x - body.position.x, dz = zombie.position.z - body.position.z, far = Math.hypot(dx, dz)
+      return far < 1.9 && Math.abs(zombie.position.y - body.position.y) < 1.2 && (dx * forward.x + dz * forward.z) / Math.max(0.01, far) > 0.82
+    })
+    if (!inFront) return
+    this.ramWait = 0.7
+    const origin = body.position.clone().setY(body.position.y + 1), damage = Math.round(Math.min(260, bikes.state.speed * 16))
+    bikes.state.speed *= 0.55
+    if (this.isGuest) this.coop.send({ t: 'knife', o: vec(origin), f: vec(forward), range: 1.9, damage, arc: 70, most: 2, dz: 1.6 })
+    else {
+      const hits = director.slash(origin, forward, 1.9, 70, damage, 2)
+      this.bladeHits(hits.map(hit => ({ point: hit.reaction.point, dealt: hit.dealt, id: hit.zombie.id, lethal: hit.lethal, kind: hit.zombie.goon ?? 'younger' as GoonKind })), false)
+      for (const hit of hits) { if (hit.lethal) this.killed(hit.zombie.position, hit.zombie); else if (hit.zombie.goon === 'younger') director.stun(hit.zombie, 1.6) }
+    }
+  }
+
   /** Onto the moped: the movement keys are its keys now, and the blade is put away. */
   private bikeOn() {
     if (!this.bikes.getOn()) return false
     this.setGuard(false)
     this.player.mountDrop = BIKE.seat
     this.player.mount = (dt, x, z, shift, space) => this.bikes.drive(dt, x, z, shift, space)
-    this.tip('bike', 'W goes, S brakes, A and D steer. Hold Shift with the throttle to lift the front wheel, and let go before it goes over. Space is the back brake: at speed the back slides out. Brake and throttle together from a standstill spins the back wheel. F gets off.', 16)
+    this.tip('bike', 'W goes, S brakes, A and D steer. Hold Shift with the throttle to lift the front wheel, and let go before it goes over. Space is the back brake: at speed the back slides out. Brake and throttle together from a standstill spins the back wheel. H shows you from behind. F gets off.', 16)
     this.invalidate()
     return true
   }
@@ -2168,7 +2203,7 @@ export class ZombiesRuntime {
       air: this.player.body.grounded ? undefined : 1,
       sp: this.player.sprinting && body.grounded && !this.player.sliding ? 1 : undefined,
       ch: lookCode(myLook()),
-      ac: this.storyOn ? ((this.arm === 'fists' ? 8 : 4) + (this.guardFor >= 0 ? 2 : this.weapons.bladeMove === 'hold' || this.weapons.bladeMove === 'finish' ? 3 : this.weapons.bladeBusy ? 1 : 0)) as 4 | 5 | 6 | 7 | 8 | 9 | 10 | 11 : this.weapons.knifing ? 2 : this.weapons.throwing ? 3 : this.weapons.reloading ? 1 : undefined,
+      ac: this.bikes.riding ? undefined : this.storyOn ? ((this.arm === 'fists' ? 8 : 4) + (this.guardFor >= 0 ? 2 : this.weapons.bladeMove === 'hold' || this.weapons.bladeMove === 'finish' ? 3 : this.weapons.bladeBusy ? 1 : 0)) as 4 | 5 | 6 | 7 | 8 | 9 | 10 | 11 : this.weapons.knifing ? 2 : this.weapons.throwing ? 3 : this.weapons.reloading ? 1 : undefined,
       cr: this.player.sliding ? 2 : this.player.crouched || this.bikes.riding ? 1 : undefined,
       bk: this.storyOn ? this.bikes.wire() : undefined,
       ln: Math.abs(this.player.lean) > 0.05 ? Math.round(this.player.lean * 10) / 10 : undefined,
@@ -2245,6 +2280,8 @@ export class ZombiesRuntime {
       mate.avatar.poses.reviveAt = state?.rv && state.rt !== undefined
         ? state.rt === this.coop.id ? this.player.body.position : this.mates.get(state.rt)?.avatar.feet ?? null : null
       mate.avatar.update(dt, state)
+      // On a moped: hands out to the bars.
+      if (state?.bk?.[6] === 1 && mate.avatar.actor) { mate.avatar.actor.root.updateMatrixWorld(true); poseArms(mate.avatar.actor.rig.bones as Record<string, THREE.Object3D>, state.yaw + Math.PI, BARS, 0) }
       // In a team mode everyone wears their team's colour; and an enemy's name is never shown through a wall.
       mate.avatar.setColor(isTeamMode(this.mode) ? TEAMS[teamOf(mate.id)].color : PLAYER_COLORS[mate.id] ?? PLAYER_COLORS[0], isTeamMode(this.mode))
       if (state) mate.tag.name(state.name)
@@ -4680,6 +4717,7 @@ export class ZombiesRuntime {
     }
     this.selfAvatar?.setColor(isTeamMode(this.mode) ? TEAMS[teamOf(this.coop.id)].color : PLAYER_COLORS[this.coop.id] ?? PLAYER_COLORS[0], isTeamMode(this.mode))
     this.selfAvatar?.update(dt, out.outside ? this.myState() : null)
+    if (out.outside && this.bikes?.riding && this.selfAvatar?.actor) { const me = this.myState(); this.selfAvatar.actor.root.updateMatrixWorld(true); poseArms(this.selfAvatar.actor.rig.bones as Record<string, THREE.Object3D>, me.yaw + Math.PI, BARS, 0) }
     // No gun in the picture while the ending runs.
     this.weapons.setHidden(out.outside || this.epilogue.active || (this.storyOn && (this.story.watching || this.story.phase === 'done' || this.bikes.riding)))
     this.bottle.update(dt)
@@ -4744,7 +4782,7 @@ export class ZombiesRuntime {
     for (const skull of this.skulls) skull.object.removeFromParent()
     delete document.body.dataset.deadInkStorm
     delete document.body.dataset.deadInkOneHit
-    this.coop.close(); for (const id of [...this.mates.keys()]) this.dropMate(id); this.powerMarker.dispose(); this.syringe.dispose(); this.gameOverFlight.dispose(); this.epilogue.dispose(); this.story.dispose(); this.trade.dispose(); this.people.dispose(); this.officers.clear(); this.bikes.dispose(); this.stopArms(); this.stopPlay(); this.guide.dispose(); delete document.body.dataset.deadInkGuide; this.setHell(false); delete document.body.dataset.deadInkEpilogue; delete document.body.dataset.deadInkWon; delete document.body.dataset.deadInkOver
+    this.coop.close(); for (const id of [...this.mates.keys()]) this.dropMate(id); this.powerMarker.dispose(); this.syringe.dispose(); this.gameOverFlight.dispose(); this.epilogue.dispose(); this.story.dispose(); this.trade.dispose(); this.people.dispose(); this.weather.dispose(); this.officers.clear(); this.bikes.dispose(); this.stopArms(); this.stopPlay(); this.guide.dispose(); delete document.body.dataset.deadInkGuide; this.setHell(false); delete document.body.dataset.deadInkEpilogue; delete document.body.dataset.deadInkWon; delete document.body.dataset.deadInkOver
     for (const part of this.parts) part.dispose()
     for (const site of this.sites.values()) site.dispose()
     this.powerSwitch?.dispose()

@@ -1,4 +1,5 @@
 import * as THREE from 'three'
+import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
 import { Draft, wallText } from '../../render/ink'
 import { DEAD_END } from './city'
 
@@ -30,6 +31,26 @@ const WATER = new THREE.MeshBasicMaterial({ color: 0x0e2029, toneMapped: false }
 const GLINT = new THREE.MeshBasicMaterial({ color: 0x24465a, toneMapped: false })
 const SIGNS = [0xffd27a, 0xff8a7a, 0x9fe0b0, 0xa8d4ff, 0xfff0c8, 0xf0a8ff].map(color => new THREE.MeshBasicMaterial({ color, toneMapped: false, side: THREE.DoubleSide }))
 const unsolid = <T extends THREE.Object3D>(object: T, name: string) => { object.name = name; object.userData.noCollision = true; return object }
+/**
+ * What is only drawn (lit panes, signs' boards, pools of light, glints on the water) is gathered by its material
+ * and made into one mesh each when the district is finished: hundreds of little things, a handful of draws.
+ */
+const drawn = new Map<THREE.Material, THREE.BufferGeometry[]>()
+const placed = new THREE.Object3D()
+function draw(geometry: THREE.BufferGeometry, material: THREE.Material, x: number, y: number, z: number, turnX = 0, turnY = 0) {
+  placed.position.set(x, y, z); placed.rotation.set(turnX, turnY, 0, 'YXZ'); placed.updateMatrix()
+  const list = drawn.get(material) ?? []
+  drawn.set(material, list)
+  list.push(geometry.clone().applyMatrix4(placed.matrix))
+}
+function finishDrawn(root: THREE.Group) {
+  for (const [material, list] of drawn) {
+    const merged = mergeGeometries(list, false)
+    for (const geometry of list) geometry.dispose()
+    if (merged) root.add(unsolid(new THREE.Mesh(merged, material), 'lights and signs'))
+  }
+  drawn.clear()
+}
 const part = (name: string, x: number, z: number, angle = 0) => new Draft(`Paper Street · ${name}`, CANAL.x + x, CANAL.z + z, angle)
 
 /** The windows of a front that runs along x at `z`, facing `side`: two floors of them above the shops. */
@@ -42,19 +63,14 @@ function windows(g: Draft, from: number, to: number, z: number, side: number, fl
 }
 /** Which of those have a light on. People live here: more of them than in Dead End. */
 function litWindows(root: THREE.Group, cx: number, cz: number, from: number, to: number, z: number, side: number, floors: number, first = 3.9) {
-  const group = unsolid(new THREE.Group(), 'lit windows')
-  group.position.set(CANAL.x + cx, 0, CANAL.z + cz)
-  const pane = new THREE.PlaneGeometry(1.3, 1.7)
+  void root
   for (let floor = 0; floor < floors; floor++) for (let x = from + 1.6; x < to - 1.6; x += 3.4) {
     const roll = (Math.round(x * 13) * 7 + floor * 11 + Math.round(cx * 3 + cz)) % 9
     if (roll > 4) continue
-    const lit = unsolid(new THREE.Mesh(pane, roll === 4 ? LIT_COOL : LIT), 'lit window')
-    lit.position.set(x, first + floor * 2.9, z + side * 0.035)
-    if (side < 0) lit.rotation.y = Math.PI
-    group.add(lit)
+    draw(PANE, roll === 4 ? LIT_COOL : LIT, CANAL.x + cx + x, first + floor * 2.9, CANAL.z + cz + z + side * 0.035, 0, side < 0 ? Math.PI : 0)
   }
-  root.add(group)
 }
+const PANE = new THREE.PlaneGeometry(1.3, 1.7), BOARD = new THREE.PlaneGeometry(7, 0.8), GLOW = new THREE.PlaneGeometry(4.4, 2.4), HEAD = new THREE.BoxGeometry(0.5, 0.06, 0.24)
 
 /**
  * A terrace: one long front from x0 to x1 with its face on the line `z`, looking `side` (1 south, -1 north),
@@ -73,37 +89,24 @@ function terrace(root: THREE.Group, name: string, x0: number, x1: number, z: num
     g.line([[x + 5.3, 0.02, face], [x + 5.3, 2.4, face], [x + 6.6, 2.4, face], [x + 6.6, 0.02, face]], 'detail')
     const title = shops[shop % shops.length]
     if (!title) { g.hatch([x + 0.4, 0.5, face], [4.2, 0, 0], [0, 2, 0], { spacing: 0.32, inset: 0.05, seed: Math.round(x0 + x) }); continue }
-    const board = unsolid(new THREE.Mesh(new THREE.PlaneGeometry(7, 0.8), SIGNS[(shop + Math.round(x0)) % SIGNS.length]), 'shop sign')
-    board.position.set(CANAL.x + cx + x + 3.5, 3.15, CANAL.z + cz + side * 1.03)
-    if (side < 0) board.rotation.y = Math.PI
-    root.add(board)
+    draw(BOARD, SIGNS[(shop + Math.round(x0)) % SIGNS.length], CANAL.x + cx + x + 3.5, 3.15, CANAL.z + cz + side * 1.03, 0, side < 0 ? Math.PI : 0)
     const words = wallText(title, [CANAL.x + cx + x + 3.5, 3.15, CANAL.z + cz + side * 1.05], 0.5, side < 0 ? Math.PI : 0)
     words.userData.noCollision = true
     root.add(words)
     // And its light on the pavement.
-    const glow = unsolid(new THREE.Mesh(new THREE.PlaneGeometry(4.4, 2.4), POOL), 'shop light')
-    glow.rotation.x = -Math.PI / 2
-    glow.position.set(CANAL.x + cx + x + 2.5, 0.035, CANAL.z + cz + side * 2.3)
-    root.add(glow)
+    draw(GLOW, POOL, CANAL.x + cx + x + 2.5, 0.035, CANAL.z + cz + side * 2.3, -Math.PI / 2)
   }
   root.add(g.finish())
   litWindows(root, cx, cz, -length / 2, length / 2, side, side, 2, 4.9)
 }
 
-function lamp(root: THREE.Group, x: number, z: number, angle = 0) {
-  const g = part('street lamp', x, z, angle)
-  g.cylinder(0.09, 5.2, 0, 2.6, 0, 'roof'); g.beam([0, 5.1, 0], [1.2, 5.25, 0], 0.07, 'roof'); g.box(0.6, 0.14, 0.3, 1.3, 5.2, 0, 'paper')
-  root.add(g.finish())
-  const reach = new THREE.Vector3(1.3, 0, 0).applyAxisAngle(new THREE.Vector3(0, 1, 0), angle)
-  const bulb = unsolid(new THREE.Mesh(new THREE.BoxGeometry(0.5, 0.06, 0.24), BULB), 'lamp bulb')
-  bulb.position.set(CANAL.x + x + reach.x, 5.1, CANAL.z + z + reach.z); bulb.rotation.y = angle
-  root.add(bulb)
-  for (const [radius, lift] of [[6.5, 0.03], [3.4, 0.04]] as const) {
-    const pool = unsolid(new THREE.Mesh(new THREE.CircleGeometry(radius, 40), POOL), 'lamp light')
-    pool.rotation.x = -Math.PI / 2
-    pool.position.set(CANAL.x + x + reach.x, lift, CANAL.z + z + reach.z)
-    root.add(pool)
-  }
+/** A street lamp, added to the one drawing all the district's lamps share; `angle` is which way its arm reaches (0: east). */
+function lamp(g: Draft, x: number, z: number, angle = 0) {
+  const ax = Math.round(Math.cos(angle)), az = Math.round(-Math.sin(angle))
+  g.cylinder(0.09, 5.2, x, 2.6, z, 'roof'); g.beam([x, 5.1, z], [x + ax * 1.2, 5.25, z + az * 1.2], 0.07, 'roof')
+  g.box(az ? 0.3 : 0.6, 0.14, az ? 0.6 : 0.3, x + ax * 1.3, 5.2, z + az * 1.3, 'paper')
+  draw(HEAD, BULB, CANAL.x + x + ax * 1.3, 5.1, CANAL.z + z + az * 1.3, 0, angle)
+  for (const [radius, lift] of [[6.5, 0.03], [3.4, 0.04]] as const) draw(new THREE.CircleGeometry(radius, 40), POOL, CANAL.x + x + ax * 1.3, lift, CANAL.z + z + az * 1.3, -Math.PI / 2)
 }
 
 /** Something left at the kerb. Each has its own name, so each gets its own paint. */
@@ -172,11 +175,7 @@ export function createCanalSide() {
   const water = unsolid(new THREE.Mesh(new THREE.PlaneGeometry(226, 7.2), WATER), 'canal water')
   water.rotation.x = -Math.PI / 2; water.position.set(CANAL.x + 113, 0.03, CANAL.z + 22)
   root.add(water)
-  for (let i = 0; i < 26; i++) {
-    const glint = unsolid(new THREE.Mesh(new THREE.PlaneGeometry(2.2 + (i * 7) % 4, 0.12), GLINT), 'canal glint')
-    glint.rotation.x = -Math.PI / 2; glint.position.set(CANAL.x + 6 + i * 8.5 + (i * 13) % 5, 0.04, CANAL.z + 19.4 + (i * 5) % 6)
-    root.add(glint)
-  }
+  for (let i = 0; i < 26; i++) draw(new THREE.PlaneGeometry(2.2 + (i * 7) % 4, 0.12), GLINT, CANAL.x + 6 + i * 8.5 + (i * 13) % 5, 0.04, CANAL.z + 19.4 + (i * 5) % 6, -Math.PI / 2)
   // A stone edge with railings on it: you can see the water through them, and nothing gets over them (a thin
   // unseen panel stands where they do, taller than a jump).
   const quay = part('canal wall', 113, 22)
@@ -229,9 +228,12 @@ export function createCanalSide() {
     for (let i = -2.8; i <= 2.8; i += 0.4) box.line([[i, 0.15, 1.23], [i, 2.45, 1.23]], 'mesh')
     add(box)
   }
+  // Small things of a kind share one drawing each (crates, bins, bollards, benches, lamps): far fewer pieces to draw.
+  const crates = part('crate', 0, 0)
   for (const [x, z, w, h] of [[150, 44, 1.4, 1.2], [151.6, 44.6, 1.1, 0.8], [172, 45, 1.3, 1.1], [181, 52, 1.5, 1.3], [182.4, 53.2, 1.1, 0.9], [210, 38, 1.3, 1], [222, 57, 1.4, 1.2]] as const) {
-    const crate = part('crate', x, z, (x + z) % 1.3); crate.box(w, h, w, 0, h / 2, 0, 'roof'); crate.line([[-w / 2, h + 0.01, -w / 2], [w / 2, h + 0.01, w / 2]], 'mesh'); add(crate)
+    crates.box(w, h, w, x, h / 2, z, 'roof'); crates.line([[x - w / 2, h + 0.01, z - w / 2], [x + w / 2, h + 0.01, z + w / 2]], 'mesh')
   }
+  add(crates)
 
   // What stands in the street: a bus at its stop, cars at the kerb, a shelter, bins, bollards at the alleys.
   const bus = part('double decker', 84, -3.4)
@@ -245,21 +247,28 @@ export function createCanalSide() {
   add(shelter)
   for (const [name, x, z, angle, van] of [['car a', 18, 3.9, 0, false], ['car b', 44, -3.9, 3.14, false], ['van a', 104, 3.8, 0.02, true], ['car c', 138, -3.9, 3.1, false], ['car d', 166, 3.9, 0, false],
     ['car e', 200, -3.9, 3.18, false], ['van b', 215, 3.8, 0, true], ['car f', 176, 33.4, 0.05, false], ['van c', 205, 33.6, 3.1, true]] as const) car(root, name, x, z, angle, van)
-  for (const [x, z] of [[10, -6.6], [60, 6.6], [96, -6.6], [134, 6.6], [158, -6.6], [220, -6.6], [40, 14], [200, 14]] as const) {
-    const bin = part('bin', x, z); bin.box(0.7, 1.1, 0.7, 0, 0.55, 0, 'roof'); bin.line([[-0.35, 1.12, 0], [0.35, 1.12, 0]], 'detail'); add(bin)
-  }
-  for (const x of [50.6, 55.4, 190.6, 195.4]) { const post = part('bollard', x, 8.6); post.cylinder(0.11, 1, 0, 0.5, 0, 'concrete'); add(post) }
+  const bins = part('bin', 0, 0)
+  for (const [x, z] of [[10, -6.6], [60, 6.6], [96, -6.6], [134, 6.6], [158, -6.6], [220, -6.6], [40, 14], [200, 14]] as const) { bins.box(0.7, 1.1, 0.7, x, 0.55, z, 'roof'); bins.line([[x - 0.35, 1.12, z], [x + 0.35, 1.12, z]], 'detail') }
+  add(bins)
+  const posts = part('bollard', 0, 0)
+  for (const x of [50.6, 55.4, 190.6, 195.4]) posts.cylinder(0.11, 1, x, 0.5, 8.6, 'concrete')
+  add(posts)
   // Benches along the towpath, and a moored boat nobody can reach.
-  for (const x of [22, 78, 150, 212]) { const bench = part('bench', x, 11.2); bench.box(2, 0.1, 0.5, 0, 0.48, 0, 'paper'); bench.box(2, 0.5, 0.08, 0, 0.75, -0.25, 'paper'); for (const side of [-0.9, 0.9]) bench.box(0.08, 0.48, 0.5, side, 0.24, 0, 'roof'); add(bench) }
+  const benches = part('bench', 0, 0)
+  for (const x of [22, 78, 150, 212]) { benches.box(2, 0.1, 0.5, x, 0.48, 11.2, 'paper'); benches.box(2, 0.5, 0.08, x, 0.75, 10.95, 'paper'); for (const side of [-0.9, 0.9]) benches.box(0.08, 0.48, 0.5, x + side, 0.24, 11.2, 'roof') }
+  add(benches)
   const boat = part('narrowboat', 64, 23.4)
   boat.box(15, 0.7, 2.1, 0, 0.4, 0, 'paper'); boat.box(11, 0.9, 1.7, -0.5, 1.2, 0, 'roof')
   for (let x = -5; x <= 4; x += 1.8) boat.ring(0.22, 1.25, x, 0.86, 'detail', 14)
   add(boat)
 
   // Lamps down both sides of the High Road, along the towpath and round the yard.
+  const lamps = part('street lamp', 0, 0)
   const clear = (x: number) => x < L - 4 && (x < 111 || x > 131)
-  for (let x = 10; x < L; x += 36) { if (clear(x)) lamp(root, x, -6.3, -Math.PI / 2); if (clear(x + 18)) lamp(root, x + 18, 6.3, Math.PI / 2) }
-  for (const x of [30, 92, 142, 206]) lamp(root, x, 16.6, Math.PI / 2)
-  for (const [x, z, angle] of [[146, 38, 0], [188, 38, Math.PI], [220, 50, Math.PI], [232, 30, Math.PI / 2]] as const) lamp(root, x, z, angle)
+  for (let x = 10; x < L; x += 36) { if (clear(x)) lamp(lamps, x, -6.3, -Math.PI / 2); if (clear(x + 18)) lamp(lamps, x + 18, 6.3, Math.PI / 2) }
+  for (const x of [30, 92, 142, 206]) lamp(lamps, x, 16.6, Math.PI / 2)
+  for (const [x, z, angle] of [[146, 38, 0], [188, 38, Math.PI], [220, 50, Math.PI], [232, 30, Math.PI / 2]] as const) lamp(lamps, x, z, angle)
+  add(lamps)
+  finishDrawn(root)
   return root
 }

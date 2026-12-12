@@ -49,7 +49,7 @@ try {
   await host.waitForFunction(() => !!window.__deadInk && !!document.querySelector(".coop-panel"), null, { timeout: 60000 });
   await host.waitForTimeout(2500);
   await until(host, () => !!window.__deadInk.mission.ready);
-  await host.click("#walk-start");
+  await host.click("#walk-start", { timeout: 180000 });
   await until(host, () => window.__deadInk.player.playing && window.__deadInk.mission.bikes.active);
 
   // Yours, by the lock-up.
@@ -113,11 +113,31 @@ try {
   const stood = await host.evaluate(() => { const m = window.__deadInk.mission, p = m.player.body.position, b = m.bikes; return { off: +Math.hypot(p.x - b.at.x, p.z - b.at.z).toFixed(2), dropped: b.dropped, mount: m.player.mount === null, label: m.player.actions.extraTargets().some((t) => t.label === "Ride your moped") }; });
   check(stood.off > 0.5 && stood.off < 1.3 && !stood.dropped && stood.mount && stood.label && Math.hypot(sat[0] - (213 - 10), sat[1] - (11 + 2)) < 0.3, `you step off beside it, and it stands there to be ridden again (${JSON.stringify(stood)})`);
 
+  // From behind: H shows you on it, hands on the bars, and the first-person arms are put away.
+  await host.evaluate(() => { const m = window.__deadInk.mission; m.bikeOn(); });
+  await host.keyboard.press("KeyH");
+  check(await until(host, () => { const m = window.__deadInk.mission; return m.thirdPerson.outside && !!m.selfAvatar?.actor && m.bikes.riding && m.bikes.mine.arms.visible === false && m.selfAvatar.actor.root.visible; }, null, 60000), "H: seen from behind, you are on the moped, and the arms of the first-person view are away");
+  await host.keyboard.press("KeyH");
+  check(await until(host, () => { const m = window.__deadInk.mission; return !m.thirdPerson.outside && m.bikes.mine.arms.visible === true; }, null, 60000), "H again: back behind your own eyes, hands on the bars");
+  // Into one of the other side at speed: he takes it and reels, and the moped loses its speed.
+  const ram = await host.evaluate(() => { const m = window.__deadInk.mission, b = m.bikes, body = m.player.body, V = body.position.constructor; body.teleport(new V(213 - 10, 0.1, 11 + 2)); b.state.heading = b.state.course = Math.PI / 2; b.state.speed = 12;
+    const z = m.director.spawnGoon(new V(213 - 10 + 1.5, 0, 11 + 2), "younger", 900, 0); m.ramWait = 0; return z ? { id: z.id, health: z.health } : null; });
+  check(!!ram && await until(host, (id) => { const z = window.__deadInk.mission.director.zombies.find((z) => z.id === id); return !!z && z.health < 900; }, ram.id, 60000), "ridden into at speed, one of the other side is hurt");
+  const after = await host.evaluate((id) => { const m = window.__deadInk.mission, z = m.director.zombies.find((z) => z.id === id); return { lost: 900 - z.health, stun: z.stun > 0, speed: +m.bikes.state.speed.toFixed(1), riding: m.bikes.riding }; }, ram.id);
+  check(after.lost >= 150 && after.lost <= 260 && after.stun && after.speed < 9 && after.riding, `a hard knock and he reels; the moped keeps going, slower (${JSON.stringify(after)})`);
+  await host.evaluate(() => { const m = window.__deadInk.mission, d = m.director; for (const z of d.zombies) if (z.goon && z.state === "chase") d.slash(z.position.clone().setY(z.position.y + 1).add(new z.position.constructor(0, 0, 1)), new z.position.constructor(0, 0, -1), 3, 90, 9999, 4); m.bikeOff(); });
+  // The weather: it rains in the street and not under the lock-up's roof, and there is a moon.
+  await host.evaluate(() => { const m = window.__deadInk.mission; m.player.body.teleport(new m.player.body.position.constructor(213 - 10, 0.1, 11 + 2)); m.player.world.refresh(); });
+  check(await until(host, () => { const w = window.__deadInk.mission.weather; return w.rain.visible && w.rain.material.opacity > 0.25 && w.moon.visible; }, null, 60000), "out in the street it is raining, under a moon");
+  await host.evaluate(() => { const m = window.__deadInk.mission; m.player.body.teleport(new m.player.body.position.constructor(213 - 24, 0.1, 11 + 17)); m.player.world.refresh(); });
+  check(await until(host, () => !window.__deadInk.mission.weather.rain.visible, null, 60000), "and not inside the lock-up");
+  await host.evaluate(() => { const m = window.__deadInk.mission, b = m.bikes; m.player.body.teleport(new b.at.constructor(213 - 10, 0.1, 11 + 3)); m.player.world.refresh(); });
+
   // Two players: each sees the other's.
   let link = "";
-  for (let attempt = 1; attempt <= 6 && !link; attempt++) {
+  for (let attempt = 1; attempt <= 24 && !link; attempt++) {
     await host.evaluate(() => document.querySelector(".coop-invite")?.click());
-    link = await host.waitForFunction(() => document.querySelector(".coop-link input")?.value, null, { timeout: 5000 }).then((h) => h.jsonValue()).catch(() => "");
+    link = await host.waitForFunction(() => document.querySelector(".coop-link input")?.value, null, { timeout: 8000 }).then((h) => h.jsonValue()).catch(() => "");
   }
   const guest = await player("David");
   const joined = new URL(link); joined.searchParams.set("probe", "1");

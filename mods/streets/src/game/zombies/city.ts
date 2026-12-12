@@ -1,4 +1,5 @@
 import * as THREE from 'three'
+import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
 import { Draft, wallText, type Fill } from '../../render/ink'
 
 /**
@@ -67,19 +68,23 @@ const POOL = new THREE.MeshBasicMaterial({ color: 0xff9a2e, transparent: true, o
 const BULB = new THREE.MeshBasicMaterial({ color: 0xffd9a0, toneMapped: false })
 function unsolid<T extends THREE.Object3D>(object: T, name: string) { object.name = name; object.userData.noCollision = true; return object }
 /** The lit panes of a facade along x at `z` (as `windows` draws it), turned by `angle` about the block's own middle. */
-function litWindows(root: THREE.Group, cx: number, cz: number, angle: number, from: number, to: number, z: number, side: number, floors: number, gap = 0) {
-  const group = unsolid(new THREE.Group(), 'lit windows')
+/** Gathered by material and made one mesh each when the block is finished (createCityBlock): one draw, not one a pane. */
+const litPanes = new Map<THREE.Material, THREE.BufferGeometry[]>()
+function litWindows(_root: THREE.Group, cx: number, cz: number, angle: number, from: number, to: number, z: number, side: number, floors: number, gap = 0) {
+  const group = new THREE.Object3D(), pane = new THREE.Object3D(), shape = new THREE.PlaneGeometry(1.3, 1.7)
   group.position.set(origin.x + cx, 0, origin.z + cz); group.rotation.y = angle
-  const pane = new THREE.PlaneGeometry(1.3, 1.7)
+  group.add(pane)
   for (let floor = 0; floor < floors; floor++) for (let x = from + 1.6; x < to - 1.6; x += 3.4) {
     const roll = (Math.round(x * 13) * 7 + floor * 11 + Math.round(cx + cz * 3)) % 9
     if (roll > 3 || (gap > 0 && Math.abs(x) < gap / 2 + 0.8)) continue
-    const lit = unsolid(new THREE.Mesh(pane, roll === 3 ? LIT_COOL : LIT), 'lit window')
-    lit.position.set(x, 3.9 + floor * 2.9, z + side * 0.035)
-    if (side < 0) lit.rotation.y = Math.PI
-    group.add(lit)
+    pane.position.set(x, 3.9 + floor * 2.9, z + side * 0.035)
+    pane.rotation.y = side < 0 ? Math.PI : 0
+    group.updateMatrixWorld(true)
+    const material = roll === 3 ? LIT_COOL : LIT, list = litPanes.get(material) ?? []
+    litPanes.set(material, list)
+    list.push(shape.clone().applyMatrix4(pane.matrixWorld))
   }
-  root.add(group)
+  shape.dispose()
 }
 
 /** `at`: where the block stands (Paper Street's own place when left out). `westGap`: a way in through the west tenement, this wide. */
@@ -193,6 +198,12 @@ export function createCityBlock(at: { x: number; z: number } = CITY, westGap = 0
     const bulb = unsolid(new THREE.Mesh(new THREE.BoxGeometry(0.5, 0.06, 0.24), BULB), 'lamp bulb'); bulb.position.set(origin.x + x + 1.3, 5.1, origin.z + z); root.add(bulb)
     for (const [radius, lift] of [[6.5, 0.03], [3.4, 0.04]] as const) { const pool = unsolid(new THREE.Mesh(new THREE.CircleGeometry(radius, 40), POOL), 'lamp light'); pool.rotation.x = -Math.PI / 2; pool.position.set(origin.x + x + 1.2, lift, origin.z + z); pool.renderOrder = 2; root.add(pool) }
   }
+  for (const [material, list] of litPanes) {
+    const merged = mergeGeometries(list, false)
+    for (const geometry of list) geometry.dispose()
+    if (merged) root.add(unsolid(new THREE.Mesh(merged, material), 'lit windows'))
+  }
+  litPanes.clear()
   origin = CITY
   return root
 }
