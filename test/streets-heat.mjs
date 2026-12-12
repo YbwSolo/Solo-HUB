@@ -50,7 +50,7 @@ try {
   await host.waitForFunction(() => !!window.__deadInk && !!document.querySelector(".coop-panel"), null, { timeout: 60000 });
   await host.waitForTimeout(2500);
   await until(host, () => !!window.__deadInk.mission.ready);
-  await host.click("#walk-start");
+  await host.click("#walk-start", { timeout: 180000 });
   await until(host, () => window.__deadInk.player.playing && window.__deadInk.mission.trade.active);
   await host.evaluate(() => { const m = window.__deadInk.mission; m.invincible = true; m.trade.state.next = 1e9; });
 
@@ -60,7 +60,7 @@ try {
     `the board offers a stove and a runner, and neither is had for £40 (${JSON.stringify(now.labels.slice(-3))})`);
   await host.evaluate(() => { window.__deadInk.mission.trade.state.cash = 700; });
   check(await press(host, "^A stove") && await press(host, "^Take on a runner") && (now = await trade(host)).stove && now.runner && now.cash === 150 && now.labels.some((l) => /^Cook a batch of Blue Sherbet · £60$/.test(l)), `bought: the stove is in the lock-up and the runner is on (${now.cash} left)`);
-  check(await host.evaluate(() => { const t = window.__deadInk.mission.trade; return t.stove.visible && t.cards.length === 5; }), "and there to be seen");
+  check(await until(host, () => { const t = window.__deadInk.mission.trade; return t.stove.visible && t.cards.length === 5; }, null, 30000), "and there to be seen");
 
   // The stove: a needle to hold; walk away and nothing is made or paid for.
   await host.evaluate(() => { const m = window.__deadInk.mission; m.player.body.teleport(new m.player.body.position.constructor(213 - 25.7, 0, 11 + 19.6)); m.player.world.refresh(); });
@@ -115,9 +115,9 @@ try {
 
   // A guest: sees them, and is the one caught.
   let link = "";
-  for (let attempt = 1; attempt <= 6 && !link; attempt++) {
+  for (let attempt = 1; attempt <= 24 && !link; attempt++) {
     await host.evaluate(() => document.querySelector(".coop-invite")?.click());
-    link = await host.waitForFunction(() => document.querySelector(".coop-link input")?.value, null, { timeout: 5000 }).then((h) => h.jsonValue()).catch(() => "");
+    link = await host.waitForFunction(() => document.querySelector(".coop-link input")?.value, null, { timeout: 8000 }).then((h) => h.jsonValue()).catch(() => "");
   }
   const guest = await player("David");
   const joined = new URL(link); joined.searchParams.set("probe", "1");

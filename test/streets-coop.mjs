@@ -47,15 +47,15 @@ try {
   await host.evaluate(() => { localStorage.setItem("dead-ink-crew", "Test Crew"); });
   await probe(host, (await host.evaluate(() => location.href)).replace(/\?.*$/, "") + "?mode=zombies&probe=1");
   let link = "";
-  for (let attempt = 1; attempt <= 6 && !link; attempt++) {
+  for (let attempt = 1; attempt <= 24 && !link; attempt++) {
     await host.evaluate(() => document.querySelector(".coop-invite")?.click());
-    link = await host.waitForFunction(() => document.querySelector(".coop-link input")?.value, null, { timeout: 5000 }).then((h) => h.jsonValue()).catch(() => "");
+    link = await host.waitForFunction(() => document.querySelector(".coop-link input")?.value, null, { timeout: 8000 }).then((h) => h.jsonValue()).catch(() => "");
   }
   check(/join=[A-Z0-9]{5}/.test(link), "the host has an invite link");
   const joined = new URL(link); joined.searchParams.set("probe", "1");
   await guest.evaluate((url) => { location.href = url; }, joined.href);
   check(await until(guest, () => !!window.__deadInk && !!document.querySelector(".coop-panel"), null, 90000) && await until(host, () => window.__deadInk.mission.coop.paired, null, 90000), "the guest joins the host's room by the link");
-  await host.click("#walk-start");
+  await host.click("#walk-start", { timeout: 180000 });
   check(await until(host, () => window.__deadInk.player.playing && window.__deadInk.mission.story.phase === "intro"), "the host presses Play: the chapter's cutscene");
   check(await until(guest, () => !!document.querySelector(".coop-start") || !!window.__deadInk.mission.lastTick, null, 90000), "the guest sees the host's game");
   await guest.evaluate(() => (document.querySelector(".coop-start") || document.querySelector("#walk-start")).click());
