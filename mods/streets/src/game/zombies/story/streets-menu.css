@@ -46,3 +46,10 @@ body.streets[data-dead-ink] .menu-card[data-page="home"] #walk-start, body.stree
 body.streets[data-dead-ink] .menu-card[data-page="home"] #walk-start:hover, body.streets[data-dead-ink] .menu-card[data-page="home"] #walk-start:focus-visible { background: #e01a26; border-left-color: #fff; }
 body.streets[data-dead-ink] .menu-card[data-page="home"] .mission-actions button:hover, body.streets[data-dead-ink] .menu-card[data-page="home"] .mission-menu-links button:hover,
 body.streets[data-dead-ink] .menu-card[data-page="home"] .mission-actions button:focus-visible, body.streets[data-dead-ink] .menu-card[data-page="home"] .mission-menu-links button:focus-visible { border-left-color: #c8141e; }
+/* Story or The Roads: two halves of one bar, the chosen one lit. */
+body.streets .menu-card[data-page="home"] .menu-home-extra .streets-play { grid-column: 1 / -1; display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
+body.streets[data-dead-ink] .menu-card[data-page="home"] .streets-play button { display: grid; gap: 1px; padding: 10px 14px; text-align: left; border: 0; border-bottom: 3px solid transparent; border-radius: 0; background: rgba(244, 241, 234, 0.07); color: #a9a69e; font-family: Poppins, system-ui, sans-serif; cursor: pointer; box-shadow: none; transform: none; }
+body.streets[data-dead-ink] .menu-card[data-page="home"] .streets-play button b { font-size: 14px; font-weight: 800; letter-spacing: 0.14em; text-transform: uppercase; }
+body.streets[data-dead-ink] .menu-card[data-page="home"] .streets-play button small { font-size: 11px; opacity: 0.8; }
+body.streets[data-dead-ink] .menu-card[data-page="home"] .streets-play button[aria-pressed="true"] { background: rgba(244, 241, 234, 0.16); color: #f4f1ea; border-bottom-color: #c8141e; }
+body.streets[data-dead-ink] .menu-card[data-page="home"] .streets-play button:hover { background: rgba(244, 241, 234, 0.2); color: #f4f1ea; }

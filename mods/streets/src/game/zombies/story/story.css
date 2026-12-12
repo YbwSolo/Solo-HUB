@@ -48,3 +48,9 @@ body[data-dead-ink-story] .hud-hotbar { visibility: hidden; }
 .story-arm[hidden] { display: none; }
 .story-arm strong { font-size: 15px; font-weight: 800; letter-spacing: 0.06em; text-transform: uppercase; }
 .story-arm small { font-size: 10px; font-weight: 600; letter-spacing: 0.14em; text-transform: uppercase; opacity: 0.6; }
+/* The Roads: the crew's cash and what is on you. */
+.trade-hud { position: fixed; right: 26px; top: 214px; z-index: 6; display: grid; justify-items: end; gap: 2px; padding: 8px 12px; background: rgba(12, 12, 14, 0.82); color: #f4f1ea; border-left: 3px solid #c8141e; font-family: Poppins, system-ui, sans-serif; pointer-events: none; }
+.trade-hud[hidden] { display: none; }
+.trade-hud strong { font-size: 24px; font-weight: 800; line-height: 1.05; }
+.trade-hud span { display: flex; gap: 8px; font-size: 12px; } .trade-hud small { opacity: 0.6; letter-spacing: 0.1em; text-transform: uppercase; font-size: 10px; align-self: center; } .trade-hud b { font-weight: 700; }
+body[data-dead-ink-story='watching'] .trade-hud { visibility: hidden; }

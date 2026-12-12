@@ -22,7 +22,12 @@ export const BODIES: Choice[] = [
   { id: 'white', label: 'White', colour: 0xe8e4da }, { id: 'black', label: 'Black', colour: 0x222222 }, { id: 'lime', label: 'Lime', colour: 0x8fd62a },
   { id: 'crimson', label: 'Crimson', colour: 0x8e1020 }, { id: 'ice', label: 'Ice', colour: 0x9fd8ef }, { id: 'brown', label: 'Brown', colour: 0x8a5a36 },
   { id: 'navy', label: 'Navy', colour: 0x1e2a56 }, { id: 'violet', label: 'Violet', colour: 0x5b2a8a },
+  // ThaStreetsOfLondon: people's own colours. Added at the end, so a saved look still means what it meant.
+  { id: 'tone1', label: 'Tone 1', colour: 0xf0c8a4 }, { id: 'tone2', label: 'Tone 2', colour: 0xd9a57c }, { id: 'tone3', label: 'Tone 3', colour: 0xb9825a },
+  { id: 'tone4', label: 'Tone 4', colour: 0x94623f }, { id: 'tone5', label: 'Tone 5', colour: 0x6e452b }, { id: 'tone6', label: 'Tone 6', colour: 0x4a2e1e },
 ]
+/** Where the people's own colours start in BODIES. */
+export const FIRST_TONE = BODIES.findIndex(body => body.id === 'tone1')
 export const TOPS: Choice[] = [
   { id: 'none', label: 'None' }, { id: 'white', label: 'White', colour: 0xd9d5ca }, { id: 'black', label: 'Black', colour: 0x1c1c1c },
   { id: 'red', label: 'Red', colour: 0xc8323f }, { id: 'blue', label: 'Blue', colour: 0x2a5fbf }, { id: 'green', label: 'Green', colour: 0x2f8a45 },

@@ -36,6 +36,13 @@ here so whoever picks the work up knows what was asked for and where it stands.
 - Co-op through the host.
 - 0.2.0: night-time London palette, lit windows, lamp light, arms in your character's colours. (Rain, a moon,
   shop signs lit, and darker interiors are still to do under "its own look".)
+- 0.3.0: The Roads, the dealing loop's first version. The menu offers Story or The Roads. A lock-up in the Dead
+  End garage with pots (plant, water, wait, cut down), a packing bench, a stash and a supplies board (more pots,
+  two better strains); people round the estate who ask for one to three bags; cash; a name that grows with
+  sales and puts the price up; after every six sales the Cinders come for a cut and seeing them off pays. One
+  crew, one pot of cash, in co-op through the host. Kept between games. Rules in `story/trade-rules.ts`
+  (`scripts/trade-checks.ts`), the scene in `story/trade.ts`, the hub's check `test/streets-roads.mjs`.
+  Six natural skin tones added to the Character page; the customers use them.
 
 ## Next, in this order
 
@@ -43,8 +50,9 @@ here so whoever picks the work up knows what was asked for and where it stands.
    street lamps, rain if it is cheap. This is what will make it stop looking like Dead Ink.
 2. **The dealing loop, first version.** A lock-up that is yours: grow pots (plant, wait, harvest), a packing
    bench, product you carry; customers who stand about the estate and ask (a marker and a price), paid in cash;
-   cash spent on more pots, better seed, blades. Then cooking as the second product, with a small timing game.
-   Then heat from the police, and dealers you take on to sell for you.
+   cash spent on more pots, better seed, blades. (Done in 0.3.0, all but spending on blades.) Then cooking as
+   the second product, with a small timing game. Then heat from the police, and dealers you take on to sell
+   for you. Growing and cooking stay game steps and timings: never a real method.
    (Schedule I's own shape, for reference: manual steps with small minigames, set a price, find customers, then
    properties and hired workers and dealers to automate it.)
 3. **People.** Civilians who walk about and react; customers with a regular spot; the other side holding corners.

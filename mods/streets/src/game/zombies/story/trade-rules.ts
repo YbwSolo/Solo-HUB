@@ -1,0 +1,242 @@
+/**
+ * The Roads (ThaStreetsOfLondon, our own): the crew's own operation, played between and beside the campaign.
+ * A lock-up with pots in it: plant, water, wait, harvest, pack, and then out onto the estate to sell to whoever
+ * is asking. The money goes back in: more pots, a better strain. Sell enough on somebody else's estate and they
+ * come to take their cut, which is where the blade comes back out.
+ *
+ * These are the rules, pure and checked in Node (scripts/trade-checks.ts). Everything here is a game's steps and
+ * timings: nothing in it is how any of this is done anywhere real. trade.ts draws it and runtime.ts plays it;
+ * the host (or a lone player) owns the state, and guests ask.
+ */
+export type Strain = { id: string; name: string; /** What a pot of it costs to plant. */ seed: number; /** Seconds from watered to ready. */ grow: number;
+  /** Bags a pot gives, and what a bag of it is worth. */ bags: number; price: number; /** What the crew pays, once, to be able to plant it. */ unlock: number }
+/** Made-up strains, each dearer, slower and worth more than the last. */
+export const STRAINS: readonly Strain[] = [
+  { id: 'estate', name: 'Estate Green', seed: 10, grow: 70, bags: 5, price: 20, unlock: 0 },
+  { id: 'haze', name: 'Night Bus Haze', seed: 24, grow: 95, bags: 6, price: 36, unlock: 450 },
+  { id: 'crown', name: 'Crown Jewel', seed: 55, grow: 125, bags: 7, price: 62, unlock: 1600 },
+]
+
+export const TRADE = {
+  /** Pots: how many the lock-up starts with, the most it holds, and what the next one costs (more each time). */
+  pots: { start: 2, most: 8, cost: 120, more: 60 },
+  /** What the crew starts with in its pocket. */
+  cash: 40,
+  /** Bags a player can carry. */
+  carry: 12,
+  /** Loose green packed into bags by one go at the bench. */
+  pack: 6,
+  /** Customers: seconds one waits, seconds before another comes, and how many bags one asks for at most. */
+  patience: 110, gap: [6, 16] as const, most: 3,
+  /** Every level of the crew's name is worth this much more on a bag, up to `cap` levels. */
+  bonus: 0.06, cap: 8,
+  /** Sales between visits from the estate's old owners, how many come (more with the crew's name), and what seeing them off pays. */
+  raid: { every: 6, count: 3, reward: 80 },
+} as const
+
+export type PotStage = 'empty' | 'dry' | 'growing' | 'ready'
+export type Pot = { stage: PotStage; strain: number; /** Seconds of growing left. */ left: number }
+export type Customer = { /** Where they stand (a place in TRADE_SPOTS), how many bags they want, seconds they will wait, and a number their look is made from. */ spot: number; want: number; left: number; look: number }
+/** Bags and what they are worth together: a pocket, or the stash. */
+export type Load = { bags: number; worth: number }
+export type TradeState = {
+  cash: number
+  pots: Pot[]
+  /** The best strain unlocked, and the one new pots are planted with. */
+  unlocked: number; planting: number
+  /** Harvested and not yet packed; packed and in the stash; in each player's pockets, by player number. */
+  loose: Load; stash: Load; carry: Load[]
+  sales: number
+  customers: Customer[]
+  /** Seconds until the next customer may come. */
+  next: number
+  /** A visit is on: this many of them left. */
+  raid: number
+}
+
+export const emptyLoad = (): Load => ({ bags: 0, worth: 0 })
+export function newTrade(): TradeState {
+  return { cash: TRADE.cash, pots: Array.from({ length: TRADE.pots.start }, () => ({ stage: 'empty' as PotStage, strain: 0, left: 0 })), unlocked: 0, planting: 0,
+    loose: emptyLoad(), stash: emptyLoad(), carry: [], sales: 0, customers: [], next: 4, raid: 0 }
+}
+
+/** The crew's name: it grows with what they have sold. More people ask at once, and pay a little more. */
+export const nameLevel = (sales: number) => Math.min(TRADE.cap, Math.floor(Math.sqrt(Math.max(0, sales) / 3)))
+export const customersAtOnce = (sales: number) => Math.min(4, 1 + Math.floor(nameLevel(sales) / 2))
+export const nextPotCost = (pots: number) => TRADE.pots.cost + TRADE.pots.more * Math.max(0, pots - TRADE.pots.start)
+/** What a customer pays for `want` bags out of a pocket: what the bags are worth, and the crew's name on top. */
+export function salePrice(load: Load, want: number, sales: number) {
+  if (load.bags <= 0) return 0
+  return Math.round(load.worth / load.bags * want * (1 + TRADE.bonus * nameLevel(sales)))
+}
+/** Take `bags` out of a load (as many as there are), with their share of its worth. */
+export function take(load: Load, bags: number): Load {
+  const count = Math.max(0, Math.min(load.bags, Math.floor(bags)))
+  if (!count) return emptyLoad()
+  const worth = count === load.bags ? load.worth : Math.round(load.worth * count / load.bags)
+  load.bags -= count; load.worth -= worth
+  return { bags: count, worth }
+}
+export function put(load: Load, more: Load) { load.bags += more.bags; load.worth += more.worth }
+
+export type TradeAction =
+  | { a: 'plant'; i: number } | { a: 'water'; i: number } | { a: 'harvest'; i: number }
+  | { a: 'pack' } | { a: 'take' } | { a: 'drop' }
+  | { a: 'sell'; i: number }
+  | { a: 'pot' } | { a: 'unlock' } | { a: 'strain' }
+/** What happened, for the screen to say; `ok` false is why not. */
+export type TradeResult = { ok: boolean; say: string; cash?: number }
+
+const pocket = (state: TradeState, player: number) => state.carry[player] ??= emptyLoad()
+
+/** One thing a player does. The host calls it; nothing else changes the state but `stepTrade`. */
+export function act(state: TradeState, player: number, action: TradeAction): TradeResult {
+  const no = (say: string): TradeResult => ({ ok: false, say })
+  switch (action.a) {
+    case 'plant': {
+      const pot = state.pots[action.i], strain = STRAINS[state.planting]
+      if (!pot || pot.stage !== 'empty') return no('That pot is in use.')
+      if (state.cash < strain.seed) return no(`A pot of ${strain.name} is £${strain.seed}. You have £${state.cash}.`)
+      state.cash -= strain.seed
+      pot.stage = 'dry'; pot.strain = state.planting; pot.left = strain.grow
+      return { ok: true, say: `Planted ${strain.name}. It wants water.`, cash: -strain.seed }
+    }
+    case 'water': {
+      const pot = state.pots[action.i]
+      if (!pot || pot.stage !== 'dry') return no('Nothing to water there.')
+      pot.stage = 'growing'
+      return { ok: true, say: 'Watered. Give it time.' }
+    }
+    case 'harvest': {
+      const pot = state.pots[action.i]
+      if (!pot || pot.stage !== 'ready') return no('Not ready.')
+      const strain = STRAINS[pot.strain]
+      put(state.loose, { bags: strain.bags, worth: strain.bags * strain.price })
+      pot.stage = 'empty'; pot.left = 0
+      return { ok: true, say: `Cut down: enough for ${strain.bags} bags. Pack it at the bench.` }
+    }
+    case 'pack': {
+      if (state.loose.bags <= 0) return no('Nothing to pack.')
+      const packed = take(state.loose, TRADE.pack)
+      put(state.stash, packed)
+      return { ok: true, say: `Packed ${packed.bags}. ${state.stash.bags} in the stash.` }
+    }
+    case 'take': {
+      const mine = pocket(state, player), room = TRADE.carry - mine.bags
+      if (state.stash.bags <= 0) return no('The stash is empty.')
+      if (room <= 0) return no(`Your pockets are full (${TRADE.carry}).`)
+      const got = take(state.stash, room)
+      put(mine, got)
+      return { ok: true, say: `${got.bags} on you. ${state.stash.bags} left in the stash.` }
+    }
+    case 'drop': {
+      const mine = pocket(state, player)
+      if (mine.bags <= 0) return no('Nothing on you.')
+      put(state.stash, take(mine, mine.bags))
+      return { ok: true, say: 'Back in the stash.' }
+    }
+    case 'sell': {
+      const customer = state.customers.find(c => c.spot === action.i), mine = pocket(state, player)
+      if (!customer) return no('They have gone.')
+      if (mine.bags < customer.want) return no(mine.bags ? `They want ${customer.want}. You have ${mine.bags} on you.` : 'You have nothing on you. The stash is in the lock-up.')
+      const paid = salePrice(mine, customer.want, state.sales)
+      take(mine, customer.want)
+      state.cash += paid; state.sales++
+      state.customers = state.customers.filter(c => c !== customer)
+      state.next = Math.max(state.next, TRADE.gap[0])
+      return { ok: true, say: `Sold ${customer.want} for £${paid}.`, cash: paid }
+    }
+    case 'pot': {
+      const cost = nextPotCost(state.pots.length)
+      if (state.pots.length >= TRADE.pots.most) return no('No room for another pot.')
+      if (state.cash < cost) return no(`Another pot is £${cost}. You have £${state.cash}.`)
+      state.cash -= cost
+      state.pots.push({ stage: 'empty', strain: 0, left: 0 })
+      return { ok: true, say: `Another pot: ${state.pots.length} now.`, cash: -cost }
+    }
+    case 'unlock': {
+      const next = STRAINS[state.unlocked + 1]
+      if (!next) return no('You have every strain there is.')
+      if (state.cash < next.unlock) return no(`${next.name} is £${next.unlock}. You have £${state.cash}.`)
+      state.cash -= next.unlock
+      state.unlocked++; state.planting = state.unlocked
+      return { ok: true, say: `${next.name} is yours to plant: £${next.price} a bag.`, cash: -next.unlock }
+    }
+    case 'strain': {
+      state.planting = (state.planting + 1) % (state.unlocked + 1)
+      return { ok: true, say: `Planting ${STRAINS[state.planting].name} from now.` }
+    }
+  }
+}
+
+export type TradeEvents = { /** Pots that came ready this step. */ ready: number; /** A customer came (their spot), or gave up and left. */ came: number[]; left: number[]; /** A visit is due: this many. */ raid: number }
+/**
+ * Time passes (on the host). Pots grow; customers come while there is room for one and somewhere free to stand,
+ * wait, and leave; and every few sales the estate's old owners are due. `random`: 0 to 1, the caller's dice.
+ * `spots`: how many places a customer can stand.
+ */
+export function stepTrade(state: TradeState, dt: number, spots: number, random: () => number): TradeEvents {
+  const events: TradeEvents = { ready: 0, came: [], left: [], raid: 0 }
+  for (const pot of state.pots) {
+    if (pot.stage !== 'growing') continue
+    pot.left -= dt
+    if (pot.left <= 0) { pot.left = 0; pot.stage = 'ready'; events.ready++ }
+  }
+  for (const customer of state.customers) customer.left -= dt
+  for (const customer of state.customers) if (customer.left <= 0) events.left.push(customer.spot)
+  if (events.left.length) state.customers = state.customers.filter(c => c.left > 0)
+  state.next -= dt
+  if (state.next <= 0 && state.customers.length < customersAtOnce(state.sales) && state.raid <= 0) {
+    const free = Array.from({ length: spots }, (_, i) => i).filter(i => !state.customers.some(c => c.spot === i))
+    if (free.length) {
+      const spot = free[Math.floor(random() * free.length) % free.length]
+      state.customers.push({ spot, want: 1 + Math.floor(random() * TRADE.most) % TRADE.most, left: TRADE.patience, look: Math.floor(random() * 100000) })
+      events.came.push(spot)
+    }
+    state.next = TRADE.gap[0] + random() * (TRADE.gap[1] - TRADE.gap[0])
+  }
+  return events
+}
+/** Is a visit due now? Every few sales, once: the caller starts it and sets `raid` to how many came. */
+export function raidDue(state: TradeState, lastRaidAt: number) {
+  return state.raid <= 0 && state.sales > 0 && state.sales % TRADE.raid.every === 0 && state.sales !== lastRaidAt
+}
+export const raidCount = (sales: number, players: number) => TRADE.raid.count + Math.floor(nameLevel(sales) / 2) + (Math.max(1, players) - 1)
+export const raidReward = (sales: number) => TRADE.raid.reward + 25 * nameLevel(sales)
+
+/** What is kept between games (the host's), and read back with care: a save somebody edited cannot break the game. */
+export type TradeSave = Pick<TradeState, 'cash' | 'pots' | 'unlocked' | 'planting' | 'loose' | 'stash' | 'sales'>
+export function saveOf(state: TradeState): TradeSave {
+  // What is in pockets goes back in the stash: nobody carries anything out of the game.
+  const stash = { ...state.stash }
+  for (const load of state.carry) if (load) put(stash, load)
+  return { cash: state.cash, pots: state.pots.map(pot => ({ ...pot })), unlocked: state.unlocked, planting: state.planting, loose: { ...state.loose }, stash, sales: state.sales }
+}
+export function loadTrade(raw: unknown): TradeState {
+  const state = newTrade()
+  if (!raw || typeof raw !== 'object') return state
+  const data = raw as Record<string, unknown>
+  const whole = (value: unknown, most: number) => Number.isFinite(value) ? Math.max(0, Math.min(most, Math.floor(value as number))) : 0
+  const load = (value: unknown): Load => { const l = (value ?? {}) as Record<string, unknown>; const bags = whole(l.bags, 9999); return { bags, worth: bags ? whole(l.worth, 9999999) : 0 } }
+  state.cash = whole(data.cash, 99999999)
+  state.unlocked = whole(data.unlocked, STRAINS.length - 1)
+  state.planting = Math.min(state.unlocked, whole(data.planting, STRAINS.length - 1))
+  state.sales = whole(data.sales, 9999999)
+  state.loose = load(data.loose); state.stash = load(data.stash)
+  if (Array.isArray(data.pots) && data.pots.length >= TRADE.pots.start) {
+    state.pots = data.pots.slice(0, TRADE.pots.most).map(value => {
+      const pot = (value ?? {}) as Record<string, unknown>
+      const stage = (['empty', 'dry', 'growing', 'ready'] as const).find(s => s === pot.stage) ?? 'empty'
+      const strain = Math.min(state.unlocked, whole(pot.strain, STRAINS.length - 1))
+      return { stage, strain, left: stage === 'growing' || stage === 'dry' ? Math.min(STRAINS[strain].grow, Math.max(0, Number(pot.left) || 0)) : 0 }
+    })
+  }
+  return state
+}
+
+/** Where things are in the Dead End estate: metres east and south of the block's middle. */
+export const LOCKUP = { pots: [-30.2, 13.2] as const, potStep: 0.95, bench: [-24, 21.3] as const, stash: [-22.3, 21.3] as const, phone: [-26.2, 21.5] as const, door: [-24, 11] as const }
+/** Where customers stand: out in the open, round the estate, none of them at the lock-up's door. */
+export const TRADE_SPOTS: readonly (readonly [number, number])[] = [[5, 5.5], [-20, -10.5], [17, 9.5], [12, -10], [-10, 21], [30, 3], [-33, -2], [3, -22]]
+/** Where the estate's old owners come from when they visit. */
+export const RAID_FROM: readonly (readonly [number, number])[] = [[-36, 2], [-8, 8], [0, 25], [-36, 25]]

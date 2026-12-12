@@ -2,6 +2,7 @@ import * as THREE from 'three'
 import { CHAPTERS, GOONS, HEAT, coldHeat, coolHeat, crowd, goonHealth, grade, heatUp, newRun, scoreKill, stageCount, stepRun, waveKinds,
   type Chapter, type GoonKind, type Grade, type Heat, type HeatEvent, type Line, type Run, type Spot, type Stage } from './rules'
 import { crewName, onCrewChange } from './crew'
+import { LOCKUP } from './trade-rules'
 
 /**
  * Get Back, running (Solo Hub, our own). A chapter is a walk through a block: go to a place, fight what comes
@@ -12,7 +13,8 @@ import { crewName, onCrewChange } from './crew'
  * The host (or a lone player) decides everything here; a guest's copy only follows what the host says
  * (`state` / `follow`), so every screen is in the same place in the story.
  */
-export const PHASES = ['intro', 'go', 'fight', 'outro', 'done'] as const
+// `roam`: The Roads (trade.ts). No stages and no cutscenes: the estate, the lock-up, and whoever comes.
+export const PHASES = ['intro', 'go', 'fight', 'outro', 'done', 'roam'] as const
 export type StoryPhase = typeof PHASES[number]
 /** For the guests: the chapter, the stage, the phase, how many are left to deal with here, and the crew's name. */
 export type StoryState = [chapter: number, stage: number, phase: number, left: number, crew: string]
@@ -58,6 +60,18 @@ export function storyProgress() {
 }
 export function resetStoryProgress() { const save = loadSave(); writeSave({ ...save, stage: 0 }) }
 
+/** Which way of playing Play starts: the campaign's chapters, or The Roads. The host's choice, kept between games. */
+export type PlayKind = 'story' | 'roads'
+const PLAY_KEY = 'streets-play'
+const playListeners = new Set<() => void>()
+export function playKind(): PlayKind { try { return localStorage.getItem(PLAY_KEY) === 'roads' ? 'roads' : 'story' } catch { return 'story' } }
+export function setPlayKind(kind: PlayKind) {
+  if (kind === playKind()) return
+  try { localStorage.setItem(PLAY_KEY, kind) } catch { /* for this game only */ }
+  playListeners.forEach(listener => listener())
+}
+export function onPlayChange(listener: () => void) { playListeners.add(listener); return () => { playListeners.delete(listener) } }
+
 const lineSeconds = (line: Line) => Math.max(2.8, 1.3 + line.text.length * 0.055)
 
 export class Story {
@@ -73,6 +87,7 @@ export class Story {
   /** A cutscene has the camera and nobody can move or be hurt. */
   get watching() { return this.active && (this.phase === 'intro' || this.phase === 'outro') }
   get fighting() { return this.active && this.phase === 'fight' }
+  get roaming() { return this.active && this.phase === 'roam' }
 
   readonly root = document.createElement('div')
   private bars = document.createElement('div')
@@ -142,8 +157,8 @@ export class Story {
     if (!this.host.runs()) { this.stage = 0; this.setPhase('go'); return }
     const { chapter, stage } = storyProgress()
     this.chapter = chapter
-    this.stage = stage
-    this.setPhase(stage === 0 ? 'intro' : 'go')
+    this.stage = playKind() === 'roads' ? 0 : stage
+    this.setPhase(playKind() === 'roads' ? 'roam' : stage === 0 ? 'intro' : 'go')
     this.host.sync()
   }
 
@@ -159,6 +174,11 @@ export class Story {
 
   /** Where this player starts (or is put back for the outro): by the way in, each a step from the next. */
   startPlace(id: number) {
+    // On the roads you start at your own door.
+    if (this.phase === 'roam') {
+      const at = this.host.floor(this.host.origin.x + LOCKUP.door[0] + (id - 1.5) * 1.4, this.host.origin.z + LOCKUP.door[1] - 2) ?? this.place([LOCKUP.door[0] + (id - 1.5) * 1.4, LOCKUP.door[1] - 2])
+      return { at, look: this.place(LOCKUP.bench, at.y + 1.4) }
+    }
     const [x, z] = this.stage === 0 || this.phase === 'intro' ? this.chapter.start : this.current.at
     const back = this.stage === 0 || this.phase === 'intro' ? 0 : -(this.current.radius + 3)
     const at = this.host.floor(this.host.origin.x + x + back, this.host.origin.z + z + (id - 1.5) * 1.5) ?? this.place([x + back, z + (id - 1.5) * 1.5])
@@ -174,6 +194,7 @@ export class Story {
     if (!changed) return
     if (phase === 'intro') this.drawCard()
     if (phase === 'go') this.host.announce(this.current.go, 3)
+    if (phase === 'roam') this.host.announce('The Roads', 3)
     if (phase === 'fight') { this.host.announce(this.current.fight, 2.4); this.host.sound('stage') }
     if (phase === 'done') this.showResult()
     this.skip.textContent = phase === 'intro' || phase === 'outro' ? (this.host.runs() ? 'Enter skips' : 'The host can skip') : ''
@@ -270,7 +291,7 @@ export class Story {
 
   /** What the guide shows: where to go, or what is left here. */
   guide(feetY: number): { text: string; label: string; point: THREE.Vector3 | null } | null {
-    if (!this.active || this.watching || this.phase === 'done') return null
+    if (!this.active || this.watching || this.phase === 'done' || this.phase === 'roam') return null
     const stage = this.current
     if (this.phase === 'go') return { text: `${this.chapter.title}: ${stage.go}`, label: stage.go, point: this.place(stage.at, feetY + 1.6) }
     return { text: `${this.chapter.title}: ${stage.fight} · ${this.left} left`, label: stage.fight, point: null }
@@ -290,7 +311,7 @@ export class Story {
       if (this.doneFor > 7 && this.active) { this.active = false; this.host.finished(this.mark, this.run) }
       return
     }
-    if (!this.host.runs()) return
+    if (!this.host.runs() || this.phase === 'roam') return
     const stage = this.current
     if (this.phase === 'go') {
       const here = this.place(stage.at)

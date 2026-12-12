@@ -1,3 +1,4 @@
+import type { TradeAction, TradeState } from './story/trade-rules'
 import { CoopLink as SharedCoopLink, type CoopStatus, type PlayerState } from '../shared/coop'
 import type { WeaponName } from '../types'
 import type { ZombieSnap } from './director'
@@ -40,6 +41,8 @@ export type WorldState = {
   bottles: number
   /** Get Back (story/story.ts): the chapter, the stage, the phase, how many are left here, the crew's name. */
   story?: [number, number, number, number, string]
+  /** The Roads: the crew's operation, whole (it is small). */
+  trade?: TradeState
   /** Boarded windows (windows.ts): planks up at each, and each player's rebuild points this round, by number (it has a cap). */
   win?: number[]
   wp?: number[]
@@ -60,6 +63,8 @@ export type CoopMessage =
   | { t: 'hurt'; n: number; s?: [number, number, number]; k?: [number, number, number]; /** Get Back: which of the other side struck (its place in the pool), and whether the blow breaks a guard. */ z?: number; hv?: 1 }
   /** Get Back: a player's callout, for everyone to read. `by`: whose it is (the host fills it in when passing a guest's on). */
   | { t: 'say'; x: string; by?: number }
+  /** A line for one player's screen (what their own action came to). */
+  | { t: 'note'; x: string }
   | { t: 'announce'; text: string; s: number; tone?: string }
   | { t: 'sting'; name: 'roundStart' | 'boxSpin' | 'song' }
   | { t: 'gate'; id: string }
@@ -102,6 +107,8 @@ export type CoopMessage =
   | { t: 'use'; what: 'seal'; index: number }
   | { t: 'use'; what: 'portal' }
   // Get Back: a guest parried the blow of, or finished, the one at this place in the pool.
+  // The Roads (story/trade-rules.ts): a guest does something at the lock-up or with a customer; the host answers with a line for their screen.
+  | { t: 'use'; what: 'trade'; act: TradeAction }
   | { t: 'use'; what: 'parry'; index: number }
   | { t: 'use'; what: 'finish'; index: number; f: [number, number, number] }
   | { t: 'use'; what: 'window'; index: number }

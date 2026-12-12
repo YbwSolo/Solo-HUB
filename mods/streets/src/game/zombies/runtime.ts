@@ -32,7 +32,9 @@ import { colourWorld } from './colour'
 import { BODIES, CHARACTER_PAGE, GLOVES_WORN, TOPS, lookCode, myLook, onLookChange } from './cosmetics/character'
 import './story/story.css'
 import './story/streets-menu.css'
-import { Story, storyProgress } from './story/story'
+import { Story, onPlayChange, playKind, setPlayKind, storyProgress } from './story/story'
+import { Trade } from './story/trade'
+import { RAID_FROM, raidCount, raidDue, raidReward, type TradeAction } from './story/trade-rules'
 import { CREW_PAGE, crewName, nextCallout, onCrewChange } from './story/crew'
 import { BLADE, GOON_KINDS, MOVES, armOf, canFinish, cleanLine, guard as meetBlow, heatDamage, heatSpeed, nextCut, type ArmKind, type GoonKind, type Grade } from './story/rules'
 import { equippedCosmetics } from './cosmetics/profile'
@@ -209,12 +211,24 @@ function streetsHome(slot: HTMLElement) {
   const render = () => {
     const { chapter, stage, best } = storyProgress()
     const row = (label: string, value: string) => { const div = document.createElement('div'); div.append(Object.assign(document.createElement('span'), { textContent: label }), Object.assign(document.createElement('strong'), { textContent: value })); return div }
-    slot.replaceChildren(row('Crew', crewName()), row('Chapter', `${chapter.number} · ${chapter.title}`),
-      row('Next', stage === 0 ? 'From the start' : chapter.stages[stage].go), row('Best mark', best ?? 'None yet'))
+    const kind = playKind()
+    const pick = document.createElement('div')
+    pick.className = 'streets-play'
+    for (const [id, label, blurb] of [['story', 'Story', 'The chapters'], ['roads', 'The Roads', 'Your lock-up, your customers']] as const) {
+      const button = document.createElement('button')
+      button.type = 'button'; button.dataset.play = id; button.setAttribute('aria-pressed', String(kind === id))
+      button.append(Object.assign(document.createElement('b'), { textContent: label }), Object.assign(document.createElement('small'), { textContent: blurb }))
+      button.addEventListener('click', event => { event.stopPropagation(); setPlayKind(id); render() })
+      pick.append(button)
+    }
+    slot.replaceChildren(pick, row('Crew', crewName()), ...(kind === 'roads' ? [row('Playing', 'The Roads')] : [row('Chapter', `${chapter.number} · ${chapter.title}`),
+      row('Next', stage === 0 ? 'From the start' : chapter.stages[stage].go), row('Best mark', best ?? 'None yet')]))
   }
   render()
   onCrewChange(render)
-  slot.closest('.mission-menu, body')?.addEventListener('pointerdown', () => setTimeout(render, 0))
+  onPlayChange(render)
+  // The menu comes back when the mouse is let go: what it says about the campaign may have changed since.
+  document.addEventListener('pointerlockchange', () => { if (!document.pointerLockElement) setTimeout(render, 60) })
 }
 
 export const DEAD_INK_COPY: MenuCopy = {
@@ -268,6 +282,10 @@ export class ZombiesRuntime {
   private calloutWait = 0
   private storyWatched = false
   private stopArms: () => void = () => {}
+  /** The Roads (story/trade.ts): the crew's lock-up and its customers; the sale a visit was last due at. */
+  private trade!: Trade
+  private lastRaidAt = 0
+  private stopPlay: () => void = () => {}
   private modeSelect: HTMLSelectElement | null = null
   /** The map for player against player: the compound's starting yard, or Paper Street (city.ts). The host's choice. */
   arena: 'compound' | 'city' = savedArena()
@@ -547,6 +565,10 @@ export class ZombiesRuntime {
     this.epilogue = new Epilogue(scene, document.body)
     this.guide = new Guide(document.body)
     document.body.classList.add('streets')
+    this.trade = new Trade(scene, { runs: () => !this.isGuest, me: () => this.coop.id, origin: DEAD_END, random: () => Math.random(),
+      floor: (x, z) => { const y = this.player.world.floor(new THREE.Vector3(x, 2.2, z), 0.3, 4); return Number.isFinite(y) ? new THREE.Vector3(x, y, z) : null } }, document.body)
+    // The host changed which way to play, on the menu: the game behind the menu is set up again for it.
+    this.stopPlay = onPlayChange(() => { if (this.ready && !this.isGuest) this.restart() })
     // Your own arms in front of you are your character's: the sleeves of their top, their hands or their gloves.
     const dressArms = () => {
       const look = myLook(), body = BODIES[look.body]?.colour ?? PLAYER_COLORS[this.coop.id] ?? PLAYER_COLORS[0]
@@ -1036,6 +1058,11 @@ export class ZombiesRuntime {
   private targets(): ActionTarget[] {
     if (!this.isActive()) return []
     const targets: ActionTarget[] = []
+    // The Roads: the lock-up's things and the people who are asking.
+    if (this.storyOn && this.trade.active && !this.down) {
+      for (const target of this.trade.targets()) targets.push({ object: target.object, point: target.point, kind: 'mission', descending: false, label: target.label, use: () => this.tradeDo(target.action) })
+      return targets
+    }
     if (this.dollBuy) {
       const buy = this.dollBuy, full = this.dollCount >= DECOY.carry
       targets.push({ object: buy.root, point: buy.point, kind: 'mission', descending: false,
@@ -1476,7 +1503,7 @@ export class ZombiesRuntime {
   /** What the guide shows now: the main quest's next place, the second quest's, and the nearest gate still shut. */
   private guideItems(): GuideItem[] {
     const items: GuideItem[] = [], feet = this.player.body.position
-    if (this.storyOn) { const next = this.story.guide(feet.y); return next ? [{ id: 'main', tone: 'red', ...next }] : [] }
+    if (this.storyOn) { if (this.story.roaming) return this.trade.guide(feet); const next = this.story.guide(feet.y); return next ? [{ id: 'main', tone: 'red', ...next }] : [] }
     const nearest = <T,>(list: readonly T[], at: (item: T) => THREE.Vector3) => list.reduce<T | null>((best, item) => !best || at(item).distanceTo(feet) < at(best).distanceTo(feet) ? item : best, null)
     // The main quest.
     let main: { point: THREE.Vector3 | null; label: string } | null = null
@@ -1525,7 +1552,8 @@ export class ZombiesRuntime {
     if (!show || (this.tipTimer -= dt) > 0) return
     this.tipTimer = 1
     if (this.storyOn) {
-      if (this.story.fighting) this.tip('blade', 'Click to cut, and keep clicking to chain cuts. Hold the click for a lunging thrust. Hold right mouse to guard: raise it just as a blow comes in to parry it, then press F to finish them.', 13)
+      if (this.story.roaming) this.tip('roads', 'This is your lock-up. Plant a pot, water it, cut it down when it is ready, pack it at the bench, fill your pockets from the stash, then find whoever is asking round the estate. The board on the wall sells pots and better strains.', 14)
+      if (this.story.fighting || this.trade.state.raid > 0) this.tip('blade', 'Click to cut, and keep clicking to chain cuts. Hold the click for a lunging thrust. Hold right mouse to guard: raise it just as a blow comes in to parry it, then press F to finish them.', 13)
       return
     }
     // Which shut gates can be walked up to from here: a step either side of each, over the zombies' own ground.
@@ -1583,6 +1611,30 @@ export class ZombiesRuntime {
     const story = this.story
     if (!this.storyOn || !story.active) { if (document.body.dataset.deadInkStory) delete document.body.dataset.deadInkStory; return }
     story.update(dt)
+    // The Roads go with the story's roam phase, on every screen.
+    if (story.roaming !== this.trade.active) {
+      if (story.roaming) {
+        this.trade.begin()
+        // A guest was set down where the campaign starts before the host said it is the roads: over to the lock-up.
+        if (this.isGuest) { const { at, look } = story.startPlace(this.coop.id); this.setDown(at, look) }
+      } else this.trade.end()
+    }
+    if (this.trade.active) {
+      const events = this.trade.update(dt)
+      if (events?.ready) this.hud.notify(events.ready > 1 ? `${events.ready} pots are ready.` : 'A pot is ready.', 3)
+      if (events?.came.length) this.hud.notify('Someone is asking.', 2.5)
+      // A visit: while any of them stand, nobody comes to buy; seen off, it pays.
+      const state = this.trade.state
+      if (!this.isGuest && state.raid > 0) {
+        const left = this.director?.aliveCount ?? 0
+        if (left === 0) {
+          const reward = raidReward(state.sales)
+          state.raid = 0; state.cash += reward
+          this.trade.keep()
+          this.shout(`Seen off. £${reward} out of their pockets.`, 3.5)
+        } else state.raid = left
+      }
+    }
     const watching = story.watching || story.phase === 'done'
     const mode = watching ? 'watching' : 'playing'
     if (document.body.dataset.deadInkStory !== mode) document.body.dataset.deadInkStory = mode
@@ -1610,6 +1662,35 @@ export class ZombiesRuntime {
     story.setArm(arm === 'fists' ? 'Fists' : knife.charAt(0).toUpperCase() + knife.slice(1), arm === 'fists' ? '2 · blade' : '1 · fists')
     if (this.isActive() && !this.down) this.bladeFrame(dt)
     else story.setPrompt(null)
+  }
+
+  /** F at something of the trade's: the host does it; a guest asks the host. */
+  private tradeDo(action: TradeAction) {
+    if (this.isGuest) { this.coop.send({ t: 'use', what: 'trade', act: action }); return true }
+    const result = this.trade.apply(this.coop.id, action)
+    this.hud.notify(result.say, 3)
+    if (result.ok && action.a === 'sell') this.afterSale()
+    this.invalidate()
+    return result.ok
+  }
+
+  /** On the host, after a sale: every few, the estate's old owners come for their cut. */
+  private afterSale() {
+    const state = this.trade.state
+    if (!this.director || !raidDue(state, this.lastRaidAt)) return
+    this.lastRaidAt = state.sales
+    const count = raidCount(state.sales, 1 + this.matesHere().length), feet = this.player.body.position
+    let came = 0
+    for (let i = 0; i < count; i++) {
+      const [x, z] = RAID_FROM[i % RAID_FROM.length]
+      const y = this.player.world.floor(new THREE.Vector3(DEAD_END.x + x + (Math.random() - 0.5) * 2.4, 2.2, DEAD_END.z + z + (Math.random() - 0.5) * 2.4), 0.3, 4)
+      const at = new THREE.Vector3(DEAD_END.x + x + (Math.random() - 0.5) * 2, Number.isFinite(y) ? y : 0, DEAD_END.z + z + (Math.random() - 0.5) * 2)
+      if (this.director.spawnGoon(at, i === 0 && count > 4 ? 'bat' : 'younger', Math.round((i === 0 && count > 4 ? 220 : 110) * DIFFICULTY[this.difficulty].health), Math.atan2(feet.x - at.x, feet.z - at.z))) came++
+    }
+    if (!came) return
+    state.raid = came
+    this.shout('The Cinders want their cut', 3.5)
+    this.sting('roundStart')
   }
 
   /** The blade: a click is a cut and the next click the next cut of the chain; a held click is a thrust. */
@@ -2162,6 +2243,7 @@ export class ZombiesRuntime {
       curse: [this.curseStep, this.seals.reduce((bits, seal, i) => bits | (seal.broken ? 1 << i : 0), 0), this.inHellNow ? 1 : 0],
       wells: this.wells.map(w => [w.awake ? 1 : 0, w.souls, w.bottleTaken ? 1 : 0]), bottles: this.bottles,
       story: this.storyOn ? this.story.state() : undefined,
+      trade: this.storyOn && this.trade.active ? this.trade.state : undefined,
       win: this.barriers?.counts(), wp: [0, 1, 2, 3].map(id => this.barriers?.ledger.paidBy(`p${id + 1}`, this.rounds.round) ?? 0),
     }
   }
@@ -2192,6 +2274,7 @@ export class ZombiesRuntime {
     this.questStep = w.quest as QuestStep
     if (w.curse) this.followCurse(w.curse)
     if (w.story && this.storyOn) this.story.follow(w.story)
+    if (w.trade && this.storyOn) this.trade.follow(w.trade)
     w.wells.forEach(([awake, souls, taken], i) => {
       const well = this.wells[i]
       if (!well) return
@@ -2325,7 +2408,15 @@ export class ZombiesRuntime {
       case 'knife': this.partnerKnife(m, from); break
       case 'door': { const door = this.doors[m.i]; if (door && !door.userData.missionLocked) setDoorOpen(door, m.o === 1); break }
       case 'blast': this.partnerBlast(toVector(m.p), m.r, m.dmg, from, m.k); break
+      case 'note': this.hud.notify(cleanLine(m.x, 120), 3); break
       case 'use':
+        if (m.what === 'trade') {
+          if (!this.storyOn || !this.trade.active || this.isGuest || from === undefined) break
+          const result = this.trade.apply(from, m.act)
+          this.coop.send({ t: 'note', x: result.say }, { to: from })
+          if (result.ok && m.act.a === 'sell') this.afterSale()
+          break
+        }
         if (m.what === 'parry' || m.what === 'finish') {
           const goon = this.director?.zombies[m.index]
           if (!this.storyOn || !goon || goon.state !== 'chase' || !goon.goon) break
@@ -4535,7 +4626,7 @@ export class ZombiesRuntime {
     for (const skull of this.skulls) skull.object.removeFromParent()
     delete document.body.dataset.deadInkStorm
     delete document.body.dataset.deadInkOneHit
-    this.coop.close(); for (const id of [...this.mates.keys()]) this.dropMate(id); this.powerMarker.dispose(); this.syringe.dispose(); this.gameOverFlight.dispose(); this.epilogue.dispose(); this.story.dispose(); this.stopArms(); this.guide.dispose(); delete document.body.dataset.deadInkGuide; this.setHell(false); delete document.body.dataset.deadInkEpilogue; delete document.body.dataset.deadInkWon; delete document.body.dataset.deadInkOver
+    this.coop.close(); for (const id of [...this.mates.keys()]) this.dropMate(id); this.powerMarker.dispose(); this.syringe.dispose(); this.gameOverFlight.dispose(); this.epilogue.dispose(); this.story.dispose(); this.trade.dispose(); this.stopArms(); this.stopPlay(); this.guide.dispose(); delete document.body.dataset.deadInkGuide; this.setHell(false); delete document.body.dataset.deadInkEpilogue; delete document.body.dataset.deadInkWon; delete document.body.dataset.deadInkOver
     for (const part of this.parts) part.dispose()
     for (const site of this.sites.values()) site.dispose()
     this.powerSwitch?.dispose()
