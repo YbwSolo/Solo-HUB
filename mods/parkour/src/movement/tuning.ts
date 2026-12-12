@@ -89,8 +89,12 @@ export const LEDGE = {
   vaultLow: 0.45, vaultHigh: 1.3, vaultDepth: 1.8, vaultMinSpeed: 3.2,
   /** Mantled (climbed onto): tops up to this high. Higher, up to `grab`, you catch the ledge and hang. */
   mantleHigh: 1.75, grab: 2.45,
-  /** Time to vault, and to mantle per metre climbed (plus a little). */
-  vaultTime: 0.34, mantleBase: 0.22, mantlePerMetre: 0.16,
+  /** Quickest vault; mantles take a base time plus a little per metre climbed. Quick: they are part of a run. */
+  vaultTime: 0.2, mantleBase: 0.13, mantlePerMetre: 0.09,
+  /** A waist-high block too deep to vault over: a run carries you up onto it (no jump needed) up to this high. */
+  climbOn: 1.3,
+  /** Moves start this far from the obstacle, plus a little more the faster you go, so you never bump it first. */
+  reach: 0.35, reachPerSpeed: 0.07,
   /** How far ahead the probes look for a wall to vault or climb. */
   probe: 0.95,
 }

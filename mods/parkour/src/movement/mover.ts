@@ -285,10 +285,14 @@ export class Mover {
     // Something ahead: a step to walk up, something to vault on the run, or (with jump) to climb onto.
     if (wish.lengthSq() > 0.04 && heading.dot(wish.clone().normalize()) > 0.4) {
       const ledge = this.ledge(heading)
-      if (ledge && ledge.distance < BODY.radius + 0.45) {
-        if (ledge.rise <= RUN.step) this.stepUp(heading, BODY.stand)
-        else if (ledge.rise >= LEDGE.vaultLow && ledge.rise <= LEDGE.vaultHigh && ledge.depth <= LEDGE.vaultDepth && speed >= LEDGE.vaultMinSpeed && this.startVault(ledge, heading)) return
-        else if (ledge.rise <= LEDGE.mantleHigh && this.jumpBuffer > 0 && (ledge.standRoom || ledge.lowRoom)) { this.startMantle(ledge, heading); return }
+      const reach = BODY.radius + LEDGE.reach + speed * LEDGE.reachPerSpeed
+      if (ledge && ledge.rise <= RUN.step && ledge.distance < BODY.radius + 0.4) this.stepUp(heading, BODY.stand)
+      else if (ledge && ledge.distance < reach) {
+        const room = ledge.standRoom || ledge.lowRoom
+        if (ledge.rise >= LEDGE.vaultLow && ledge.rise <= LEDGE.vaultHigh && ledge.depth <= LEDGE.vaultDepth && speed >= LEDGE.vaultMinSpeed && this.startVault(ledge, heading)) return
+        // Too deep to vault but no higher than the waist: the run carries you up onto it.
+        if (ledge.rise > RUN.step && ledge.rise <= LEDGE.climbOn && speed >= LEDGE.vaultMinSpeed && room) { this.startMantle(ledge, heading); return }
+        if (ledge.rise <= LEDGE.mantleHigh && this.jumpBuffer > 0 && room) { this.startMantle(ledge, heading); return }
       }
     }
     if (this.jumpBuffer > 0) { this.jump(); this.move(dt); return }
@@ -312,7 +316,7 @@ export class Mover {
     if (pushing) {
       // Ledges ahead: climb onto low ones, catch higher ones.
       const ledge = this.ledge(heading.dot(forward) > 0.2 ? heading : forward)
-      if (ledge && ledge.distance < BODY.radius + 0.5 && (ledge.standRoom || ledge.lowRoom)) {
+      if (ledge && ledge.distance < BODY.radius + LEDGE.reach + 0.2 && (ledge.standRoom || ledge.lowRoom)) {
         if (ledge.rise > 0.3 && ledge.rise <= LEDGE.mantleHigh) { this.startMantle(ledge, ledge.normal.clone().negate()); return }
         if (ledge.rise <= LEDGE.grab && this.vel.y < 2.5) { this.startHang(ledge); return }
       }
@@ -488,9 +492,10 @@ export class Mover {
     const landY = floor && floor.normal.y > 0.64 ? floor.point.y : ledge.top - 0.4
     const to = past.setY(Math.min(landY, ledge.top))
     if (!this.world.fits(to, BODY.stand, r)) return false
-    const speed = Math.max(this.speed, 6.2)
+    // Over it at your own speed (a touch quicker, it is a spring over): never slower than a jog.
+    const speed = Math.max(this.speed, RUN.top)
     const distance = Math.hypot(to.x - this.feet.x, to.z - this.feet.z)
-    this.script = { from: this.feet.clone(), to, peak: ledge.top + 0.2, duration: Math.max(LEDGE.vaultTime, distance / speed), exit: heading.clone().multiplyScalar(speed),
+    this.script = { from: this.feet.clone(), to, peak: ledge.top + 0.15, duration: Math.max(LEDGE.vaultTime, distance / (speed * 1.15)), exit: heading.clone().multiplyScalar(speed),
       then: floor && floor.normal.y > 0.64 && Math.abs(landY - to.y) < 0.05 ? 'ground' : 'air', kind: 'vault' }
     this.events.push({ type: 'vault', strength: ledge.rise })
     this.setState('vault')
@@ -499,7 +504,8 @@ export class Mover {
 
   private startMantle(ledge: Ledge, dir: THREE.Vector3) {
     const to = ledge.face.clone().addScaledVector(dir, BODY.radius + 0.3).setY(ledge.top + 0.01)
-    const keep = Math.min(6, Math.max(3, this.speed * 0.75))
+    // Keep the run going: most of your speed, never less than a jog, as you come over the top.
+    const keep = Math.min(RUN.sprint, Math.max(RUN.top * 0.8, this.speed * 0.9))
     if (!ledge.standRoom) this.height = BODY.low
     this.script = { from: this.feet.clone(), to, peak: ledge.top, duration: LEDGE.mantleBase + LEDGE.mantlePerMetre * Math.max(0, ledge.rise), exit: dir.clone().setY(0).normalize().multiplyScalar(keep),
       then: ledge.standRoom ? 'ground' : 'slide', kind: 'mantle' }
@@ -520,8 +526,8 @@ export class Mover {
       const lift = Math.max(0, s.peak - (s.from.y + s.to.y) / 2)
       this.feet.set(s.from.x + (s.to.x - s.from.x) * t, base + lift * Math.sin(Math.PI * t), s.from.z + (s.to.z - s.from.z) * t)
     } else {
-      // Up first (quickly), then forward onto the top.
-      const up = 1 - (1 - Math.min(1, t * 1.5)) ** 3, on = smooth(Math.max(0, (t - 0.35) / 0.65))
+      // Up and over in one movement: rising fast at first, carrying on forward as you reach the top.
+      const up = 1 - (1 - Math.min(1, t * 1.25)) ** 2, on = smooth(Math.max(0, (t - 0.2) / 0.8))
       this.feet.set(s.from.x + (s.to.x - s.from.x) * on, s.from.y + (s.to.y - s.from.y) * up, s.from.z + (s.to.z - s.from.z) * on)
     }
     this.vel.copy(this.feet).sub(last).divideScalar(dt)

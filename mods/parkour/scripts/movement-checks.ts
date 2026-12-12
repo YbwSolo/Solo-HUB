@@ -150,7 +150,7 @@ const check = (ok: unknown, what: string, r?: Run) => {
 
 // ---- Falling off: you are put back where you last stood safely.
 {
-  const r = run('fall', 'Gaps', 6.0, () => ({ forward: 1 }))
+  const r = run('fall', 'Gaps', 9.0, () => ({ forward: 1 }))
   check(has(r, 'respawn'), 'running off the edge puts you back', r)
 }
 

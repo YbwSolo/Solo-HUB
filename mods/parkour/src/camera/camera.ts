@@ -63,8 +63,8 @@ export class ParkourCamera {
       if (event.type === 'land') this.dip.kick(-Math.min(1.1, (event.strength ?? 0) * 0.07) * s.landing)
       if (event.type === 'hardland') this.dip.kick(-Math.min(2, (event.strength ?? 0) * 0.11) * s.landing)
       if (event.type === 'dive') this.dip.kick(-0.35 * s.landing)
-      if (event.type === 'vault') this.nod.kick(-0.6 * s.landing)
-      if (event.type === 'mantle') this.nod.kick(-0.9 * s.landing)
+      if (event.type === 'vault') this.nod.kick(-0.35 * s.landing)
+      if (event.type === 'mantle') this.nod.kick(-0.5 * s.landing)
       if (event.type === 'walljump') this.nod.kick(0.35 * s.landing)
     }
     this.dip.step(dt); this.nod.step(dt)
