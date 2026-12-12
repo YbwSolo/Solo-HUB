@@ -1,7 +1,7 @@
 import * as THREE from 'three'
 import type { EnemyActor } from '../../actors'
 import { penPalette } from '../../../render/ballpoint'
-import { BODIES, FACES, HATS, LEGS, NECKS, PLAIN_LOOK, SHOES, TOPS, TOP_STYLES, dressActor, type Choice, type Look } from '../cosmetics/character'
+import { BODIES, FACES, HATS, LEGS, LEG_STYLES, NECKS, PLAIN_LOOK, SHOES, TOPS, TOP_STYLES, dressActor, type Choice, type Look } from '../cosmetics/character'
 import type { GoonKind } from './rules'
 
 /**
@@ -18,17 +18,17 @@ const look = (parts: Partial<Record<keyof Look, [readonly Choice[], string]>>): 
 /** A few of each, so a crowd is not one person six times. */
 const LOOKS: Record<GoonKind, Look[]> = {
   younger: [
-    look({ body: [BODIES, 'slate'], top: [TOPS, 'charcoal'], topStyle: [TOP_STYLES, 'hoodie'], legs: [LEGS, 'black'], face: [FACES, 'mask'], shoes: [SHOES, 'white'] }),
-    look({ body: [BODIES, 'slate'], top: [TOPS, 'grey'], topStyle: [TOP_STYLES, 'long'], legs: [LEGS, 'grey'], face: [FACES, 'bandana'], hat: [HATS, 'beanie'], shoes: [SHOES, 'black'] }),
-    look({ body: [BODIES, 'slate'], top: [TOPS, 'black'], topStyle: [TOP_STYLES, 'two-tone'], legs: [LEGS, 'black'], hat: [HATS, 'cap'], face: [FACES, 'mask'], shoes: [SHOES, 'white'] }),
-    look({ body: [BODIES, 'slate'], top: [TOPS, 'charcoal'], topStyle: [TOP_STYLES, 'tee'], legs: [LEGS, 'grey'], face: [FACES, 'bandana'], shoes: [SHOES, 'red'] }),
+    look({ body: [BODIES, 'tone4'], top: [TOPS, 'charcoal'], topStyle: [TOP_STYLES, 'hoodie'], hat: [HATS, 'hood'], legs: [LEGS, 'black'], legStyle: [LEG_STYLES, 'tracksuit'], face: [FACES, 'balaclava'], shoes: [SHOES, 'white'] }),
+    look({ body: [BODIES, 'tone2'], top: [TOPS, 'grey'], topStyle: [TOP_STYLES, 'tracksuit'], legs: [LEGS, 'grey'], legStyle: [LEG_STYLES, 'tracksuit'], face: [FACES, 'bandana'], hat: [HATS, 'beanie'], shoes: [SHOES, 'black'] }),
+    look({ body: [BODIES, 'tone5'], top: [TOPS, 'black'], topStyle: [TOP_STYLES, 'puffer'], legs: [LEGS, 'black'], hat: [HATS, 'cap'], face: [FACES, 'balaclava'], shoes: [SHOES, 'white'] }),
+    look({ body: [BODIES, 'tone3'], top: [TOPS, 'charcoal'], topStyle: [TOP_STYLES, 'hoodie'], legs: [LEGS, 'grey'], legStyle: [LEG_STYLES, 'tracksuit'], face: [FACES, 'bandana'], shoes: [SHOES, 'red'] }),
   ],
   bat: [
-    look({ body: [BODIES, 'slate'], top: [TOPS, 'orange'], topStyle: [TOP_STYLES, 'jacket'], legs: [LEGS, 'black'], face: [FACES, 'mask'], hat: [HATS, 'beanie'], shoes: [SHOES, 'black'] }),
-    look({ body: [BODIES, 'slate'], top: [TOPS, 'orange'], topStyle: [TOP_STYLES, 'vest'], legs: [LEGS, 'grey'], face: [FACES, 'bandana'], shoes: [SHOES, 'white'] }),
+    look({ body: [BODIES, 'tone5'], top: [TOPS, 'orange'], topStyle: [TOP_STYLES, 'puffer'], legs: [LEGS, 'black'], face: [FACES, 'balaclava'], hat: [HATS, 'beanie'], shoes: [SHOES, 'black'] }),
+    look({ body: [BODIES, 'tone2'], top: [TOPS, 'orange'], topStyle: [TOP_STYLES, 'vest'], legs: [LEGS, 'grey'], legStyle: [LEG_STYLES, 'tracksuit'], face: [FACES, 'bandana'], shoes: [SHOES, 'white'] }),
   ],
   boss: [
-    look({ body: [BODIES, 'slate'], top: [TOPS, 'orange'], topStyle: [TOP_STYLES, 'hoodie'], legs: [LEGS, 'black'], face: [FACES, 'shades'], neck: [NECKS, 'chain'], shoes: [SHOES, 'white'] }),
+    look({ body: [BODIES, 'tone4'], top: [TOPS, 'orange'], topStyle: [TOP_STYLES, 'puffer'], legs: [LEGS, 'black'], face: [FACES, 'shades'], neck: [NECKS, 'chain'], shoes: [SHOES, 'white'] }),
   ],
 }
 

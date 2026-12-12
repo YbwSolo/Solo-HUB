@@ -81,11 +81,13 @@ actor.root.updateMatrixWorld(true)
 // Every hat, face and back builds, on the head or the chest, and none of it is in the way of walking into things.
 for (let hat = 0; hat < HATS.length; hat++) for (const [face, back] of [[hat % FACES.length, hat % BACKS.length]]) {
   avatar.update(1 / 60, { ...base, ch: `1.2.1.${hat}.${face}.${back}.0.0` })
-  assert((hat === 0 && face === 0) === !wear(), `${HATS[hat].id} with ${FACES[face].id}: on the head`)
+  // ThaStreetsOfLondon: everybody has a face, so a bare head still carries its eyes and brows.
+  assert(!!wear(), `${HATS[hat].id} with ${FACES[face].id}: on the head`)
+  if (hat === 0 && face === 0) assert.equal(wear()!.children.length, 6, 'a bare head carries a face and nothing else: two eyes, two pupils, two brows')
   assert((back === 0) === !onBack(), `${BACKS[back].id}: on the back`)
   for (const group of [wear(), onBack()]) group?.traverse(part => { assert(part.userData.noCollision || !(part as THREE.Mesh).isMesh, `${HATS[hat].id}/${BACKS[back].id}: nothing worn is solid`) })
 }
-for (let face = 0; face < FACES.length; face++) { avatar.update(1 / 60, { ...base, ch: `1.2.1.0.${face}` }); assert((face === 0) === !wear(), `${FACES[face].id} builds`) }
+for (let face = 0; face < FACES.length; face++) { avatar.update(1 / 60, { ...base, ch: `1.2.1.0.${face}` }); assert(!!wear() && wear()!.children.length >= (face === 0 ? 6 : 1), `${FACES[face].id} builds, on top of the face or in place of it`) }
 for (let back = 0; back < BACKS.length; back++) {
   avatar.update(1 / 60, { ...base, ch: `1.2.1.0.0.${back}` })
   assert((back === 0) === !onBack(), `${BACKS[back].id} builds`)
@@ -105,21 +107,21 @@ const onNeck = () => actor.rig.bones.chest.getObjectByName('Character neck')
 const cutOf = (topStyle: number, legStyle: number, neck = 0) => { avatar.update(1 / 60, { ...base, ch: `5.6.1.0.0.0.0.0.${topStyle}.${legStyle}.${neck}` }) }
 const TOP = new THREE.Color(TOPS[6].colour!).getHex(), SKIN = new THREE.Color(BODIES[5].colour!).getHex(), LEG = new THREE.Color(LEGS[1].colour!).getHex()
 const style = (id: string) => TOP_STYLES.findIndex(s => s.id === id), legStyle = (id: string) => LEG_STYLES.findIndex(s => s.id === id)
-cutOf(style('tee'), 0); assert(paint('upper_arm.L') === TOP && paint('forearm.L') === SKIN && !wear(), 'a T-shirt: sleeves to the elbow, nothing on the head')
+cutOf(style('tee'), 0); assert(paint('upper_arm.L') === TOP && paint('forearm.L') === SKIN && wear()?.children.length === 6, 'a T-shirt: sleeves to the elbow, nothing on the head but the face')
 cutOf(style('long'), 0); assert(paint('upper_arm.L') === TOP && paint('forearm.L') === TOP && paint('hand.L') === SKIN, 'long sleeves: to the wrist')
 cutOf(style('vest'), 0); assert(paint('chest') === TOP && paint('upper_arm.L') === SKIN, 'a vest: bare arms')
-cutOf(style('hoodie'), 0); assert(paint('forearm.L') === TOP && wear()?.children.length === 1, 'a hoodie: long sleeves and a hood behind the head')
+cutOf(style('hoodie'), 0); assert(paint('forearm.L') === TOP && wear()?.children.length === 7, 'a hoodie: long sleeves and a hood behind the head')
 cutOf(style('two-tone'), 0); assert(paint('chest') === TOP && paint('upper_arm.L') !== TOP && paint('upper_arm.L') !== SKIN, 'two-tone: the sleeves are a darker shade')
 cutOf(style('tee'), legStyle('shorts')); assert(paint('thigh.L') === LEG && paintAt('shin.L', false) === SKIN, 'shorts: bare shins')
 cutOf(style('tee'), legStyle('trousers')); assert(paintAt('shin.L', false) === LEG, 'trousers: to the ankle')
 for (let neck = 0; neck < NECKS.length; neck++) { cutOf(0, 0, neck); assert((neck === 0) === !onNeck(), `${NECKS[neck].id} hangs round the neck`) }
 // With no top chosen there is nothing to cut: the figure stays the body colour whatever the cut says.
 avatar.update(1 / 60, { ...base, ch: `5.0.0.0.0.0.0.0.${style('hoodie')}.1.0` })
-assert(paint('forearm.L') === SKIN && !wear(), 'a cut with no top chosen dresses nothing')
+assert(paint('forearm.L') === SKIN && wear()?.children.length === 6, 'a cut with no top chosen dresses nothing')
 
 // The plain look in the lobby's colour: one colour all over, nothing worn.
 avatar.update(1 / 60, { ...base, ch: '0.0.0.0.0' })
-assert(!wear() && !onBack() && !onNeck(), 'taking it off leaves nothing on the head, the back or the neck')
+assert(wear()?.children.length === 6 && !onBack() && !onNeck(), 'taking it off leaves nothing but the face on the head, and nothing on the back or the neck')
 for (const bone of ['chest', 'thigh.R', 'head']) assert.equal(paint(bone), new THREE.Color(BLUE).getHex(), `the plain look is the lobby colour all over (${bone})`)
 
 // A team game: the body and the top are the team's, whatever was chosen; trousers and hat stay the player's.
@@ -131,6 +133,6 @@ assert.equal(paint('thigh.R'), new THREE.Color(LEGS[1].colour!).getHex(), 'the t
 assert(wear() && wear()!.children.length >= 7, 'and so does the crown')
 // Nonsense from the lobby is the plain look, not an error.
 avatar.update(1 / 60, { ...base, ch: '<script>' })
-assert(!wear() && paint('thigh.R') === new THREE.Color(TEAM).getHex(), 'a nonsense code dresses nobody')
+assert(wear()?.children.length === 6 && paint('thigh.R') === new THREE.Color(TEAM).getHex(), 'a nonsense code dresses nobody')
 avatar.dispose()
 console.log(`character: ok (${BODIES.length} bodies, ${TOPS.length} tops, ${LEGS.length} trousers, ${HATS.length} hats, ${FACES.length} faces, ${BACKS.length} backs, ${SHOES.length} shoes, ${GLOVES_WORN.length} gloves, ${TOP_STYLES.length} cuts, ${LEG_STYLES.length} trouser cuts, ${NECKS.length} neck)`)

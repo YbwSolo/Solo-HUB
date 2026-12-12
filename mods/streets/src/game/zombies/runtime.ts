@@ -34,6 +34,7 @@ import './story/story.css'
 import './story/streets-menu.css'
 import { Story, onPlayChange, playKind, setPlayKind, storyProgress } from './story/story'
 import { Trade } from './story/trade'
+import { Civilians } from './story/people'
 import { RAID_FROM, raidCount, raidDue, raidReward, type TradeAction } from './story/trade-rules'
 import { CREW_PAGE, crewName, nextCallout, onCrewChange } from './story/crew'
 import { BLADE, GOON_KINDS, MOVES, armOf, canFinish, cleanLine, guard as meetBlow, heatDamage, heatSpeed, nextCut, type ArmKind, type GoonKind, type Grade } from './story/rules'
@@ -284,6 +285,8 @@ export class ZombiesRuntime {
   private stopArms: () => void = () => {}
   /** The Roads (story/trade.ts): the crew's lock-up and its customers; the sale a visit was last due at. */
   private trade!: Trade
+  /** The people of the estate (story/people.ts): each screen's own, there to be looked at. */
+  private people!: Civilians
   private lastRaidAt = 0
   private stopPlay: () => void = () => {}
   private modeSelect: HTMLSelectElement | null = null
@@ -567,6 +570,7 @@ export class ZombiesRuntime {
     document.body.classList.add('streets')
     this.trade = new Trade(scene, { runs: () => !this.isGuest, me: () => this.coop.id, origin: DEAD_END, random: () => Math.random(),
       floor: (x, z) => { const y = this.player.world.floor(new THREE.Vector3(x, 2.2, z), 0.3, 4); return Number.isFinite(y) ? new THREE.Vector3(x, y, z) : null } }, document.body)
+    this.people = new Civilians(scene, { graph: () => this.graph, origin: DEAD_END, random: () => Math.random() })
     // The host changed which way to play, on the menu: the game behind the menu is set up again for it.
     this.stopPlay = onPlayChange(() => { if (this.ready && !this.isGuest) this.restart() })
     // Your own arms in front of you are your character's: the sleeves of their top, their hands or their gloves.
@@ -1611,6 +1615,9 @@ export class ZombiesRuntime {
     const story = this.story
     if (!this.storyOn || !story.active) { if (document.body.dataset.deadInkStory) delete document.body.dataset.deadInkStory; return }
     story.update(dt)
+    // The estate's people are about whenever the game is on; they clear off from anybody with a blade out for someone.
+    if (story.active !== this.people.active) { if (story.active) this.people.begin(); else this.people.end() }
+    this.people.update(dt, this.director?.zombies.filter(zombie => zombie.goon && zombie.state === 'chase').map(zombie => zombie.position) ?? [], story.watching)
     // The Roads go with the story's roam phase, on every screen.
     if (story.roaming !== this.trade.active) {
       if (story.roaming) {
@@ -4626,7 +4633,7 @@ export class ZombiesRuntime {
     for (const skull of this.skulls) skull.object.removeFromParent()
     delete document.body.dataset.deadInkStorm
     delete document.body.dataset.deadInkOneHit
-    this.coop.close(); for (const id of [...this.mates.keys()]) this.dropMate(id); this.powerMarker.dispose(); this.syringe.dispose(); this.gameOverFlight.dispose(); this.epilogue.dispose(); this.story.dispose(); this.trade.dispose(); this.stopArms(); this.stopPlay(); this.guide.dispose(); delete document.body.dataset.deadInkGuide; this.setHell(false); delete document.body.dataset.deadInkEpilogue; delete document.body.dataset.deadInkWon; delete document.body.dataset.deadInkOver
+    this.coop.close(); for (const id of [...this.mates.keys()]) this.dropMate(id); this.powerMarker.dispose(); this.syringe.dispose(); this.gameOverFlight.dispose(); this.epilogue.dispose(); this.story.dispose(); this.trade.dispose(); this.people.dispose(); this.stopArms(); this.stopPlay(); this.guide.dispose(); delete document.body.dataset.deadInkGuide; this.setHell(false); delete document.body.dataset.deadInkEpilogue; delete document.body.dataset.deadInkWon; delete document.body.dataset.deadInkOver
     for (const part of this.parts) part.dispose()
     for (const site of this.sites.values()) site.dispose()
     this.powerSwitch?.dispose()

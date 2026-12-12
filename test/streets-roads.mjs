@@ -70,6 +70,13 @@ try {
     `you start at your own lock-up with £40, a blade and no gun, and are told to plant (${JSON.stringify(start)})`);
   await host.evaluate(() => { window.__deadInk.mission.invincible = true; });
 
+  // The people: you, until you dress yourself, and the estate's own.
+  const me = await host.evaluate(() => ({ ch: window.__deadInk.mission.myState().ch, saved: localStorage.getItem("dead-ink-character") }));
+  check(/^20\./.test(me.ch) && me.saved === null, `nobody starts as a blue stickman: a person in a hoodie until they dress themselves (${JSON.stringify(me)})`);
+  check(await until(host, () => { const w = window.__deadInk.mission.people.walkers; return w.length === 6 && w.every((x) => !!x.avatar.actor) && w.some((x) => x.state.mv === 1); }, null, 90000), "six people of the estate are about, and some of them are walking somewhere");
+  const estate = await host.evaluate(() => { const m = window.__deadInk.mission; return m.people.walkers.map((w) => ({ tone: Number(w.state.ch.split(".")[0]), far: Math.round(Math.hypot(w.at.x - 213, w.at.z - 11)), face: !!w.avatar.actor.rig.bones.head.getObjectByName("Character wear"), gun: w.avatar.actor.gun.visible })); });
+  check(estate.every((w) => w.tone >= 18 && w.far < 70 && w.face && !w.gun) && new Set(estate.map((w) => w.tone)).size > 1, `ordinary people with faces, inside the estate, carrying nothing (${JSON.stringify(estate)})`);
+
   // The lock-up.
   const planted = [await press(host, "^Plant Estate Green"), await press(host, "^Plant Estate Green")];
   let now = await trade(host);
@@ -102,6 +109,9 @@ try {
   check(await press(host, "^Sell") && await until(host, () => { const m = window.__deadInk.mission; return m.trade.state.raid >= 3 && m.director.aliveCount >= 3; }, null, 60000), "the sixth sale brings three of the Cinders");
   const visit = await host.evaluate(() => { const m = window.__deadInk.mission, d = m.director; m.updateGuide(0); m.trade.state.next = 0.05; const out = d.zombies.filter((z) => z.state === "chase" || z.state === "spawn");
     return { kinds: [...new Set(out.map((z) => z.goon))].join(), guide: [...document.querySelectorAll(".guide-list li")].map((li) => li.textContent).join(" / "), targets: m.player.actions.extraTargets().some((t) => /^Sell/.test(t.label)) }; });
+  // Anybody near them clears off, at a run.
+  await host.evaluate(() => { const m = window.__deadInk.mission, w = m.people.walkers[0], z = m.director.zombies.find((z) => z.goon && z.state === "chase"); w.node = w.next = w.goal = m.graph.nearest(z.position.clone(), 3, 3); m.graph.point(w.node, w.at); w.scared = 0; });
+  check(await until(host, () => { const w = window.__deadInk.mission.people.walkers[0]; return w.scared > 0 && w.goal !== w.node && w.state.mv === 1 && w.state.sp === 1; }, null, 60000), "one of the estate's people, finding them on their corner, runs for another");
   await host.waitForTimeout(3000);
   check(visit.kinds === "younger" && /see them off/.test(visit.guide) && (await trade(host)).customers === 0, `they are people with blades, the guide says so, and nobody comes to buy while they stand (${JSON.stringify(visit)})`);
   // Bring them up in front and cut them down: this is about what the visit does, not about the fighting (test/streets.mjs).

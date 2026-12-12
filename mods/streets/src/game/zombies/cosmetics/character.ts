@@ -52,11 +52,11 @@ export const HATS: Choice[] = [
   { id: 'halo', label: 'Halo' }, { id: 'mohawk', label: 'Mohawk' },
   { id: 'bucket', label: 'Bucket hat' }, { id: 'cowboy', label: 'Cowboy hat' }, { id: 'wizard', label: 'Wizard hat' }, { id: 'party', label: 'Party hat' },
   { id: 'cat-ears', label: 'Cat ears' }, { id: 'bunny-ears', label: 'Bunny ears' }, { id: 'antenna', label: 'Antennae' }, { id: 'afro', label: 'Afro' },
-  { id: 'flame', label: 'Flame' }, { id: 'hard-hat', label: 'Hard hat' },
+  { id: 'flame', label: 'Flame' }, { id: 'hard-hat', label: 'Hard hat' }, { id: 'hood', label: 'Hood up' },
 ]
 export const FACES: Choice[] = [{ id: 'none', label: 'Nothing' }, { id: 'bandana', label: 'Bandana' }, { id: 'mask', label: 'Mask' }, { id: 'visor', label: 'Visor' },
   { id: 'shades', label: 'Shades' }, { id: 'skull', label: 'Skull paint' }, { id: 'gas-mask', label: 'Gas mask' }, { id: 'clown-nose', label: 'Red nose' },
-  { id: 'eye-patch', label: 'Eye patch' }, { id: 'beard', label: 'Beard' }, { id: 'goggles', label: 'Goggles' }]
+  { id: 'eye-patch', label: 'Eye patch' }, { id: 'beard', label: 'Beard' }, { id: 'goggles', label: 'Goggles' }, { id: 'balaclava', label: 'Balaclava' }]
 export const BACKS: Choice[] = [{ id: 'none', label: 'Nothing' }, { id: 'backpack', label: 'Backpack' }, { id: 'cape', label: 'Cape' }, { id: 'wings', label: 'Wings' },
   { id: 'bat-wings', label: 'Bat wings' }, { id: 'katana', label: 'Sword' }, { id: 'guitar', label: 'Guitar' }, { id: 'jetpack', label: 'Jetpack' },
   { id: 'shield', label: 'Shield' }, { id: 'balloon', label: 'Balloon' }]
@@ -69,15 +69,19 @@ export const GLOVES_WORN: Choice[] = [{ id: 'none', label: 'None' }, { id: 'blac
 
 /** How the top is cut, how the trousers are, and what hangs round the neck (the last three numbers of the code). */
 export const TOP_STYLES: Choice[] = [{ id: 'tee', label: 'T-shirt' }, { id: 'long', label: 'Long sleeve' }, { id: 'vest', label: 'Vest' }, { id: 'hoodie', label: 'Hoodie' },
-  { id: 'two-tone', label: 'Two-tone' }, { id: 'striped', label: 'Striped' }, { id: 'jacket', label: 'Open jacket' }]
-export const LEG_STYLES: Choice[] = [{ id: 'trousers', label: 'Trousers' }, { id: 'shorts', label: 'Shorts' }, { id: 'boots', label: 'High boots' }, { id: 'cropped', label: 'Cropped' }]
+  { id: 'two-tone', label: 'Two-tone' }, { id: 'striped', label: 'Striped' }, { id: 'jacket', label: 'Open jacket' },
+  // ThaStreetsOfLondon's own, added at the end.
+  { id: 'puffer', label: 'Puffer' }, { id: 'tracksuit', label: 'Tracksuit top' }]
+export const LEG_STYLES: Choice[] = [{ id: 'trousers', label: 'Trousers' }, { id: 'shorts', label: 'Shorts' }, { id: 'boots', label: 'High boots' }, { id: 'cropped', label: 'Cropped' }, { id: 'tracksuit', label: 'Tracksuit bottoms' }]
 export const NECKS: Choice[] = [{ id: 'none', label: 'Nothing' }, { id: 'chain', label: 'Gold chain' }, { id: 'scarf', label: 'Scarf' }, { id: 'tie', label: 'Tie' },
   { id: 'medal', label: 'Medal' }, { id: 'bandolier', label: 'Bandolier' }, { id: 'bow-tie', label: 'Bow tie' }]
 
 export type Look = { body: number; top: number; legs: number; hat: number; face: number; back: number; shoes: number; gloves: number; topStyle: number; legStyle: number; neck: number }
 const PARTS: [keyof Look, Choice[]][] = [['body', BODIES], ['top', TOPS], ['legs', LEGS], ['hat', HATS], ['face', FACES], ['back', BACKS], ['shoes', SHOES], ['gloves', GLOVES_WORN],
   ['topStyle', TOP_STYLES], ['legStyle', LEG_STYLES], ['neck', NECKS]]
+const at = (list: Choice[], id: string) => Math.max(0, list.findIndex(choice => choice.id === id))
 export const PLAIN_LOOK: Look = { body: 0, top: 0, legs: 0, hat: 0, face: 0, back: 0, shoes: 0, gloves: 0, topStyle: 0, legStyle: 0, neck: 0 }
+export const STREET_LOOK: Look = { ...PLAIN_LOOK, body: at(BODIES, 'tone3'), top: at(TOPS, 'black'), topStyle: at(TOP_STYLES, 'hoodie'), legs: at(LEGS, 'grey'), legStyle: at(LEG_STYLES, 'tracksuit'), shoes: at(SHOES, 'white') }
 const KEY = 'dead-ink-character'
 const listeners = new Set<() => void>()
 
@@ -98,7 +102,9 @@ export function myLook(): Look {
   if (!mine) {
     let stored: unknown = null
     try { stored = localStorage.getItem(KEY) } catch { /* private mode: the plain look */ }
-    mine = parseLook(stored)
+    // Nobody starts as a blue stickman here: until a player dresses themselves they are a person in a black
+    // hoodie, grey bottoms and white trainers.
+    mine = typeof stored === 'string' && stored ? parseLook(stored) : { ...STREET_LOOK }
   }
   return mine
 }
@@ -141,22 +147,37 @@ export function dressActor(actor: EnemyActor, look: Look, base: number, team = f
   const names = mesh.skeleton.bones.map(bone => bone.name)
   // The figure has no foot bones: its feet are the bottom of the shins, as it stands at rest.
   const position = geometry.getAttribute('position')
-  for (let i = 0; i < count; i++) {
+  const boneOf = (i: number) => {
     let best = 0, weight = -1
     for (let k = 0; k < 4; k++) if (skinWeight.getComponent(i, k) > weight) { weight = skinWeight.getComponent(i, k); best = skinIndex.getComponent(i, k) }
-    const name = names[best] ?? '', x = position.getX(i), y = position.getY(i), z = position.getZ(i)
+    return names[best] ?? ''
+  }
+  // How far out each part of the leg reaches, for the stripe down a tracksuit's side.
+  let thighOut = 0, shinOut = 0
+  if (legCut === 'tracksuit') for (let i = 0; i < count; i++) {
+    const name = boneOf(i), out = Math.abs(position.getX(i))
+    if (/^thigh/.test(name)) thighOut = Math.max(thighOut, out)
+    else if (/^shin/.test(name)) shinOut = Math.max(shinOut, out)
+  }
+  const quilt = top.clone().multiplyScalar(0.78)
+  for (let i = 0; i < count; i++) {
+    const name = boneOf(i), x = position.getX(i), y = position.getY(i), z = position.getZ(i)
     let colour = body
     if (/^(spine|chest|shoulder)/.test(name)) {
       colour = top
+      // A puffer's quilting; a tracksuit top's zip.
+      if (dressed && cut === 'puffer' && Math.floor(y / 0.085) % 2 === 0) colour = quilt
+      if (dressed && cut === 'tracksuit' && z > 0.02 && Math.abs(x) < 0.016) colour = pale
       if (dressed && cut === 'striped' && Math.floor(y / 0.075) % 2 === 0) colour = pale
       if (dressed && cut === 'jacket' && z > 0.02 && Math.abs(x) < 0.06) colour = pale
-    } else if (/^upper_arm/.test(name)) colour = sleeve === 'none' ? body : sleeveColour
-    else if (/^forearm/.test(name)) colour = sleeve === 'long' ? sleeveColour : body
+    } else if (/^upper_arm/.test(name)) colour = sleeve === 'none' ? body : dressed && cut === 'puffer' && Math.floor(y / 0.085) % 2 === 0 ? quilt : sleeveColour
+    else if (/^forearm/.test(name)) colour = sleeve === 'long' ? (dressed && cut === 'puffer' && Math.floor(y / 0.085) % 2 === 0 ? quilt : sleeveColour) : body
     else if (/^hand/.test(name)) colour = gloves ?? body
-    else if (/^(hips|thigh)/.test(name)) colour = legs
+    else if (/^(hips|thigh)/.test(name)) colour = legged && legCut === 'tracksuit' && /^thigh/.test(name) && Math.abs(x) > thighOut - 0.03 ? pale : legs
     else if (/^shin/.test(name)) {
       if (shoes && y < SHOE_TOP) colour = shoes
       else if (!legged) colour = body
+      else if (legCut === 'tracksuit') colour = Math.abs(x) > shinOut - 0.028 ? pale : legs
       else colour = legCut === 'shorts' ? body : legCut === 'boots' && y < 0.42 ? dark : legCut === 'cropped' && y < 0.3 ? body : legs
     }
     colours.setXYZ(i, colour.r, colour.g, colour.b)
@@ -177,7 +198,9 @@ export function dressActor(actor: EnemyActor, look: Look, base: number, team = f
   if (look.back) wearBack(actor, chest, BACKS[look.back]?.id, accent)
   if (look.neck) wearNeck(actor, chest, NECKS[look.neck]?.id, accent)
   const hood = !team && TOP_STYLES[look.topStyle]?.id === 'hoodie' && TOPS[look.top]?.colour !== undefined
-  if (!look.hat && !look.face && !hood) return
+  // Everybody here has a face (a zombie, dressed plain, does not).
+  const person = look !== PLAIN_LOOK
+  if (!look.hat && !look.face && !hood && !person) return
   const frame = frameOf(actor, head, 0.6)
   if (!frame) return
   const wear = new THREE.Group()
@@ -196,8 +219,21 @@ export function dressActor(actor: EnemyActor, look: Look, base: number, team = f
     return part
   }
   const crownY = 0.15
-  // A hoodie's hood, down round the back of the head.
-  if (hood) add(new THREE.SphereGeometry(1.2 * R, 16, 8, Math.PI / 2 + 1.25, Math.PI * 2 - 2.5, Math.PI * 0.42, Math.PI * 0.5), top.getHex(), [0, -0.5, -0.28])
+  // The face: eyes and brows, unless what is worn covers them or draws its own.
+  const faceId = FACES[look.face]?.id ?? 'none', hatId = HATS[look.hat]?.id ?? 'none'
+  if (person && !['mask', 'visor', 'shades', 'skull', 'gas-mask', 'gasmask', 'goggles'].includes(faceId) && hatId !== 'helmet') {
+    for (const side of [-1, 1]) {
+      add(new THREE.SphereGeometry(0.19 * R, 10, 8), PALE, [side * 0.36, 0.24, 0.9]).scale.set(1, 0.72, 0.4)
+      add(new THREE.SphereGeometry(0.095 * R, 8, 6), DARK, [side * 0.36, 0.23, 0.97]).scale.set(1, 1, 0.5)
+      if (faceId !== 'balaclava') add(new THREE.BoxGeometry(0.3 * R, 0.055 * R, 0.05 * R), DARK, [side * 0.37, 0.46, 0.92], [0, side * 0.35, side * -0.16])
+    }
+  }
+  // A hoodie's hood, down round the back of the head; up, when it is worn up.
+  if (hatId === 'hood') {
+    const cloth = TOPS[look.top]?.colour !== undefined ? top.getHex() : DARK
+    add(new THREE.SphereGeometry(1.16 * R, 18, 10, 0, Math.PI * 2, 0, Math.PI * 0.6), cloth, [0, 0.04, -0.12], [-0.42, 0, 0])
+    add(new THREE.SphereGeometry(1.1 * R, 16, 6, Math.PI / 2 + 0.9, Math.PI * 2 - 1.8, Math.PI * 0.55, Math.PI * 0.3), cloth, [0, -0.05, -0.1])
+  } else if (hood) add(new THREE.SphereGeometry(1.2 * R, 16, 8, Math.PI / 2 + 1.25, Math.PI * 2 - 2.5, Math.PI * 0.42, Math.PI * 0.5), top.getHex(), [0, -0.5, -0.28])
   switch (HATS[look.hat]?.id) {
     case 'cap':
       add(new THREE.SphereGeometry(1.08 * R, 18, 8, 0, Math.PI * 2, 0, Math.PI * 0.5), accent, [0, crownY, 0])
@@ -303,6 +339,11 @@ export function dressActor(actor: EnemyActor, look: Look, base: number, team = f
       break
   }
   switch (FACES[look.face]?.id) {
+    case 'balaclava':
+      // All of the head but a slit for the eyes.
+      add(new THREE.SphereGeometry(1.06 * R, 18, 8, 0, Math.PI * 2, 0, Math.PI * 0.385), DARK)
+      add(new THREE.SphereGeometry(1.06 * R, 18, 8, 0, Math.PI * 2, Math.PI * 0.49, Math.PI * 0.51), DARK)
+      break
     case 'bandana':
       add(new THREE.SphereGeometry(1.07 * R, 18, 8, 0, Math.PI * 2, Math.PI * 0.56, Math.PI * 0.3), accent)
       break

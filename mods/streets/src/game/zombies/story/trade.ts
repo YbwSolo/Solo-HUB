@@ -1,7 +1,7 @@
 import * as THREE from 'three'
 import { PartnerAvatar, type PlayerState } from '../coop'
-import { BODIES, FACES, FIRST_TONE, HATS, LEGS, SHOES, TOPS, TOP_STYLES } from '../cosmetics/character'
-import { poseArms, type ArmPose } from './goons'
+import { poseArms } from './goons'
+import { DOWN, PHONE, dice, lookOf } from './people'
 import { LOCKUP, STRAINS, TRADE, TRADE_SPOTS, act, emptyLoad, loadTrade, nameLevel, newTrade, nextPotCost, salePrice, saveOf, stepTrade,
   type TradeAction, type TradeEvents, type TradeResult, type TradeState } from './trade-rules'
 
@@ -48,21 +48,8 @@ function writing(lines: string[], width: number, height: number) {
   texture.colorSpace = THREE.SRGBColorSpace
   return texture
 }
-const DOWN: ArmPose = { L: [[0.06, -1, -0.1], [0.12, -1, -0.06]], R: [[0.06, -1, 0.1], [0.12, -1, 0.06]] }
-const PHONE: ArmPose = { L: [[0.06, -1, -0.1], [0.12, -1, -0.06]], R: [[0.35, -0.75, 0.1], [0.5, 0.75, -0.25]] }
-
 type PotView = { root: THREE.Group; plant: THREE.Group; soil: THREE.Mesh; drop: THREE.Mesh }
 type Person = { avatar: PartnerAvatar; state: PlayerState; at: THREE.Vector3; look: number }
-
-function dice(seed: number) {
-  let s = seed >>> 0 || 1
-  return () => { s ^= s << 13; s >>>= 0; s ^= s >>> 17; s ^= s << 5; s >>>= 0; return s / 4294967296 }
-}
-/** A customer's clothes, from their number: ordinary people, no two alike, none of them the other side's colours. */
-function lookOf(seed: number) {
-  const roll = dice(seed * 2654435761), pick = (list: readonly unknown[], from = 1) => from + Math.floor(roll() * (list.length - from))
-  return [pick(BODIES, FIRST_TONE), pick(TOPS), pick(LEGS), roll() < 0.5 ? pick(HATS.slice(0, 4)) : 0, roll() < 0.12 ? pick(FACES.slice(0, 2)) : 0, 0, pick(SHOES), 0, Math.floor(roll() * TOP_STYLES.length), 0, 0].join('.')
-}
 
 export class Trade {
   active = false
