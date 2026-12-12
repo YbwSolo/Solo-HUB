@@ -1,0 +1,97 @@
+import * as THREE from 'three'
+import type { MoveEvent, Mover } from '../movement/mover'
+
+/** What the player can turn down (or off) for comfort. Kept on this computer. */
+export type CameraSettings = { fov: number; sensitivity: number; bob: number; speedFov: number; tilt: number; landing: number }
+export const DEFAULT_SETTINGS: CameraSettings = { fov: 92, sensitivity: 1, bob: 1, speedFov: 1, tilt: 1, landing: 1 }
+const KEY = 'parkour-camera'
+export function loadSettings(): CameraSettings {
+  try { return { ...DEFAULT_SETTINGS, ...JSON.parse(localStorage.getItem(KEY) ?? '{}') } } catch { return { ...DEFAULT_SETTINGS } }
+}
+export function saveSettings(settings: CameraSettings) { try { localStorage.setItem(KEY, JSON.stringify(settings)) } catch { /* not kept */ } }
+
+/** A critically damped spring: `value` chases zero after a kick. */
+class Spring {
+  value = 0; velocity = 0
+  constructor(private stiffness: number, private damping = 1) {}
+  kick(v: number) { this.velocity += v }
+  step(dt: number) {
+    const k = this.stiffness, c = 2 * Math.sqrt(k) * this.damping
+    this.velocity += (-k * this.value - c * this.velocity) * dt
+    this.value += this.velocity * dt
+  }
+}
+
+const approach = (from: number, to: number, rate: number, dt: number) => from + (to - from) * (1 - Math.exp(-rate * dt))
+
+/**
+ * The first-person camera. Where you look is yours (yaw and pitch from the mouse); everything else follows the
+ * body: eye height, stride bob, a wider view at speed, a tilt away from the wall, a dip on landing, a nod over a
+ * vault. All of it is gentle, and all of it can be turned down.
+ */
+export class ParkourCamera {
+  readonly camera: THREE.PerspectiveCamera
+  yaw = 0
+  pitch = 0
+  settings = loadSettings()
+  /** Each footfall (for the sound): set true on the step it lands. */
+  footfall = false
+  private eyeHeight = 1.64
+  private phase = 0
+  private bobWeight = 0
+  private roll = 0
+  private fov: number
+  private dip = new Spring(110, 0.85)
+  private nod = new Spring(70, 0.9)
+
+  constructor(aspect: number) {
+    this.fov = this.settings.fov
+    this.camera = new THREE.PerspectiveCamera(this.fov, aspect, 0.05, 2500)
+    this.camera.rotation.order = 'YXZ'
+  }
+
+  look(dx: number, dy: number) {
+    const k = 0.0022 * this.settings.sensitivity
+    this.yaw -= dx * k
+    this.pitch = Math.max(-1.52, Math.min(1.52, this.pitch - dy * k))
+  }
+
+  update(dt: number, mover: Mover, feet: THREE.Vector3, events: readonly MoveEvent[], strafe: number) {
+    const s = this.settings, speed = mover.speed, state = mover.state
+    for (const event of events) {
+      if (event.type === 'land') this.dip.kick(-Math.min(1.1, (event.strength ?? 0) * 0.07) * s.landing)
+      if (event.type === 'hardland') this.dip.kick(-Math.min(2, (event.strength ?? 0) * 0.11) * s.landing)
+      if (event.type === 'dive') this.dip.kick(-0.35 * s.landing)
+      if (event.type === 'vault') this.nod.kick(-0.6 * s.landing)
+      if (event.type === 'mantle') this.nod.kick(-0.9 * s.landing)
+      if (event.type === 'walljump') this.nod.kick(0.35 * s.landing)
+    }
+    this.dip.step(dt); this.nod.step(dt)
+
+    // Eye height follows the body down into a slide and up out of it, never in a snap.
+    const target = mover.eye - mover.feet.y
+    this.eyeHeight = approach(this.eyeHeight, target, 14, dt)
+
+    // Stride: a step every ~1.9 m at a run; the bob is the body rising and falling on each, and a little sway.
+    const striding = (state === 'ground' || state === 'wallrun') && speed > 0.6
+    this.bobWeight = approach(this.bobWeight, striding ? Math.min(1, speed / 7) : 0, 10, dt)
+    const before = this.phase
+    if (striding) this.phase += dt * speed / 1.9 * Math.PI
+    this.footfall = striding && Math.floor(before / Math.PI) !== Math.floor(this.phase / Math.PI)
+    const bobY = -Math.abs(Math.sin(this.phase)) * 0.045 * this.bobWeight * s.bob + 0.02 * this.bobWeight * s.bob
+    const bobX = Math.sin(this.phase * 0.5) * 0.022 * this.bobWeight * s.bob * (state === 'wallrun' ? 0.4 : 1)
+
+    // Lean: away from the wall on a wall-run, a touch into a turn when strafing, a little in a slide.
+    const rollTarget = state === 'wallrun' ? -mover.wallSide * 0.16 * s.tilt : state === 'slide' ? 0.035 * s.tilt : -strafe * 0.018 * s.tilt
+    this.roll = approach(this.roll, rollTarget, state === 'wallrun' ? 7 : 5, dt)
+
+    // A wider view the faster you go: from a run upwards.
+    const fast = Math.max(0, Math.min(1, (speed - 7.5) / 6))
+    this.fov = approach(this.fov, s.fov + (fast * 12 + (state === 'slide' ? 3 : 0)) * s.speedFov, 4, dt)
+    if (Math.abs(this.camera.fov - this.fov) > 0.01) { this.camera.fov = this.fov; this.camera.updateProjectionMatrix() }
+
+    const right = new THREE.Vector3(Math.cos(this.yaw), 0, -Math.sin(this.yaw))
+    this.camera.position.set(feet.x, feet.y + this.eyeHeight + bobY + this.dip.value * 0.18, feet.z).addScaledVector(right, bobX)
+    this.camera.rotation.set(this.pitch + this.nod.value * 0.06, this.yaw, this.roll)
+  }
+}

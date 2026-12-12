@@ -1,0 +1,23 @@
+* { box-sizing: border-box; }
+html, body { margin: 0; height: 100%; overflow: hidden; background: #0b0b0e; color: #f1ede6; font: 14px/1.45 system-ui, -apple-system, "Segoe UI", sans-serif; }
+#game canvas { display: block; }
+#hud { position: fixed; left: 20px; bottom: 18px; display: flex; gap: 12px; align-items: baseline; pointer-events: none; text-shadow: 0 1px 3px rgba(0,0,0,0.6); }
+#hud b { font-size: 22px; font-weight: 800; font-variant-numeric: tabular-nums; }
+#hud span { font-size: 11px; letter-spacing: 0.22em; text-transform: uppercase; opacity: 0.75; }
+#crosshair { position: fixed; left: 50%; top: 50%; width: 4px; height: 4px; margin: -2px 0 0 -2px; border-radius: 50%; background: rgba(255,255,255,0.8); box-shadow: 0 0 0 1px rgba(0,0,0,0.35); pointer-events: none; }
+#overlay { position: fixed; inset: 0; display: grid; place-items: center; background: rgba(8,8,12,0.55); backdrop-filter: blur(3px); cursor: pointer; }
+#overlay[hidden] { display: none; }
+.card { width: min(620px, 92vw); max-height: 92vh; overflow: auto; padding: 26px 30px; background: rgba(14,14,18,0.94); border-left: 4px solid #e0433a; cursor: default; }
+.card h1 { margin: 0 0 4px; font-size: 28px; letter-spacing: 0.02em; }
+.card h2 { margin: 18px 0 8px; font-size: 11px; letter-spacing: 0.24em; text-transform: uppercase; color: #b9b3a9; }
+.card .lead { margin: 0 0 12px; color: #d8d2c8; }
+.card .keys b { color: #fff; }
+.card .how { color: #b9b3a9; font-size: 13px; }
+#lanes { display: grid; grid-template-columns: repeat(2, 1fr); gap: 6px; }
+button { font: inherit; color: inherit; background: rgba(255,255,255,0.07); border: 1px solid rgba(255,255,255,0.12); padding: 8px 10px; text-align: left; cursor: pointer; }
+button:hover { background: rgba(224,67,58,0.25); border-color: #e0433a; }
+button.quiet { margin-top: 10px; font-size: 12px; opacity: 0.8; }
+#settings label { display: grid; grid-template-columns: 170px 1fr 44px; align-items: center; gap: 10px; margin: 6px 0; }
+#settings b { font-weight: 600; color: #d8d2c8; }
+#settings input { width: 100%; accent-color: #e0433a; }
+#settings span { font-variant-numeric: tabular-nums; text-align: right; color: #b9b3a9; }
