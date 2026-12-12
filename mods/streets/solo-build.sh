@@ -6,7 +6,7 @@ here="$(cd "$(dirname "$0")" && pwd)"
 game="$here/../../games/tha-streets-of-london"
 cd "$here"
 rm -rf public && mkdir public
-for asset in art sounds textures models nav favicon-dead-ink.svg favicon-hostage.svg; do cp -r "$game/$asset" public/; done
+for asset in art sounds music textures models nav favicon-dead-ink.svg favicon-hostage.svg; do cp -r "$game/$asset" public/; done
 [ -d node_modules ] || npm ci --no-audit --no-fund
 npx tsc --noEmit
 npx vite build

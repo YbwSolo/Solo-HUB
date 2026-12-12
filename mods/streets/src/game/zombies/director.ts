@@ -210,6 +210,10 @@ export type Zombie = {
    * `blows`: how many it has thrown; `heavy`: the one in hand breaks a held guard.
    */
   goon: GoonKind | null
+  /** ThaStreetsOfLondon: one who asked to buy and pulled a blade instead; and whether he has taken his bags yet. */
+  robber?: boolean
+  robbed?: boolean
+  robbedLoad?: { bags: number; worth: number }
   stun: number
   blows: number
   heavy: boolean
@@ -469,6 +473,7 @@ export class ZombieDirector {
   spawnGoon(position: THREE.Vector3, kind: GoonKind, health: number, facing = 0): Zombie | null {
     const zombie = this.spawn(position, health, 'run', facing)
     if (zombie) this.makeGoon(zombie, kind)
+    if (zombie) { zombie.robber = false; zombie.robbed = false }
     return zombie
   }
 

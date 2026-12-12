@@ -45,7 +45,7 @@ const keys = (ink, down, up = []) => ink.evaluate(([down, up]) => { const p = wi
 try {
   const host = await player("Shay");
   const errors = []; host.on("pageerror", (e) => errors.push(String(e.message || e)));
-  await host.evaluate(() => { localStorage.setItem("streets-play", "roads"); location.href = location.href.replace(/\?.*$/, "") + "?mode=zombies&probe=1"; });
+  await host.evaluate(() => { localStorage.setItem("dead-ink-story", JSON.stringify({ prologue: true })); location.href = location.href.replace(/\?.*$/, "") + "?mode=zombies&probe=1"; });
   await host.waitForFunction(() => !!window.__deadInk && !!document.querySelector(".coop-panel"), null, { timeout: 60000 });
   await host.waitForTimeout(2500);
   await until(host, () => !!window.__deadInk.mission.ready);

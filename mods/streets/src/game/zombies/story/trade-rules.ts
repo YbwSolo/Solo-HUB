@@ -19,7 +19,7 @@ export const STRAINS: readonly Strain[] = [
 
 export const TRADE = { far: 1.35,
   /** Pots: how many the lock-up starts with, the most it holds, and what the next one costs (more each time). */
-  pots: { start: 2, most: 8, cost: 120, more: 60 },
+  pots: { start: 2, most: 10, cost: 120, more: 60 },
   /** What the crew starts with in its pocket. */
   cash: 40,
   /** Bags a player can carry. */
@@ -44,6 +44,48 @@ export const TRADE = { far: 1.35,
    */
   heat: { sale: 5, far: 9, runner: 1, call: 60, most: 100, quiet: 8, cool: 2.2, fine: 0.25, fineMost: 150, after: 15, clean: 30 },
 } as const
+/**
+ * The house: the lock-up, done up a tier at a time. Each tier costs what it costs and gives what it gives: room
+ * for more pots, what the board will sell (the stove needs a done-up place, the runner a proper one), a stash
+ * the police never look in, and how much of the crew's cash a stay in hospital costs. The Get Back's chapters
+ * ask for a tier (rules.ts `CHAPTERS[].needs`).
+ */
+export const HOUSE = [
+  { name: 'The Lock-Up', cost: 0, pots: 4, hospital: 0.15, blurb: 'A garage with a lock on it.' },
+  { name: 'Done Up', cost: 400, pots: 6, hospital: 0.12, blurb: 'A sofa, a rug, a light that works. Room for a stove.' },
+  { name: 'Proper Set-Up', cost: 1200, pots: 8, hospital: 0.08, blurb: 'A safe, a screen on the door, room for a runner.' },
+  { name: 'The Castle', cost: 3200, pots: 10, hospital: 0.04, blurb: 'Everything. They talk about it on the estate.' },
+] as const
+export const houseOf = (state: Pick<TradeState, 'house'>) => HOUSE[Math.max(0, Math.min(HOUSE.length - 1, state.house | 0))]
+/** What the stove and the runner need. */
+export const NEEDS = { stove: 1, runner: 2 } as const
+
+/**
+ * Some of the people who ask are not buying: when you come to sell they pull a blade. More so for a bigger
+ * order, out on the High Road, and once the crew's name is known; never more than one in four.
+ */
+export const ROB = { base: 0.08, perBag: 0.03, far: 0.06, perLevel: 0.012, most: 0.25, reward: [25, 70] as const, snatch: 3 } as const
+export function robChance(want: number, spot: number, sales: number) {
+  return Math.min(ROB.most, ROB.base + ROB.perBag * Math.max(0, want - 1) + (spot >= HOME_SPOTS ? ROB.far : 0) + ROB.perLevel * nameLevel(sales))
+}
+/** A robber reached somebody with bags on them: he takes a few. What he took. */
+export function snatch(state: TradeState, player: number) {
+  const mine = pocket(state, player)
+  return take(mine, ROB.snatch)
+}
+/**
+ * Dropped: you wake at your place. What was on you is gone, and so is a share of the crew's cash (less in a
+ * better house). The heat is off: the police are not looking for someone in a hospital bed.
+ */
+export function hospital(state: TradeState, player: number) {
+  const mine = pocket(state, player), bags = mine.bags
+  mine.bags = 0; mine.worth = 0
+  const bill = Math.min(250, Math.round(state.cash * houseOf(state).hospital))
+  state.cash -= bill
+  state.police = 0; state.heat = Math.min(state.heat, 20)
+  return { bags, bill }
+}
+
 /** What comes off the stove. A made-up name for a made-up thing: the game has a needle to hold and a timer, and that is all there is to it. */
 export const COOKED = 'Blue Sherbet'
 /** The stove's game: seconds it lasts, how fast the needle climbs while F is held and falls when it is not, how wide the band is and how far it wanders. */
@@ -80,6 +122,8 @@ export type TradeState = {
   next: number
   /** A visit is on: this many of them left. */
   raid: number
+  /** The house's tier (HOUSE). */
+  house: number
   /** The stove is in, and seconds until it can be used again. The runner is on, and seconds until his next sale. */
   stove: boolean; stoveLeft: number; runner: boolean; runnerNext: number
   /** Police heat, 0 to 100; seconds since anything was sold; officers out looking; and the spot of the last sale. */
@@ -92,7 +136,7 @@ export const emptyLoad = (): Load => ({ bags: 0, worth: 0 })
 export function newTrade(): TradeState {
   return { cash: TRADE.cash, pots: Array.from({ length: TRADE.pots.start }, () => ({ stage: 'empty' as PotStage, strain: 0, left: 0 })), unlocked: 0, planting: 0,
     loose: emptyLoad(), stash: emptyLoad(), carry: [], sales: 0, customers: [], next: 4, raid: 0,
-    stove: false, stoveLeft: 0, runner: false, runnerNext: TRADE.runner.every, heat: 0, quiet: 0, police: 0, lastSpot: 0 }
+    house: 0, stove: false, stoveLeft: 0, runner: false, runnerNext: TRADE.runner.every, heat: 0, quiet: 0, police: 0, lastSpot: 0 }
 }
 
 /** The crew's name: it grows with what they have sold. More people ask at once, and pay a little more. */
@@ -121,7 +165,7 @@ export type TradeAction =
   | { a: 'pack' } | { a: 'take' } | { a: 'drop' }
   | { a: 'sell'; i: number }
   | { a: 'pot' } | { a: 'unlock' } | { a: 'strain' }
-  | { a: 'stove' } | { a: 'cook'; q: number } | { a: 'runner' }
+  | { a: 'stove' } | { a: 'cook'; q: number } | { a: 'runner' } | { a: 'house' } | { a: 'hospital' }
 /** What happened, for the screen to say; `ok` false is why not. */
 export type TradeResult = { ok: boolean; say: string; cash?: number }
 
@@ -188,7 +232,7 @@ export function act(state: TradeState, player: number, action: TradeAction): Tra
     }
     case 'pot': {
       const cost = nextPotCost(state.pots.length)
-      if (state.pots.length >= TRADE.pots.most) return no('No room for another pot.')
+      if (state.pots.length >= houseOf(state).pots) return no(state.house + 1 < HOUSE.length ? `No room for another pot. ${HOUSE[state.house + 1].name} has room for ${HOUSE[state.house + 1].pots}.` : 'No room for another pot.')
       if (state.cash < cost) return no(`Another pot is £${cost}. You have £${state.cash}.`)
       state.cash -= cost
       state.pots.push({ stage: 'empty', strain: 0, left: 0 })
@@ -206,8 +250,21 @@ export function act(state: TradeState, player: number, action: TradeAction): Tra
       state.planting = (state.planting + 1) % (state.unlocked + 1)
       return { ok: true, say: `Planting ${STRAINS[state.planting].name} from now.` }
     }
+    case 'house': {
+      const next = HOUSE[state.house + 1]
+      if (!next) return no('The house is as done up as it gets.')
+      if (state.cash < next.cost) return no(`${next.name} is £${next.cost}. You have £${state.cash}.`)
+      state.cash -= next.cost
+      state.house++
+      return { ok: true, say: `${next.name}. ${next.blurb}`, cash: -next.cost }
+    }
+    case 'hospital': {
+      const lost = hospital(state, player)
+      return { ok: true, say: lost.bags ? `You woke up at your place. ${lost.bags} bag${lost.bags > 1 ? 's' : ''} gone, and £${lost.bill} for the trouble.` : `You woke up at your place. £${lost.bill} for the trouble.`, cash: -lost.bill }
+    }
     case 'stove': {
       if (state.stove) return no('The stove is already in.')
+      if (state.house < NEEDS.stove) return no(`A stove needs the place done up first (${HOUSE[NEEDS.stove].name}).`)
       if (state.cash < TRADE.stove.cost) return no(`A stove is £${TRADE.stove.cost}. You have £${state.cash}.`)
       state.cash -= TRADE.stove.cost
       state.stove = true
@@ -226,6 +283,7 @@ export function act(state: TradeState, player: number, action: TradeAction): Tra
     }
     case 'runner': {
       if (state.runner) return no('He already works for you.')
+      if (state.house < NEEDS.runner) return no(`A runner wants to see a proper set-up first (${HOUSE[NEEDS.runner].name}).`)
       if (state.cash < TRADE.runner.cost) return no(`A runner wants £${TRADE.runner.cost} up front. You have £${state.cash}.`)
       state.cash -= TRADE.runner.cost
       state.runner = true; state.runnerNext = TRADE.runner.every
@@ -304,12 +362,12 @@ export function nick(state: TradeState, player: number) {
 export function lostThem(state: TradeState) { state.police = 0; state.heat = Math.min(state.heat, TRADE.heat.call - 25); state.quiet = TRADE.heat.quiet }
 
 /** What is kept between games (the host's), and read back with care: a save somebody edited cannot break the game. */
-export type TradeSave = Pick<TradeState, 'cash' | 'pots' | 'unlocked' | 'planting' | 'loose' | 'stash' | 'sales' | 'stove' | 'runner'>
+export type TradeSave = Pick<TradeState, 'cash' | 'pots' | 'unlocked' | 'planting' | 'loose' | 'stash' | 'sales' | 'stove' | 'runner' | 'house'>
 export function saveOf(state: TradeState): TradeSave {
   // What is in pockets goes back in the stash: nobody carries anything out of the game.
   const stash = { ...state.stash }
   for (const load of state.carry) if (load) put(stash, load)
-  return { cash: state.cash, pots: state.pots.map(pot => ({ ...pot })), unlocked: state.unlocked, planting: state.planting, loose: { ...state.loose }, stash, sales: state.sales, stove: state.stove, runner: state.runner }
+  return { cash: state.cash, pots: state.pots.map(pot => ({ ...pot })), unlocked: state.unlocked, planting: state.planting, loose: { ...state.loose }, stash, sales: state.sales, stove: state.stove, runner: state.runner, house: state.house }
 }
 export function loadTrade(raw: unknown): TradeState {
   const state = newTrade()
@@ -323,6 +381,10 @@ export function loadTrade(raw: unknown): TradeState {
   state.sales = whole(data.sales, 9999999)
   state.loose = load(data.loose); state.stash = load(data.stash)
   state.stove = data.stove === true; state.runner = data.runner === true
+  state.house = Number.isInteger(data.house) ? Math.max(0, Math.min(HOUSE.length - 1, data.house as number)) : (state.stove ? NEEDS.stove : 0)
+  // A save from before the house had tiers: as done up as what was already bought from it.
+  if (state.runner) state.house = Math.max(state.house, NEEDS.runner)
+  if (state.pots.length > houseOf(state).pots) state.house = HOUSE.findIndex(tier => tier.pots >= state.pots.length)
   if (Array.isArray(data.pots) && data.pots.length >= TRADE.pots.start) {
     state.pots = data.pots.slice(0, TRADE.pots.most).map(value => {
       const pot = (value ?? {}) as Record<string, unknown>

@@ -33,21 +33,27 @@ try {
   await load();
   const until = (test, arg, timeout = 60000) => ink.waitForFunction(test, arg, { timeout }).then(() => true, () => false);
   const wait = (ms) => ink.waitForTimeout(ms);
-  const chapters = () => ink.evaluate(() => [...document.querySelectorAll(".streets-chapters button")].map((b) => `${b.dataset.chapter}:${b.disabled ? "shut" : "open"}:${b.getAttribute("aria-pressed")}`).join());
+  const toStart = () => ink.evaluate(() => { const m = window.__deadInk.mission; m.player.body.teleport(new m.player.body.position.constructor(213 + 49, 0.1, 11)); m.player.world.refresh(); });
 
-  // The picker: chapter two is shut until chapter one has been finished.
-  const first = await chapters();
-  const refused = await ink.evaluate(() => { document.querySelector('[data-chapter="canal-side"]').click(); return JSON.parse(localStorage.getItem("dead-ink-story") ?? "{}").chapter ?? "dead-end"; });
-  check(first === "dead-end:open:true,canal-side:shut:false" && refused === "dead-end", `chapter two is shut until chapter one is finished (${first})`);
-  await ink.evaluate(() => { localStorage.setItem("dead-ink-story", JSON.stringify({ chapter: "dead-end", stage: 0, best: { "dead-end": "B" } })); localStorage.setItem("dead-ink-crew", "Test Crew"); });
+  // Chapter one done: chapter two is next, and wants a bigger name and the place done up first.
+  await ink.evaluate(() => { localStorage.setItem("dead-ink-story", JSON.stringify({ chapter: "canal-side", stage: 0, best: { "dead-end": "B" }, prologue: true })); localStorage.setItem("dead-ink-crew", "Test Crew"); });
   await load();
-  check(await chapters() === "dead-end:open:true,canal-side:open:false", "finished, it opens");
-  await ink.evaluate(() => document.querySelector('[data-chapter="canal-side"]').click());
-  check(await until(() => JSON.parse(localStorage.getItem("dead-ink-story")).chapter === "canal-side" && document.querySelector('[data-chapter="canal-side"]').getAttribute("aria-pressed") === "true") && await until(() => !!window.__deadInk.mission.ready), "and can be picked");
+  const steps = await ink.evaluate(() => [...document.querySelectorAll(".streets-steps li")].map((li) => li.className + ":" + li.textContent).join(" / "));
+  check(/Dead End/.test(steps) && /Canal Side/.test(steps), `the menu lists the chapters, chapter one done (${steps})`);
+  await ink.click("#walk-start");
+  check(await until(() => window.__deadInk.player.playing && window.__deadInk.mission.story.phase === "roam" && window.__deadInk.mission.story.chapter.id === "canal-side"), "Play puts you on the roads, with chapter two next");
+  await ink.evaluate(() => { const m = window.__deadInk.mission; m.invincible = true; m.trade.state.sales = 3; });
+  await toStart(); await wait(2500);
+  const shut = await ink.evaluate(() => ({ phase: window.__deadInk.mission.story.phase, panel: document.querySelector(".getback").textContent }));
+  check(shut.phase === "roam" && /level 2/.test(shut.panel) && /Done Up/.test(shut.panel), `with a small name and the bare lock-up, chapter two stays shut (${JSON.stringify(shut)})`);
+  await ink.evaluate(() => { const m = window.__deadInk.mission; m.player.body.teleport(new m.player.body.position.constructor(213 - 24, 0.1, 11 + 12)); m.player.world.refresh(); m.trade.state.sales = 12; m.trade.state.cash = 1000; });
+  await wait(1000);
+  check(await ink.evaluate(() => (window.__deadInk.mission.tradeDo({ a: 'house' }), window.__deadInk.mission.trade.state.house === 1)), "the place is done up");
+  await wait(1000);
+  await toStart();
 
   // Chapter two.
-  await ink.click("#walk-start");
-  check(await until(() => { const m = window.__deadInk.mission; return window.__deadInk.player.playing && m.story.phase === "intro" && m.story.chapter.id === "canal-side" && /Chapter 2/.test(document.querySelector(".story-card").textContent) && /Canal Side/.test(document.querySelector(".story-card").textContent); }), "Play opens chapter two's cutscene");
+  check(await until(() => { const m = window.__deadInk.mission; return m.story.phase === "intro" && m.story.chapter.id === "canal-side" && /Chapter 2/.test(document.querySelector(".story-card").textContent) && /Canal Side/.test(document.querySelector(".story-card").textContent); }), "now walking to its start opens chapter two's cutscene");
   await ink.keyboard.press("Enter");
   check(await until(() => window.__deadInk.mission.story.phase === "go" && !window.__deadInk.mission.player.movementLocked), "Enter skips it");
   const go = await ink.evaluate(() => { const m = window.__deadInk.mission, p = m.player.body.position; m.invincible = true; m.updateGuide(0); return { x: Math.round(p.x - 256), z: Math.round(p.z - 11), guide: [...document.querySelectorAll(".guide-list li")].map((li) => li.textContent).join(" / ") }; });
@@ -82,13 +88,11 @@ try {
   await ink.keyboard.press("Enter");
   check(await until(() => window.__deadInk.mission.story.phase === "done" && /Canal Side belongs to Test Crew/.test(document.querySelector(".story-result").textContent)), "then the result: Canal Side is the crew's");
   const mark = await ink.evaluate(() => ({ mark: document.querySelector(".story-result .mark").textContent, save: JSON.parse(localStorage.getItem("dead-ink-story")) }));
-  check(/^[SABCD]$/.test(mark.mark) && mark.save.best["canal-side"] === mark.mark && mark.save.best["dead-end"] === "B" && mark.save.chapter === "canal-side", `its mark is kept beside chapter one's, and it is the last chapter there is, so it stays the one to play (${JSON.stringify(mark)})`);
+  check(/^[SABCD]$/.test(mark.mark) && mark.save.best["canal-side"] === mark.mark && mark.save.best["dead-end"] === "B" && mark.save.chapter === "the-get-back", `its mark is kept beside chapter one's, and the get back is next (${JSON.stringify(mark)})`);
 
-  // The Roads, out there.
-  await ink.evaluate(() => { localStorage.setItem("streets-play", "roads"); });
-  await load();
-  await ink.click("#walk-start");
-  check(await until(() => window.__deadInk.player.playing && window.__deadInk.mission.trade.active && window.__deadInk.mission.bikes.active), "on the roads");
+  // The Roads, out there: after the result, the game goes on.
+  await ink.evaluate(() => { window.__deadInk.mission.story.doneFor = 6.9; });
+  check(await until(() => window.__deadInk.mission.story.phase === "roam" && window.__deadInk.mission.trade.active && window.__deadInk.mission.bikes.active), "back on the roads");
   await ink.evaluate(() => { window.__deadInk.mission.invincible = true; });
   // Out of Dead End on the moped: through its east side and down the High Road.
   await ink.evaluate(() => { const m = window.__deadInk.mission, b = m.bikes; m.bikeOn(); m.player.body.teleport(new b.at.constructor(213 + 30, 0.1, 11)); b.state.heading = b.state.course = Math.PI / 2; b.state.speed = 12; m.player.pressed.add("KeyW"); });
@@ -113,7 +117,7 @@ try {
   const spread = await ink.evaluate(() => window.__deadInk.mission.people.walkers.filter((w) => w.at.x > 256).length);
   check(spread >= 2, `some of them down the High Road (${spread})`);
   // A sale out here pays for the ride.
-  const sale = await ink.evaluate(() => { const m = window.__deadInk.mission, s = m.trade.state; s.carry[m.coop.id] = { bags: 6, worth: 120 }; s.customers = [{ spot: 10, want: 2, left: 100, look: 77 }]; return true; });
+  const sale = await ink.evaluate(() => { const m = window.__deadInk.mission, s = m.trade.state; s.sales = 0; s.carry[m.coop.id] = { bags: 6, worth: 120 }; s.customers = [{ spot: 10, want: 2, left: 100, look: 77 }]; return true; });
   check(sale && await until(() => { const t = window.__deadInk.mission.trade; return !![...t.people.values()][0]?.avatar.actor; }, null, 60000), "somebody asks outside the shops");
   const paid = await ink.evaluate(() => { const m = window.__deadInk.mission, t = m.trade, p = t.people.get(10), before = t.state.cash; const label = m.player.actions.extraTargets().find((x) => /^Sell/.test(x.label))?.label ?? ""; m.tradeDo({ a: "sell", i: 10 });
     return { label, got: t.state.cash - before, x: Math.round(p.at.x - 213), z: +(p.at.z - 11).toFixed(1) }; });

@@ -12,7 +12,7 @@ import { BLADE, BOSS_HEAVY, CHAPTERS, MOVES, armOf, COMBO, CREW, DEFAULT_CALLOUT
 assert.equal(nextCut(-1, 0), 0, 'the first cut is the forehand')
 assert.equal(nextCut(0, 0.2), 1, 'a click soon after it is the backhand')
 assert.equal(nextCut(1, 0.2), 2, 'then the sweep')
-assert.equal(nextCut(2, 0.2), 0, 'and round to the forehand')
+assert.equal(nextCut(2, 0.2), 0, 'and round to the forehand'); assert.equal(nextCut(2, 0.2, 5), 3, 'a five-cut chain goes on to the fourth'); assert.equal(nextCut(4, 0.2, 5), 0, 'and round from the fifth')
 assert.equal(nextCut(1, BLADE.chain + 0.01), 0, 'left too long, the chain starts again')
 assert.equal(nextCut(0, -0.2), 1, 'a click before the cut has ended still carries it on')
 assert(MOVES.short.cuts[2].arc > MOVES.short.cuts[0].arc && MOVES.short.cuts[2].damage > MOVES.short.cuts[0].damage, 'the sweep is wider and harder than the cuts before it')
@@ -22,8 +22,9 @@ for (const cut of [...MOVES.short.cuts, MOVES.short.hold]) assert(cut.land < cut
 // What is in the hand changes everything about the swing: a knife, something long, or nothing.
 assert.equal(armOf('machete'), 'long'); assert.equal(armOf('reaper'), 'long'); assert.equal(armOf('hunter'), 'short'); assert.equal(armOf('knuckle'), 'short'); assert.equal(armOf('combat'), 'short')
 for (const [name, set] of Object.entries(MOVES)) {
-  assert.equal(set.cuts.length, 3, `${name}: a chain of three`)
-  for (const move of [...set.cuts, set.hold]) assert(move.land < move.time && move.most >= 1 && move.damage > 0 && move.reach > 1.5, `${name}: ${move.name} lands before it ends, on someone, within reach`)
+  assert.equal(set.cuts.length, 5, `${name}: a chain of five`)
+  assert(set.run.damage < set.hold.damage && set.run.lunge > 0, `${name}: the running attack carries the run but is not the hardest blow`)
+  for (const move of [...set.cuts, set.hold, set.run]) assert(move.land < move.time && move.most >= 1 && move.damage > 0 && move.reach > 1.5, `${name}: ${move.name} lands before it ends, on someone, within reach`)
   assert(set.hold.damage > Math.max(...set.cuts.map(cut => cut.damage)) && set.hold.hold > 0.2, `${name}: the held blow is its hardest, and takes a real hold`)
 }
 assert(MOVES.long.cuts.every((cut, i) => cut.time > MOVES.short.cuts[i].time && cut.reach > MOVES.short.cuts[i].reach), 'a long blade is slower than a knife and reaches further')

@@ -28,6 +28,12 @@ try {
   const until = (test, arg, timeout = 60000) => ink.waitForFunction(test, arg, { timeout }).then(() => true, () => false);
   await ink.click("#walk-start");
   await ink.waitForFunction(() => window.__deadInk.player.playing, null, { timeout: 15000 });
+  await until(() => window.__deadInk.mission.story.phase === "roam");
+  await ink.keyboard.press("Space");
+  // Chapter one opens with a name on the estate (three sales); walking to its start begins it.
+  await ink.evaluate(() => { const m = window.__deadInk.mission; m.trade.state.sales = Math.max(3, m.trade.state.sales); });
+  await ink.waitForTimeout(1000);
+  await ink.evaluate(() => { const m = window.__deadInk.mission; m.player.body.teleport(new m.player.body.position.constructor(213 - 37, 0.1, 11)); m.player.world.refresh(); });
   await until(() => window.__deadInk.mission.story.phase === "intro");
   await ink.keyboard.press("Enter");
   check(await until(() => { const m = window.__deadInk.mission; return m.story.phase === "go" && m.arm === "long" && m.weapons.stance === "long" && m.weapons.knifeModel?.name === "Knife: machete" && /Machete/i.test(document.querySelector(".story-arm").textContent); }), "with the machete equipped the hold is the long blade's, and the screen names it");

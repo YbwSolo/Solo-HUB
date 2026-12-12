@@ -53,13 +53,14 @@ export const HATS: Choice[] = [
   { id: 'bucket', label: 'Bucket hat' }, { id: 'cowboy', label: 'Cowboy hat' }, { id: 'wizard', label: 'Wizard hat' }, { id: 'party', label: 'Party hat' },
   { id: 'cat-ears', label: 'Cat ears' }, { id: 'bunny-ears', label: 'Bunny ears' }, { id: 'antenna', label: 'Antennae' }, { id: 'afro', label: 'Afro' },
   { id: 'flame', label: 'Flame' }, { id: 'hard-hat', label: 'Hard hat' }, { id: 'hood', label: 'Hood up' },
+  { id: 'cap-back', label: 'Cap, backwards' }, { id: 'trapper', label: 'Trapper hat' },
 ]
 export const FACES: Choice[] = [{ id: 'none', label: 'Nothing' }, { id: 'bandana', label: 'Bandana' }, { id: 'mask', label: 'Mask' }, { id: 'visor', label: 'Visor' },
   { id: 'shades', label: 'Shades' }, { id: 'skull', label: 'Skull paint' }, { id: 'gas-mask', label: 'Gas mask' }, { id: 'clown-nose', label: 'Red nose' },
-  { id: 'eye-patch', label: 'Eye patch' }, { id: 'beard', label: 'Beard' }, { id: 'goggles', label: 'Goggles' }, { id: 'balaclava', label: 'Balaclava' }]
+  { id: 'eye-patch', label: 'Eye patch' }, { id: 'beard', label: 'Beard' }, { id: 'goggles', label: 'Goggles' }, { id: 'balaclava', label: 'Balaclava' }, { id: 'snood', label: 'Snood up' }]
 export const BACKS: Choice[] = [{ id: 'none', label: 'Nothing' }, { id: 'backpack', label: 'Backpack' }, { id: 'cape', label: 'Cape' }, { id: 'wings', label: 'Wings' },
   { id: 'bat-wings', label: 'Bat wings' }, { id: 'katana', label: 'Sword' }, { id: 'guitar', label: 'Guitar' }, { id: 'jetpack', label: 'Jetpack' },
-  { id: 'shield', label: 'Shield' }, { id: 'balloon', label: 'Balloon' }]
+  { id: 'shield', label: 'Shield' }, { id: 'balloon', label: 'Balloon' }, { id: 'crossbody', label: 'Crossbody bag' }]
 export const SHOES: Choice[] = [{ id: 'none', label: 'None' }, { id: 'white', label: 'White', colour: 0xe8e4da }, { id: 'black', label: 'Black', colour: 0x1c1c1c },
   { id: 'red', label: 'Red', colour: 0xc8323f }, { id: 'blue', label: 'Blue', colour: 0x2a5fbf }, { id: 'yellow', label: 'Yellow', colour: 0xe8c12a },
   { id: 'brown', label: 'Brown', colour: 0x7a4f2e }, { id: 'green', label: 'Green', colour: 0x2f8a45 }, { id: 'pink', label: 'Pink', colour: 0xe06aa8 }]
@@ -71,10 +72,19 @@ export const GLOVES_WORN: Choice[] = [{ id: 'none', label: 'None' }, { id: 'blac
 export const TOP_STYLES: Choice[] = [{ id: 'tee', label: 'T-shirt' }, { id: 'long', label: 'Long sleeve' }, { id: 'vest', label: 'Vest' }, { id: 'hoodie', label: 'Hoodie' },
   { id: 'two-tone', label: 'Two-tone' }, { id: 'striped', label: 'Striped' }, { id: 'jacket', label: 'Open jacket' },
   // ThaStreetsOfLondon's own, added at the end.
-  { id: 'puffer', label: 'Puffer' }, { id: 'tracksuit', label: 'Tracksuit top' }]
-export const LEG_STYLES: Choice[] = [{ id: 'trousers', label: 'Trousers' }, { id: 'shorts', label: 'Shorts' }, { id: 'boots', label: 'High boots' }, { id: 'cropped', label: 'Cropped' }, { id: 'tracksuit', label: 'Tracksuit bottoms' }]
+  { id: 'puffer', label: 'Puffer' }, { id: 'tracksuit', label: 'Tracksuit top' }, { id: 'gilet', label: 'Gilet' }, { id: 'bomber', label: 'Bomber' },
+  { id: 'windbreaker', label: 'Windbreaker' }, { id: 'football', label: 'Football top' }]
+export const LEG_STYLES: Choice[] = [{ id: 'trousers', label: 'Trousers' }, { id: 'shorts', label: 'Shorts' }, { id: 'boots', label: 'High boots' }, { id: 'cropped', label: 'Cropped' }, { id: 'tracksuit', label: 'Tracksuit bottoms' },
+  { id: 'cargos', label: 'Cargos' }, { id: 'joggers', label: 'Cuffed joggers' }]
 export const NECKS: Choice[] = [{ id: 'none', label: 'Nothing' }, { id: 'chain', label: 'Gold chain' }, { id: 'scarf', label: 'Scarf' }, { id: 'tie', label: 'Tie' },
-  { id: 'medal', label: 'Medal' }, { id: 'bandolier', label: 'Bandolier' }, { id: 'bow-tie', label: 'Bow tie' }]
+  { id: 'medal', label: 'Medal' }, { id: 'bandolier', label: 'Bandolier' }, { id: 'bow-tie', label: 'Bow tie' },
+  { id: 'chunky', label: 'Chunky chain' }, { id: 'silver', label: 'Silver chain' }, { id: 'pendant', label: 'Pendant' }]
+/**
+ * ThaStreetsOfLondon's page leaves out what does not belong on its streets (still in the lists, so a saved look
+ * keeps its meaning).
+ */
+const NOT_HERE = new Set(['helmet', 'crown', 'top-hat', 'horns', 'halo', 'cowboy', 'wizard', 'party', 'cat-ears', 'bunny-ears', 'antenna', 'flame', 'hard-hat',
+  'visor', 'skull', 'gas-mask', 'clown-nose', 'eye-patch', 'cape', 'wings', 'bat-wings', 'katana', 'guitar', 'jetpack', 'shield', 'balloon', 'tie', 'medal', 'bandolier', 'bow-tie', 'boots'])
 
 export type Look = { body: number; top: number; legs: number; hat: number; face: number; back: number; shoes: number; gloves: number; topStyle: number; legStyle: number; neck: number }
 const PARTS: [keyof Look, Choice[]][] = [['body', BODIES], ['top', TOPS], ['legs', LEGS], ['hat', HATS], ['face', FACES], ['back', BACKS], ['shoes', SHOES], ['gloves', GLOVES_WORN],
@@ -140,7 +150,7 @@ export function dressActor(actor: EnemyActor, look: Look, base: number, team = f
   // How the top and the trousers are cut decides which parts of the arms and legs they cover.
   const cut = team ? 'tee' : TOP_STYLES[look.topStyle]?.id ?? 'tee', legCut = LEG_STYLES[look.legStyle]?.id ?? 'trousers'
   const dressed = team || TOPS[look.top]?.colour !== undefined
-  const sleeve = !dressed || cut === 'vest' ? 'none' : cut === 'tee' || cut === 'striped' ? 'short' : 'long'
+  const sleeve = !dressed || cut === 'vest' || cut === 'gilet' ? 'none' : cut === 'tee' || cut === 'striped' || cut === 'football' ? 'short' : 'long'
   const sleeveColour = cut === 'two-tone' ? top.clone().multiplyScalar(0.45) : top
   const pale = new THREE.Color(PALE), dark = new THREE.Color(DARK)
   const legged = LEGS[look.legs]?.colour !== undefined
@@ -153,12 +163,18 @@ export function dressActor(actor: EnemyActor, look: Look, base: number, team = f
     return names[best] ?? ''
   }
   // How far out each part of the leg reaches, for the stripe down a tracksuit's side.
-  let thighOut = 0, shinOut = 0
-  if (legCut === 'tracksuit') for (let i = 0; i < count; i++) {
-    const name = boneOf(i), out = Math.abs(position.getX(i))
-    if (/^thigh/.test(name)) thighOut = Math.max(thighOut, out)
+  // (And how far down the body runs, where the knee and the collar are, and how far out the chest reaches.)
+  let thighOut = 0, shinOut = 0, waist = Infinity, collar = -Infinity, chestOut = 0, kneeY = Infinity
+  const forearmLow = new Map<string, number>()
+  for (let i = 0; i < count; i++) {
+    const name = boneOf(i), out = Math.abs(position.getX(i)), y = position.getY(i)
+    if (/^thigh/.test(name)) { thighOut = Math.max(thighOut, out); kneeY = Math.min(kneeY, y) }
     else if (/^shin/.test(name)) shinOut = Math.max(shinOut, out)
+    else if (/^(spine|chest|shoulder)/.test(name)) { waist = Math.min(waist, y); collar = Math.max(collar, y); if (/^(spine|chest)/.test(name)) chestOut = Math.max(chestOut, out) }
+    else if (/^forearm/.test(name)) forearmLow.set(name, Math.min(forearmLow.get(name) ?? Infinity, y))
   }
+  // A bomber's cuffs: the last bit of each forearm.
+  const cuffs = (name: string, i: number) => position.getY(i) < (forearmLow.get(name) ?? -Infinity) + 0.05
   const quilt = top.clone().multiplyScalar(0.78)
   for (let i = 0; i < count; i++) {
     const name = boneOf(i), x = position.getX(i), y = position.getY(i), z = position.getZ(i)
@@ -170,14 +186,22 @@ export function dressActor(actor: EnemyActor, look: Look, base: number, team = f
       if (dressed && cut === 'tracksuit' && z > 0.02 && Math.abs(x) < 0.016) colour = pale
       if (dressed && cut === 'striped' && Math.floor(y / 0.075) % 2 === 0) colour = pale
       if (dressed && cut === 'jacket' && z > 0.02 && Math.abs(x) < 0.06) colour = pale
-    } else if (/^upper_arm/.test(name)) colour = sleeve === 'none' ? body : dressed && cut === 'puffer' && Math.floor(y / 0.085) % 2 === 0 ? quilt : sleeveColour
-    else if (/^forearm/.test(name)) colour = sleeve === 'long' ? (dressed && cut === 'puffer' && Math.floor(y / 0.085) % 2 === 0 ? quilt : sleeveColour) : body
+      // A gilet: quilted, no sleeves. A bomber: a dark ribbed band at the waist. A windbreaker: two colours split
+      // across the chest. A football top: a pale collar and a stripe down each side.
+      if (dressed && cut === 'gilet' && Math.floor(y / 0.085) % 2 === 0) colour = quilt
+      if (dressed && cut === 'bomber' && y < waist + 0.07) colour = dark
+      if (dressed && cut === 'windbreaker' && y > waist + 0.24) colour = pale
+      if (dressed && cut === 'football' && (y > collar - 0.03 || Math.abs(x) > chestOut - 0.025)) colour = pale    } else if (/^upper_arm/.test(name)) colour = sleeve === 'none' ? body : dressed && cut === 'puffer' && Math.floor(y / 0.085) % 2 === 0 ? quilt : sleeveColour
+    else if (/^forearm/.test(name)) colour = sleeve === 'long' ? (dressed && cut === 'puffer' && Math.floor(y / 0.085) % 2 === 0 ? quilt : dressed && cut === 'bomber' && cuffs(name, i) ? dark : sleeveColour) : body
     else if (/^hand/.test(name)) colour = gloves ?? body
-    else if (/^(hips|thigh)/.test(name)) colour = legged && legCut === 'tracksuit' && /^thigh/.test(name) && Math.abs(x) > thighOut - 0.03 ? pale : legs
+    else if (/^(hips|thigh)/.test(name)) colour = legged && legCut === 'tracksuit' && /^thigh/.test(name) && Math.abs(x) > thighOut - 0.03 ? pale
+      // Cargos: a pocket on the outside of each thigh.
+      : legged && legCut === 'cargos' && /^thigh/.test(name) && Math.abs(x) > thighOut - 0.04 && y > kneeY + 0.1 && y < kneeY + 0.26 ? legs.clone().multiplyScalar(0.7) : legs
     else if (/^shin/.test(name)) {
       if (shoes && y < SHOE_TOP) colour = shoes
       else if (!legged) colour = body
       else if (legCut === 'tracksuit') colour = Math.abs(x) > shinOut - 0.028 ? pale : legs
+      else if (legCut === 'joggers') colour = y < SHOE_TOP + 0.07 ? legs.clone().multiplyScalar(0.62) : legs
       else colour = legCut === 'shorts' ? body : legCut === 'boots' && y < 0.42 ? dark : legCut === 'cropped' && y < 0.3 ? body : legs
     }
     colours.setXYZ(i, colour.r, colour.g, colour.b)
@@ -239,6 +263,16 @@ export function dressActor(actor: EnemyActor, look: Look, base: number, team = f
       add(new THREE.SphereGeometry(1.08 * R, 18, 8, 0, Math.PI * 2, 0, Math.PI * 0.5), accent, [0, crownY, 0])
       add(new THREE.CylinderGeometry(0.72 * R, 0.72 * R, 0.07 * R, 16, 1, false, -Math.PI / 2, Math.PI), accent, [0, crownY + 0.04, 0.72])
       add(new THREE.SphereGeometry(0.1 * R, 8, 6), 0xf2efe6, [0, crownY + 1.08, 0])
+      break
+    case 'cap-back':
+      add(new THREE.SphereGeometry(1.08 * R, 18, 8, 0, Math.PI * 2, 0, Math.PI * 0.5), accent, [0, crownY, 0])
+      add(new THREE.CylinderGeometry(0.72 * R, 0.72 * R, 0.07 * R, 16, 1, false, Math.PI / 2, Math.PI), accent, [0, crownY + 0.04, -0.72])
+      add(new THREE.SphereGeometry(0.1 * R, 8, 6), 0xf2efe6, [0, crownY + 1.08, 0])
+      break
+    case 'trapper':
+      add(new THREE.SphereGeometry(1.12 * R, 18, 8, 0, Math.PI * 2, 0, Math.PI * 0.55), accent, [0, 0.05, 0])
+      add(new THREE.TorusGeometry(1.08 * R, 0.16 * R, 6, 20), 0xd8cfbd, [0, 0.0, 0], [Math.PI / 2, 0, 0])
+      for (const side of [-1, 1]) add(new THREE.BoxGeometry(0.22 * R, 0.75 * R, 0.6 * R), 0xd8cfbd, [side * 1.02, -0.38, 0], [0, 0, side * -0.12])
       break
     case 'beanie':
       add(new THREE.SphereGeometry(1.1 * R, 18, 8, 0, Math.PI * 2, 0, Math.PI * 0.56), accent, [0, 0.02, 0])
@@ -339,6 +373,10 @@ export function dressActor(actor: EnemyActor, look: Look, base: number, team = f
       break
   }
   switch (FACES[look.face]?.id) {
+    case 'snood':
+      // Pulled up over the nose and mouth.
+      add(new THREE.SphereGeometry(1.07 * R, 18, 8, 0, Math.PI * 2, Math.PI * 0.53, Math.PI * 0.47), DARK)
+      break
     case 'balaclava':
       // All of the head but a slit for the eyes.
       add(new THREE.SphereGeometry(1.06 * R, 18, 8, 0, Math.PI * 2, 0, Math.PI * 0.385), DARK)
@@ -417,6 +455,18 @@ function wearNeck(actor: EnemyActor, chest: THREE.Bone, id: string | undefined, 
       add(new THREE.TorusGeometry(0.105, 0.012, 6, 22), GOLD, [0, T - 0.035, F * 0.42], [Math.PI / 2 - 0.62, 0, 0])
       add(new THREE.OctahedronGeometry(0.03), GOLD, [0, T - 0.115, F + 0.012])
       break
+    case 'chunky':
+      add(new THREE.TorusGeometry(0.11, 0.024, 6, 22), GOLD, [0, T - 0.04, F * 0.42], [Math.PI / 2 - 0.62, 0, 0])
+      add(new THREE.TorusGeometry(0.085, 0.016, 6, 20), GOLD, [0, T - 0.06, F * 0.5], [Math.PI / 2 - 0.7, 0, 0])
+      break
+    case 'silver':
+      add(new THREE.TorusGeometry(0.105, 0.013, 6, 22), 0xd6dae0, [0, T - 0.035, F * 0.42], [Math.PI / 2 - 0.62, 0, 0])
+      break
+    case 'pendant':
+      add(new THREE.TorusGeometry(0.105, 0.01, 6, 22), GOLD, [0, T - 0.035, F * 0.42], [Math.PI / 2 - 0.62, 0, 0])
+      add(new THREE.CylinderGeometry(0.045, 0.045, 0.012, 16), GOLD, [0, T - 0.14, F + 0.014], [Math.PI / 2, 0, 0])
+      add(new THREE.CylinderGeometry(0.028, 0.028, 0.014, 12), 0xd8182a, [0, T - 0.14, F + 0.02], [Math.PI / 2, 0, 0])
+      break
     case 'scarf':
       add(new THREE.TorusGeometry(0.1, 0.04, 6, 18), accent, [0, T + 0.01, 0], [Math.PI / 2, 0, 0])
       add(new THREE.BoxGeometry(0.07, 0.24, 0.025), accent, [0.05, T - 0.13, F + 0.015], [0, 0, 0.08])
@@ -464,6 +514,13 @@ function wearBack(actor: EnemyActor, chest: THREE.Bone, id: string | undefined, 
   /** A flat outline, standing in the plane of the back. */
   const sheet = (points: [number, number][]) => new THREE.ShapeGeometry(new THREE.Shape(points.map(([x, y]) => new THREE.Vector2(x, y))))
   switch (id) {
+    case 'crossbody':
+      // A strap across the chest, from the left shoulder to the right hip, and the bag on the hip in front.
+      add(new THREE.BoxGeometry(0.035, 0.56, 0.012), DARK, [0, -0.05, D + 0.008], [0, 0, 0.66])
+      add(new THREE.BoxGeometry(0.035, 0.56, 0.012), DARK, [0, -0.05, -D - 0.008], [0, 0, -0.66])
+      add(new THREE.BoxGeometry(0.2, 0.13, 0.07), accent, [0.15, -0.3, D + 0.05])
+      add(new THREE.BoxGeometry(0.2, 0.02, 0.075), DARK, [0.15, -0.25, D + 0.05])
+      break
     case 'backpack':
       add(new THREE.BoxGeometry(0.27, 0.32, 0.13), accent, [0, 0, -D - 0.06])
       add(new THREE.BoxGeometry(0.2, 0.13, 0.05), DARK, [0, -0.06, -D - 0.145])
@@ -601,7 +658,7 @@ function doll(look: Look) {
 }
 
 /**
- * The figure itself, live: the game's own stickman in what you have chosen, holding its pistol as it does in a
+ * The figure itself, live: the game's own stickman in what you have chosen, a blade up in guard as in a
  * game, turning slowly; drag to turn it yourself. It draws only while it is on screen.
  */
 class CharacterPreview {
@@ -612,7 +669,7 @@ class CharacterPreview {
   private scene = new THREE.Scene()
   private camera = new THREE.PerspectiveCamera(28, 0.62, 0.1, 30)
   private avatar: { update(dt: number, state: unknown): void; actor: unknown } | null = null
-  private state = { id: 1, p: [0, 0, 0] as [number, number, number], yaw: 0.45, pitch: 0, w: 'pistol', mv: 0, dn: 0, pts: 0, kills: 0, name: '', ch: '' }
+  private state = { id: 1, p: [0, 0, 0] as [number, number, number], yaw: 0.45, pitch: 0, w: null as string | null, ac: 4, mv: 0, dn: 0, pts: 0, kills: 0, name: '', ch: '' }
   private held: number | null = null
   private restUntil = 0
   private frame = 0
@@ -670,7 +727,7 @@ function build(body: HTMLElement) {
   const draw = () => {
     const look = myLook()
     const group = (title: string, part: keyof Look, list: Choice[], swatches: boolean) => `<section class="char-group"><h3>${title}</h3><div class="char-options${swatches ? ' swatches' : ''}">${
-      list.map((choice, i) => `<button type="button" data-part="${part}" data-choice="${i}" aria-pressed="${look[part] === i}" title="${choice.label}"${
+      list.map((choice, i) => NOT_HERE.has(choice.id) && look[part] !== i ? '' : `<button type="button" data-part="${part}" data-choice="${i}" aria-pressed="${look[part] === i}" title="${choice.label}"${
         swatches ? ` style="--swatch:${choice.colour === undefined ? 'transparent' : hex(choice.colour)}"` : ''}>${swatches && choice.colour !== undefined ? `<span class="char-sr">${choice.label}</span>` : choice.label}</button>`).join('')}</div></section>`
     body.innerHTML = `<div class="character">
       <div class="char-doll"><div class="char-stage"></div><div class="char-flat" hidden>${doll(look)}</div><p>This is you, as the others see you. Drag to turn. In a team game your body and top are your team's colour.</p></div>

@@ -12,7 +12,9 @@ type Bed = 'menu' | 'boss' | 'dead'
 export type Sting = 'roundStart' | 'boxSpin' | 'song'
 
 const BEDS: Record<Bed, { file: string; level: number }> = {
-  menu: { file: 'music/mechanical-lullaby.mp3', level: 0.6 },
+  // ThaStreetsOfLondon: "Wartime" by Little Dav (unreleased; in the game with permission, see SOLO_HUB.md),
+  // levelled to -20 LUFS and played low so it sits under the menu, not over it.
+  menu: { file: 'music/wartime.mp3', level: 0.32 },
   boss: { file: 'music/boss.mp3', level: 0.5 },
   dead: { file: 'music/game-over.mp3', level: 0.6 },
 }

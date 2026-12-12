@@ -1,6 +1,6 @@
 import * as THREE from 'three'
 import { PartnerAvatar, type PlayerState } from '../coop'
-import { BODIES, FACES, FIRST_TONE, HATS, LEGS, LEG_STYLES, SHOES, TOPS, TOP_STYLES } from '../cosmetics/character'
+import { BACKS, BODIES, FACES, FIRST_TONE, HATS, LEGS, LEG_STYLES, NECKS, SHOES, TOPS, TOP_STYLES } from '../cosmetics/character'
 import type { NavGraph } from '../navgraph'
 import { poseArms, type ArmPose } from './goons'
 import { RAID_FROM, TRADE_SPOTS } from './trade-rules'
@@ -18,10 +18,11 @@ export function dice(seed: number) {
 export function lookOf(seed: number) {
   const roll = dice(seed * 2654435761 + 97), id = (list: readonly { id: string }[], name: string) => Math.max(0, list.findIndex(choice => choice.id === name))
   const one = <T,>(list: readonly T[]) => list[Math.floor(roll() * list.length) % list.length]
-  const top = one(['white', 'black', 'red', 'blue', 'green', 'navy', 'grey', 'charcoal', 'cream', 'burgundy', 'olive', 'sky', 'teal', 'brown']), cut = one(['tee', 'long', 'hoodie', 'hoodie', 'puffer', 'puffer', 'tracksuit', 'jacket'])
+  const top = one(['white', 'black', 'red', 'blue', 'green', 'navy', 'grey', 'charcoal', 'cream', 'burgundy', 'olive', 'sky', 'teal', 'brown']), cut = one(['tee', 'long', 'hoodie', 'hoodie', 'puffer', 'puffer', 'tracksuit', 'jacket', 'gilet', 'bomber', 'windbreaker', 'football'])
   const legs = one(['denim', 'black', 'grey', 'khaki', 'navy', 'black']), hat = roll() < 0.45 ? one(['cap', 'beanie', 'beanie', 'hood', 'bucket-hat', 'headphones']) : 'none'
-  return [FIRST_TONE + Math.floor(roll() * (BODIES.length - FIRST_TONE)), id(TOPS, top), id(LEGS, legs), id(HATS, hat), roll() < 0.08 ? id(FACES, 'beard') : 0, 0, id(SHOES, one(['white', 'black', 'white', 'red', 'brown'])), 0,
-    id(TOP_STYLES, cut), cut === 'tracksuit' || roll() < 0.3 ? id(LEG_STYLES, 'tracksuit') : 0, 0].join('.')
+  const legCut = cut === 'tracksuit' ? 'tracksuit' : one(['trousers', 'trousers', 'tracksuit', 'cargos', 'joggers'])
+  return [FIRST_TONE + Math.floor(roll() * (BODIES.length - FIRST_TONE)), id(TOPS, top), id(LEGS, legs), id(HATS, hat), roll() < 0.08 ? id(FACES, 'beard') : 0, roll() < 0.25 ? id(BACKS, 'crossbody') : 0,
+    id(SHOES, one(['white', 'black', 'white', 'red', 'brown'])), 0, id(TOP_STYLES, cut), id(LEG_STYLES, legCut), roll() < 0.2 ? id(NECKS, one(['chain', 'silver'])) : 0].join('.')
 }
 export const DOWN: ArmPose = { L: [[0.06, -1, -0.1], [0.12, -1, -0.06]], R: [[0.06, -1, 0.1], [0.12, -1, 0.06]] }
 export const PHONE: ArmPose = { L: [[0.06, -1, -0.1], [0.12, -1, -0.06]], R: [[0.35, -0.75, 0.1], [0.5, 0.75, -0.25]] }

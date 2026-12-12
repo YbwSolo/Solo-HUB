@@ -3,6 +3,7 @@ import { readFileSync } from 'node:fs'
 import * as THREE from 'three'
 import { NavGraph, type NavData } from '../src/game/zombies/navgraph'
 import { DEAD_END } from '../src/game/zombies/city'
+import { HOUSE, NEEDS, ROB, houseOf, hospital, robChance, snatch } from '../src/game/zombies/story/trade-rules'
 import { COOK, COOKED, HOME_SPOTS, LOCKUP, RAID_FROM, STRAINS, TRADE, TRADE_SPOTS, act, cookQuality, lostThem, newCook, nick, stepCook, customersAtOnce, loadTrade, nameLevel, newTrade, nextPotCost, raidCount, raidDue, raidReward, salePrice, saveOf, stepTrade, take, put } from '../src/game/zombies/story/trade-rules'
 
 // The Roads' rules (story/trade-rules.ts): pots, packing, pockets, customers, the crew's name, visits, and the save.
@@ -46,8 +47,41 @@ assert.equal(salePrice({ bags: 0, worth: 0 }, 2, 0), 0)
 
 // Buying.
 const rich = newTrade(); rich.cash = 5000
-for (let i = TRADE.pots.start; i < TRADE.pots.most; i++) { const cost = nextPotCost(rich.pots.length), cash = rich.cash; assert(act(rich, 0, { a: 'pot' }).ok); assert.equal(rich.cash, cash - cost) }
-assert(!act(rich, 0, { a: 'pot' }).ok && rich.pots.length === TRADE.pots.most, 'the lock-up holds so many pots and no more')
+for (let i = TRADE.pots.start; i < HOUSE[0].pots; i++) { const cost = nextPotCost(rich.pots.length), cash = rich.cash; assert(act(rich, 0, { a: 'pot' }).ok); assert.equal(rich.cash, cash - cost) }
+assert(!act(rich, 0, { a: 'pot' }).ok && rich.pots.length === HOUSE[0].pots, 'the lock-up holds so many pots and no more')
+// ---- The house: done up a step at a time, each step paid for, each with room for more.
+rich.cash = 1e5
+for (let tier = 1; tier < HOUSE.length; tier++) { const cash = rich.cash; assert(act(rich, 0, { a: 'house' }).ok && rich.house === tier && rich.cash === cash - HOUSE[tier].cost, `the house goes up to ${HOUSE[tier].name}`) }
+assert(!act(rich, 0, { a: 'house' }).ok, 'and no further than the top')
+assert(HOUSE.every((h, i) => i === 0 || (h.cost > HOUSE[i - 1].cost && h.pots > HOUSE[i - 1].pots && h.hospital < HOUSE[i - 1].hospital)), 'each step costs more, holds more and softens a fall')
+while (act(rich, 0, { a: 'pot' }).ok) { /* fill it */ }
+assert.equal(rich.pots.length, TRADE.pots.most, 'the top of the house holds the most pots')
+assert.equal(houseOf(rich).pots, TRADE.pots.most)
+rich.cash = 5000
+{
+  const poor = newTrade(); poor.cash = HOUSE[1].cost - 1
+  assert(!act(poor, 0, { a: 'house' }).ok && poor.house === 0, 'doing the place up is paid for')
+}
+// ---- Robbers: more likely for a big order, out on the road, and once the name is known; never past a quarter.
+assert(robChance(1, 0, 0) === ROB.base, 'a small sale at home is the smallest risk')
+assert(robChance(4, 0, 0) > robChance(1, 0, 0) && robChance(1, HOME_SPOTS, 0) > robChance(1, 0, 0) && robChance(1, 0, 300) > robChance(1, 0, 0), 'bigger, further and better known are riskier')
+assert(robChance(20, HOME_SPOTS, 1e6) === ROB.most, 'but never past the most')
+{
+  const state = newTrade(); state.carry[0] = { bags: 5, worth: 5 * 40 }
+  const took = snatch(state, 0)
+  assert(took.bags === ROB.snatch && state.carry[0].bags === 5 - ROB.snatch, 'a robber takes a few bags off you')
+}
+// ---- Dropped: you wake at your place with empty pockets and a bill, smaller for a better house.
+{
+  const a = newTrade(); a.cash = 1000; a.carry[0] = { bags: 4, worth: 160 }
+  const lost = hospital(a, 0)
+  assert(lost.bags === 4 && a.carry[0].bags === 0 && a.cash === 1000 - Math.round(1000 * HOUSE[0].hospital), 'dropped: pockets emptied and a bill')
+  const b = newTrade(); b.cash = 1000; b.house = 3
+  hospital(b, 0)
+  assert(b.cash > a.cash, 'a better house softens it')
+  const c = newTrade(); c.cash = 1e6; hospital(c, 0)
+  assert(c.cash >= 1e6 - 250, 'the bill has a ceiling')
+}
 assert(nextPotCost(TRADE.pots.start + 1) > nextPotCost(TRADE.pots.start), 'each pot dearer than the last')
 assert(act(rich, 0, { a: 'unlock' }).ok && rich.unlocked === 1 && rich.planting === 1, 'a better strain is bought once, and planted from then')
 assert(act(rich, 0, { a: 'strain' }).ok && rich.planting === 0 && act(rich, 0, { a: 'strain' }).ok && rich.planting === 1, 'and the crew chooses which to plant')
@@ -111,6 +145,8 @@ assert(walkable(LOCKUP.stove[0], LOCKUP.stove[1] - 1.2, 2.2), 'and so can the st
   assert(!act(state, 0, { a: 'cook', q: 1 }).ok, 'no cooking without a stove')
   assert(!act(state, 0, { a: 'stove' }).ok, 'and a stove costs more than the crew starts with')
   state.cash = 400
+  assert(!act(state, 0, { a: 'stove' }).ok, 'and needs the place done up first')
+  state.house = NEEDS.stove
   assert(act(state, 0, { a: 'stove' }).ok && state.stove && state.cash === 400 - TRADE.stove.cost && !act(state, 0, { a: 'stove' }).ok, 'a stove is bought once')
   const before = state.cash, batch = act(state, 0, { a: 'cook', q: 1 })
   assert(batch.ok && state.cash === before - TRADE.stove.batch && state.loose.bags === TRADE.stove.bags && state.loose.worth === TRADE.stove.bags * TRADE.stove.worth[1] && batch.say.includes(COOKED), 'a perfect batch: six bags at the top price, loose on the bench to be packed')
@@ -167,6 +203,8 @@ assert(walkable(LOCKUP.stove[0], LOCKUP.stove[1] - 1.2, 2.2), 'and so can the st
   const state = newTrade(); state.next = 1e9
   assert(!act(state, 0, { a: 'runner' }).ok, 'a runner wants paying up front')
   state.cash = TRADE.runner.cost
+  assert(!act(state, 0, { a: 'runner' }).ok, 'and a proper set-up to work from')
+  state.house = NEEDS.runner
   assert(act(state, 0, { a: 'runner' }).ok && state.runner && state.cash === 0 && !act(state, 0, { a: 'runner' }).ok, 'taken on once')
   let events = stepTrade(state, TRADE.runner.every + 0.1, TRADE_SPOTS.length, () => 0.99)
   assert(events.runner === 0 && state.cash === 0, 'with an empty stash he sells nothing')

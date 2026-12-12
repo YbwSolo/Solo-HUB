@@ -54,11 +54,24 @@ try {
   // Into the story.
   await ink.click("#walk-start");
   await ink.waitForFunction(() => window.__deadInk.player.playing, null, { timeout: 15000 });
-  check(await until(() => window.__deadInk.mission.story.phase === "intro" && document.body.dataset.deadInkStory === "watching"), "Play opens on the chapter's cutscene");
+  // One game: Play puts you on the roads, with the story waiting for you to earn it.
+  check(await until(() => { const m = window.__deadInk.mission; return m.story.phase === "roam" && m.trade.active && !!document.querySelector(".story-opening:not([hidden])"); }), "Play opens on the roads, with the opening words over the top the first time");
+  const goal = await ink.evaluate(() => document.querySelector(".story-opening").textContent);
+  check(/get back/i.test(goal), `the opening says what the game is for (${goal.slice(0, 120)})`);
+  await ink.keyboard.press("Space");
+  check(await until(() => !document.querySelector(".story-opening:not([hidden])")), "a key puts them away");
+  const locked = await ink.evaluate(() => { const m = window.__deadInk.mission; m.invincible = true; m.player.body.teleport(new m.player.body.position.constructor(213 - 37, 0.1, 11)); m.player.world.refresh(); return document.querySelector(".getback")?.textContent ?? ""; });
+  await wait(2500);
+  check(await ink.evaluate(() => window.__deadInk.mission.story.phase === "roam") && /name on the estate/i.test(locked), `chapter one waits until the crew has a name: walking to its start does nothing yet (${locked.slice(0, 160)})`);
+  // Three sales give the crew a name, and chapter one opens.
+  await ink.evaluate(() => { const m = window.__deadInk.mission; m.player.body.teleport(new m.player.body.position.constructor(213 - 24, 0.1, 11 + 12)); m.player.world.refresh(); m.trade.state.sales = 3; });
+  await wait(1500);
+  await ink.evaluate(() => { const m = window.__deadInk.mission; m.player.body.teleport(new m.player.body.position.constructor(213 - 37, 0.1, 11)); m.player.world.refresh(); });
+  check(await until(() => window.__deadInk.mission.story.phase === "intro" && document.body.dataset.deadInkStory === "watching"), "with a name, walking to the chapter's start opens its cutscene");
   const intro = await ink.evaluate(() => { const m = window.__deadInk.mission, before = m.state.health; m.damage(40, "zombie", m.player.body.position.clone()); return { locked: m.player.movementLocked, hurt: before - m.state.health, blade: m.weapons.bladeOut, gun: m.weapons.current?.name ?? null, card: document.querySelector(".story-card").textContent, zombies: m.director.aliveCount, round: m.state.round }; });
   check(intro.locked && intro.hurt === 0 && intro.blade && intro.gun === null && /Chapter 1/.test(intro.card) && /Dead End/.test(intro.card) && /Test b Crew/.test(intro.card) && intro.zombies === 0 && intro.round === 0,
     `while it runs nobody moves or is hurt; the blade is out and there is no gun, no round and no zombie (${JSON.stringify(intro)})`);
-  check(await until(() => /lock-up/i.test(document.querySelector(".story-caption").textContent)), "the cutscene tells the story in captions");
+  check(await until(() => /Kettle/.test(document.querySelector(".story-caption").textContent)), "the cutscene tells the story in captions");
   await ink.keyboard.press("Enter");
   check(await until(() => window.__deadInk.mission.story.phase === "go" && !window.__deadInk.mission.player.movementLocked), "Enter skips it, and you can move");
   const go = await ink.evaluate(() => { const m = window.__deadInk.mission, p = m.player.body.position; m.updateGuide(0); return { x: Math.round(p.x), z: Math.round(p.z), guide: [...document.querySelectorAll(".guide-list li")].map((li) => li.textContent), mark: [...document.querySelectorAll(".guide-marker")].filter((n) => !n.hidden).length, gate: m.zones.gates.find((g) => g.spec.id === "city")?.state }; });
@@ -144,8 +157,16 @@ try {
   check(saved.save.stage === 1 && saved.stage === 1 && saved.phase === "go" && /garage/.test(saved.guide), `which is saved, and the guide points at the garage (${JSON.stringify(saved)})`);
   // A new game picks up there, without the intro.
   await ink.evaluate(() => { window.__deadInk.mission.restart(true); });
-  const resumed = await ink.evaluate(() => { const m = window.__deadInk.mission; m.invincible = true; return { stage: m.story.stage, phase: m.story.phase, kills: m.story.run.kills, blade: m.weapons.bladeOut }; });
-  check(resumed.stage === 1 && resumed.phase === "go" && resumed.kills === 0 && resumed.blade, `a new game picks up at the garage (${JSON.stringify(resumed)})`);
+  check(await until(() => window.__deadInk.mission.story.phase === "roam"), "a new game is back on the roads");
+  await ink.evaluate(() => { const m = window.__deadInk.mission; m.invincible = true; m.trade.state.sales = Math.max(3, m.trade.state.sales); });
+  await wait(2500);
+  check(await ink.evaluate(() => window.__deadInk.mission.story.phase === "roam"), "waking up at the lock-up, where the garage fight was, does not throw you straight back in");
+  await ink.evaluate(() => { const m = window.__deadInk.mission; m.player.body.teleport(new m.player.body.position.constructor(213 - 37, 0.1, 11)); m.player.world.refresh(); });
+  await wait(1000);
+  await ink.evaluate(() => { const m = window.__deadInk.mission; m.player.body.teleport(new m.player.body.position.constructor(213 - 22, 0.1, 11 + 13)); m.player.world.refresh(); });
+  check(await until(() => window.__deadInk.mission.story.phase !== "roam"), "going back to the garage picks the chapter up where it was left, without the cutscene");
+  const resumed = await ink.evaluate(() => { const m = window.__deadInk.mission; return { stage: m.story.stage, phase: m.story.phase, kills: m.story.run.kills, blade: m.weapons.bladeOut }; });
+  check(resumed.stage === 1 && /go|fight/.test(resumed.phase) && resumed.kills === 0 && resumed.blade, `at the garage (${JSON.stringify(resumed)})`);
   check(await clear(1, [-22, 13]), "the garage is held, both waves, bats and all");
   check(await clear(2, [19, 15]), "the market is cleared");
   await ink.evaluate(() => { const m = window.__deadInk.mission; m.player.body.teleport(new m.player.body.position.constructor(213 + 22, 0, 11 - 12)); m.player.world.refresh(); });
@@ -158,7 +179,9 @@ try {
   check(await until(() => window.__deadInk.mission.story.phase === "done" && /Dead End estate belongs to Test b Crew/.test(document.querySelector(".story-result").textContent)), "then the result: a mark, and the estate is the crew's");
   const mark = await ink.evaluate(() => { const m = window.__deadInk.mission; const out = { mark: document.querySelector(".story-result .mark").textContent, save: JSON.parse(localStorage.getItem("dead-ink-story")) }; m.story.doneFor = 6.9; return out; });
   check(/^[SABCD]$/.test(mark.mark) && mark.save.stage === 0 && mark.save.best["dead-end"] === mark.mark && mark.save.chapter === "canal-side", `the mark is kept, and the next game is chapter two, from its start (${JSON.stringify(mark)})`);
-  check(await until(() => window.__deadInk.mission.state.phase !== "active" && /Dead End is yours/.test(document.querySelector("#gameover-page-title")?.textContent ?? "")), "and the game ends, won, on the scores");
+  check(await until(() => window.__deadInk.mission.story.phase === "roam" && window.__deadInk.mission.state.phase === "active"), "and the game goes on: back on the roads");
+  const next = await ink.evaluate(() => { const m = window.__deadInk.mission; m.updateGuide(0); return { panel: document.querySelector(".getback")?.textContent ?? "", guide: [...document.querySelectorAll(".guide-list li")].map((li) => li.textContent).join() }; });
+  check(/1 of 3/.test(next.panel) && /Canal Side/.test(next.panel), `with chapter two next, and what it needs (${JSON.stringify(next)})`);
 
   check(errors.length === 0, `no errors on the page (${errors.slice(0, 3).join(" | ") || "none"})`);
 } catch (error) {

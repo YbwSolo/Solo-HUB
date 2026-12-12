@@ -46,7 +46,7 @@ const copTo = (ink, id) => ink.evaluate((id) => { const m = window.__deadInk.mis
 try {
   const host = await player("Shay");
   const errors = []; host.on("pageerror", (e) => errors.push(String(e.message || e)));
-  await host.evaluate(() => { localStorage.setItem("streets-play", "roads"); location.href = location.href.replace(/\?.*$/, "") + "?mode=zombies&probe=1"; });
+  await host.evaluate(() => { localStorage.setItem("dead-ink-story", JSON.stringify({ prologue: true })); location.href = location.href.replace(/\?.*$/, "") + "?mode=zombies&probe=1"; });
   await host.waitForFunction(() => !!window.__deadInk && !!document.querySelector(".coop-panel"), null, { timeout: 60000 });
   await host.waitForTimeout(2500);
   await until(host, () => !!window.__deadInk.mission.ready);
@@ -54,13 +54,18 @@ try {
   await until(host, () => window.__deadInk.player.playing && window.__deadInk.mission.trade.active);
   await host.evaluate(() => { const m = window.__deadInk.mission; m.invincible = true; m.trade.state.next = 1e9; });
 
-  // The board sells a stove and a runner.
+  // The board sells a stove and a runner, once the place is fit for them.
   let now = await trade(host);
-  check(!now.stove && !now.runner && now.labels.some((l) => /^A stove, for Blue Sherbet · £300$/.test(l)) && now.labels.some((l) => /^Take on a runner · £250$/.test(l)) && !now.labels.some((l) => /Cook a batch/.test(l)) && await press(host, "^A stove") === false,
-    `the board offers a stove and a runner, and neither is had for £40 (${JSON.stringify(now.labels.slice(-3))})`);
+  check(!now.stove && !now.runner && now.labels.some((l) => /^A stove · needs the place done up$/.test(l)) && now.labels.some((l) => /^A runner · needs a proper set-up$/.test(l)) && !now.labels.some((l) => /Cook a batch/.test(l)) && await press(host, "^A stove") === false,
+    `in the bare lock-up the board says what the stove and the runner need (${JSON.stringify(now.labels.slice(-3))})`);
+  await host.evaluate(() => { const s = window.__deadInk.mission.trade.state; s.house = 2; });
+  await host.waitForTimeout(800);
+  now = await trade(host);
+  check(now.labels.some((l) => /^A stove, for Blue Sherbet · £300$/.test(l)) && now.labels.some((l) => /^Take on a runner · £250$/.test(l)) && await press(host, "^A stove") === false,
+    `with a proper set-up the board offers them, and neither is had for £40 (${JSON.stringify(now.labels.slice(-3))})`);
   await host.evaluate(() => { window.__deadInk.mission.trade.state.cash = 700; });
   check(await press(host, "^A stove") && await press(host, "^Take on a runner") && (now = await trade(host)).stove && now.runner && now.cash === 150 && now.labels.some((l) => /^Cook a batch of Blue Sherbet · £60$/.test(l)), `bought: the stove is in the lock-up and the runner is on (${now.cash} left)`);
-  check(await until(host, () => { const t = window.__deadInk.mission.trade; return t.stove.visible && t.cards.length === 5; }, null, 30000), "and there to be seen");
+  check(await until(host, () => { const t = window.__deadInk.mission.trade; return t.stove.visible && t.cards.length === 6; }, null, 30000), "and there to be seen");
 
   // The stove: a needle to hold; walk away and nothing is made or paid for.
   await host.evaluate(() => { const m = window.__deadInk.mission; m.player.body.teleport(new m.player.body.position.constructor(213 - 25.7, 0, 11 + 19.6)); m.player.world.refresh(); });

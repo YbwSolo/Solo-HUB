@@ -1,7 +1,8 @@
 import * as THREE from 'three'
-import { CHAPTERS, GOONS, HEAT, coldHeat, coolHeat, crowd, goonHealth, grade, heatUp, newRun, scoreKill, stageCount, stepRun, waveKinds,
+import { CHAPTERS, PROLOGUE, chapterOpen, GOONS, HEAT, coldHeat, coolHeat, crowd, goonHealth, grade, heatUp, newRun, scoreKill, stageCount, stepRun, waveKinds,
   type Chapter, type GoonKind, type Grade, type Heat, type HeatEvent, type Line, type Run, type Spot, type Stage } from './rules'
 import { crewName, onCrewChange } from './crew'
+import { HOUSE } from './trade-rules'
 import { LOCKUP } from './trade-rules'
 
 /**
@@ -38,53 +39,42 @@ export type StoryHost = {
   setDown(at: THREE.Vector3, look: THREE.Vector3): void
   /** Tell the guests now, not at the next tick. */
   sync(): void
-  /** The chapter is done and its result has been shown: end the game as won. */
-  finished(mark: Grade, run: Run): void
+  /** How far along the crew is, for what a chapter needs: the name's level and the house's tier. */
+  progress(): { name: number; house: number; /** Something else is going on (a visit, the police, a robber): a chapter waits. */ busy?: boolean }
+  /** A chapter's fight is over before it was won (everyone woke up at home): whoever is still out goes. */
+  clear(): void
   /** A stock sound for a moment of the story. */
   sound(kind: 'stage' | 'boil' | 'parry' | 'finish'): void
 }
 
 const SAVE_KEY = 'dead-ink-story'
-type Save = { chapter: string; stage: number; best: Record<string, Grade> }
+type Save = { chapter: string; stage: number; best: Record<string, Grade>; prologue?: boolean }
 function loadSave(): Save {
   try {
     const raw = JSON.parse(localStorage.getItem(SAVE_KEY) ?? '{}') as Partial<Save>
-    return { chapter: typeof raw.chapter === 'string' ? raw.chapter : CHAPTERS[0].id, stage: Number.isInteger(raw.stage) ? Math.max(0, raw.stage!) : 0, best: raw.best && typeof raw.best === 'object' ? raw.best : {} }
+    return { chapter: typeof raw.chapter === 'string' ? raw.chapter : CHAPTERS[0].id, stage: Number.isInteger(raw.stage) ? Math.max(0, raw.stage!) : 0, best: raw.best && typeof raw.best === 'object' ? raw.best : {}, prologue: raw.prologue === true }
   } catch { return { chapter: CHAPTERS[0].id, stage: 0, best: {} } }
 }
 function writeSave(save: Save) { try { localStorage.setItem(SAVE_KEY, JSON.stringify(save)) } catch { /* for this game only */ } }
 /** Where the next game of Get Back picks up, for the menu to say. */
 export function storyProgress() {
-  const save = loadSave(), chapter = CHAPTERS.find(c => c.id === save.chapter) ?? CHAPTERS[0]
-  return { chapter, stage: Math.min(save.stage, chapter.stages.length - 1), best: save.best[chapter.id] ?? null }
-}
-/** The chapters as the menu lists them: one is open once the one before it has been finished. */
-export function storyChapters() {
   const save = loadSave()
-  return CHAPTERS.map((chapter, i) => ({ chapter, best: save.best[chapter.id] ?? null, open: i === 0 || !!save.best[CHAPTERS[i - 1].id], current: chapter.id === (CHAPTERS.find(c => c.id === save.chapter) ?? CHAPTERS[0]).id }))
+  // The next chapter is the first not yet finished; with all of them finished, the get back is done.
+  const next = CHAPTERS.find(c => !save.best[c.id]), chapter = next ?? CHAPTERS[CHAPTERS.length - 1]
+  const stage = save.chapter === chapter.id ? Math.min(save.stage, chapter.stages.length - 1) : 0
+  return { chapter, stage, best: save.best[chapter.id] ?? null, done: !next, finished: CHAPTERS.filter(c => !!save.best[c.id]).length, prologue: !!save.prologue }
 }
-/** The host picks which chapter Play starts (only one that is open), from its beginning. */
-export function setStoryChapter(id: string) {
-  const entry = storyChapters().find(e => e.chapter.id === id)
-  if (!entry || !entry.open || entry.current) return false
-  writeSave({ ...loadSave(), chapter: id, stage: 0 })
-  // As when the way of playing changes: the game behind the menu is set up again.
-  playListeners.forEach(listener => listener())
-  return true
-}
+/** The opening words have been seen (on this computer). */
+export function sawPrologue() { writeSave({ ...loadSave(), prologue: true }) }
 export function resetStoryProgress() { const save = loadSave(); writeSave({ ...save, stage: 0 }) }
 
-/** Which way of playing Play starts: the campaign's chapters, or The Roads. The host's choice, kept between games. */
-export type PlayKind = 'story' | 'roads'
-const PLAY_KEY = 'streets-play'
+/**
+ * Somebody (the menu) wants to know when the story's progress changes. Kept from when there were two ways to play:
+ * there is one now, the Get Back, and it is always the world with the lock-up in it.
+ */
 const playListeners = new Set<() => void>()
-export function playKind(): PlayKind { try { return localStorage.getItem(PLAY_KEY) === 'roads' ? 'roads' : 'story' } catch { return 'story' } }
-export function setPlayKind(kind: PlayKind) {
-  if (kind === playKind()) return
-  try { localStorage.setItem(PLAY_KEY, kind) } catch { /* for this game only */ }
-  playListeners.forEach(listener => listener())
-}
 export function onPlayChange(listener: () => void) { playListeners.add(listener); return () => { playListeners.delete(listener) } }
+const progressChanged = () => playListeners.forEach(listener => listener())
 
 const lineSeconds = (line: Line) => Math.max(2.8, 1.3 + line.text.length * 0.055)
 
@@ -102,6 +92,10 @@ export class Story {
   get watching() { return this.active && (this.phase === 'intro' || this.phase === 'outro') }
   get fighting() { return this.active && this.phase === 'fight' }
   get roaming() { return this.active && this.phase === 'roam' }
+  /** A chapter is being played: from its cutscene to its result. */
+  get onJob() { return this.active && this.phase !== 'roam' }
+  /** Every chapter is finished. */
+  allDone = false
 
   readonly root = document.createElement('div')
   private bars = document.createElement('div')
@@ -117,6 +111,12 @@ export class Story {
   private says = document.createElement('ul')
   private flashText = document.createElement('div')
   private result = document.createElement('div')
+  /** What the crew is working towards: the next chapter and what it needs, always on screen on the roads. */
+  readonly panel = document.createElement('div')
+  private opening = document.createElement('div')
+  private openingLeft = 0
+  /** The opening words count as seen once a frame of play has shown them, not when a game is set up behind the menu. */
+  private openingSeen = true
   private armLabel = document.createElement('div')
 
   private queue: GoonKind[] = []
@@ -125,6 +125,8 @@ export class Story {
   private feed = 0
   private clock = 0
   private doneFor = 0
+  /** Roaming: everyone has been outside the next chapter's start since roaming began. */
+  private away = false
   private mark: Grade = 'D'
   private flashFor = 0
   private said: { node: HTMLLIElement; left: number }[] = []
@@ -146,7 +148,10 @@ export class Story {
     this.flashText.className = 'story-flash'
     this.result.className = 'story-result'
     this.armLabel.className = 'story-arm'
-    this.root.append(this.bars, this.card, this.caption, this.skip, this.meter, this.prompt, this.says, this.flashText, this.armLabel, this.result)
+    this.panel.className = 'getback'
+    this.opening.className = 'story-opening'
+    this.opening.hidden = true
+    this.root.append(this.bars, this.card, this.caption, this.skip, this.meter, this.prompt, this.says, this.flashText, this.armLabel, this.result, this.panel, this.opening)
     parent.append(this.root)
     // The crew's name can be changed on the Crew page at any time before the fighting starts: the game the host
     // is about to play is that crew's.
@@ -167,13 +172,20 @@ export class Story {
     this.root.hidden = false
     this.run = newRun(); this.heat = coldHeat()
     this.crew = crewName()
-    this.queue = []; this.wave = 0; this.left = 0; this.clock = 0; this.doneFor = 0
-    if (!this.host.runs()) { this.stage = 0; this.setPhase('go'); return }
-    const { chapter, stage } = storyProgress()
-    this.chapter = chapter
-    this.stage = playKind() === 'roads' ? 0 : stage
-    this.setPhase(playKind() === 'roads' ? 'roam' : stage === 0 ? 'intro' : 'go')
-    this.host.sync()
+    this.queue = []; this.wave = 0; this.left = 0; this.clock = 0; this.doneFor = 0; this.away = false
+    const progress = storyProgress()
+    this.chapter = progress.chapter; this.allDone = progress.done
+    this.stage = progress.stage
+    // Everyone starts on the roads, at the lock-up; the chapters are there to be walked to.
+    this.setPhase('roam')
+    // The first time on this computer: what it is all for.
+    if (!progress.prologue) {
+      this.opening.replaceChildren(Object.assign(document.createElement('small'), { textContent: 'ThaStreetsOfLondon' }),
+        ...PROLOGUE.map((line, i) => Object.assign(document.createElement(i === PROLOGUE.length - 1 ? 'strong' : 'p'), { textContent: line })),
+        Object.assign(document.createElement('em'), { textContent: 'Any key' }))
+      this.opening.hidden = false; this.openingLeft = 16; this.openingSeen = false
+    }
+    if (this.host.runs()) this.host.sync()
   }
 
   end() {
@@ -183,7 +195,33 @@ export class Story {
     for (const line of this.said) line.node.remove()
     this.said = []
     this.result.replaceChildren()
+    this.opening.hidden = true
     this.setPrompt(null)
+  }
+
+  /** Put the opening words away (any key, or their time is up). */
+  closeOpening() { if (this.opening.hidden) return false; this.opening.hidden = true; return true }
+
+  /**
+   * Everyone who was in the fight woke up at home: the chapter is still there to go back to, from the stage it
+   * had reached. Whoever was still out goes.
+   */
+  fail() {
+    if (!this.active || !this.host.runs() || this.phase === 'roam' || this.phase === 'done') return
+    this.queue = []; this.left = 0
+    this.host.clear()
+    this.host.announce('They got you. The job is still there when you are ready.', 4)
+    this.setPhase('roam')
+    this.host.sync()
+  }
+
+  /** Where the next chapter starts, while it is open and on the roads. */
+  private startPoint() {
+    if (!this.active || this.allDone || this.phase !== 'roam') return null
+    const { name, house } = this.host.progress()
+    if (!chapterOpen(this.chapter, name, house)) return null
+    const [x, z] = this.stage > 0 ? this.chapter.stages[this.stage].at : this.chapter.start
+    return { at: this.place([x, z]), radius: this.stage > 0 ? Math.min(6, this.chapter.stages[this.stage].radius) : 4.5 }
   }
 
   /** Where this player starts (or is put back for the outro): by the way in, each a step from the next. */
@@ -208,7 +246,7 @@ export class Story {
     if (!changed) return
     if (phase === 'intro') this.drawCard()
     if (phase === 'go') this.host.announce(this.current.go, 3)
-    if (phase === 'roam') this.host.announce('The Roads', 3)
+    if (phase === 'roam') { this.away = false; this.result.replaceChildren(); progressChanged(); this.drawPanel(0) }
     if (phase === 'fight') { this.host.announce(this.current.fight, 2.4); this.host.sound('stage') }
     if (phase === 'done') this.showResult()
     this.skip.textContent = phase === 'intro' || phase === 'outro' ? (this.host.runs() ? 'Enter skips' : 'The host can skip') : ''
@@ -231,9 +269,10 @@ export class Story {
     const save = loadSave(), order = ['S', 'A', 'B', 'C', 'D']
     const old = save.best[this.chapter.id]
     if (!old || order.indexOf(this.mark) < order.indexOf(old)) save.best[this.chapter.id] = this.mark
-    // On to the next chapter, when there is one; the last can be played again for a better mark.
+    // On to the next chapter, when there is one.
     writeSave({ ...save, chapter: (CHAPTERS[CHAPTERS.indexOf(this.chapter) + 1] ?? this.chapter).id, stage: 0 })
     this.setPhase('done')
+    progressChanged()
   }
 
   private showResult() {
@@ -245,6 +284,9 @@ export class Story {
     this.result.replaceChildren(Object.assign(document.createElement('small'), { textContent: `Chapter ${this.chapter.number} · ${this.chapter.title}` }),
       Object.assign(document.createElement('strong'), { textContent: this.mark, className: `mark mark-${this.mark}` }),
       Object.assign(document.createElement('em'), { textContent: `${this.chapter.place} belongs to ${this.crew}` }), list)
+    // The last one: the end of the story (the roads go on).
+    if (this.chapter === CHAPTERS[CHAPTERS.length - 1]) this.result.append(Object.assign(document.createElement('h2'), { textContent: 'THE GET BACK' }),
+      Object.assign(document.createElement('p'), { textContent: 'The story is done. The roads are still yours: keep building.' }))
   }
 
   /** On the host: what the guests need to stand in the same place in the story. */
@@ -306,7 +348,11 @@ export class Story {
 
   /** What the guide shows: where to go, or what is left here. */
   guide(feetY: number): { text: string; label: string; point: THREE.Vector3 | null } | null {
-    if (!this.active || this.watching || this.phase === 'done' || this.phase === 'roam') return null
+    if (!this.active || this.watching || this.phase === 'done') return null
+    if (this.phase === 'roam') {
+      const start = this.startPoint()
+      return start ? { text: `Chapter ${this.chapter.number} · ${this.chapter.title}: ${this.stage > 0 ? this.current.go : 'go when you are ready'}`, label: this.chapter.title, point: start.at.setY(feetY + 1.6) } : null
+    }
     const stage = this.current
     if (this.phase === 'go') return { text: `${this.chapter.title}: ${stage.go}`, label: stage.go, point: this.place(stage.at, feetY + 1.6) }
     return { text: `${this.chapter.title}: ${stage.fight} · ${this.left} left`, label: stage.fight, point: null }
@@ -323,10 +369,31 @@ export class Story {
     if (this.watching) { this.scene(); return }
     if (this.phase === 'done') {
       this.doneFor += dt
-      if (this.doneFor > 7 && this.active) { this.active = false; this.host.finished(this.mark, this.run) }
+      // The result, then back to the roads with the next chapter to work towards.
+      if (this.doneFor > (this.allDoneAfter() ? 12 : 7) && this.host.runs()) {
+        const progress = storyProgress()
+        this.chapter = progress.chapter; this.stage = 0; this.allDone = progress.done; this.run = newRun()
+        this.result.replaceChildren()
+        this.setPhase('roam')
+        this.host.sync()
+      }
       return
     }
-    if (!this.host.runs() || this.phase === 'roam') return
+    if (!this.host.runs()) return
+    if (this.phase === 'roam') {
+      // Walk to where the next chapter starts and it starts.
+      // Only once the crew has been away from it: waking up at your place (chapter one's garage is the lock-up)
+      // does not throw you straight back in.
+      const start = this.startPoint()
+      const there = !!start && this.host.players().some(player => Math.hypot(player.feet.x - start.at.x, player.feet.z - start.at.z) < start.radius)
+      if (start && !there) this.away = true
+      if (start && there && this.away && !this.host.progress().busy) {
+        this.run = newRun(); this.heat = coldHeat()
+        this.setPhase(this.stage === 0 ? 'intro' : 'go')
+        this.host.sync()
+      }
+      return
+    }
     const stage = this.current
     if (this.phase === 'go') {
       const here = this.place(stage.at)
@@ -415,7 +482,31 @@ export class Story {
     return true
   }
 
+  private allDoneAfter() { return this.chapter === CHAPTERS[CHAPTERS.length - 1] }
+
+  /** The Get Back panel: what the crew is working towards. */
+  private drawPanel(dt: number) {
+    if (!this.opening.hidden && !this.openingSeen && dt > 0) { this.openingSeen = true; sawPrologue() }
+    if (!this.opening.hidden && (this.openingLeft -= dt) <= 0) this.opening.hidden = true
+    this.panel.hidden = this.phase !== 'roam'
+    if (this.panel.hidden) return
+    const { name, house } = this.host.progress(), chapter = this.chapter
+    const key = `${chapter.id}|${this.stage}|${name}|${house}|${this.allDone}`
+    if (this.panel.dataset.key === key) return
+    this.panel.dataset.key = key
+    const line = (ok: boolean, text: string) => Object.assign(document.createElement('li'), { textContent: text, className: ok ? 'ok' : '' })
+    if (this.allDone) { this.panel.replaceChildren(Object.assign(document.createElement('small'), { textContent: 'The Get Back' }), Object.assign(document.createElement('strong'), { textContent: 'Done. The roads are yours.' })); return }
+    const open = chapterOpen(chapter, name, house), list = document.createElement('ul')
+    list.append(line(name >= chapter.needs.name, `A name on the estate: level ${chapter.needs.name}`), line(house >= chapter.needs.house, `The house: ${HOUSE[chapter.needs.house].name}`))
+    this.panel.dataset.open = String(open)
+    this.panel.replaceChildren(Object.assign(document.createElement('small'), { textContent: `The Get Back · ${CHAPTERS.indexOf(chapter)} of ${CHAPTERS.length} done` }),
+      Object.assign(document.createElement('strong'), { textContent: `Chapter ${chapter.number}: ${chapter.title}` }),
+      Object.assign(document.createElement('span'), { textContent: open ? (this.stage > 0 ? `Pick it up: ${chapter.stages[this.stage].go}` : `Open. ${chapter.boss} is waiting. Go when you are ready.`) : 'Before you can go after them:' }),
+      ...(open ? [] : [list]))
+  }
+
   private drawHud(dt: number) {
+    this.drawPanel(dt)
     const heat = this.heat, share = Math.round(100 * heat.value / HEAT.full)
     this.fill.style.width = `${share}%`
     this.meter.dataset.boil = String(heat.boil > 0)

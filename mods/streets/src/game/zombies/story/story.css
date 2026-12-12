@@ -44,7 +44,7 @@ body[data-dead-ink-story] .hud-hotbar { visibility: hidden; }
 .story:not([data-phase='intro']) .story-card { display: none; }
 /* ThaStreetsOfLondon: there is one game here, so nothing to pick. */
 .game-pick, .game-pick-screen { display: none !important; }
-.story-arm { position: absolute; right: 26px; bottom: 96px; display: grid; justify-items: end; gap: 1px; padding: 6px 12px; background: rgba(255, 253, 245, 0.9); border-radius: 4px; box-shadow: 1px 1px 0 rgba(17, 17, 17, 0.5); }
+.story-arm { position: absolute; right: 26px; bottom: 96px; display: grid; justify-items: end; gap: 1px; padding: 6px 12px; background: rgba(12, 12, 14, 0.84); color: #f4f1ea; border-right: 3px solid #c8141e; border-radius: 0; }
 .story-arm[hidden] { display: none; }
 .story-arm strong { font-size: 15px; font-weight: 800; letter-spacing: 0.06em; text-transform: uppercase; }
 .story-arm small { font-size: 10px; font-weight: 600; letter-spacing: 0.14em; text-transform: uppercase; opacity: 0.6; }
@@ -73,3 +73,32 @@ body[data-dead-ink-story='watching'] .bike-hud { visibility: hidden; }
 .cook-band { position: absolute; top: 0; bottom: 0; background: rgba(61, 255, 138, 0.35); border-left: 2px solid #3dff8a; border-right: 2px solid #3dff8a; }
 .cook-needle { position: absolute; top: -4px; bottom: -4px; width: 4px; margin-left: -2px; background: #f4f1ea; }
 .cook-needle[data-good='1'] { background: #3dff8a; }
+/* The Get Back: what the crew is working towards, always up on the roads. */
+.getback { position: fixed; left: 26px; bottom: 120px; z-index: 6; max-width: 330px; display: grid; gap: 4px; padding: 10px 14px 11px; background: rgba(12, 12, 14, 0.84); color: #f4f1ea; border-left: 3px solid #c8141e; font-family: Poppins, system-ui, sans-serif; pointer-events: none; }
+.getback[hidden] { display: none; }
+.getback small { font-size: 10px; letter-spacing: 0.14em; text-transform: uppercase; opacity: 0.65; }
+.getback strong { font-size: 17px; font-weight: 800; line-height: 1.15; }
+.getback span { font-size: 12px; opacity: 0.85; }
+.getback[data-open='true'] { border-left-color: #3dff8a; }
+.getback ul { margin: 2px 0 0; padding: 0; list-style: none; display: grid; gap: 2px; font-size: 12px; }
+.getback li::before { content: '○ '; color: #c8141e; font-weight: 800; }
+.getback li.ok { opacity: 0.6; } .getback li.ok::before { content: '✓ '; color: #3dff8a; }
+body[data-dead-ink-story='watching'] .getback { visibility: hidden; }
+/* The first time: what it is all for. */
+.story-opening { position: fixed; inset: 0; z-index: 20; display: grid; place-content: center; gap: 14px; padding: 40px; background: rgba(6, 6, 8, 0.93); color: #f4f1ea; font-family: Poppins, system-ui, sans-serif; text-align: center; }
+.story-opening[hidden] { display: none; }
+.story-opening small { font-size: 12px; letter-spacing: 0.3em; text-transform: uppercase; color: #c8141e; font-weight: 800; }
+.story-opening p { margin: 0; font-size: 20px; max-width: 760px; }
+.story-opening strong { font-size: 40px; font-weight: 800; letter-spacing: 0.02em; }
+.story-opening em { font-style: normal; font-size: 11px; letter-spacing: 0.2em; text-transform: uppercase; opacity: 0.5; margin-top: 18px; }
+.story-result h2 { margin: 18px 0 0; font-size: 46px; font-weight: 800; letter-spacing: 0.06em; color: #c8141e; }
+.story-result p { margin: 4px 0 0; font-size: 15px; opacity: 0.85; }
+
+/* The guide's lines and markers, and the heart: the game's own, not Dead Ink's paper. */
+body.streets .guide-list li { background: rgba(12, 12, 14, 0.82); color: #f4f1ea; border-radius: 0; box-shadow: none; font-family: Poppins, system-ui, sans-serif; }
+body.streets .guide-list li::before { background: #f4f1ea; }
+body.streets .guide-list li.tone-red::before { background: #ff2a3a; } body.streets .guide-list li.tone-green::before { background: #3dff8a; }
+body.streets .guide-marker .guide-marker-label { background: rgba(12, 12, 14, 0.86); color: #f4f1ea; }
+body.streets .guide-marker svg { stroke: #111; fill: #f4f1ea; filter: none; }
+body.streets .guide-marker[data-tone="red"] svg { fill: #ff2a3a; } body.streets .guide-marker[data-tone="green"] svg { fill: #3dff8a; }
+body.streets .mission-vitals { color: #c8141e; filter: drop-shadow(0 0 3px rgba(0, 0, 0, 0.8)); }

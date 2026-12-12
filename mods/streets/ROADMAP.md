@@ -88,6 +88,30 @@ here so whoever picks the work up knows what was asked for and where it stands.
   lamps, bins, bollards, benches and crates of Canal Side are one drawing a kind (the walking graph was baked
   again for it; nothing solid moved).
 
+## Done (0.9.0): one game with a purpose
+
+Shay, 12 December 2026: story mode was only stabbing and The Roads was a separate game; he wants one game whose
+end goal is to make money, build the house up, take out the opps and get the get back, with the selling and the
+fighting mixed (customers who try to rob you). So:
+
+- No picker. Play puts you on the roads; the opening words (first play only) say what the game is for. A panel
+  says what the next chapter needs.
+- Chapters are earned: a name on the estate (sales) and the house tier. Chapter one wants a name of level 1,
+  chapter two level 2 and the place done up, chapter three (The Get Back, new: Auntie) level 3 and a proper
+  set-up. Walking to a chapter's start begins it; after its result the game goes back to the roads.
+- The house: The Lock-Up, Done Up, Proper Set-Up, The Castle. Each step holds more pots and softens a fall; the
+  stove wants it done up and the runner a proper set-up.
+- Some customers are robbers: more likely for a big order, out on the road and once the name is known (never past
+  a quarter). Drop one and get your bags back and a bit of his money.
+- Dropped: you wake up at your place with your pockets empty and a bill. The chapter stays where it was.
+- Shay's own song, Little Dav - Wartime, is the menu music, quiet (his, with permission, 12 December).
+- Menu pages, the HUD and the minimap are dark; the Character page has new cuts (gilet, bomber, windbreaker,
+  football top, cargos, joggers, backwards cap, trapper, snood, crossbody bag, three chains) and the preview holds
+  a blade, not a gun.
+- Every weapon has a five-cut chain (the knife adds a reverse-grip stab and a gut rip, a long blade a back-spin
+  and a two-handed drive, fists an uppercut and a body shot) and a running attack (click at a sprint).
+- The moped's F works (it got on and straight off in the same press).
+
 ## Next, in this order
 
 1. **Its own look.** Night-time London instead of white paper: a dark sky, brick, tarmac, lit windows, sodium
@@ -110,8 +134,10 @@ here so whoever picks the work up knows what was asked for and where it stands.
 6. **Mopeds and bikes.** Riding, wheelies, slides, burnouts: done in 0.5.0; seen from behind and ramming in
    0.8.0. Still to do: the camera further back when riding; a passenger; tyre marks; a proper engine sound;
    more than one kind of bike.
-7. **Characters and clothes.** A fuller figure and UK clothing.
-8. **More campaign.** Chapter two is in (0.6.0). Chapter three: Auntie, Larkspur Tower, top floor. More kinds of
+7. **Characters and clothes.** A fuller figure and UK clothing. (More cuts in 0.9.0.)
+9. **Multiplayer like GTA** (Shay, "down the line"): a shared world friends drop into, each with their own crew's
+   place and money, that keeps going between sessions.
+8. **More campaign.** Chapter two is in (0.6.0), chapter three in 0.9.0 (Auntie, on the wharf for now; Larkspur Tower later). More kinds of
    enemy; a boss look of his own for each chapter; a harder second run.
 
 ## Rules that do not change

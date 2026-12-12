@@ -13,6 +13,7 @@ export type Hold = Cut & { /** Seconds the click has to be held. */ hold: number
 /** What is in the hand. A knife and a machete are not swung the same way, and neither is a fist. */
 export type ArmKind = 'fists' | 'short' | 'long'
 export type Moveset = { cuts: readonly Cut[]; hold: Hold;
+  /** Clicked while sprinting: the running attack, with the run behind it. */ run: Hold;
   /** The share of a blow its guard turns. */ guard: number;
   /** Heat for a hit, times this. */ heat: number;
   /** The third of the chain, landed on a younger, puts him on his heels this long (seconds): open to a finisher. */ daze: number }
@@ -24,8 +25,11 @@ export const MOVES: Record<ArmKind, Moveset> = {
       { name: 'forehand', time: 0.36, land: 0.14, reach: 2.4, arc: 50, damage: 55, most: 2 },
       { name: 'backhand', time: 0.34, land: 0.13, reach: 2.4, arc: 50, damage: 55, most: 2 },
       { name: 'sweep', time: 0.5, land: 0.2, reach: 2.7, arc: 80, damage: 90, most: 5 },
+      { name: 'reverse stab', time: 0.4, land: 0.2, reach: 2.4, arc: 30, damage: 85, most: 1 },
+      { name: 'gut rip', time: 0.42, land: 0.21, reach: 2.5, arc: 40, damage: 95, most: 2 },
     ],
     hold: { name: 'thrust', hold: 0.26, time: 0.52, land: 0.16, reach: 3.2, arc: 18, damage: 140, most: 1, lunge: 6.5 },
+    run: { name: 'leaping stab', hold: 0, time: 0.5, land: 0.22, reach: 3.4, arc: 22, damage: 120, most: 1, lunge: 7 },
     guard: 0.75, heat: 1, daze: 0,
   },
   // A machete or anything as long: slower, further, harder, and it goes through a crowd.
@@ -34,8 +38,11 @@ export const MOVES: Record<ArmKind, Moveset> = {
       { name: 'chop', time: 0.5, land: 0.25, reach: 3.0, arc: 28, damage: 100, most: 2 },
       { name: 'slash', time: 0.54, land: 0.27, reach: 3.1, arc: 85, damage: 80, most: 6 },
       { name: 'rise', time: 0.56, land: 0.25, reach: 3.0, arc: 60, damage: 90, most: 4 },
+      { name: 'spin', time: 0.6, land: 0.3, reach: 3.1, arc: 90, damage: 95, most: 6 },
+      { name: 'drive', time: 0.56, land: 0.28, reach: 3.6, arc: 20, damage: 150, most: 2 },
     ],
     hold: { name: 'overhead', hold: 0.3, time: 0.72, land: 0.4, reach: 3.2, arc: 35, damage: 210, most: 2, lunge: 4 },
+    run: { name: 'running cleave', hold: 0, time: 0.62, land: 0.3, reach: 3.3, arc: 45, damage: 180, most: 3, lunge: 6 },
     guard: 0.8, heat: 1, daze: 0,
   },
   // Bare hands: fast and close. They do not kill quickly, but they heat you up twice as fast, and a hook that
@@ -45,8 +52,11 @@ export const MOVES: Record<ArmKind, Moveset> = {
       { name: 'jab', time: 0.24, land: 0.09, reach: 1.9, arc: 30, damage: 22, most: 1 },
       { name: 'cross', time: 0.28, land: 0.12, reach: 2.0, arc: 30, damage: 30, most: 1 },
       { name: 'hook', time: 0.38, land: 0.17, reach: 1.9, arc: 65, damage: 42, most: 2 },
+      { name: 'uppercut', time: 0.34, land: 0.16, reach: 1.9, arc: 30, damage: 38, most: 1 },
+      { name: 'body shot', time: 0.32, land: 0.14, reach: 1.9, arc: 40, damage: 34, most: 1 },
     ],
     hold: { name: 'haymaker', hold: 0.26, time: 0.56, land: 0.3, reach: 2.2, arc: 40, damage: 85, most: 1, lunge: 5 },
+    run: { name: 'flying punch', hold: 0, time: 0.5, land: 0.24, reach: 2.6, arc: 30, damage: 60, most: 1, lunge: 7 },
     guard: 0.6, heat: 2, daze: 1.3,
   },
 }
@@ -73,8 +83,8 @@ export const BLADE = {
 } as const
 
 /** The cut the next press makes: `last` is the one before (-1 for none), `since` the seconds since it ended. */
-export function nextCut(last: number, since: number) {
-  return last < 0 || since > BLADE.chain ? 0 : (last + 1) % 3
+export function nextCut(last: number, since: number, of = 3) {
+  return last < 0 || since > BLADE.chain ? 0 : (last + 1) % of
 }
 
 export type GuardResult = { kind: 'open' | 'block' | 'broken' | 'parry'; /** The share of the blow that lands. */ taken: number }
@@ -215,7 +225,23 @@ export type Chapter = {
   par: number
   /** How far its places may lie from Dead End's middle (left out: inside Dead End itself). */
   bounds?: { minX: number; maxX: number; minZ: number; maxZ: number }
+  /** What the crew needs before this one opens: a name (trade-rules.ts `nameLevel`) and a house tier (`HOUSE`). */
+  needs: { name: number; house: number }
 }
+
+/**
+ * The whole of it, in one line a chapter: the tape was taken, and getting it back takes a name, a house and
+ * every one of the Cinders who had a hand in it. What the menu and the Get Back panel say before the first
+ * chapter is open.
+ */
+export const PROLOGUE = [
+  'They took the tape. A year of work, and the Cinders filmed themselves taking it.',
+  'You have a lock-up on Dead End, two pots and forty quid.',
+  'Nobody goes after the Cinders with nothing. Make money, make a name, build your place up.',
+  'Then get the get back.',
+] as const
+/** The goal the game is played for, in a few words. */
+export const GOAL = 'Make money. Build your house up. Take out the Cinders. Get the get back.'
 
 /**
  * Chapter one. The crew's lock-up was turned over while they were out: the drive with the tape on it is gone,
@@ -224,13 +250,13 @@ export type Chapter = {
 export const CHAPTERS: readonly Chapter[] = [{
   id: 'dead-end', number: 1, title: 'Dead End', place: 'Dead End estate', rivals: 'the Cinders', boss: 'Kettle',
   start: [-37, 0], facing: Math.PI / 2,
+  needs: { name: 1, house: 0 },
   intro: [
-    { who: '', text: 'Friday night. The lock-up door was hanging off when you got back.' },
-    { who: '', text: 'The drive is gone. A year of work, the whole tape. They filmed themselves taking it, and posted it.' },
-    { who: 'crew', text: 'Who was holding the phone?' },
-    { who: 'crew', text: 'Kettle. You can hear him laughing on it. He runs Dead End for the Cinders.' },
-    { who: 'crew', text: 'Then that is where we start. No noise. Blades, and we walk out with the tape.' },
-    { who: '', text: 'Dead End estate. Nobody lives here now but them.' },
+    { who: '', text: 'People on the estate know your name now. So does Kettle.' },
+    { who: 'crew', text: 'He was the one holding the phone when they took the tape. You can hear him laughing on it.' },
+    { who: 'crew', text: 'He runs Dead End for the Cinders. He says the corners are his.' },
+    { who: 'crew', text: 'Then we go and ask him for it. No noise. Blades.' },
+    { who: '', text: 'Dead End, the far side. His people are already out.' },
   ],
   outro: [
     { who: 'them', name: 'Kettle', text: 'It is not here. You think they would leave it with me?' },
@@ -259,6 +285,7 @@ export const CHAPTERS: readonly Chapter[] = [{
   // middle, so they are large).
   id: 'canal-side', number: 2, title: 'Canal Side', place: 'Canal Side', rivals: 'the Cinders', boss: 'Twice',
   start: [49, 0], facing: Math.PI / 2,
+  needs: { name: 2, house: 1 },
   bounds: { minX: 43, maxX: 279, minZ: -8, maxZ: 62 },
   intro: [
     { who: '', text: 'Saturday. Dead End is quiet, and it is yours.' },
@@ -288,7 +315,44 @@ export const CHAPTERS: readonly Chapter[] = [{
       waves: [{ boss: 1, younger: 3, bat: 1, from: [[203, 52], [245, 48], [258, 40]] }] },
   ],
   par: 7400,
+}, {
+  // Chapter three, the last. Twice's ledger names Auntie, who has the tape; she brings every Cinder that is left
+  // to the crew's own door, and it ends on the wharf. The get back.
+  id: 'the-get-back', number: 3, title: 'The Get Back', place: 'Dead End and Canal Side', rivals: 'the Cinders', boss: 'Auntie',
+  start: [-24, 5], facing: 0,
+  needs: { name: 3, house: 2 },
+  bounds: { minX: -41, maxX: 279, minZ: -29, maxZ: 62 },
+  intro: [
+    { who: '', text: 'Twice’s ledger has one name at the top of every page. Auntie.' },
+    { who: 'them', name: 'Auntie', text: 'You have been busy. A house, my corners, my boys in hospital.' },
+    { who: 'them', name: 'Auntie', text: 'You want your tape? I will bring it. I will bring everyone.' },
+    { who: 'crew', text: 'She is coming here. To the house.' },
+    { who: 'crew', text: 'Good. Then we do not have to go looking.' },
+  ],
+  outro: [
+    { who: 'them', name: 'Auntie', text: 'Take it. It was only ever a tape.' },
+    { who: 'crew', text: 'It was never about the tape.' },
+    { who: '', text: 'The drive is back on the bench where it belongs.' },
+    { who: '', text: 'Dead End and Canal Side answer to the crew now. That is the get back.' },
+  ],
+  stages: [
+    { id: 'home', go: 'Back to your place', fight: 'Hold your house', at: [-24, 12], radius: 9,
+      waves: [{ younger: 5, bat: 1, from: [[-36, 24], [-8, 8], [-36, 2]] }, { younger: 4, bat: 2, from: [[-34, -25], [-14, -24], [0, 25]] }],
+      after: 'They are falling back east. Auntie is waiting where the High Road ends.' },
+    { id: 'road', go: 'Take it to the High Road', fight: 'Hold the High Road', at: [150, 0], radius: 11,
+      waves: [{ younger: 5, bat: 2, from: [[180, 4], [120, -5], [150, 14]] }, { younger: 5, bat: 2, from: [[190, 0], [128, 5], [164, 13]] }],
+      after: 'She is over the canal. The bridge is the only way.' },
+    { id: 'bridge', go: 'Take the bridge', fight: 'Hold the bridge', at: [274, 22], radius: 8,
+      waves: [{ younger: 5, bat: 2, from: [[274, 36], [262, 13], [245, 14]] }],
+      after: 'Auntie is in the yard. This is it.' },
+    { id: 'auntie', go: 'Into the yard', fight: 'Auntie', at: [240, 48], radius: 12,
+      waves: [{ boss: 1, younger: 4, bat: 2, from: [[258, 40], [247, 57], [203, 52]] }] },
+  ],
+  par: 9600,
 }]
+
+/** Is a chapter open, for a crew this far along? */
+export const chapterOpen = (chapter: Chapter, name: number, house: number) => name >= chapter.needs.name && house >= chapter.needs.house
 
 /** How many a stage puts up against `players`, in all. */
 export function stageCount(stage: Stage, players: number) {

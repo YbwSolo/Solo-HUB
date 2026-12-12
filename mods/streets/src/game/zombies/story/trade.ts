@@ -2,7 +2,7 @@ import * as THREE from 'three'
 import { PartnerAvatar, type PlayerState } from '../coop'
 import { poseArms } from './goons'
 import { DOWN, PHONE, dice, lookOf } from './people'
-import { COOK, COOKED, LOCKUP, STRAINS, TRADE, TRADE_SPOTS, act, cookQuality, emptyLoad, loadTrade, nameLevel, newCook, newTrade, nextPotCost, salePrice, saveOf, stepCook, stepTrade,
+import { COOK, COOKED, HOUSE, LOCKUP, NEEDS, houseOf, STRAINS, TRADE, TRADE_SPOTS, act, cookQuality, emptyLoad, loadTrade, nameLevel, newCook, newTrade, nextPotCost, salePrice, saveOf, stepCook, stepTrade,
   type Cook, type TradeAction, type TradeEvents, type TradeResult, type TradeState } from './trade-rules'
 
 /**
@@ -63,12 +63,14 @@ export class Trade {
   private stashBags: THREE.Mesh[] = []
   private board!: THREE.Group
   private cards: THREE.Mesh[] = []
-  private people = new Map<number, Person>()
+  readonly people = new Map<number, Person>()
   private saveIn = 0
   private clock = 0
   private shown = ''
   private shownCards = ''
   private stove!: THREE.Group
+  /** What each tier of the house adds to the lock-up (tier 0 has nothing of its own). */
+  private tiers: THREE.Group[] = []
   private flame!: THREE.Mesh
   /** This player at the stove (their own screen's business until the batch is done), and the batch just finished, for the game to hand to the host. */
   cooking: Cook | null = null
@@ -98,6 +100,50 @@ export class Trade {
     // Its drawn edge, like everything else in this world.
     if (!(geometry instanceof THREE.SphereGeometry)) this.part(new THREE.LineSegments(new THREE.EdgesGeometry(geometry, 28), INK), mesh)
     return mesh
+  }
+
+  /**
+   * The house's tiers, each added on top of the one before: done up (a sofa, a rug, a warm light, a poster), a
+   * proper set-up (a safe by the stash, a screen by the back door, a fridge, a TV), the castle (red light along
+   * the roof, a bigger screen, speakers, a neon sign, a second sofa and a gold rug). Drawn only.
+   */
+  private buildHouse() {
+    const tier = (n: number) => { const g = this.part(new THREE.Group()); g.name = `House tier ${n}`; g.position.copy(this.at(-24, 17)); g.visible = false; this.tiers[n] = g; return g }
+    this.tiers[0] = this.part(new THREE.Group())
+    const fabric = flat(0x6b2a2a), dark = flat(0x1c1d22), warm = flat(0xffd59a), rug = flat(0x5a4a3a), steel = flat(0x8a8f98), screen = flat(0x3a6fb0), red = flat(0xc8141e), gold = flat(0xc9a13a), cream = flat(0xe8e2cf)
+    // 1: Done Up.
+    const one = tier(1)
+    this.mesh(new THREE.BoxGeometry(0.85, 0.42, 2.1), fabric, [6.4, 0.21, -2.8], one)
+    this.mesh(new THREE.BoxGeometry(0.22, 0.75, 2.1), fabric, [6.75, 0.55, -2.8], one)
+    for (const z of [-3.8, -1.8]) this.mesh(new THREE.BoxGeometry(0.85, 0.6, 0.2), fabric, [6.4, 0.42, z], one)
+    this.mesh(new THREE.BoxGeometry(3.2, 0.02, 2.2), rug, [1.5, 0.012, -0.5], one)
+    this.mesh(new THREE.BoxGeometry(0.7, 0.4, 0.5), flat(0x6b5236), [4.9, 0.2, -2.8], one)
+    this.mesh(new THREE.SphereGeometry(0.13, 10, 8), warm, [1.5, 3.3, -0.5], one)
+    this.mesh(new THREE.BoxGeometry(0.012, 0.5, 0.012), dark, [1.5, 3.62, -0.5], one)
+    const poster = this.mesh(new THREE.BoxGeometry(0.03, 0.9, 0.65), red, [-6.82, 2.1, -2.4], one)
+    poster.add(this.mesh(new THREE.BoxGeometry(0.01, 0.5, 0.4), cream, [0.02, 0.05, 0], poster))
+    // 2: Proper Set-Up.
+    const two = tier(2)
+    this.mesh(new THREE.BoxGeometry(0.75, 0.8, 0.65), dark, [2.2, 0.4, 3.6], two)
+    this.mesh(new THREE.CylinderGeometry(0.09, 0.09, 0.05, 10), steel, [2.2, 0.48, 3.26], two).rotation.x = Math.PI / 2
+    this.mesh(new THREE.BoxGeometry(0.72, 1.8, 0.7), cream, [6.2, 0.9, 3.4], two)
+    this.mesh(new THREE.BoxGeometry(0.04, 0.4, 0.04), steel, [5.83, 1.25, 3.2], two)
+    this.mesh(new THREE.BoxGeometry(0.06, 0.32, 0.5), dark, [6.82, 2.3, -1.9], two)
+    this.mesh(new THREE.BoxGeometry(0.02, 0.26, 0.42), screen, [6.78, 2.3, -1.9], two)
+    this.mesh(new THREE.BoxGeometry(1.6, 0.9, 0.06), dark, [2.6, 1.6, -4.85], two)
+    this.mesh(new THREE.BoxGeometry(1.48, 0.8, 0.02), screen, [2.6, 1.6, -4.81], two)
+    this.mesh(new THREE.BoxGeometry(1.4, 0.45, 0.4), flat(0x2a2b30), [2.6, 0.22, -4.6], two)
+    // 3: The Castle.
+    const three = tier(3)
+    for (const [w, d, x, z] of [[14, 0.06, 0, -4.9], [14, 0.06, 0, 4.85], [0.06, 10, -6.9, 0]] as const) this.mesh(new THREE.BoxGeometry(w, 0.06, d), red, [x, 3.7, z], three)
+    this.mesh(new THREE.BoxGeometry(2.6, 1.5, 0.06), dark, [-1.5, 1.9, 4.8], three)
+    this.mesh(new THREE.BoxGeometry(2.48, 1.4, 0.02), flat(0x7a3fd0), [-1.5, 1.9, 4.76], three)
+    for (const x of [-3.3, 0.3]) { this.mesh(new THREE.BoxGeometry(0.5, 1.2, 0.5), dark, [x, 0.6, 4.4], three); this.mesh(new THREE.CylinderGeometry(0.16, 0.16, 0.03, 14), steel, [x, 0.75, 4.14], three).rotation.x = Math.PI / 2 }
+    this.mesh(new THREE.BoxGeometry(3.6, 0.02, 2.6), gold, [-1.5, 0.016, 2.6], three)
+    this.mesh(new THREE.BoxGeometry(2.2, 0.42, 0.85), fabric, [-1.5, 0.21, 1.2], three)
+    this.mesh(new THREE.BoxGeometry(2.2, 0.75, 0.22), fabric, [-1.5, 0.55, 0.85], three)
+    const sign = this.mesh(new THREE.BoxGeometry(0.04, 0.5, 2.4), red, [-6.8, 2.9, 0.6], three)
+    sign.add(this.mesh(new THREE.BoxGeometry(0.02, 0.36, 2.2), gold, [0.03, 0, 0], sign))
   }
 
   /** Everything in the lock-up, built once: every pot the lock-up could ever hold (those not bought yet stay hidden). */
@@ -138,8 +184,9 @@ export class Trade {
     this.board = this.part(new THREE.Group())
     this.board.position.copy(this.at(LOCKUP.phone[0], LOCKUP.phone[1], 1.75))
     this.board.name = 'Supplies'
-    this.mesh(new THREE.BoxGeometry(2.6, 0.8, 0.04), MATERIALS.board, [0, 0, 0.24], this.board)
-    for (let i = 0; i < 5; i++) this.cards.push(this.mesh(new THREE.BoxGeometry(0.4, 0.5, 0.02), flat(0xffffff), [-1 + i * 0.5, 0, 0.2], this.board))
+    this.mesh(new THREE.BoxGeometry(3.1, 0.8, 0.04), MATERIALS.board, [0, 0, 0.24], this.board)
+    for (let i = 0; i < 6; i++) this.cards.push(this.mesh(new THREE.BoxGeometry(0.4, 0.5, 0.02), flat(0xffffff), [-1.25 + i * 0.5, 0, 0.2], this.board))
+    this.buildHouse()
     // The stove, once it is bought: a cooker, a pan, and a flame while it is hot.
     this.stove = this.part(new THREE.Group())
     this.stove.position.copy(this.at(LOCKUP.stove[0], LOCKUP.stove[1]))
@@ -192,6 +239,9 @@ export class Trade {
     if (!this.active || this.host.runs() || !state || !Array.isArray(state.pots)) return
     this.state = state
   }
+
+  /** A customer who turned out to be a robber: he is no longer drawn standing there (the director has him now). */
+  forget(spot: number) { const person = this.people.get(spot); if (person) { person.avatar.dispose(); this.people.delete(spot) } }
 
   /** F at the stove: this player starts a batch (if the crew can pay for one and the stove is cool). */
   startCook() {
@@ -254,6 +304,7 @@ export class Trade {
       view.drop.position.y = 0.62 + Math.sin(this.clock * 4 + i) * 0.04
     })
     this.stove.visible = !!state.stove
+    this.tiers.forEach((group, n) => { group.visible = n > 0 && state.house >= n })
     this.flame.visible = !!this.cooking || state.stoveLeft > TRADE.stove.rest - 6
     this.loosePile.visible = state.loose.bags > 0
     this.loosePile.scale.set(0.6 + Math.min(1.4, state.loose.bags / 10), 0.45, 0.6 + Math.min(1.2, state.loose.bags / 12))
@@ -283,11 +334,12 @@ export class Trade {
     }
     // The supplies board says what each card sells.
     const next = STRAINS[state.unlocked + 1], cards = [
-      ['POTS', state.pots.length >= TRADE.pots.most ? 'Full' : `£${nextPotCost(state.pots.length)}`, `${state.pots.length} of ${TRADE.pots.most}`],
+      HOUSE[state.house + 1] ? ['HOUSE', HOUSE[state.house + 1].name, `£${HOUSE[state.house + 1].cost}`] : ['HOUSE', HOUSE[state.house].name, 'Done'],
+      ['POTS', state.pots.length >= houseOf(state).pots ? 'Full' : `£${nextPotCost(state.pots.length)}`, `${state.pots.length} of ${houseOf(state).pots}`],
       next ? ['STRAIN', next.name, `£${next.unlock}`] : ['STRAIN', 'All yours', ''],
       ['PLANTING', STRAINS[state.planting].name, `£${STRAINS[state.planting].seed} a pot`],
-      state.stove ? ['STOVE', 'In', `£${TRADE.stove.batch} a batch`] : ['STOVE', COOKED, `£${TRADE.stove.cost}`],
-      state.runner ? ['RUNNER', 'On', `keeps ${Math.round(TRADE.runner.cut * 100)}%`] : ['RUNNER', 'Sells for you', `£${TRADE.runner.cost}`],
+      state.stove ? ['STOVE', 'In', `£${TRADE.stove.batch} a batch`] : state.house < NEEDS.stove ? ['STOVE', COOKED, `needs ${HOUSE[NEEDS.stove].name}`] : ['STOVE', COOKED, `£${TRADE.stove.cost}`],
+      state.runner ? ['RUNNER', 'On', `keeps ${Math.round(TRADE.runner.cut * 100)}%`] : state.house < NEEDS.runner ? ['RUNNER', 'Sells for you', `needs ${HOUSE[NEEDS.runner].name}`] : ['RUNNER', 'Sells for you', `£${TRADE.runner.cost}`],
     ]
     const cardText = JSON.stringify(cards)
     if (cardText !== this.shownCards) {
@@ -305,7 +357,7 @@ export class Trade {
       this.shown = text
       const row = (label: string, value: string) => { const span = document.createElement('span'); span.append(Object.assign(document.createElement('small'), { textContent: label }), Object.assign(document.createElement('b'), { textContent: value })); return span }
       this.hud.replaceChildren(Object.assign(document.createElement('strong'), { textContent: `£${state.cash}` }), row('On you', `${mine.bags}/${TRADE.carry}`), row('Stash', String(state.stash.bags)),
-        ...(state.loose.bags ? [row('To pack', String(state.loose.bags))] : []), row('Name', `Level ${nameLevel(state.sales)}`),
+        ...(state.loose.bags ? [row('To pack', String(state.loose.bags))] : []), row('Name', `Level ${nameLevel(state.sales)}`), row('House', houseOf(state).name),
         ...(state.heat >= 5 || state.police > 0 ? [row(state.police > 0 ? 'Police' : 'Heat', state.police > 0 ? 'ABOUT' : `${Math.round(state.heat / 5) * 5}%`)] : []))
       this.hud.dataset.hot = state.police > 0 ? '2' : state.heat >= TRADE.heat.call * 0.75 ? '1' : '0'
     }
@@ -330,12 +382,14 @@ export class Trade {
     out.push({ object: this.stash, point: this.stash.position.clone().setY(0.6), action: state.stash.bags > 0 && room > 0 ? { a: 'take' } : { a: 'drop' },
       label: state.stash.bags > 0 && room > 0 ? `Take ${Math.min(room, state.stash.bags)} from the stash` : mine.bags ? `Put your ${mine.bags} back in the stash` : 'Stash · empty' })
     const next = STRAINS[state.unlocked + 1], potCost = nextPotCost(state.pots.length)
+    const upgrade = HOUSE[state.house + 1]
     const offers: [string, TradeAction][] = [
-      [state.pots.length >= TRADE.pots.most ? 'Pots · the lock-up is full' : `Another pot · £${potCost}`, { a: 'pot' }],
+      [upgrade ? `Do the place up: ${upgrade.name} · £${upgrade.cost}` : `${houseOf(state).name} · as done up as it gets`, { a: 'house' }],
+      [state.pots.length >= houseOf(state).pots ? `Pots · no room for more (${state.pots.length})` : `Another pot · £${potCost}`, { a: 'pot' }],
       [next ? `${next.name} · £${next.unlock} (£${next.price} a bag)` : 'Every strain is yours', { a: 'unlock' }],
       [state.unlocked > 0 ? `Planting ${planting.name} · change` : `Planting ${planting.name}`, { a: 'strain' }],
-      [state.stove ? 'The stove is in' : `A stove, for ${COOKED} · £${TRADE.stove.cost}`, { a: 'stove' }],
-      [state.runner ? `Your runner is on (he keeps ${Math.round(TRADE.runner.cut * 100)}%)` : `Take on a runner · £${TRADE.runner.cost}`, { a: 'runner' }],
+      [state.stove ? 'The stove is in' : state.house < NEEDS.stove ? `A stove · needs the place ${HOUSE[NEEDS.stove].name.toLowerCase()}` : `A stove, for ${COOKED} · £${TRADE.stove.cost}`, { a: 'stove' }],
+      [state.runner ? `Your runner is on (he keeps ${Math.round(TRADE.runner.cut * 100)}%)` : state.house < NEEDS.runner ? `A runner · needs a ${HOUSE[NEEDS.runner].name.toLowerCase()}` : `Take on a runner · £${TRADE.runner.cost}`, { a: 'runner' }],
     ]
     if (state.stove) out.push({ object: this.stove, point: this.stove.position.clone().setY(1.05), action: { a: 'cook', q: 0 }, cook: true,
       label: this.cooking ? 'Cooking' : state.stoveLeft > 0 ? `The stove is cooling · ${Math.ceil(state.stoveLeft)}s` : `Cook a batch of ${COOKED} · £${TRADE.stove.batch}` })

@@ -1,0 +1,1 @@
+import{a as e}from"./main-DkobAc8V.js";export{e as PartnerAvatar};

@@ -56,3 +56,40 @@ body.streets[data-dead-ink] .menu-card[data-page="home"] .streets-play button:ho
 body.streets .menu-card[data-page="home"] .menu-home-extra .streets-chapters[hidden] { display: none; }
 body.streets[data-dead-ink] .menu-card[data-page="home"] .streets-play button small { color: #c9c6be; opacity: 1; }
 body.streets[data-dead-ink] .menu-card[data-page="home"] .streets-play button:disabled { opacity: 0.45; cursor: default; background: rgba(244, 241, 234, 0.04); color: #a9a69e; }
+body.streets .menu-card[data-page="home"] .menu-home-extra .streets-goal { grid-column: 1 / -1; margin: 0 0 6px; font-size: 14px; line-height: 1.4; color: #e8e4da; font-family: Poppins, system-ui, sans-serif; }
+body.streets .menu-card[data-page="home"] .menu-home-extra .streets-steps { grid-column: 1 / -1; display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; margin: 0 0 6px; padding: 0; list-style: none; font-family: Poppins, system-ui, sans-serif; }
+body.streets .menu-card[data-page="home"] .streets-steps li { display: flex; gap: 8px; align-items: center; padding: 8px 10px; background: rgba(244, 241, 234, 0.06); color: #8d8a83; border-bottom: 3px solid transparent; font-size: 12px; }
+body.streets .menu-card[data-page="home"] .streets-steps li b { font-size: 16px; font-weight: 800; }
+body.streets .menu-card[data-page="home"] .streets-steps li[data-state='done'] { color: #f4f1ea; border-bottom-color: #3dff8a; }
+body.streets .menu-card[data-page="home"] .streets-steps li[data-state='next'] { color: #f4f1ea; background: rgba(244, 241, 234, 0.14); border-bottom-color: #c8141e; }
+
+/* ---- Every other page of the menu: the game's own dark look, not Dead Ink's paper. ---- */
+body.streets[data-dead-ink][data-mission="true"] #walk-pause { background: rgba(8, 8, 10, 0.88); }
+body.streets[data-dead-ink] #walk-pause::before, body.streets[data-dead-ink] #walk-pause::after, body.streets::after { display: none !important; }
+body.streets[data-dead-ink][data-mission="true"] .walk-card:not([data-page="home"]) {
+  --paper: #121216; --paper-shade: #1b1c21; --ink: #f4f1ea; --ink-deep: #f4f1ea; --ink-muted: #b4b1a9; --ink-light: #8d8a83; --ink-rule: #f4f1ea26;
+  --hand: Poppins, system-ui, sans-serif; --notes: Poppins, system-ui, sans-serif;
+  background: rgba(14, 14, 17, 0.97); color: #f4f1ea; border: 0; border-left: 3px solid #c8141e; border-radius: 0; box-shadow: 0 24px 70px rgba(0, 0, 0, 0.6);
+  font-family: Poppins, system-ui, sans-serif;
+}
+body.streets[data-dead-ink][data-mission="true"] .walk-card:not([data-page="home"]) :is(h1, h2) { font-family: Poppins, system-ui, sans-serif; font-weight: 800; letter-spacing: 0.04em; text-transform: uppercase; color: #f4f1ea; transform: none; background: none; text-shadow: none; }
+body.streets[data-dead-ink][data-mission="true"] .walk-card:not([data-page="home"]) :is(h1, h2)::after, body.streets[data-dead-ink][data-mission="true"] .walk-card:not([data-page="home"]) :is(h1, h2)::before { display: none; }
+body.streets[data-dead-ink][data-mission="true"] .walk-card:not([data-page="home"]) .menu-back { color: #b4b1a9; }
+body.streets[data-dead-ink][data-mission="true"] .walk-card:not([data-page="home"]) :is(.menu-primary, .menu-secondary, button.menu-quiet) {
+  background: rgba(244, 241, 234, 0.07); border: 0; border-radius: 0; color: #f4f1ea; box-shadow: none; transform: none; font-family: Poppins, system-ui, sans-serif;
+}
+body.streets[data-dead-ink][data-mission="true"] .walk-card:not([data-page="home"]) :is(.menu-primary, .menu-secondary):hover:not(:disabled) { background: #c8141e; color: #fff; }
+body.streets .walk-card :is(input[type="range"]) { accent-color: #c8141e; }
+body.streets .walk-card :is(select, input[type="text"]) { background: #1b1c21; color: #f4f1ea; border: 1px solid #f4f1ea33; border-radius: 0; }
+/* The Character page. */
+body.streets .char-preview, body.streets .char-doll svg { background: radial-gradient(ellipse at 50% 85%, #2a2b31 0%, #141418 70%); border: 0; border-radius: 0; }
+body.streets .char-doll p, body.streets .char-group h3 { color: #b4b1a9; opacity: 1; }
+body.streets .char-options button { background: rgba(244, 241, 234, 0.06); color: #f4f1ea; border: 1px solid rgba(244, 241, 234, 0.2); border-radius: 0; box-shadow: none; }
+body.streets .char-options button:hover { border-color: #f4f1ea; }
+body.streets .char-options button[aria-pressed="true"] { background: #c8141e; border-color: #c8141e; color: #fff; box-shadow: none; }
+body.streets .char-options.swatches button { border: 2px solid rgba(0, 0, 0, 0.4); border-radius: 50%; background: var(--swatch); }
+body.streets .char-options.swatches button[aria-pressed="true"] { box-shadow: 0 0 0 3px #121216, 0 0 0 6px #f4f1ea; background: var(--swatch); }
+body.streets .char-options.swatches button[style*="transparent"] { border-radius: 0; background: rgba(244, 241, 234, 0.06); color: #f4f1ea; }
+body.streets .char-options.swatches button[style*="transparent"][aria-pressed="true"] { background: #c8141e; color: #fff; }
+/* The minimap: the same plan, at night. */
+body.streets .dead-ink-minimap { filter: invert(0.9) hue-rotate(180deg) contrast(1.05); }

@@ -51,19 +51,14 @@ try {
   const base = (await host.evaluate(() => location.href)).replace(/\?.*$/, "") + "?mode=zombies&probe=1";
   await probe(host, base);
 
-  // The menu: Story is what Play starts until The Roads is chosen, and the choice is kept.
-  const menu = await host.evaluate(async () => {
-    const pressed = () => [...document.querySelectorAll(".streets-play button[data-play]")].map((b) => `${b.dataset.play}:${b.getAttribute("aria-pressed")}`).join();
-    const before = pressed();
-    document.querySelector('[data-play="roads"]').click();
-    await new Promise((r) => setTimeout(r, 400));
-    return { before, after: pressed(), kept: localStorage.getItem("streets-play"), rows: document.querySelector(".menu-home-extra").textContent };
-  });
-  check(menu.before === "story:true,roads:false" && menu.after === "story:false,roads:true" && menu.kept === "roads" && /The Roads/.test(menu.rows) && !/Chapter/.test(menu.rows),
-    `the menu offers Story or The Roads, and keeps the choice (${JSON.stringify(menu)})`);
+  // The menu: one game. The goal, the three chapters, and no picker between a story and the roads.
+  const menu = await host.evaluate(() => ({ picker: document.querySelectorAll("[data-play]").length, rows: document.querySelector(".menu-home-extra").textContent, steps: document.querySelectorAll(".streets-steps li").length }));
+  check(menu.picker === 0 && /get the get back/i.test(menu.rows) && menu.steps === 3,
+    `the menu says what the game is for and lists the three chapters, with nothing to pick (${JSON.stringify(menu)})`);
   await until(host, () => !!window.__deadInk.mission.ready);
   await host.click("#walk-start", { timeout: 180000 });
   check(await until(host, () => { const m = window.__deadInk.mission; return window.__deadInk.player.playing && m.story.phase === "roam" && m.trade.active && !m.player.movementLocked; }), "Play goes straight onto the roads: no cutscene, and you can move");
+  await host.keyboard.press("Space");
   const start = await host.evaluate(() => { const m = window.__deadInk.mission, p = m.player.body.position; m.updateGuide(0); return { x: Math.round(p.x - 213), z: Math.round(p.z - 11), blade: m.weapons.bladeOut, gun: m.weapons.current?.id ?? null, zombies: m.director.aliveCount, round: m.state.round,
     hud: document.querySelector(".trade-hud").textContent, hudShown: !document.querySelector(".trade-hud").hidden, guide: [...document.querySelectorAll(".guide-list li")].map((li) => li.textContent), root: m.trade.root.visible }; });
   check(Math.abs(start.x + 24) <= 4 && Math.abs(start.z - 9) <= 4 && start.blade && start.gun === null && start.zombies === 0 && start.root && start.hudShown && /£40/.test(start.hud) && /Plant up/.test(start.guide.join()),

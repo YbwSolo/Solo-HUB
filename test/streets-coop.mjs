@@ -56,10 +56,17 @@ try {
   await guest.evaluate((url) => { location.href = url; }, joined.href);
   check(await until(guest, () => !!window.__deadInk && !!document.querySelector(".coop-panel"), null, 90000) && await until(host, () => window.__deadInk.mission.coop.paired, null, 90000), "the guest joins the host's room by the link");
   await host.click("#walk-start", { timeout: 180000 });
-  check(await until(host, () => window.__deadInk.player.playing && window.__deadInk.mission.story.phase === "intro"), "the host presses Play: the chapter's cutscene");
+  check(await until(host, () => window.__deadInk.player.playing && window.__deadInk.mission.story.phase === "roam" && window.__deadInk.mission.trade.active), "the host presses Play: out on the roads");
+  await host.keyboard.press("Space");
   check(await until(guest, () => !!document.querySelector(".coop-start") || !!window.__deadInk.mission.lastTick, null, 90000), "the guest sees the host's game");
   await guest.evaluate(() => (document.querySelector(".coop-start") || document.querySelector("#walk-start")).click());
-  check(await until(guest, () => { const m = window.__deadInk.mission; return m.mode === "story" && window.__deadInk.player.playing && m.story.active && m.story.phase === "intro" && m.weapons.bladeOut && m.player.movementLocked; }, null, 120000), "and is taken into the same cutscene, blade out, nobody moving");
+  check(await until(guest, () => { const m = window.__deadInk.mission; return m.mode === "story" && window.__deadInk.player.playing && m.story.active && m.story.phase === "roam"; }, null, 120000), "the guest is in the host's game, on the roads");
+  // The host has a name and walks to chapter one's start: the chapter is for both.
+  await host.evaluate(() => { const m = window.__deadInk.mission; m.trade.state.sales = Math.max(3, m.trade.state.sales); });
+  await host.waitForTimeout(1000);
+  await host.evaluate(() => { const m = window.__deadInk.mission; m.player.body.teleport(new m.player.body.position.constructor(213 - 37, 0.1, 11)); m.player.world.refresh(); });
+  check(await until(host, () => window.__deadInk.mission.story.phase === "intro", null, 60000), "the host walks to chapter one's start: its cutscene");
+  check(await until(guest, () => { const m = window.__deadInk.mission; return m.story.phase === "intro" && m.weapons.bladeOut && m.player.movementLocked; }, null, 120000), "and is taken into the same cutscene, blade out, nobody moving");
   check(await until(guest, () => window.__deadInk.mission.story.crew === "Test Crew", null, 60000), "under the host's crew name");
   await host.evaluate(() => { window.__deadInk.mission.story.skipScene(); });
   check(await until(guest, () => { const m = window.__deadInk.mission; return m.story.phase === "go" && !m.player.movementLocked; }, null, 120000), "the host skips it, for both");
