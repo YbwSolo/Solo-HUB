@@ -1,0 +1,134 @@
+// The movement, run headless on the greybox course with scripted inputs: every move has to happen where it should.
+// Run: npm test (or tsx scripts/movement-checks.ts). Add `--trace <name>` to print one run's states.
+import assert from 'node:assert/strict'
+import * as THREE from 'three'
+import { CollisionWorld } from '../src/world/collision'
+import { SPOTS, buildGreybox } from '../src/world/greybox'
+import { Mover, type Input, type MoveEvent } from '../src/movement/mover'
+import { RUN } from '../src/movement/tuning'
+
+const world = new CollisionWorld(buildGreybox())
+const STEP = 1 / 120
+const trace = process.argv.includes('--trace') ? process.argv[process.argv.indexOf('--trace') + 1] : ''
+const spot = (name: string) => { const s = SPOTS.find(s => s.name === name); assert(s, name); return s }
+
+type Run = { mover: Mover; events: MoveEvent[]; states: Set<string>; log: string[] }
+/** Run `seconds` from a spot, asking `drive` for the input each step. */
+function run(name: string, from: string, seconds: number, drive: (t: number, m: Mover) => Partial<Input>, at?: THREE.Vector3): Run {
+  const s = spot(from), mover = new Mover(world, at ?? s.at.clone().setY(s.at.y + 0.02))
+  const events: MoveEvent[] = [], states = new Set<string>(), log: string[] = []
+  let last = ''
+  for (let t = 0; t < seconds; t += STEP) {
+    const input: Input = { forward: 0, right: 0, jump: false, slide: false, yaw: s.yaw, pitch: 0, ...drive(t, mover) }
+    mover.step(STEP, input)
+    for (const e of mover.drain()) events.push(e)
+    states.add(mover.state)
+    const line = `${mover.state.padEnd(9)} x ${mover.feet.x.toFixed(2)} y ${mover.feet.y.toFixed(2)} z ${mover.feet.z.toFixed(2)} v ${mover.speed.toFixed(2)} vy ${mover.vel.y.toFixed(2)}`
+    if (mover.state !== last || Math.round(t * 120) % 12 === 0) log.push(`${t.toFixed(2)} ${line}`)
+    last = mover.state
+  }
+  if (trace === name) console.log(log.join('\n'), '\n', events.map(e => e.type).join(' '))
+  return { mover, events, states, log }
+}
+const has = (r: Run, type: MoveEvent['type']) => r.events.some(e => e.type === type)
+const count = (r: Run, type: MoveEvent['type']) => r.events.filter(e => e.type === type).length
+let passed = 0
+const check = (ok: unknown, what: string, r?: Run) => {
+  if (!ok) { if (r) console.log(r.log.slice(-25).join('\n'), '\n', r.events.map(e => e.type).join(' ')); assert.fail(what) }
+  passed++
+}
+
+// ---- Running: up to speed in about a second, quickest at first; stops when you let go.
+{
+  const r = run('run', 'Start', 1.4, () => ({ forward: 1 }))
+  check(r.mover.state === 'ground' && r.mover.speed > RUN.top - 0.3, `runs up to speed (${r.mover.speed.toFixed(2)})`, r)
+  const early = run('run-early', 'Start', 0.3, () => ({ forward: 1 }))
+  check(early.mover.speed > 4.5, `gets going fast (${early.mover.speed.toFixed(2)} after 0.3 s)`, early)
+  const stop = run('stop', 'Start', 2.0, t => ({ forward: t < 1.2 ? 1 : 0 }))
+  check(stop.mover.speed < 0.1, 'and stops when let go', stop)
+}
+
+// ---- Jumping: a standing jump goes about a metre up; a running jump goes further than a standing one.
+{
+  let top = 0
+  const r = run('jump', 'Start', 1.2, (t, m) => { top = Math.max(top, m.feet.y); return { jump: t > 0.1 && t < 0.5 } })
+  check(top > 0.85 && top < 1.3 && r.mover.state === 'ground' && has(r, 'jump') && has(r, 'land'), `a jump goes about a metre up and comes back down (${top.toFixed(2)})`, r)
+  let hop = 0
+  run('hop', 'Start', 1.0, (t, m) => { hop = Math.max(hop, m.feet.y); return { jump: t > 0.1 && t < 0.14 } })
+  check(hop < top - 0.2, `a tap is a lower hop than a held jump (${hop.toFixed(2)} vs ${top.toFixed(2)})`)
+}
+
+// ---- Vaulting: running through the vault lane goes over all three without stopping.
+{
+  const r = run('vault', 'Vault lane', 3.4, () => ({ forward: 1 }))
+  check(count(r, 'vault') === 3, `three vaults in the vault lane (${count(r, 'vault')})`, r)
+  check(r.mover.feet.z < -19 && r.mover.speed > 6, `and still running hard after them (z ${r.mover.feet.z.toFixed(1)}, ${r.mover.speed.toFixed(1)} m/s)`, r)
+}
+
+// ---- Sliding: under the bars in the slide lane; standing up, they stop you.
+{
+  const r = run('slide', 'Slide lane', 2.6, (_t, m) => ({ forward: 1, slide: m.feet.z < -1.5 && m.feet.z > -16 }))
+  check(has(r, 'slide') && r.mover.feet.z < -15, `slides under both bars (z ${r.mover.feet.z.toFixed(1)})`, r)
+  const blocked = run('blocked', 'Slide lane', 2.0, () => ({ forward: 1 }))
+  check(blocked.mover.feet.z > -6, `standing, the first bar stops you (z ${blocked.mover.feet.z.toFixed(1)})`, blocked)
+  const keep = run('slide-speed', 'Slide lane', 1.6, (_t, m) => ({ forward: 1, slide: m.feet.z < -1.5 }))
+  check(keep.mover.state === 'slide' || has(keep, 'slide'), 'a slide is a slide', keep)
+}
+
+// ---- Climbing: jump at the 1.5 m block and you mantle onto it; run up the 3.3 m wall and over.
+{
+  const r = run('mantle', 'Climb lane', 1.6, (_t, m) => ({ forward: 1, jump: m.feet.z < -4.6 && m.feet.z > -6 }))
+  check(has(r, 'mantle') && r.mover.feet.y > 1.45, `mantles onto the 1.5 m block (y ${r.mover.feet.y.toFixed(2)})`, r)
+  const high = run('high', 'Climb lane', 3.4, (_t, m) => ({ forward: 1, jump: (m.feet.z < -4.6 && m.feet.z > -6) || (m.feet.z < -12.4 && m.feet.z > -14) }))
+  check(high.mover.feet.y > 2.15, `on over the 2.2 m block too (y ${high.mover.feet.y.toFixed(2)})`, high)
+  let up = 0
+  const wall = run('runup', 'Run up', 1.4, (_t, m) => { if (m.state === 'ground') up = Math.max(up, m.feet.y); return { forward: 1, jump: m.feet.z < -84.6 && m.feet.z > -86 } })
+  check(has(wall, 'wallclimb') && has(wall, 'mantle') && up > 3.1, `runs up the 3.2 m wall and stands on it (y ${up.toFixed(2)})`, wall)
+  const catchIt = run('catch', 'Catch a ledge', 1.2, (t) => ({ forward: t < 0.35 ? 1 : 0, jump: t > 0.18 && t < 0.25 }))
+  check(has(catchIt, 'hang') || has(catchIt, 'mantle') || has(catchIt, 'wallclimb'), `jumping at the 2.35 m ledge catches it or climbs it (${catchIt.events.map(e => e.type).join(' ')})`, catchIt)
+}
+
+// ---- Gaps: run and jump at the edge across 3 m, then 5 m.
+{
+  const r = run('gaps', 'Gaps', 5.0, (_t, m) => ({ forward: m.feet.z < -47 ? 0 : 1, jump: (m.feet.z < -23.3 && m.feet.z > -24.2) || (m.feet.z < -37.3 && m.feet.z > -38.2) }))
+  check(r.mover.feet.y > -0.1 && r.mover.feet.z < -43, `across both gaps onto the third roof (z ${r.mover.feet.z.toFixed(1)}, y ${r.mover.feet.y.toFixed(1)})`, r)
+  check(count(r, 'longjump') >= 2, 'with running (long) jumps', r)
+}
+
+// ---- Wall-running: off the end of the roof onto the wall to the right, along it 16 m, onto the next roof.
+{
+  const r = run('wallrun', 'Wall-run', 4.0, (_t, m) => ({ forward: 1, right: m.feet.z < -50 && m.state === 'air' ? 0.6 : 0, jump: m.feet.z < -53.3 && m.feet.z > -54.2 }))
+  check(has(r, 'wallrun'), 'runs on the wall', r)
+  check(r.mover.feet.z < -70.5 && r.mover.feet.y > -0.1, `and lands on the far roof (z ${r.mover.feet.z.toFixed(1)}, y ${r.mover.feet.y.toFixed(1)})`, r)
+  check(r.mover.stats.wallDistance > 8, `a long way on the wall (${r.mover.stats.wallDistance.toFixed(1)} m)`, r)
+}
+
+// ---- The flow line: sprint, wall-run, jump off, land on the roof below, slide down the ramp, run on.
+{
+  let phase = 0
+  const r = run('flow', 'Flow line', 7.2, (_t, m) => {
+    if (phase === 0 && m.state === 'wallrun') phase = 1
+    if (phase === 1 && m.state === 'wallrun' && m.feet.z < -105) phase = 2
+    if (phase === 2 && m.state !== 'wallrun') phase = 3
+    return { forward: 1, jump: (m.feet.z < -93.4 && m.feet.z > -94.3) || (phase === 2), slide: phase >= 3 && m.feet.z < -112 && m.feet.z > -134 }
+  })
+  const order = r.events.map(e => e.type).filter(t => ['wallrun', 'walljump', 'land', 'dive', 'slide', 'hardland'].includes(t))
+  check(has(r, 'wallrun') && has(r, 'walljump'), `wall-runs along the orange wall and jumps off it (${order.join(' ')})`, r)
+  check(r.mover.feet.y < -3.5 && r.mover.feet.z < -134, `down onto the lower roofs and away down the ramp (z ${r.mover.feet.z.toFixed(1)}, y ${r.mover.feet.y.toFixed(1)})`, r)
+  check(has(r, 'slide') || has(r, 'dive'), 'with a slide on the way', r)
+  check(r.mover.speed > 6.5, `still moving fast at the end (${r.mover.speed.toFixed(1)} m/s)`, r)
+}
+
+// ---- Falling off: you are put back where you last stood safely.
+{
+  const r = run('fall', 'Gaps', 6.0, () => ({ forward: 1 }))
+  check(has(r, 'respawn'), 'running off the edge puts you back', r)
+}
+
+// ---- The same at any frame rate: the game steps at 120 Hz whatever the screen does, so this is about the step.
+{
+  const a = run('rate', 'Start', 1.0, () => ({ forward: 1 }))
+  check(Math.abs(a.mover.speed - run('rate2', 'Start', 1.0, () => ({ forward: 1 })).mover.speed) < 1e-9, 'deterministic: the same input, the same run')
+}
+
+console.log(`movement checks: ok (${passed})`)

@@ -9,3 +9,5 @@ relay/.wrangler/
 relay/data/
 relay/relay.log
 relay/relay-port.txt
+mods/parkour/node_modules/
+mods/parkour/dist/

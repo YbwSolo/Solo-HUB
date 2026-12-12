@@ -1,0 +1,542 @@
+import * as THREE from 'three'
+import type { CollisionWorld, Surface } from '../world/collision'
+import { AIR, BODY, JUMP, KILL_Y, LAND, LEDGE, RUN, SLIDE, WALL } from './tuning'
+
+/** What the player is asking for this step. `forward` and `right` are -1..1; yaw and pitch in radians. */
+export type Input = { forward: number; right: number; jump: boolean; slide: boolean; yaw: number; pitch: number }
+export const NO_INPUT: Input = { forward: 0, right: 0, jump: false, slide: false, yaw: 0, pitch: 0 }
+
+export type MoveState = 'ground' | 'air' | 'slide' | 'wallrun' | 'wallclimb' | 'vault' | 'mantle' | 'hang'
+export type MoveEvent = {
+  type: 'jump' | 'longjump' | 'land' | 'hardland' | 'slide' | 'dive' | 'slideEnd' | 'wallrun' | 'wallrunEnd' | 'walljump' | 'wallclimb' | 'vault' | 'mantle' | 'hang' | 'step' | 'respawn'
+  /** How hard (landings: the speed you hit at); which side (wall-runs: +1 wall on the right). */
+  strength?: number; side?: number; surface?: Surface
+}
+
+/** What the probes find ahead: a wall's face, and on top of it a ledge (its height above your feet, how deep it is). */
+type Ledge = { face: THREE.Vector3; normal: THREE.Vector3; distance: number; top: number; rise: number; depth: number; standRoom: boolean; lowRoom: boolean }
+
+const UP = new THREE.Vector3(0, 1, 0), DOWN = new THREE.Vector3(0, -1, 0)
+const v1 = new THREE.Vector3(), v2 = new THREE.Vector3()
+const flat = (v: THREE.Vector3) => Math.hypot(v.x, v.z)
+const rightOf = (v: THREE.Vector3) => new THREE.Vector3(-v.z, 0, v.x)
+const smooth = (t: number) => t * t * (3 - 2 * t)
+
+/**
+ * The parkour body: a capsule run through a state machine at a fixed step. Feet are its position. It knows
+ * nothing about drawing; the camera, the body and the sound read its state and its events.
+ */
+export class Mover {
+  readonly feet = new THREE.Vector3()
+  readonly vel = new THREE.Vector3()
+  state: MoveState = 'air'
+  /** Time in the current state, and since the start. */
+  timer = 0
+  clock = 0
+  height = BODY.stand
+  grounded = false
+  readonly groundNormal = new THREE.Vector3(0, 1, 0)
+  groundSurface: Surface = 'concrete'
+  /** On a wall-run: the wall's normal, and which side it is on (+1 right, -1 left). */
+  readonly wallNormal = new THREE.Vector3()
+  wallSide = 0
+  /** The last place it was safe to stand: where a fall puts you back. */
+  readonly safe = new THREE.Vector3()
+  readonly stats = { distance: 0, wallDistance: 0, longestJump: 0, time: 0 }
+  private events: MoveEvent[] = []
+
+  private coyote = 0
+  private jumpBuffer = 0
+  private slideBuffer = 0
+  private slideCooldown = 0
+  private climbUsed = false
+  private lastWall = new THREE.Vector3()
+  private lastWallAt = -99
+  private safeWait = 0
+  private prevJump = false
+  private prevSlide = false
+  private jumpFrom: THREE.Vector3 | null = null
+  private script: { from: THREE.Vector3; to: THREE.Vector3; peak: number; duration: number; exit: THREE.Vector3; then: MoveState; kind: 'vault' | 'mantle' } | null = null
+  private hang: { normal: THREE.Vector3; top: number } | null = null
+  private input: Input = NO_INPUT
+
+  constructor(readonly world: CollisionWorld, spawn: THREE.Vector3) {
+    this.teleport(spawn)
+  }
+
+  teleport(at: THREE.Vector3) {
+    this.feet.copy(at); this.vel.set(0, 0, 0); this.safe.copy(at)
+    this.state = 'air'; this.timer = 0; this.script = null; this.hang = null; this.height = BODY.stand
+  }
+
+  /** Events since the last drain: landings, jumps, wall-runs; for the camera, the body and the sound. */
+  drain() { const out = this.events; this.events = []; return out }
+  get speed() { return flat(this.vel) }
+  /** Where the eyes are (feet plus eye height, lower when low). */
+  get eye() { return this.feet.y + (this.height < BODY.stand - 0.1 ? BODY.eyeLow : BODY.eyeStand) }
+
+  // ------------------------------------------------------------------------------------------------ the step
+
+  step(dt: number, input: Input) {
+    this.input = input
+    this.clock += dt; this.stats.time += dt
+    const pressedJump = input.jump && !this.prevJump, pressedSlide = input.slide && !this.prevSlide
+    this.prevJump = input.jump; this.prevSlide = input.slide
+    this.jumpBuffer = pressedJump ? JUMP.buffer : Math.max(0, this.jumpBuffer - dt)
+    this.slideBuffer = pressedSlide ? 0.2 : Math.max(0, this.slideBuffer - dt)
+    this.coyote = Math.max(0, this.coyote - dt)
+    this.slideCooldown = Math.max(0, this.slideCooldown - dt)
+    const before = this.state, x = this.feet.x, z = this.feet.z
+
+    switch (this.state) {
+      case 'ground': this.onGround(dt); break
+      case 'air': this.onAir(dt); break
+      case 'slide': this.onSlide(dt); break
+      case 'wallrun': this.onWallrun(dt); break
+      case 'wallclimb': this.onWallclimb(dt); break
+      case 'vault': case 'mantle': this.onScript(dt); break
+      case 'hang': this.onHang(dt); break
+    }
+    this.timer = this.state === before ? this.timer + dt : 0
+
+    const moved = Math.hypot(this.feet.x - x, this.feet.z - z)
+    if (this.state !== 'air' && this.state !== 'hang') this.stats.distance += moved
+    if (this.state === 'wallrun') this.stats.wallDistance += moved
+    if (this.state === 'ground' && (this.safeWait -= dt) <= 0) {
+      this.safeWait = 0.25
+      if (this.world.fits(this.feet, BODY.stand, BODY.radius)) this.safe.copy(this.feet)
+    }
+    if (this.feet.y < KILL_Y) { this.teleport(this.safe); this.events.push({ type: 'respawn' }) }
+  }
+
+  // ------------------------------------------------------------------------------------------------ helpers
+
+  private dirs() {
+    const yaw = this.input.yaw
+    const forward = new THREE.Vector3(-Math.sin(yaw), 0, -Math.cos(yaw)), right = new THREE.Vector3(Math.cos(yaw), 0, -Math.sin(yaw))
+    const wish = forward.clone().multiplyScalar(this.input.forward).addScaledVector(right, this.input.right)
+    if (wish.lengthSq() > 1) wish.normalize()
+    return { forward, right, wish }
+  }
+  /** The way you are going: your run if you are running, else where you steer, else where you look. */
+  private heading() {
+    const { forward, wish } = this.dirs()
+    if (this.speed > 1) return v1.set(this.vel.x, 0, this.vel.z).normalize().clone()
+    return wish.lengthSq() > 0.01 ? wish.clone().normalize() : forward
+  }
+
+  /** Move by the velocity, resolving collisions; then work out what is underfoot and what was hit. */
+  private move(dt: number) {
+    const r = BODY.radius, travel = this.vel.length() * dt
+    const steps = Math.max(1, Math.ceil(travel / (r * 0.6)))
+    const contacts: THREE.Vector3[] = []
+    const a = new THREE.Vector3(), b = new THREE.Vector3()
+    for (let i = 0; i < steps; i++) {
+      this.feet.addScaledVector(this.vel, dt / steps)
+      a.copy(this.feet).y += r; b.copy(this.feet).y += this.height - r
+      this.world.resolve(a, b, r, contacts)
+      this.feet.copy(a).y -= r
+    }
+    this.grounded = false
+    let ceiling = false
+    for (const c of contacts) {
+      if (c.y > 0.64) { this.grounded = true; this.groundNormal.copy(c) }
+      else if (c.y < -0.6) ceiling = true
+      const into = this.vel.dot(c)
+      if (into < 0) this.vel.addScaledVector(c, -into)
+    }
+    if (ceiling && this.vel.y > 0) this.vel.y = 0
+    return contacts
+  }
+
+  /** Feet back onto the ground below if it is close (down slopes, down steps), when you were on it. */
+  private snap(distance = 0.45) {
+    const hit = this.world.raycast(v1.copy(this.feet).setY(this.feet.y + 0.3), DOWN, 0.3 + distance)
+    if (!hit || hit.normal.y < 0.64) return false
+    this.feet.y = hit.point.y; this.grounded = true
+    this.groundNormal.copy(hit.normal); this.groundSurface = hit.surface
+    return true
+  }
+
+  /** A wall to one side (or ahead): the first upright surface a ray from the chest meets within `reach`. */
+  private wall(dir: THREE.Vector3, reach: number, height = 1.1) {
+    const hit = this.world.raycast(v2.copy(this.feet).setY(this.feet.y + height), dir, BODY.radius + reach)
+    return hit && Math.abs(hit.normal.y) < 0.35 ? hit : null
+  }
+
+  /** Something ahead along `dir`: its face, and the ledge on top of it, if there is one within reach. */
+  private ledge(dir: THREE.Vector3): Ledge | null {
+    const r = BODY.radius
+    let face: { point: THREE.Vector3; normal: THREE.Vector3; distance: number } | null = null
+    for (const h of [0.06, 0.25, 0.7, 1.2, 1.7, 2.2]) {
+      const hit = this.world.raycast(v2.copy(this.feet).setY(this.feet.y + h), dir, r + LEDGE.probe)
+      if (hit && Math.abs(hit.normal.y) < 0.4 && (!face || hit.distance < face.distance)) face = hit
+    }
+    if (!face) return null
+    const normal = face.normal.clone().setY(0).normalize()
+    // The top: straight down onto it from above reach, just past the face.
+    const above = this.feet.y + LEDGE.grab + 0.6
+    const into = face.point.clone().addScaledVector(dir, 0.22)
+    const down = this.world.raycast(into.clone().setY(above), DOWN, LEDGE.grab + 0.6 + 0.05)
+    if (!down || down.normal.y < 0.7) return null
+    const top = down.point.y, rise = top - this.feet.y
+    if (rise < 0.05) return null
+    // Nothing over the ledge between you and it (a lintel, a wall higher up).
+    if (this.world.raycast(this.feet.clone().setY(top + 0.25), dir, face.distance + 0.4)) return null
+    // How deep the top is: where it ends going on.
+    let depth = Infinity
+    for (let k = 0.4; k <= LEDGE.vaultDepth + 0.45; k += 0.15) {
+      const probe = this.world.raycast(face.point.clone().addScaledVector(dir, k).setY(top + 0.4), DOWN, 0.7)
+      if (!probe || Math.abs(probe.point.y - top) > 0.2) { depth = k; break }
+    }
+    const on = face.point.clone().addScaledVector(dir, r + 0.28).setY(top + 0.02)
+    return { face: face.point.clone(), normal, distance: face.distance, top, rise, depth,
+      standRoom: this.world.fits(on, BODY.stand, r), lowRoom: this.world.fits(on, BODY.low, r) }
+  }
+
+  /** Steer the run: speed up towards the top quickly then gently, slow down, turn; keep any speed above the top. */
+  private steer(dt: number, wish: THREE.Vector3, ground = true) {
+    const h = v1.set(this.vel.x, 0, this.vel.z), speed = h.length()
+    if (!ground) {
+      const cap = Math.max(AIR.cap, speed)
+      h.addScaledVector(wish, AIR.accel * dt)
+      if (h.length() > cap) h.setLength(cap)
+    } else if (wish.lengthSq() < 0.01) {
+      h.setLength(Math.max(0, speed - RUN.stop * dt))
+    } else {
+      const want = wish.clone().normalize(), target = RUN.top * Math.min(1, wish.length())
+      const along = speed > 0.01 ? h.dot(want) / speed : 1
+      if (speed > target + 0.01 && along > 0.5) {
+        // Momentum: above top speed, turn but bleed the extra away slowly.
+        const turn = Math.min(1, RUN.turnAtSpeed * dt)
+        h.normalize().lerp(want, turn).normalize().multiplyScalar(Math.max(target, speed - RUN.overDrag * dt))
+      } else {
+        const accel = along < 0 ? RUN.brake : speed < RUN.easy ? RUN.accelLow : RUN.accelHigh
+        // Turn the run first (fast at low speed, slower when quick), then gain speed along it.
+        if (speed > 0.5 && along > -0.2) {
+          const rate = speed > RUN.easy ? RUN.turnAtSpeed + (RUN.turn - RUN.turnAtSpeed) * 0.3 : RUN.turn
+          h.normalize().lerp(want, Math.min(1, rate * dt)).normalize().multiplyScalar(speed)
+        }
+        h.add(want.multiplyScalar(target).sub(h).clampLength(0, accel * dt))
+      }
+    }
+    this.vel.x = h.x; this.vel.z = h.z
+  }
+
+  /** A kerb or a step in the way: walk (or slide) up onto it instead of stopping. */
+  private stepUp(heading: THREE.Vector3, height: number) {
+    if (this.speed < 0.5) return false
+    const ledge = this.ledge(heading)
+    if (!ledge || ledge.distance > BODY.radius + 0.4 || ledge.rise > RUN.step) return false
+    if (!this.world.fits(ledge.face.clone().addScaledVector(heading, BODY.radius + 0.1).setY(ledge.top + 0.01), height, BODY.radius)) return false
+    this.feet.y = ledge.top + 0.01
+    this.events.push({ type: 'step' })
+    return true
+  }
+
+  private setState(state: MoveState) { if (state !== this.state) { this.state = state; this.timer = 0 } }
+
+  private jump() {
+    const heading = this.heading(), speed = this.speed
+    this.vel.y = JUMP.speed
+    const long = speed > JUMP.longFrom
+    if (long) this.vel.addScaledVector(heading, JUMP.longBoost)
+    this.jumpBuffer = 0; this.coyote = 0
+    this.jumpFrom = this.feet.clone()
+    this.events.push({ type: long ? 'longjump' : 'jump', strength: speed })
+    this.setState('air')
+  }
+
+  /** Touching down from the air: a landing, a hard one, or straight into a slide. */
+  private land(impact: number) {
+    this.climbUsed = false; this.lastWallAt = -99
+    if (this.jumpFrom) { this.stats.longestJump = Math.max(this.stats.longestJump, Math.hypot(this.feet.x - this.jumpFrom.x, this.feet.z - this.jumpFrom.z)); this.jumpFrom = null }
+    const dive = (this.input.slide || this.slideBuffer > 0) && this.speed > 3
+    if (dive) {
+      const h = v1.set(this.vel.x, 0, this.vel.z), speed = Math.min(SLIDE.maxSpeed, h.length() + Math.min(3, impact * SLIDE.diveCarry))
+      h.setLength(speed); this.vel.x = h.x; this.vel.z = h.z
+      this.events.push({ type: 'dive', strength: impact, surface: this.groundSurface })
+      this.startSlide(false)
+      return
+    }
+    if (impact > LAND.hard) { this.vel.x *= LAND.keep; this.vel.z *= LAND.keep; this.events.push({ type: 'hardland', strength: impact, surface: this.groundSurface }) }
+    else this.events.push({ type: 'land', strength: impact, surface: this.groundSurface })
+    this.vel.y = 0
+    this.setState('ground')
+  }
+
+  // ------------------------------------------------------------------------------------------------ states
+
+  private onGround(dt: number) {
+    this.height = BODY.stand
+    const { wish } = this.dirs()
+    this.steer(dt, wish)
+    const heading = this.heading(), speed = this.speed
+    // Something ahead: a step to walk up, something to vault on the run, or (with jump) to climb onto.
+    if (wish.lengthSq() > 0.04 && heading.dot(wish.clone().normalize()) > 0.4) {
+      const ledge = this.ledge(heading)
+      if (ledge && ledge.distance < BODY.radius + 0.45) {
+        if (ledge.rise <= RUN.step) this.stepUp(heading, BODY.stand)
+        else if (ledge.rise >= LEDGE.vaultLow && ledge.rise <= LEDGE.vaultHigh && ledge.depth <= LEDGE.vaultDepth && speed >= LEDGE.vaultMinSpeed && this.startVault(ledge, heading)) return
+        else if (ledge.rise <= LEDGE.mantleHigh && this.jumpBuffer > 0 && (ledge.standRoom || ledge.lowRoom)) { this.startMantle(ledge, heading); return }
+      }
+    }
+    if (this.jumpBuffer > 0) { this.jump(); this.move(dt); return }
+    if (this.slideBuffer > 0 && speed >= SLIDE.minSpeed) { this.startSlide(true); return }
+    this.vel.y = -1.5
+    this.move(dt)
+    if (!this.grounded && !this.snap()) { this.coyote = JUMP.coyote; this.vel.y = 0; this.setState('air'); return }
+    this.vel.y = 0
+  }
+
+  private onAir(dt: number) {
+    const { wish, forward } = this.dirs()
+    const g = this.vel.y > 0 ? (this.input.jump ? JUMP.gravityUp : JUMP.gravityCut) : JUMP.gravityDown
+    this.vel.y = Math.max(-JUMP.fallMax, this.vel.y - g * dt)
+    this.steer(dt, wish, false)
+    if (this.height < BODY.stand && this.world.fits(this.feet, BODY.stand, BODY.radius)) this.height = BODY.stand
+    // Jumped just after running off an edge: still a jump.
+    if (this.coyote > 0 && this.jumpBuffer > 0) { this.jump(); this.move(dt); return }
+    const heading = this.heading(), speed = this.speed, pushing = this.input.forward > 0.3
+
+    if (pushing) {
+      // Ledges ahead: climb onto low ones, catch higher ones.
+      const ledge = this.ledge(heading.dot(forward) > 0.2 ? heading : forward)
+      if (ledge && ledge.distance < BODY.radius + 0.5 && (ledge.standRoom || ledge.lowRoom)) {
+        if (ledge.rise > 0.3 && ledge.rise <= LEDGE.mantleHigh) { this.startMantle(ledge, ledge.normal.clone().negate()); return }
+        if (ledge.rise <= LEDGE.grab && this.vel.y < 2.5) { this.startHang(ledge); return }
+      }
+      // A wall to the side, running along it: wall-run.
+      if (speed > WALL.minSpeed && this.vel.y > -9) {
+        for (const side of [1, -1]) {
+          const hit = this.wall(rightOf(heading).multiplyScalar(side), WALL.reach)
+          if (!hit) continue
+          const along = speed - Math.abs(v1.set(this.vel.x, 0, this.vel.z).dot(hit.normal))
+          const fresh = this.clock - this.lastWallAt > WALL.sameWallAfter || hit.normal.dot(this.lastWall) < 0.7
+          if (along > WALL.minSpeed * 0.8 && fresh) { this.startWallrun(hit.normal, side); return }
+        }
+      }
+      // A wall straight ahead, looked at: run up it.
+      if (!this.climbUsed && this.vel.y > -3) {
+        const hit = this.wall(forward, 0.45)
+        if (hit && forward.dot(hit.normal) < -WALL.facing) { this.startWallclimb(hit.normal); return }
+      }
+    }
+    // Jump near a wall (not running on it): kick off it.
+    if (this.jumpBuffer > 0) {
+      for (const dir of [heading, rightOf(heading), rightOf(heading).negate(), heading.clone().negate()]) {
+        const hit = this.wall(dir, 0.5)
+        if (hit && (this.clock - this.lastWallAt > 0.2 || hit.normal.dot(this.lastWall) < 0.7)) { this.wallJump(hit.normal); this.move(dt); return }
+      }
+    }
+    const falling = -this.vel.y
+    this.move(dt)
+    if (this.grounded && this.vel.y <= 0.01) { this.snap(0.1); this.land(falling) }
+  }
+
+  private startSlide(boost: boolean) {
+    this.height = BODY.low
+    if (boost && this.slideCooldown <= 0) {
+      const h = v1.set(this.vel.x, 0, this.vel.z)
+      h.setLength(Math.min(SLIDE.maxSpeed, h.length() + SLIDE.boost)); this.vel.x = h.x; this.vel.z = h.z
+      this.slideCooldown = SLIDE.boostCooldown
+    }
+    this.slideBuffer = 0
+    if (boost) this.events.push({ type: 'slide', strength: this.speed, surface: this.groundSurface })
+    this.setState('slide')
+  }
+
+  private onSlide(dt: number) {
+    this.height = BODY.low
+    const { wish } = this.dirs()
+    const h = v1.set(this.vel.x, 0, this.vel.z)
+    let speed = h.length()
+    // Downhill pulls you on; friction slows you on the flat.
+    const n = this.groundNormal
+    const pull = new THREE.Vector3(0, -1, 0).addScaledVector(n, n.y).setY(0)
+    h.addScaledVector(pull, JUMP.gravityDown * SLIDE.slopePull * dt)
+    speed = h.length()
+    h.setLength(Math.max(0, speed - SLIDE.friction * dt))
+    if (wish.lengthSq() > 0.01 && h.lengthSq() > 0.1) h.lerp(wish.clone().normalize().multiplyScalar(h.length()), Math.min(1, SLIDE.steer * dt))
+    if (h.length() > SLIDE.maxSpeed) h.setLength(SLIDE.maxSpeed)
+    this.vel.x = h.x; this.vel.z = h.z
+    if (this.jumpBuffer > 0) {
+      if (this.world.fits(this.feet, BODY.stand, BODY.radius)) this.height = BODY.stand
+      this.jump(); this.vel.y *= SLIDE.jumpScale; this.move(dt); return
+    }
+    this.stepUp(this.heading(), BODY.low)
+    this.vel.y = -1.5
+    this.move(dt)
+    const standing = this.world.fits(this.feet, BODY.stand, BODY.radius)
+    if (!this.grounded && !this.snap()) { this.coyote = JUMP.coyote; this.vel.y = 0; this.setState('air'); return }
+    this.vel.y = 0
+    if (this.timer > SLIDE.minTime && (!this.input.slide || this.speed < SLIDE.endSpeed) && standing) {
+      this.height = BODY.stand; this.events.push({ type: 'slideEnd' }); this.setState('ground')
+    }
+  }
+
+  private startWallrun(normal: THREE.Vector3, side: number) {
+    this.wallNormal.copy(normal).setY(0).normalize(); this.wallSide = side
+    this.vel.y = Math.max(this.vel.y, WALL.lift)
+    this.events.push({ type: 'wallrun', side })
+    this.setState('wallrun')
+  }
+
+  private onWallrun(dt: number) {
+    const n = this.wallNormal
+    const hit = this.world.raycast(v2.copy(this.feet).setY(this.feet.y + 1.1), n.clone().negate(), BODY.radius + WALL.reach + 0.25)
+    const along = new THREE.Vector3().crossVectors(UP, n).normalize()
+    if (along.dot(this.vel) < 0) along.negate()
+    if (this.jumpBuffer > 0) { this.wallJump(n, along); this.move(dt); return }
+    const end = !hit || Math.abs(hit.normal.y) > 0.35 || this.timer > WALL.duration || this.input.forward < 0.3
+    if (end) { this.endWallrun(); this.move(dt); return }
+    n.copy(hit.normal).setY(0).normalize()
+    // Speed along the wall only (the little push into it is not speed).
+    let speed = Math.abs(along.x * this.vel.x + along.z * this.vel.z)
+    if (speed < WALL.runSpeed) speed += (WALL.runSpeed - speed) * Math.min(1, 2 * dt)
+    this.vel.x = along.x * speed - n.x * 0.8; this.vel.z = along.z * speed - n.z * 0.8
+    this.vel.y = Math.max(-WALL.sinkMax, this.vel.y - WALL.gravity * dt)
+    this.move(dt)
+    if (this.grounded && this.vel.y <= 0.01) { this.endWallrun(); this.land(0) }
+  }
+
+  private endWallrun() {
+    this.lastWall.copy(this.wallNormal); this.lastWallAt = this.clock
+    this.events.push({ type: 'wallrunEnd', side: this.wallSide })
+    this.setState('air')
+  }
+
+  /** Off a wall: away from it, up, and on along it; where you look turns it. */
+  private wallJump(normal: THREE.Vector3, along?: THREE.Vector3) {
+    const n = normal.clone().setY(0).normalize()
+    const h = v1.set(this.vel.x, 0, this.vel.z)
+    const keep = along ? along.clone().multiplyScalar(Math.max(this.speed, WALL.minSpeed) * WALL.jumpAlong) : h.clone().sub(n.clone().multiplyScalar(h.dot(n))).multiplyScalar(0.6)
+    const out = keep.addScaledVector(n, WALL.jumpOut)
+    // Aim: turn the jump towards where you look, as long as that is away from the wall.
+    const { forward } = this.dirs()
+    if (forward.dot(n) > -0.2) {
+      const speed = out.length(), turned = out.clone().normalize()
+      const angle = Math.min(WALL.aimTurn, turned.angleTo(forward))
+      const axis = Math.sign(turned.x * forward.z - turned.z * forward.x)
+      turned.applyAxisAngle(UP, -axis * angle)
+      out.copy(turned.multiplyScalar(speed))
+    }
+    // However you aim, you leave the wall: at least this much of the push away from it stays.
+    const away = out.dot(n), least = WALL.jumpOut * 0.65
+    if (away < least) out.addScaledVector(n, least - away)
+    this.vel.set(out.x, WALL.jumpUp, out.z)
+    this.lastWall.copy(n); this.lastWallAt = this.clock
+    this.jumpBuffer = 0
+    this.jumpFrom = this.feet.clone()
+    this.events.push({ type: 'walljump', side: this.wallSide })
+    this.setState('air')
+  }
+
+  private startWallclimb(normal: THREE.Vector3) {
+    this.wallNormal.copy(normal).setY(0).normalize()
+    this.climbUsed = true
+    this.vel.set(0, WALL.climbSpeed, 0)
+    this.events.push({ type: 'wallclimb' })
+    this.setState('wallclimb')
+  }
+
+  private onWallclimb(dt: number) {
+    const n = this.wallNormal, into = n.clone().negate()
+    const ledge = this.ledge(into)
+    if (ledge && (ledge.standRoom || ledge.lowRoom)) {
+      if (ledge.rise > 0.3 && ledge.rise <= LEDGE.mantleHigh + 0.25) { this.startMantle(ledge, into); return }
+    }
+    if (this.jumpBuffer > 0) { this.wallJump(n); this.move(dt); return }
+    this.vel.y -= WALL.climbGravity * dt
+    this.vel.x = into.x * 0.6; this.vel.z = into.z * 0.6
+    this.move(dt)
+    if (this.timer > WALL.climbTime || this.vel.y < 0 || this.input.forward < 0.3) {
+      if (ledge && ledge.rise <= LEDGE.grab && (ledge.standRoom || ledge.lowRoom)) { this.startHang(ledge); return }
+      this.vel.x = n.x * 1.2; this.vel.z = n.z * 1.2
+      this.lastWall.copy(n); this.lastWallAt = this.clock
+      this.setState('air')
+    }
+  }
+
+  private startVault(ledge: Ledge, heading: THREE.Vector3) {
+    const r = BODY.radius
+    // Where you come down: just past the far side, on whatever is there.
+    const past = ledge.face.clone().addScaledVector(heading, ledge.depth + r + 0.35)
+    const floor = this.world.raycast(past.clone().setY(ledge.top + 0.5), DOWN, 4)
+    const landY = floor && floor.normal.y > 0.64 ? floor.point.y : ledge.top - 0.4
+    const to = past.setY(Math.min(landY, ledge.top))
+    if (!this.world.fits(to, BODY.stand, r)) return false
+    const speed = Math.max(this.speed, 6.2)
+    const distance = Math.hypot(to.x - this.feet.x, to.z - this.feet.z)
+    this.script = { from: this.feet.clone(), to, peak: ledge.top + 0.2, duration: Math.max(LEDGE.vaultTime, distance / speed), exit: heading.clone().multiplyScalar(speed),
+      then: floor && floor.normal.y > 0.64 && Math.abs(landY - to.y) < 0.05 ? 'ground' : 'air', kind: 'vault' }
+    this.events.push({ type: 'vault', strength: ledge.rise })
+    this.setState('vault')
+    return true
+  }
+
+  private startMantle(ledge: Ledge, dir: THREE.Vector3) {
+    const to = ledge.face.clone().addScaledVector(dir, BODY.radius + 0.3).setY(ledge.top + 0.01)
+    const keep = Math.min(5, Math.max(2.2, this.speed * 0.6))
+    if (!ledge.standRoom) this.height = BODY.low
+    this.script = { from: this.feet.clone(), to, peak: ledge.top, duration: LEDGE.mantleBase + LEDGE.mantlePerMetre * Math.max(0, ledge.rise), exit: dir.clone().setY(0).normalize().multiplyScalar(keep),
+      then: ledge.standRoom ? 'ground' : 'slide', kind: 'mantle' }
+    this.hang = null
+    this.events.push({ type: 'mantle', strength: ledge.rise })
+    this.setState('mantle')
+  }
+
+  /** Vaults and mantles are moves, not physics: the body follows a curve over the obstacle in a set time. */
+  private onScript(dt: number) {
+    const s = this.script
+    if (!s) { this.setState('air'); return }
+    const t = Math.min(1, (this.timer + dt) / s.duration)
+    const last = this.feet.clone()
+    if (s.kind === 'vault') {
+      // Straight on across, up over the top in an arc.
+      const base = s.from.y + (s.to.y - s.from.y) * t
+      const lift = Math.max(0, s.peak - (s.from.y + s.to.y) / 2)
+      this.feet.set(s.from.x + (s.to.x - s.from.x) * t, base + lift * Math.sin(Math.PI * t), s.from.z + (s.to.z - s.from.z) * t)
+    } else {
+      // Up first (quickly), then forward onto the top.
+      const up = 1 - (1 - Math.min(1, t * 1.5)) ** 3, on = smooth(Math.max(0, (t - 0.35) / 0.65))
+      this.feet.set(s.from.x + (s.to.x - s.from.x) * on, s.from.y + (s.to.y - s.from.y) * up, s.from.z + (s.to.z - s.from.z) * on)
+    }
+    this.vel.copy(this.feet).sub(last).divideScalar(dt)
+    if (t >= 1) {
+      this.script = null
+      this.vel.copy(s.exit)
+      this.climbUsed = false
+      if (s.then === 'slide') { this.height = BODY.low; this.setState('slide') }
+      else if (s.then === 'ground') { this.height = BODY.stand; this.grounded = true; this.setState('ground') }
+      else this.setState('air')
+    }
+  }
+
+  private startHang(ledge: Ledge) {
+    this.hang = { normal: ledge.normal.clone(), top: ledge.top }
+    this.feet.copy(ledge.face).addScaledVector(ledge.normal, BODY.radius + 0.04).setY(ledge.top - 1.7)
+    this.vel.set(0, 0, 0)
+    this.climbUsed = false
+    this.events.push({ type: 'hang' })
+    this.setState('hang')
+  }
+
+  private onHang(dt: number) {
+    const hang = this.hang
+    if (!hang) { this.setState('air'); return }
+    this.vel.set(0, 0, 0)
+    const { forward } = this.dirs()
+    // Look away from the wall and jump: kick off it. Otherwise jump or push on: climb up.
+    if (this.jumpBuffer > 0 && forward.dot(hang.normal) > 0.3) { this.hang = null; this.wallJump(hang.normal); this.move(dt); return }
+    if (this.timer > 0.12 && (this.jumpBuffer > 0 || this.input.forward > 0.5)) {
+      const ledge = this.ledge(hang.normal.clone().negate())
+      if (ledge && (ledge.standRoom || ledge.lowRoom)) { this.startMantle(ledge, hang.normal.clone().negate()); return }
+    }
+    if (this.input.slide || this.input.forward < -0.5) {
+      this.hang = null; this.vel.copy(hang.normal).multiplyScalar(1.5)
+      this.lastWall.copy(hang.normal); this.lastWallAt = this.clock
+      this.setState('air')
+    }
+  }
+}

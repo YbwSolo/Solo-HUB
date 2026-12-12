@@ -1,0 +1,72 @@
+# Endless parkour (working title)
+
+A beautiful, endless world to free-run through with your mates, so good to move in that you lose track of time.
+Inspired by the feel of momentum parkour games; everything in it (names, places, art, sound) is our own.
+
+## What Solo Hub needs (checked in the hub, 12 December 2026)
+
+- A **window game**: a web build in `games/<id>/` with `"window": true` in `game.json`, opened by the hub in its
+  own window (as ThaStreetsOfLondon and Dead Ink are). Every file is local and every path relative: it runs offline.
+- **Multiplayer** through the hub's relay (`"coop": "relay"`, the game reads `window.__SOLO_COOP_URL`): rooms of a
+  host and up to three guests, JSON text messages, the host passing them on. Four players is the relay's limit.
+- **Friends and invites** inside the game through `window.__SOLO_HUB` (friends list, invite, invite received), and
+  `"invite": { "param": "join" }` so a friend's hub shows a Join button.
+- **Releasing** is a push of `games/<id>/` and `games/index.json` to `main`: it reaches every player within minutes,
+  and there is no hidden or preview flag. So the game is built on the `parkour` branch, and goes on `main` only
+  when Shay says it is ready.
+- Size: every hub downloads the folder, so the build stays lean (tens of MB at most, music included).
+
+## Engine: three.js in the browser (TypeScript, Vite), as ThaStreetsOfLondon
+
+Why: it is what the hub already ships, updates and tests; multiplayer, invites and the relay already work with
+it; it builds and can be tested here, frame by frame, with scripted inputs. Collision is three-mesh-bvh (MIT): a
+capsule swept against the world's triangles, fast enough for a big streamed world.
+
+What it costs, honestly:
+- **Lighting.** The reference pictures look path-traced. In WebGL we get physically based materials, a proper
+  sky and sun, shadows, fog and haze, bloom on neon, rain, wet-looking surfaces, a day-night cycle and baked-feel
+  ambient light. Not real-time ray-traced reflections or global illumination. The aim is the same mood, made our
+  own way, not a copy of those renders.
+- **Art.** There is no art team: buildings are made in code from parts (so they can be generated), with
+  textures made in code or taken from CC0 libraries. Those libraries are not reachable from this workspace's
+  network yet; Shay can allow one (Poly Haven or ambientCG) or send files.
+- **Voice chat.** Possible later over WebRTC (the relay can carry the handshake). Until then, Discord.
+- **A native engine** (Godot, Unreal) through the hub's native installer would light better, but cannot be built
+  and played through here, downloads are far bigger, and its multiplayer would start from nothing. Not now.
+
+## How the code is laid out (each part separate)
+
+- `src/sim/`: the fixed-step loop (120 steps a second, the same at any frame rate).
+- `src/input/`: keys, mouse, pointer lock; jump buffering and coyote time live in movement.
+- `src/movement/`: the parkour controller: its state machine, tuning numbers, and the probes that ask the world
+  "is there a wall here, a ledge here, something to vault?". No drawing in it: it runs the same in the checks.
+- `src/world/`: the collision world (BVH), the greybox course, and later the section library and the generator.
+- `src/camera/`: the first-person camera: bob, speed FOV, wall-run tilt, landing dip, comfort settings.
+- `src/anim/`: the body and hands (later), driven by movement's events.
+- `src/net/`: the relay connection and replication (later).
+- `src/ui/`: HUD, menus, settings.
+- `scripts/`: checks that run the real movement code headless with scripted inputs.
+
+## Milestones
+
+1. **Movement and camera on a greybox course** (now). Sprint with acceleration and momentum, jump, long jump,
+   slide and dive-into-slide, wall-run and wall jumps (directional), wall climb, vault, mantle, ledge grab and
+   climb, landings; fixed step; a camera that sells it. A test course with a lane for each move and a flow line
+   chaining them. Checks for every move. A playable build for Shay to feel and tune.
+2. **First-person body**: hands and arms for vaults, mantles, wall-runs, slides, landings; blended.
+3. **First environment, made beautiful**: Neo District: rooftops, glass, skybridges, neon, wet concrete, the sky.
+4. **Sections and the endless generator**: handcrafted sections with sockets (entrances and exits at known heights
+   and speeds), chained by a seeded generator ahead of the players and unloaded behind; every section's routes
+   checked by a bot running the real movement, so no impossible jumps and no dead ends.
+5. **Multiplayer**: party through the hub, the seed and section choices from the host, smooth replication of
+   movement and moves, names over heads, follow a friend.
+6. **Social**: emotes, sit on ledges, viewpoints, group challenges.
+7. **More environments and transitions**: industrial, a Tokyo-like district, mountains, overgrown, the Void;
+   transition sections between them.
+8. **Weather and time of day**: clear to storm and back, snow, fog, wind; sunrise to night; audio to match.
+9. **Audio**: footsteps by surface, slides, wind with height and speed, ambience by area, music, volumes.
+10. **Modes, progression and polish**: Free Run, Chill Sessions, Challenges; cosmetics, trails, titles, stats.
+
+## Done
+
+(nothing yet)
