@@ -64,7 +64,7 @@ export type CoopMessage =
   /** Get Back: a player's callout, for everyone to read. `by`: whose it is (the host fills it in when passing a guest's on). */
   | { t: 'say'; x: string; by?: number }
   /** A line for one player's screen (what their own action came to). */
-  | { t: 'note'; x: string }
+  | { t: 'note'; x: string; /** And you are put back at the lock-up (nicked). */ home?: 1 }
   | { t: 'announce'; text: string; s: number; tone?: string }
   | { t: 'sting'; name: 'roundStart' | 'boxSpin' | 'song' }
   | { t: 'gate'; id: string }

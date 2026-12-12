@@ -32,7 +32,35 @@ export const TRADE = { far: 1.35,
   bonus: 0.06, cap: 8,
   /** Sales between visits from the estate's old owners, how many come (more with the crew's name), and what seeing them off pays. */
   raid: { every: 6, count: 3, reward: 80 },
+  /** The stove: what it costs, what a batch costs and makes, seconds it cools between batches, and what a bag is worth from a poor hold to a perfect one. */
+  stove: { cost: 300, batch: 60, bags: 6, rest: 45, worth: [38, 92] as const },
+  /** The runner: what taking him on costs, seconds between his sales, bags a sale, and the cut he keeps. */
+  runner: { cost: 250, every: 22, bags: 2, cut: 0.3 },
+  /**
+   * Heat: what a bag sold adds (more out on the High Road, less through the runner), the level the police come
+   * at, seconds of quiet before it starts to cool and how fast it does, and what being caught costs: the share
+   * of the crew's cash (up to `fineMost`), and where the heat stands after (or how much comes off it when they
+   * find nothing on you).
+   */
+  heat: { sale: 5, far: 9, runner: 1, call: 60, most: 100, quiet: 8, cool: 2.2, fine: 0.25, fineMost: 150, after: 15, clean: 30 },
 } as const
+/** What comes off the stove. A made-up name for a made-up thing: the game has a needle to hold and a timer, and that is all there is to it. */
+export const COOKED = 'Blue Sherbet'
+/** The stove's game: seconds it lasts, how fast the needle climbs while F is held and falls when it is not, how wide the band is and how far it wanders. */
+export const COOK = { seconds: 8, heat: 0.75, cool: 0.4, band: 0.2, drift: 0.12 } as const
+export type Cook = { left: number; needle: number; centre: number; good: number; clock: number }
+export const newCook = (): Cook => ({ left: COOK.seconds, needle: 0.2, centre: 0.6, good: 0, clock: 0 })
+/** One step at the stove; true when the batch is done. */
+export function stepCook(cook: Cook, held: boolean, dt: number) {
+  const step = Math.max(0, Math.min(dt, cook.left))
+  cook.clock += step; cook.left -= step
+  cook.needle = Math.max(0, Math.min(1, cook.needle + (held ? COOK.heat : -COOK.cool) * step))
+  cook.centre = 0.6 + Math.sin(cook.clock * 1.3) * COOK.drift
+  if (Math.abs(cook.needle - cook.centre) <= COOK.band / 2) cook.good += step
+  return cook.left <= 1e-9
+}
+/** How good the batch was: the share of the time the needle was in the band. */
+export const cookQuality = (cook: Cook) => Math.max(0, Math.min(1, cook.good / COOK.seconds))
 
 export type PotStage = 'empty' | 'dry' | 'growing' | 'ready'
 export type Pot = { stage: PotStage; strain: number; /** Seconds of growing left. */ left: number }
@@ -52,12 +80,19 @@ export type TradeState = {
   next: number
   /** A visit is on: this many of them left. */
   raid: number
+  /** The stove is in, and seconds until it can be used again. The runner is on, and seconds until his next sale. */
+  stove: boolean; stoveLeft: number; runner: boolean; runnerNext: number
+  /** Police heat, 0 to 100; seconds since anything was sold; officers out looking; and the spot of the last sale. */
+  heat: number; quiet: number; police: number; lastSpot: number
+  /** The officers as they stand, for the guests to draw: x, y, z, the way they face, moving or not. */
+  cops?: number[][]
 }
 
 export const emptyLoad = (): Load => ({ bags: 0, worth: 0 })
 export function newTrade(): TradeState {
   return { cash: TRADE.cash, pots: Array.from({ length: TRADE.pots.start }, () => ({ stage: 'empty' as PotStage, strain: 0, left: 0 })), unlocked: 0, planting: 0,
-    loose: emptyLoad(), stash: emptyLoad(), carry: [], sales: 0, customers: [], next: 4, raid: 0 }
+    loose: emptyLoad(), stash: emptyLoad(), carry: [], sales: 0, customers: [], next: 4, raid: 0,
+    stove: false, stoveLeft: 0, runner: false, runnerNext: TRADE.runner.every, heat: 0, quiet: 0, police: 0, lastSpot: 0 }
 }
 
 /** The crew's name: it grows with what they have sold. More people ask at once, and pay a little more. */
@@ -86,6 +121,7 @@ export type TradeAction =
   | { a: 'pack' } | { a: 'take' } | { a: 'drop' }
   | { a: 'sell'; i: number }
   | { a: 'pot' } | { a: 'unlock' } | { a: 'strain' }
+  | { a: 'stove' } | { a: 'cook'; q: number } | { a: 'runner' }
 /** What happened, for the screen to say; `ok` false is why not. */
 export type TradeResult = { ok: boolean; say: string; cash?: number }
 
@@ -144,6 +180,8 @@ export function act(state: TradeState, player: number, action: TradeAction): Tra
       const paid = salePrice(mine, customer.want, state.sales, customer.spot)
       take(mine, customer.want)
       state.cash += paid; state.sales++
+      state.heat = Math.min(TRADE.heat.most, state.heat + (customer.spot >= HOME_SPOTS ? TRADE.heat.far : TRADE.heat.sale) * customer.want)
+      state.quiet = 0; state.lastSpot = customer.spot
       state.customers = state.customers.filter(c => c !== customer)
       state.next = Math.max(state.next, TRADE.gap[0])
       return { ok: true, say: `Sold ${customer.want} for £${paid}.`, cash: paid }
@@ -168,17 +206,59 @@ export function act(state: TradeState, player: number, action: TradeAction): Tra
       state.planting = (state.planting + 1) % (state.unlocked + 1)
       return { ok: true, say: `Planting ${STRAINS[state.planting].name} from now.` }
     }
+    case 'stove': {
+      if (state.stove) return no('The stove is already in.')
+      if (state.cash < TRADE.stove.cost) return no(`A stove is £${TRADE.stove.cost}. You have £${state.cash}.`)
+      state.cash -= TRADE.stove.cost
+      state.stove = true
+      return { ok: true, say: `The stove is in. A batch of ${COOKED} is £${TRADE.stove.batch}.`, cash: -TRADE.stove.cost }
+    }
+    case 'cook': {
+      if (!state.stove) return no('There is no stove.')
+      if (state.stoveLeft > 0) return no(`The stove is cooling: ${Math.ceil(state.stoveLeft)}s.`)
+      if (state.cash < TRADE.stove.batch) return no(`A batch is £${TRADE.stove.batch}. You have £${state.cash}.`)
+      const quality = Number.isFinite(action.q) ? Math.max(0, Math.min(1, action.q)) : 0
+      const each = Math.round(TRADE.stove.worth[0] + (TRADE.stove.worth[1] - TRADE.stove.worth[0]) * quality)
+      state.cash -= TRADE.stove.batch
+      state.stoveLeft = TRADE.stove.rest
+      put(state.loose, { bags: TRADE.stove.bags, worth: TRADE.stove.bags * each })
+      return { ok: true, say: `${quality > 0.8 ? 'A clean batch' : quality > 0.45 ? 'A fair batch' : 'A rough batch'} of ${COOKED}: ${TRADE.stove.bags} bags at £${each}. Pack it at the bench.`, cash: -TRADE.stove.batch }
+    }
+    case 'runner': {
+      if (state.runner) return no('He already works for you.')
+      if (state.cash < TRADE.runner.cost) return no(`A runner wants £${TRADE.runner.cost} up front. You have £${state.cash}.`)
+      state.cash -= TRADE.runner.cost
+      state.runner = true; state.runnerNext = TRADE.runner.every
+      return { ok: true, say: 'He is on. He sells out of the stash by himself and keeps his cut. Keep it stocked.', cash: -TRADE.runner.cost }
+    }
   }
 }
 
-export type TradeEvents = { /** Pots that came ready this step. */ ready: number; /** A customer came (their spot), or gave up and left. */ came: number[]; left: number[]; /** A visit is due: this many. */ raid: number }
+export type TradeEvents = { /** Pots that came ready this step. */ ready: number; /** A customer came (their spot), or gave up and left. */ came: number[]; left: number[]; /** A visit is due: this many. */ raid: number
+  /** What the runner brought in this step, and whether the heat has just got high enough for the police to come. */ runner: number; police: boolean }
 /**
  * Time passes (on the host). Pots grow; customers come while there is room for one and somewhere free to stand,
  * wait, and leave; and every few sales the estate's old owners are due. `random`: 0 to 1, the caller's dice.
  * `spots`: how many places a customer can stand.
  */
 export function stepTrade(state: TradeState, dt: number, spots: number, random: () => number): TradeEvents {
-  const events: TradeEvents = { ready: 0, came: [], left: [], raid: 0 }
+  const events: TradeEvents = { ready: 0, came: [], left: [], raid: 0, runner: 0, police: false }
+  if (state.stoveLeft > 0) state.stoveLeft = Math.max(0, state.stoveLeft - dt)
+  // Heat cools once it has been quiet for a bit; high enough, with nobody already out, and the police come.
+  state.quiet += dt
+  if (state.quiet > TRADE.heat.quiet && state.police <= 0) state.heat = Math.max(0, state.heat - TRADE.heat.cool * dt)
+  if (state.heat >= TRADE.heat.call && state.police <= 0 && state.raid <= 0) events.police = true
+  // The runner: every so often, a couple of bags out of the stash, less his cut. Not while a visit is on.
+  if (state.runner && state.raid <= 0 && (state.runnerNext -= dt) <= 0) {
+    state.runnerNext = TRADE.runner.every
+    if (state.stash.bags > 0) {
+      const sold = take(state.stash, TRADE.runner.bags)
+      events.runner = Math.round(sold.worth * (1 + TRADE.bonus * nameLevel(state.sales)) * (1 - TRADE.runner.cut))
+      state.cash += events.runner
+      state.heat = Math.min(TRADE.heat.most, state.heat + TRADE.heat.runner * sold.bags)
+      state.quiet = 0
+    }
+  }
   for (const pot of state.pots) {
     if (pot.stage !== 'growing') continue
     pot.left -= dt
@@ -201,18 +281,35 @@ export function stepTrade(state: TradeState, dt: number, spots: number, random: 
 }
 /** Is a visit due now? Every few sales, once: the caller starts it and sets `raid` to how many came. */
 export function raidDue(state: TradeState, lastRaidAt: number) {
-  return state.raid <= 0 && state.sales > 0 && state.sales % TRADE.raid.every === 0 && state.sales !== lastRaidAt
+  return state.raid <= 0 && state.police <= 0 && state.sales > 0 && state.sales % TRADE.raid.every === 0 && state.sales !== lastRaidAt
 }
 export const raidCount = (sales: number, players: number) => TRADE.raid.count + Math.floor(nameLevel(sales) / 2) + (Math.max(1, players) - 1)
 export const raidReward = (sales: number) => TRADE.raid.reward + 25 * nameLevel(sales)
 
+/**
+ * A player is caught by the police. With something on them it is gone, and so is a share of the crew's cash;
+ * with nothing on them they are let go, and some of the heat comes off. Either way the officers are done.
+ */
+export function nick(state: TradeState, player: number) {
+  const mine = pocket(state, player), bags = mine.bags
+  state.police = 0
+  if (!bags) { state.heat = Math.max(0, state.heat - TRADE.heat.clean); return { bags: 0, fine: 0 } }
+  mine.bags = 0; mine.worth = 0
+  const fine = Math.min(TRADE.heat.fineMost, Math.round(state.cash * TRADE.heat.fine))
+  state.cash -= fine
+  state.heat = TRADE.heat.after
+  return { bags, fine }
+}
+/** The police gave up looking. */
+export function lostThem(state: TradeState) { state.police = 0; state.heat = Math.min(state.heat, TRADE.heat.call - 25); state.quiet = TRADE.heat.quiet }
+
 /** What is kept between games (the host's), and read back with care: a save somebody edited cannot break the game. */
-export type TradeSave = Pick<TradeState, 'cash' | 'pots' | 'unlocked' | 'planting' | 'loose' | 'stash' | 'sales'>
+export type TradeSave = Pick<TradeState, 'cash' | 'pots' | 'unlocked' | 'planting' | 'loose' | 'stash' | 'sales' | 'stove' | 'runner'>
 export function saveOf(state: TradeState): TradeSave {
   // What is in pockets goes back in the stash: nobody carries anything out of the game.
   const stash = { ...state.stash }
   for (const load of state.carry) if (load) put(stash, load)
-  return { cash: state.cash, pots: state.pots.map(pot => ({ ...pot })), unlocked: state.unlocked, planting: state.planting, loose: { ...state.loose }, stash, sales: state.sales }
+  return { cash: state.cash, pots: state.pots.map(pot => ({ ...pot })), unlocked: state.unlocked, planting: state.planting, loose: { ...state.loose }, stash, sales: state.sales, stove: state.stove, runner: state.runner }
 }
 export function loadTrade(raw: unknown): TradeState {
   const state = newTrade()
@@ -225,6 +322,7 @@ export function loadTrade(raw: unknown): TradeState {
   state.planting = Math.min(state.unlocked, whole(data.planting, STRAINS.length - 1))
   state.sales = whole(data.sales, 9999999)
   state.loose = load(data.loose); state.stash = load(data.stash)
+  state.stove = data.stove === true; state.runner = data.runner === true
   if (Array.isArray(data.pots) && data.pots.length >= TRADE.pots.start) {
     state.pots = data.pots.slice(0, TRADE.pots.most).map(value => {
       const pot = (value ?? {}) as Record<string, unknown>
@@ -237,7 +335,7 @@ export function loadTrade(raw: unknown): TradeState {
 }
 
 /** Where things are in the Dead End estate: metres east and south of the block's middle. */
-export const LOCKUP = { pots: [-30.2, 13.2] as const, potStep: 0.95, bench: [-24, 21.3] as const, stash: [-22.3, 21.3] as const, phone: [-26.2, 21.5] as const, door: [-24, 11] as const }
+export const LOCKUP = { pots: [-30.2, 13.2] as const, potStep: 0.95, bench: [-24, 21.3] as const, stash: [-22.3, 21.3] as const, phone: [-26.6, 21.5] as const, door: [-24, 11] as const, stove: [-25.7, 21.3] as const }
 /** Where customers stand: out in the open, round the estate, none of them at the lock-up's door. */
 export const TRADE_SPOTS: readonly (readonly [number, number])[] = [[5, 5.5], [-20, -10.5], [17, 9.5], [12, -10], [-10, 21], [30, 3], [-33, -2], [3, -22],
   // Canal Side (zombies/canal.ts): outside the shops, on the towpath, on the wharf. A ride away, and it pays for the ride.

@@ -34,11 +34,11 @@ import './story/story.css'
 import './story/streets-menu.css'
 import { Story, onPlayChange, playKind, setPlayKind, setStoryChapter, storyChapters, storyProgress } from './story/story'
 import { Trade } from './story/trade'
-import { Civilians } from './story/people'
+import { Civilians, Officers } from './story/people'
 import { CANAL, CANAL_GAP, createCanalSide } from './canal'
 import { Bikes } from './story/bikes'
 import { BIKE } from './story/bike-rules'
-import { RAID_FROM, raidCount, raidDue, raidReward, type TradeAction } from './story/trade-rules'
+import { RAID_FROM, TRADE_SPOTS, lostThem, nameLevel, nick, raidCount, raidDue, raidReward, type TradeAction } from './story/trade-rules'
 import { CREW_PAGE, crewName, nextCallout, onCrewChange } from './story/crew'
 import { BLADE, GOON_KINDS, MOVES, armOf, canFinish, cleanLine, guard as meetBlow, heatDamage, heatSpeed, nextCut, type ArmKind, type GoonKind, type Grade } from './story/rules'
 import { equippedCosmetics } from './cosmetics/profile'
@@ -303,6 +303,8 @@ export class ZombiesRuntime {
   /** Canal Side (zombies/canal.ts): the district east of Dead End. */
   private canal!: THREE.Group
   private people!: Civilians
+  /** The police, when the crew's heat is high (story/people.ts): the host walks them. */
+  private officers!: Officers
   /** Mopeds (story/bikes.ts): every player has one; this screen rides its own. */
   private bikes!: Bikes
   private armColours: [number, number] = [0x18191d, 0xb9825a]
@@ -594,6 +596,7 @@ export class ZombiesRuntime {
     this.trade = new Trade(scene, { runs: () => !this.isGuest, me: () => this.coop.id, origin: DEAD_END, random: () => Math.random(),
       floor: (x, z) => { const y = this.player.world.floor(new THREE.Vector3(x, 2.2, z), 0.3, 4); return Number.isFinite(y) ? new THREE.Vector3(x, y, z) : null } }, document.body)
     this.people = new Civilians(scene, { graph: () => this.graph, origin: DEAD_END, random: () => Math.random() })
+    this.officers = new Officers(scene, { graph: () => this.graph, origin: DEAD_END, random: () => Math.random() })
     this.bikes = new Bikes(scene, { me: () => this.coop.id, origin: DEAD_END, body: this.player.body, camera: () => this.camera.perspective,
       floor: (x, z) => { const y = this.player.world.floor(new THREE.Vector3(x, 2.2, z), 0.3, 4); return Number.isFinite(y) ? new THREE.Vector3(x, y, z) : null },
       place: (at, look) => this.setDown(at, look),
@@ -1099,10 +1102,12 @@ export class ZombiesRuntime {
     const targets: ActionTarget[] = []
     // The Roads: the lock-up's things and the people who are asking.
     // Your moped, on foot; from the saddle only a sale can be made.
-    const bike = this.storyOn && !this.down && !this.story.watching ? this.bikes.target() : null
+    const bike = this.storyOn && !this.down && !this.story.watching && !this.trade.cooking ? this.bikes.target() : null
     if (bike) targets.push({ object: bike.object, point: bike.point, kind: 'mission', descending: false, label: bike.label, use: () => this.bikeOn() })
     if (this.storyOn && this.trade.active && !this.down) {
-      for (const target of this.trade.targets()) if (!this.bikes.riding || target.action.a === 'sell') targets.push({ object: target.object, point: target.point, kind: 'mission', descending: false, label: target.label, use: () => this.tradeDo(target.action) })
+      // At the stove nothing else is in reach: F is the stove's own key until the batch is done.
+      if (!this.trade.cooking) for (const target of this.trade.targets()) if (!this.bikes.riding || target.action.a === 'sell') targets.push({ object: target.object, point: target.point, kind: 'mission', descending: false, label: target.label,
+        use: () => { if (!target.cook) return this.tradeDo(target.action); const start = this.trade.startCook(); this.hud.notify(start.say, 3); this.invalidate(); return start.ok } })
       return targets
     }
     if (this.dollBuy) {
@@ -1662,6 +1667,7 @@ export class ZombiesRuntime {
     this.bikes.update(dt, this.paired ? this.matesHere().map(mate => ({ id: mate.id, bk: mate.state.bk })) : [], ...this.armColours)
     // The Roads go with the story's roam phase, on every screen.
     if (story.roaming !== this.trade.active) {
+      this.officers.clear()
       if (story.roaming) {
         this.trade.begin()
         // A guest was set down where the campaign starts before the host said it is the roads: over to the lock-up.
@@ -1669,7 +1675,11 @@ export class ZombiesRuntime {
       } else this.trade.end()
     }
     if (this.trade.active) {
-      const events = this.trade.update(dt)
+      const events = this.trade.update(dt, this.player.useHeld, this.player.body.position)
+      // A batch came off the stove on this screen: the host is told how good it was.
+      if (this.trade.cooked !== null) { const q = this.trade.cooked; this.trade.cooked = null; this.tradeDo({ a: 'cook', q }) }
+      if (events?.runner) this.hud.notify(`Your runner brought in £${events.runner}.`, 2.5)
+      this.policeFrame(dt, !!events?.police)
       if (events?.ready) this.hud.notify(events.ready > 1 ? `${events.ready} pots are ready.` : 'A pot is ready.', 3)
       if (events?.came.length) this.hud.notify('Someone is asking.', 2.5)
       // A visit: while any of them stand, nobody comes to buy; seen off, it pays.
@@ -1711,6 +1721,47 @@ export class ZombiesRuntime {
     story.setArm(arm === 'fists' ? 'Fists' : knife.charAt(0).toUpperCase() + knife.slice(1), arm === 'fists' ? '2 · blade' : '1 · fists')
     if (this.isActive() && !this.down && !this.bikes.riding) this.bladeFrame(dt)
     else { story.setPrompt(null); this.bladeWant = false; this.bladePress = -1 }
+  }
+
+  /**
+   * The police (The Roads). On the host: when the heat is high they set out for where the last sale was, run
+   * at whoever is nearest, and give up when nobody has been near them for a while. Everywhere: drawn.
+   */
+  private policeFrame(dt: number, due: boolean) {
+    const state = this.trade.state
+    if (this.isGuest) this.officers.follow(state.police > 0 ? state.cops : undefined)
+    else {
+      if (due) {
+        const [x, z] = TRADE_SPOTS[state.lastSpot] ?? TRADE_SPOTS[0]
+        if (this.officers.send(2 + (nameLevel(state.sales) >= 4 ? 1 : 0), new THREE.Vector3(DEAD_END.x + x, 0, DEAD_END.z + z))) {
+          state.police = this.officers.cops.length
+          this.shout('Police', 3.5)
+          this.hud.notify('Stash what is on you, or lose them. They cannot catch a moped.', 5)
+          this.sting('roundStart')
+        } else state.heat = 0
+      }
+      if (state.police > 0) {
+        const suspects = [...(this.down || !this.isActive() ? [] : [{ id: this.coop.id, feet: this.player.body.position, fast: this.bikes.riding && Math.abs(this.bikes.state.speed) > 3 }]),
+          ...this.matesHere().filter(mate => mate.state.dn === 0).map(mate => ({ id: mate.id, feet: mate.avatar.feet, fast: mate.state.bk?.[6] === 1 }))]
+        const { caught, gaveUp } = this.officers.chase(dt, suspects)
+        if (caught !== null) {
+          const lost = nick(state, caught)
+          const text = lost.bags ? `Nicked. ${lost.bags} bag${lost.bags > 1 ? 's' : ''} gone, and £${lost.fine} with ${lost.bags > 1 ? 'them' : 'it'}.` : 'Nothing on you. They let you walk.'
+          this.officers.clear()
+          this.trade.keep()
+          if (caught === this.coop.id) { this.hud.notify(text, 4); if (lost.bags) this.sentHome() }
+          else this.coop.send({ t: 'note', x: text, home: lost.bags ? 1 : undefined }, { to: caught })
+        } else if (gaveUp) { lostThem(state); this.officers.clear(); this.shout('You lost them', 3) }
+        state.cops = this.officers.out ? this.officers.wire() : undefined
+      } else if (state.cops) state.cops = undefined
+    }
+    this.officers.draw(dt, this.story.watching)
+  }
+  /** Caught with it on you: back at the lock-up, on your feet. */
+  private sentHome() {
+    this.bikeOff(false)
+    const { at, look } = this.story.startPlace(this.coop.id)
+    this.setDown(at, look)
   }
 
   /** Onto the moped: the movement keys are its keys now, and the blade is put away. */
@@ -2475,7 +2526,7 @@ export class ZombiesRuntime {
       case 'knife': this.partnerKnife(m, from); break
       case 'door': { const door = this.doors[m.i]; if (door && !door.userData.missionLocked) setDoorOpen(door, m.o === 1); break }
       case 'blast': this.partnerBlast(toVector(m.p), m.r, m.dmg, from, m.k); break
-      case 'note': this.hud.notify(cleanLine(m.x, 120), 3); break
+      case 'note': this.hud.notify(cleanLine(m.x, 120), 4); if (m.home === 1 && this.storyOn && this.trade.active) this.sentHome(); break
       case 'use':
         if (m.what === 'trade') {
           if (!this.storyOn || !this.trade.active || this.isGuest || from === undefined) break
@@ -4693,7 +4744,7 @@ export class ZombiesRuntime {
     for (const skull of this.skulls) skull.object.removeFromParent()
     delete document.body.dataset.deadInkStorm
     delete document.body.dataset.deadInkOneHit
-    this.coop.close(); for (const id of [...this.mates.keys()]) this.dropMate(id); this.powerMarker.dispose(); this.syringe.dispose(); this.gameOverFlight.dispose(); this.epilogue.dispose(); this.story.dispose(); this.trade.dispose(); this.people.dispose(); this.bikes.dispose(); this.stopArms(); this.stopPlay(); this.guide.dispose(); delete document.body.dataset.deadInkGuide; this.setHell(false); delete document.body.dataset.deadInkEpilogue; delete document.body.dataset.deadInkWon; delete document.body.dataset.deadInkOver
+    this.coop.close(); for (const id of [...this.mates.keys()]) this.dropMate(id); this.powerMarker.dispose(); this.syringe.dispose(); this.gameOverFlight.dispose(); this.epilogue.dispose(); this.story.dispose(); this.trade.dispose(); this.people.dispose(); this.officers.clear(); this.bikes.dispose(); this.stopArms(); this.stopPlay(); this.guide.dispose(); delete document.body.dataset.deadInkGuide; this.setHell(false); delete document.body.dataset.deadInkEpilogue; delete document.body.dataset.deadInkWon; delete document.body.dataset.deadInkOver
     for (const part of this.parts) part.dispose()
     for (const site of this.sites.values()) site.dispose()
     this.powerSwitch?.dispose()

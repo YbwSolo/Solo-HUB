@@ -2,8 +2,8 @@ import * as THREE from 'three'
 import { PartnerAvatar, type PlayerState } from '../coop'
 import { poseArms } from './goons'
 import { DOWN, PHONE, dice, lookOf } from './people'
-import { LOCKUP, STRAINS, TRADE, TRADE_SPOTS, act, emptyLoad, loadTrade, nameLevel, newTrade, nextPotCost, salePrice, saveOf, stepTrade,
-  type TradeAction, type TradeEvents, type TradeResult, type TradeState } from './trade-rules'
+import { COOK, COOKED, LOCKUP, STRAINS, TRADE, TRADE_SPOTS, act, cookQuality, emptyLoad, loadTrade, nameLevel, newCook, newTrade, nextPotCost, salePrice, saveOf, stepCook, stepTrade,
+  type Cook, type TradeAction, type TradeEvents, type TradeResult, type TradeState } from './trade-rules'
 
 /**
  * The Roads, drawn and played (ThaStreetsOfLondon, our own; the rules are trade-rules.ts). The lock-up's pots,
@@ -13,7 +13,7 @@ import { LOCKUP, STRAINS, TRADE, TRADE_SPOTS, act, emptyLoad, loadTrade, nameLev
  * Nothing here is solid: the garage it stands in already is, and the walking graph does not see any of it.
  * The host (or a lone player) owns the state and keeps it between games; a guest's copy follows the host's.
  */
-export type TradeTarget = { object: THREE.Object3D; point: THREE.Vector3; label: string; action: TradeAction }
+export type TradeTarget = { object: THREE.Object3D; point: THREE.Vector3; label: string; action: TradeAction; /** Not something the host does: this player starts at the stove. */ cook?: true }
 export type TradeHost = {
   runs(): boolean
   me(): number
@@ -68,6 +68,12 @@ export class Trade {
   private clock = 0
   private shown = ''
   private shownCards = ''
+  private stove!: THREE.Group
+  private flame!: THREE.Mesh
+  /** This player at the stove (their own screen's business until the batch is done), and the batch just finished, for the game to hand to the host. */
+  cooking: Cook | null = null
+  cooked: number | null = null
+  readonly cookHud = document.createElement('div')
 
   constructor(private scene: THREE.Scene, private host: TradeHost, parent: HTMLElement) {
     this.root.name = 'The lock-up'
@@ -77,6 +83,10 @@ export class Trade {
     this.hud.className = 'trade-hud'
     this.hud.hidden = true
     parent.append(this.hud)
+    this.cookHud.className = 'cook-game'
+    this.cookHud.hidden = true
+    this.cookHud.innerHTML = '<b></b><div class="cook-bar"><i class="cook-band"></i><i class="cook-needle"></i></div><small>Hold F to bring the needle up. Keep it in the band.</small>'
+    parent.append(this.cookHud)
     this.build()
   }
 
@@ -126,10 +136,19 @@ export class Trade {
     this.mesh(new THREE.BoxGeometry(0.9, 0.5, 0.6), MATERIALS.crate, [0, 0.25, 0], this.stash)
     for (let i = 0; i < 8; i++) this.stashBags.push(this.mesh(new THREE.BoxGeometry(0.16, 0.08, 0.12), MATERIALS.bag, [-0.3 + (i % 4) * 0.2, 0.55 + Math.floor(i / 4) * 0.09, i % 2 ? 0.08 : -0.08], this.stash))
     this.board = this.part(new THREE.Group())
-    this.board.position.copy(this.at(LOCKUP.phone[0], LOCKUP.phone[1], 1.45))
+    this.board.position.copy(this.at(LOCKUP.phone[0], LOCKUP.phone[1], 1.75))
     this.board.name = 'Supplies'
-    this.mesh(new THREE.BoxGeometry(1.5, 0.8, 0.04), MATERIALS.board, [0, 0, 0.24], this.board)
-    for (let i = 0; i < 3; i++) this.cards.push(this.mesh(new THREE.BoxGeometry(0.4, 0.5, 0.02), flat(0xffffff), [-0.5 + i * 0.5, 0, 0.2], this.board))
+    this.mesh(new THREE.BoxGeometry(2.6, 0.8, 0.04), MATERIALS.board, [0, 0, 0.24], this.board)
+    for (let i = 0; i < 5; i++) this.cards.push(this.mesh(new THREE.BoxGeometry(0.4, 0.5, 0.02), flat(0xffffff), [-1 + i * 0.5, 0, 0.2], this.board))
+    // The stove, once it is bought: a cooker, a pan, and a flame while it is hot.
+    this.stove = this.part(new THREE.Group())
+    this.stove.position.copy(this.at(LOCKUP.stove[0], LOCKUP.stove[1]))
+    this.stove.name = 'Stove'
+    this.mesh(new THREE.BoxGeometry(0.75, 0.85, 0.6), MATERIALS.board, [0, 0.425, 0], this.stove)
+    this.mesh(new THREE.BoxGeometry(0.7, 0.03, 0.55), MATERIALS.cord, [0, 0.87, 0], this.stove)
+    this.mesh(new THREE.CylinderGeometry(0.19, 0.16, 0.2, 14), flat(0x8a8f98), [0, 0.99, -0.02], this.stove)
+    this.mesh(new THREE.BoxGeometry(0.28, 0.03, 0.04), MATERIALS.cord, [0.3, 1.02, -0.02], this.stove)
+    this.flame = this.mesh(new THREE.CylinderGeometry(0.2, 0.14, 0.03, 12), flat(0x4aa0ff), [0, 0.885, -0.02], this.stove)
   }
 
   /** A new game on the roads. The host picks up where the crew left off; a guest waits to be told. */
@@ -152,6 +171,7 @@ export class Trade {
     this.active = false
     this.root.visible = false
     this.hud.hidden = true
+    this.cooking = null; this.cooked = null; this.cookHud.hidden = true
     for (const person of this.people.values()) person.avatar.dispose()
     this.people.clear()
   }
@@ -173,10 +193,41 @@ export class Trade {
     this.state = state
   }
 
+  /** F at the stove: this player starts a batch (if the crew can pay for one and the stove is cool). */
+  startCook() {
+    const state = this.state
+    if (!this.active || this.cooking || !state.stove) return { ok: false, say: 'There is no stove.' }
+    if (state.stoveLeft > 0) return { ok: false, say: `The stove is cooling: ${Math.ceil(state.stoveLeft)}s.` }
+    if (state.cash < TRADE.stove.batch) return { ok: false, say: `A batch is £${TRADE.stove.batch}. You have £${state.cash}.` }
+    this.cooking = newCook()
+    this.cookHud.hidden = false
+    return { ok: true, say: 'Hold F to bring the needle up. Keep it in the band.' }
+  }
+
+  /** The stove's game on this player's screen: `held` is F, `feet` where they stand (walk off and the batch is lost). */
+  private cook(dt: number, held: boolean, feet: THREE.Vector3) {
+    const cook = this.cooking
+    if (!cook) return
+    const away = Math.hypot(feet.x - this.stove.position.x, feet.z - this.stove.position.z) > 3.2
+    const done = !away && stepCook(cook, held, dt)
+    if (away || done) {
+      this.cooking = null
+      this.cookHud.hidden = true
+      if (done) this.cooked = cookQuality(cook)
+      return
+    }
+    const band = this.cookHud.querySelector<HTMLElement>('.cook-band')!, needle = this.cookHud.querySelector<HTMLElement>('.cook-needle')!
+    band.style.left = `${(cook.centre - COOK.band / 2) * 100}%`; band.style.width = `${COOK.band * 100}%`
+    needle.style.left = `${cook.needle * 100}%`
+    needle.dataset.good = Math.abs(cook.needle - cook.centre) <= COOK.band / 2 ? '1' : '0'
+    this.cookHud.querySelector('b')!.textContent = `${COOKED} · ${Math.ceil(cook.left)}s`
+  }
+
   /** Every frame. On the host time passes; everywhere the lock-up and the people are drawn as they stand. */
-  update(dt: number): TradeEvents | null {
+  update(dt: number, held = false, feet?: THREE.Vector3): TradeEvents | null {
     if (!this.active) return null
     this.clock += dt
+    if (feet) this.cook(dt, held, feet)
     let events: TradeEvents | null = null
     if (this.host.runs()) {
       events = stepTrade(this.state, dt, TRADE_SPOTS.length, this.host.random)
@@ -202,6 +253,8 @@ export class Trade {
       view.drop.visible = pot.stage === 'dry'
       view.drop.position.y = 0.62 + Math.sin(this.clock * 4 + i) * 0.04
     })
+    this.stove.visible = !!state.stove
+    this.flame.visible = !!this.cooking || state.stoveLeft > TRADE.stove.rest - 6
     this.loosePile.visible = state.loose.bags > 0
     this.loosePile.scale.set(0.6 + Math.min(1.4, state.loose.bags / 10), 0.45, 0.6 + Math.min(1.2, state.loose.bags / 12))
     this.stashBags.forEach((bag, i) => { bag.visible = i < Math.min(8, Math.ceil(state.stash.bags / 3)) })
@@ -233,6 +286,8 @@ export class Trade {
       ['POTS', state.pots.length >= TRADE.pots.most ? 'Full' : `£${nextPotCost(state.pots.length)}`, `${state.pots.length} of ${TRADE.pots.most}`],
       next ? ['STRAIN', next.name, `£${next.unlock}`] : ['STRAIN', 'All yours', ''],
       ['PLANTING', STRAINS[state.planting].name, `£${STRAINS[state.planting].seed} a pot`],
+      state.stove ? ['STOVE', 'In', `£${TRADE.stove.batch} a batch`] : ['STOVE', COOKED, `£${TRADE.stove.cost}`],
+      state.runner ? ['RUNNER', 'On', `keeps ${Math.round(TRADE.runner.cut * 100)}%`] : ['RUNNER', 'Sells for you', `£${TRADE.runner.cost}`],
     ]
     const cardText = JSON.stringify(cards)
     if (cardText !== this.shownCards) {
@@ -245,12 +300,14 @@ export class Trade {
       })
     }
     const mine = state.carry[this.host.me()] ?? emptyLoad()
-    const text = `£${state.cash}|${mine.bags}|${state.stash.bags}|${state.loose.bags}|${nameLevel(state.sales)}`
+    const text = `£${state.cash}|${mine.bags}|${state.stash.bags}|${state.loose.bags}|${nameLevel(state.sales)}|${Math.round(state.heat / 5)}|${state.police}|${state.runner}`
     if (text !== this.shown) {
       this.shown = text
       const row = (label: string, value: string) => { const span = document.createElement('span'); span.append(Object.assign(document.createElement('small'), { textContent: label }), Object.assign(document.createElement('b'), { textContent: value })); return span }
       this.hud.replaceChildren(Object.assign(document.createElement('strong'), { textContent: `£${state.cash}` }), row('On you', `${mine.bags}/${TRADE.carry}`), row('Stash', String(state.stash.bags)),
-        ...(state.loose.bags ? [row('To pack', String(state.loose.bags))] : []), row('Name', `Level ${nameLevel(state.sales)}`))
+        ...(state.loose.bags ? [row('To pack', String(state.loose.bags))] : []), row('Name', `Level ${nameLevel(state.sales)}`),
+        ...(state.heat >= 5 || state.police > 0 ? [row(state.police > 0 ? 'Police' : 'Heat', state.police > 0 ? 'ABOUT' : `${Math.round(state.heat / 5) * 5}%`)] : []))
+      this.hud.dataset.hot = state.police > 0 ? '2' : state.heat >= TRADE.heat.call * 0.75 ? '1' : '0'
     }
   }
 
@@ -277,7 +334,11 @@ export class Trade {
       [state.pots.length >= TRADE.pots.most ? 'Pots · the lock-up is full' : `Another pot · £${potCost}`, { a: 'pot' }],
       [next ? `${next.name} · £${next.unlock} (£${next.price} a bag)` : 'Every strain is yours', { a: 'unlock' }],
       [state.unlocked > 0 ? `Planting ${planting.name} · change` : `Planting ${planting.name}`, { a: 'strain' }],
+      [state.stove ? 'The stove is in' : `A stove, for ${COOKED} · £${TRADE.stove.cost}`, { a: 'stove' }],
+      [state.runner ? `Your runner is on (he keeps ${Math.round(TRADE.runner.cut * 100)}%)` : `Take on a runner · £${TRADE.runner.cost}`, { a: 'runner' }],
     ]
+    if (state.stove) out.push({ object: this.stove, point: this.stove.position.clone().setY(1.05), action: { a: 'cook', q: 0 }, cook: true,
+      label: this.cooking ? 'Cooking' : state.stoveLeft > 0 ? `The stove is cooling · ${Math.ceil(state.stoveLeft)}s` : `Cook a batch of ${COOKED} · £${TRADE.stove.batch}` })
     offers.forEach(([label, action], i) => out.push({ object: this.cards[i], point: this.cards[i].getWorldPosition(new THREE.Vector3()), label, action }))
     for (const customer of state.customers) {
       const person = this.people.get(customer.spot)
@@ -296,7 +357,8 @@ export class Trade {
     const pot = (stage: string) => { const i = state.pots.findIndex(p => p.stage === stage); return i < 0 ? null : this.pots[i].root.position.clone().setY(1.2) }
     const nearest = state.customers.map(c => ({ c, at: this.people.get(c.spot)?.at })).filter((x): x is { c: typeof state.customers[number]; at: THREE.Vector3 } => !!x.at)
       .sort((a, b) => a.at.distanceTo(feet) - b.at.distanceTo(feet))[0]
-    if (state.raid > 0) items.push({ id: 'main', tone: 'red', text: `The Cinders want their cut: see them off (${state.raid} left)`, label: 'The Cinders', point: null })
+    if (state.police > 0) items.push({ id: 'main', tone: 'red', text: mine.bags ? 'Police about: stash what is on you, or lose them' : 'Police about: nothing on you, nothing to find', label: 'Police', point: mine.bags ? this.stash.position.clone().setY(1.2) : null })
+    else if (state.raid > 0) items.push({ id: 'main', tone: 'red', text: `The Cinders want their cut: see them off (${state.raid} left)`, label: 'The Cinders', point: null })
     else if (nearest && mine.bags >= nearest.c.want) items.push({ id: 'main', tone: 'green', text: `Someone is asking: ${nearest.c.want} bag${nearest.c.want > 1 ? 's' : ''}`, label: `Wants ${nearest.c.want}`, point: nearest.at.clone().setY(nearest.at.y + 2.1) })
     else if (pot('ready')) items.push({ id: 'main', tone: 'green', text: 'A pot is ready: cut it down', label: 'Ready', point: pot('ready') })
     else if (state.loose.bags) items.push({ id: 'main', tone: 'ink', text: `Pack it at the bench (${state.loose.bags} to pack)`, label: 'Pack', point: this.bench.position.clone().setY(1.5) })
@@ -310,5 +372,5 @@ export class Trade {
     return items
   }
 
-  dispose() { this.end(); this.root.removeFromParent(); this.hud.remove() }
+  dispose() { this.end(); this.root.removeFromParent(); this.hud.remove(); this.cookHud.remove() }
 }

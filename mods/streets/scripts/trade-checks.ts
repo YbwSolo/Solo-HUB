@@ -3,7 +3,7 @@ import { readFileSync } from 'node:fs'
 import * as THREE from 'three'
 import { NavGraph, type NavData } from '../src/game/zombies/navgraph'
 import { DEAD_END } from '../src/game/zombies/city'
-import { LOCKUP, RAID_FROM, STRAINS, TRADE, TRADE_SPOTS, act, customersAtOnce, loadTrade, nameLevel, newTrade, nextPotCost, raidCount, raidDue, raidReward, salePrice, saveOf, stepTrade, take, put } from '../src/game/zombies/story/trade-rules'
+import { COOK, COOKED, HOME_SPOTS, LOCKUP, RAID_FROM, STRAINS, TRADE, TRADE_SPOTS, act, cookQuality, lostThem, newCook, nick, stepCook, customersAtOnce, loadTrade, nameLevel, newTrade, nextPotCost, raidCount, raidDue, raidReward, salePrice, saveOf, stepTrade, take, put } from '../src/game/zombies/story/trade-rules'
 
 // The Roads' rules (story/trade-rules.ts): pots, packing, pockets, customers, the crew's name, visits, and the save.
 const dice = (seed: number) => { let s = seed >>> 0 || 1; return () => { s ^= s << 13; s >>>= 0; s ^= s >>> 17; s ^= s << 5; s >>>= 0; return s / 4294967296 } }
@@ -89,4 +89,100 @@ const walkable = (x: number, z: number, within = 2.5) => { const spot = graph.ne
 for (const [x, z] of TRADE_SPOTS) { assert(walkable(x, z, 1.5), `a customer can stand at ${x}, ${z}`); assert(Math.hypot(x - LOCKUP.door[0], z - LOCKUP.door[1]) > 8, `not at the lock-up's door (${x}, ${z})`) }
 for (const [x, z] of RAID_FROM) assert(walkable(x, z), `a visit can walk in from ${x}, ${z}`)
 for (const [x, z] of [LOCKUP.bench, LOCKUP.stash, LOCKUP.phone, LOCKUP.door, [LOCKUP.pots[0] + 1, LOCKUP.pots[1]], [LOCKUP.pots[0] + 1, LOCKUP.pots[1] + LOCKUP.potStep * (TRADE.pots.most - 1)]] as const) assert(walkable(x, z, 2.2), `the lock-up's own things can be walked up to (${x}, ${z})`)
+assert(walkable(LOCKUP.stove[0], LOCKUP.stove[1] - 1.2, 2.2), 'and so can the stove')
+
+// ---- The stove: a needle and a timer, and nothing else.
+{
+  // Left alone, the needle falls and the batch is poor; held down the whole time, it sits at the top and is no better.
+  const idle = newCook(); let done = false
+  for (let t = 0; t < 20 && !done; t += 1 / 60) done = stepCook(idle, false, 1 / 60)
+  assert(done && Math.abs(idle.clock - COOK.seconds) < 0.02 && cookQuality(idle) < 0.05, `left alone it lasts ${COOK.seconds} s and comes to nothing (${cookQuality(idle).toFixed(2)})`)
+  const hard = newCook(); for (let t = 0; t < 20; t += 1 / 60) if (stepCook(hard, true, 1 / 60)) break
+  assert(cookQuality(hard) < 0.2, `F held down the whole time overshoots (${cookQuality(hard).toFixed(2)})`)
+  // Worked properly (on below the band's middle, off above it) it is nearly perfect, and never more than perfect.
+  const good = newCook(); for (let t = 0; t < 20; t += 1 / 60) if (stepCook(good, good.needle < good.centre, 1 / 60)) break
+  assert(cookQuality(good) > 0.85 && cookQuality(good) <= 1, `a steady hand makes a clean batch (${cookQuality(good).toFixed(2)})`)
+  // Somebody slower: reacting a quarter of a second late still makes a fair one.
+  const slow = newCook(); let held = false, wait = 0
+  for (let t = 0; t < 20; t += 1 / 60) { if ((wait -= 1 / 60) <= 0) { held = slow.needle < slow.centre; wait = 0.25 } if (stepCook(slow, held, 1 / 60)) break }
+  assert(cookQuality(slow) > 0.45, `and a slower one a fair batch (${cookQuality(slow).toFixed(2)})`)
+
+  const state = newTrade()
+  assert(!act(state, 0, { a: 'cook', q: 1 }).ok, 'no cooking without a stove')
+  assert(!act(state, 0, { a: 'stove' }).ok, 'and a stove costs more than the crew starts with')
+  state.cash = 400
+  assert(act(state, 0, { a: 'stove' }).ok && state.stove && state.cash === 400 - TRADE.stove.cost && !act(state, 0, { a: 'stove' }).ok, 'a stove is bought once')
+  const before = state.cash, batch = act(state, 0, { a: 'cook', q: 1 })
+  assert(batch.ok && state.cash === before - TRADE.stove.batch && state.loose.bags === TRADE.stove.bags && state.loose.worth === TRADE.stove.bags * TRADE.stove.worth[1] && batch.say.includes(COOKED), 'a perfect batch: six bags at the top price, loose on the bench to be packed')
+  assert(!act(state, 0, { a: 'cook', q: 1 }).ok && state.stoveLeft === TRADE.stove.rest, 'and the stove has to cool before the next')
+  stepTrade(state, TRADE.stove.rest + 1, TRADE_SPOTS.length, () => 0.99)
+  state.cash = 200
+  const poor = act(state, 0, { a: 'cook', q: -5 })
+  assert(poor.ok && state.loose.worth === TRADE.stove.bags * (TRADE.stove.worth[1] + TRADE.stove.worth[0]), 'a ruined one is the bottom price, and a quality out of range is brought in')
+  assert(TRADE.stove.worth[0] > STRAINS[0].price && TRADE.stove.worth[1] > STRAINS[STRAINS.length - 1].price, 'even a rough batch beats the first strain, and a clean one beats the best')
+  stepTrade(state, TRADE.stove.rest + 1, TRADE_SPOTS.length, () => 0.99)
+  state.cash = TRADE.stove.batch - 1
+  assert(!act(state, 0, { a: 'cook', q: 1 }).ok, 'a batch has to be paid for')
+}
+
+// ---- Heat and the police.
+{
+  const state = newTrade(); state.next = 1e9
+  const sell = (spot: number, want: number) => { state.carry[0] = { bags: want, worth: want * 20 }; state.customers = [{ spot, want, left: 99, look: 1 }]; return act(state, 0, { a: 'sell', i: spot }) }
+  assert(sell(0, 2).ok && state.heat === 2 * TRADE.heat.sale, 'a sale by the lock-up warms things up')
+  const home = state.heat
+  assert(sell(HOME_SPOTS, 2).ok && state.heat === home + 2 * TRADE.heat.far && TRADE.heat.far > TRADE.heat.sale, 'one out on the High Road more')
+  let events = stepTrade(state, TRADE.heat.quiet - 1, TRADE_SPOTS.length, () => 0.99)
+  assert(state.heat === home + 2 * TRADE.heat.far && !events.police, 'it does not cool at once')
+  stepTrade(state, 6, TRADE_SPOTS.length, () => 0.99)
+  assert(state.heat < home + 2 * TRADE.heat.far && state.heat > 0, 'then it does')
+  stepTrade(state, 200, TRADE_SPOTS.length, () => 0.99)
+  assert.equal(state.heat, 0, 'all the way, given time')
+  for (let i = 0; i < 4 && state.heat < TRADE.heat.call; i++) sell(HOME_SPOTS + 1, 3)
+  assert(state.heat >= TRADE.heat.call && state.heat <= TRADE.heat.most, 'a run of sales in the open takes it over the line')
+  events = stepTrade(state, 0.1, TRADE_SPOTS.length, () => 0.99)
+  assert(events.police, 'and the police are due')
+  state.police = 2
+  assert(!stepTrade(state, 0.1, TRADE_SPOTS.length, () => 0.99).police && !raidDue({ ...state, sales: TRADE.raid.every }, 0), 'once: not again while they are out, and no visit from the Cinders on top of them')
+  const hot = state.heat; stepTrade(state, 30, TRADE_SPOTS.length, () => 0.99)
+  assert.equal(state.heat, hot, 'nor does it cool while they are looking')
+  // Caught with it on you: it is gone, with a share of the cash, and they are done.
+  state.cash = 400; state.carry[0] = { bags: 5, worth: 100 }; state.stash = { bags: 9, worth: 180 }
+  const caught = nick(state, 0)
+  assert.deepEqual(caught, { bags: 5, fine: 100 }, 'five bags and a quarter of the cash')
+  assert(state.carry[0].bags === 0 && state.cash === 300 && state.stash.bags === 9 && state.police === 0 && state.heat === TRADE.heat.after, 'the stash is left alone, and the heat is off')
+  state.cash = 5000; state.carry[0] = { bags: 1, worth: 20 }; state.police = 2
+  assert.equal(nick(state, 0).fine, TRADE.heat.fineMost, 'the fine has a top')
+  // Caught with nothing on you: let go.
+  state.police = 2; state.heat = 80; const kept = state.cash
+  assert.deepEqual(nick(state, 0), { bags: 0, fine: 0 }, 'nothing on you, nothing taken')
+  assert(state.cash === kept && state.heat === 80 - TRADE.heat.clean && state.police === 0, 'and some of the heat comes off')
+  state.police = 2; state.heat = 90; lostThem(state)
+  assert(state.police === 0 && state.heat < TRADE.heat.call, 'lost them: they go, and they are not straight back')
+  assert(!stepTrade(state, 0.1, TRADE_SPOTS.length, () => 0.99).police, 'not at once')
+}
+
+// ---- The runner.
+{
+  const state = newTrade(); state.next = 1e9
+  assert(!act(state, 0, { a: 'runner' }).ok, 'a runner wants paying up front')
+  state.cash = TRADE.runner.cost
+  assert(act(state, 0, { a: 'runner' }).ok && state.runner && state.cash === 0 && !act(state, 0, { a: 'runner' }).ok, 'taken on once')
+  let events = stepTrade(state, TRADE.runner.every + 0.1, TRADE_SPOTS.length, () => 0.99)
+  assert(events.runner === 0 && state.cash === 0, 'with an empty stash he sells nothing')
+  state.stash = { bags: 5, worth: 100 }
+  events = stepTrade(state, TRADE.runner.every + 0.1, TRADE_SPOTS.length, () => 0.99)
+  assert(events.runner === Math.round(2 * 20 * (1 - TRADE.runner.cut)) && state.cash === events.runner && state.stash.bags === 3 && state.sales === 0, `two bags out of the stash, less his cut (£${events.runner})`)
+  assert(state.heat === TRADE.heat.runner * 2 && TRADE.heat.runner < TRADE.heat.sale, 'which warms things far less than selling it yourself')
+  state.raid = 2
+  assert.equal(stepTrade(state, TRADE.runner.every * 3, TRADE_SPOTS.length, () => 0.99).runner, 0, 'he keeps his head down while the Cinders are about')
+  state.raid = 0
+  let brought = 0; for (let t = 0; t < 300; t += 0.5) brought += stepTrade(state, 0.5, TRADE_SPOTS.length, () => 0.99).runner
+  assert(state.stash.bags === 0 && brought === Math.round(40 * 0.7) + Math.round(20 * 0.7), 'and he sells the stash down to nothing and no further')
+  // The stove and the runner are kept between games; the heat is not.
+  state.stove = true; state.heat = 70; state.police = 2
+  const again = loadTrade(JSON.parse(JSON.stringify(saveOf(state))))
+  assert(again.stove && again.runner && again.heat === 0 && again.police === 0, 'kept: the stove and the runner; not the heat')
+  assert(!loadTrade({ stove: 'yes', runner: 1 }).stove && !loadTrade({ stove: 'yes', runner: 1 }).runner, 'and only a true is a true')
+}
 console.log('trade checks: ok')

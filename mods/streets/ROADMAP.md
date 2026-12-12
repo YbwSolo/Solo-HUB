@@ -68,6 +68,17 @@ here so whoever picks the work up knows what was asked for and where it stands.
   when the one before is finished, and finishing a chapter moves Play on to the next. The Roads: six more
   corners for customers out there, which pay 1.35 times as much; eleven people about, across both districts.
   The hub's check: `test/streets-canal.mjs`.
+- 0.7.0: more to The Roads. A stove from the supplies board (£300): F at it starts a batch of Blue Sherbet (a
+  made-up thing), which is a needle to hold in a moving band for eight seconds and nothing else; the better
+  the hold the more a bag is worth (£38 to £92), six bags to pack like anything else. A runner from the board
+  (£250): every 22 seconds he sells two bags out of the stash by himself and keeps 30%. Heat: every bag sold
+  adds to it (more out on the High Road, little through the runner), it cools after a few seconds of quiet,
+  and at 60 two officers on foot set out from a corner near where the last sale was. They carry nothing and
+  hurt nobody: a player they reach with bags on them loses the bags and a quarter of the crew's cash (up to
+  £150) and is put back at the lock-up; with nothing on them they are let go and the heat drops; a moped at
+  speed is not caught; left behind for twelve seconds they give up. The host walks them; guests are told where
+  they are. Rules in `story/trade-rules.ts` (`scripts/trade-checks.ts`), the officers in `story/people.ts`,
+  the hub's check `test/streets-heat.mjs`.
 
 ## Next, in this order
 
@@ -75,9 +86,10 @@ here so whoever picks the work up knows what was asked for and where it stands.
    street lamps, rain if it is cheap. This is what will make it stop looking like Dead Ink.
 2. **The dealing loop, first version.** A lock-up that is yours: grow pots (plant, wait, harvest), a packing
    bench, product you carry; customers who stand about the estate and ask (a marker and a price), paid in cash;
-   cash spent on more pots, better seed, blades. (Done in 0.3.0, all but spending on blades.) Then cooking as
-   the second product, with a small timing game. Then heat from the police, and dealers you take on to sell
-   for you. Growing and cooking stay game steps and timings: never a real method.
+   cash spent on more pots, better seed, blades. (Done in 0.3.0, all but spending on blades.) Cooking as the
+   second product with a small timing game, heat from the police and a runner who sells for you are in 0.7.0.
+   Still to do: its own customers for each product, more than one runner, a second lock-up to buy, the police
+   in a car. Growing and cooking stay game steps and timings: never a real method.
    (Schedule I's own shape, for reference: manual steps with small minigames, set a price, find customers, then
    properties and hired workers and dealers to automate it.)
 3. **People.** Civilians who walk about and react (done in 0.4.0); customers with a regular spot; the other
