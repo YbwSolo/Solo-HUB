@@ -6,7 +6,7 @@
   "scripts": {
     "dev": "vite",
     "build": "tsc --noEmit -p . && vite build",
-    "test": "tsx scripts/movement-checks.ts"
+    "test": "tsx scripts/movement-checks.ts && tsx scripts/endless-checks.ts"
   },
   "dependencies": {
     "three": "^0.186.0",

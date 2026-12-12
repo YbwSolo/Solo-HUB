@@ -6,17 +6,23 @@ import { SURFACES, type Surface } from './collision'
  * with, so what you see is exactly what you run on. Each vertex carries its surface (for sound) and a colour
  * (the greybox's colour code: what a piece is for).
  */
-export type Piece = { surface?: Surface; color?: THREE.ColorRepresentation }
+/** `mat`: which material draws it (see look/materials.ts); the colour tints it. */
+/** `coarse`: whole faces, not tiles (for what nobody touches: a tower's lower floors). */
+export type Piece = { surface?: Surface; color?: THREE.ColorRepresentation; mat?: string; coarse?: boolean }
 
 const TILE = 2
 
 export class WorldBuilder {
+  /** `tile`: the largest face piece. Small for anything collided with; the far city, drawn only, passes Infinity. */
+  constructor(private readonly tileSize = TILE) {}
   private positions: number[] = []
   private normals: number[] = []
   private uvs: number[] = []
   private colors: number[] = []
   private surfaces: number[] = []
   private indices: number[] = []
+  /** Each triangle pair's material, in order. */
+  private quadMats: string[] = []
   private color = new THREE.Color()
 
   /**
@@ -25,7 +31,8 @@ export class WorldBuilder {
    */
   private quad(corners: THREE.Vector3[], normal: THREE.Vector3, piece: Piece) {
     const [a, b, c, d] = corners
-    const nu = Math.max(1, Math.ceil(a.distanceTo(b) / TILE)), nv = Math.max(1, Math.ceil(a.distanceTo(d) / TILE))
+    const size = piece.coarse ? Infinity : this.tileSize
+    const nu = Math.max(1, Math.ceil(a.distanceTo(b) / size)), nv = Math.max(1, Math.ceil(a.distanceTo(d) / size))
     if (nu === 1 && nv === 1) { this.tile(corners, normal, piece); return }
     const at = (u: number, v: number) => {
       const top = a.clone().lerp(b, u), bottom = d.clone().lerp(c, u)
@@ -47,6 +54,7 @@ export class WorldBuilder {
       this.colors.push(this.color.r, this.color.g, this.color.b); this.surfaces.push(surface)
     }
     this.indices.push(base, base + 1, base + 2, base, base + 2, base + 3)
+    this.quadMats.push(piece.mat ?? 'grey')
   }
 
   /** A box by its centre and size, turned `turn` radians about the vertical. */
@@ -72,6 +80,9 @@ export class WorldBuilder {
    * A ramp: a wedge `w` wide from (`x`, `y0`, `z0`) to (`x`, `y1`, `z1`) along z, solid underneath down to `floor`.
    * Its top is the slope; its sides and ends close it.
    */
+  /** True when nothing has been added yet. */
+  get empty() { return this.indices.length === 0 }
+
   ramp(x: number, w: number, z0: number, y0: number, z1: number, y1: number, floor: number, piece: Piece = {}) {
     const a = x - w / 2, b = x + w / 2
     const top0 = new THREE.Vector3(a, y0, z0), top1 = new THREE.Vector3(b, y0, z0), top2 = new THREE.Vector3(b, y1, z1), top3 = new THREE.Vector3(a, y1, z1)
@@ -96,7 +107,15 @@ export class WorldBuilder {
     geometry.setAttribute('uv', new THREE.Float32BufferAttribute(this.uvs, 2))
     geometry.setAttribute('color', new THREE.Float32BufferAttribute(this.colors, 3))
     geometry.setAttribute('surface', new THREE.Float32BufferAttribute(this.surfaces, 1))
-    geometry.setIndex(this.indices)
+    // Triangles grouped by material, so a whole section draws in one call per material.
+    const keys = [...new Set(this.quadMats)], sorted: number[] = []
+    keys.forEach((key, m) => {
+      const start = sorted.length
+      this.quadMats.forEach((k, q) => { if (k === key) sorted.push(...this.indices.slice(q * 6, q * 6 + 6)) })
+      geometry.addGroup(start, sorted.length - start, m)
+    })
+    geometry.setIndex(sorted)
+    geometry.userData.materials = keys
     geometry.computeBoundingBox(); geometry.computeBoundingSphere()
     return geometry
   }

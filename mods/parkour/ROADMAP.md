@@ -40,12 +40,16 @@ What it costs, honestly:
 - `src/input/`: keys, mouse, pointer lock; jump buffering and coyote time live in movement.
 - `src/movement/`: the parkour controller: its state machine, tuning numbers, and the probes that ask the world
   "is there a wall here, a ledge here, something to vault?". No drawing in it: it runs the same in the checks.
-- `src/world/`: the collision world (BVH), the greybox course, and later the section library and the generator.
+- `src/world/`: the collision world (BVH) and `space.ts` (a stream of them), the greybox gym, the set-pieces.
+- `src/world/endless/`: the endless world: `neo.ts` (Neo District's sections), `endless.ts` (the seeded generator,
+  its difficulty curve, building ahead and dropping behind), `decor.ts` (what is drawn and not collided with).
+- `src/look/`: materials (Poly Haven scans and drawn facades), the sky, light and haze, the skyline.
 - `src/camera/`: the first-person camera: bob, speed FOV, wall-run tilt, landing dip, comfort settings.
 - `src/anim/`: the body and hands (later), driven by movement's events.
 - `src/net/`: the relay connection and replication (later).
 - `src/ui/`: HUD, menus, settings.
-- `scripts/`: checks that run the real movement code headless with scripted inputs.
+- `scripts/`: checks that run the real movement code headless with scripted inputs: `movement-checks.ts` on the
+  gym, `endless-checks.ts` a bot through the generated city (several seeds, 600 m at a jog, 4 km at a sprint).
 
 ## Milestones
 
@@ -72,9 +76,9 @@ What it costs, honestly:
 Shay, 12 December 2026: relaxing, immersive, nice obstacles but nothing too crazy; a crane run; a jump over sharks
 trying to bite you. Moving things run off the game clock (never chance) so a party sees them together.
 
-- **Crane run** (greybox, done): sprint along a tower crane's jib, jump to the container hanging off its end.
+- **Crane run** (in the city, done): sprint along a tower crane's jib, jump to the container hanging off its end.
   Later: the container swinging gently, a crane that slews round while you ride its jib.
-- **Shark jump** (greybox, done): pontoons across a basin, sharks leaping across the gaps in turn; a bite or the
+- **Shark jump** (in the city, done): pontoons across a basin, sharks leaping across the gaps in turn; a bite or the
   water puts you back on the last pontoon. Later: splashes, fins circling, a harbour version with boats.
 - **Train roof**: a train passes under a bridge; drop onto it, run along its roof, jump off at the next station.
 - **Window cleaners' cradles**: platforms going slowly up and down a glass tower, to ride and hop between.
@@ -116,3 +120,21 @@ He found it a bit buggy and wanted it smoother, wall-runs above all, and Shift a
   one). Faces are now cut into 2 m tiles, and the ground can no longer bend a run.
 - The camera eases over kerbs and steps; softer wall-run tilt and head bob; hard landings cost less.
 - The crane run and the shark jump, as greybox set-pieces with their own checks (32 in all).
+
+### One endless city (12 December 2026)
+
+Shay: vaulting and climbing were slow and glitchy; no separate levels, one huge endless map through different
+terrain, easy for a good while then slowly harder, always fun and never annoying, and beautiful.
+- Vaults and climbs are quick and keep your speed (a vault is about 0.2 s at a sprint); waist-high blocks are
+  climbed onto just by running (or walking) into them.
+- The city is the game now; the greybox is the gym (`?gym`, linked from the pause card). Sections are chained by
+  a seeded generator: roof runs with things to vault, slide under and run up onto; gaps; wall-run alleys with
+  red chevron walls (two walls to jump between later on); skybridges; drops; climbs; roof gardens with blossom
+  trees to rest in every 650 to 900 m; the crane every 1.7 to 2.3 km; the harbour of sharks likewise.
+- Difficulty: nothing a jog cannot do for the first 600 m, then a slow build to about 5 km, with swells and lulls.
+  The run stays in a band of heights (it heads up when low and down when high). Landing zones are kept clear,
+  roof sides are glass screens too tall to go over, so the only ways off a roof are its ends.
+- The look: golden hour, a low sun off to the side, the sky reflected in glass, water and metal, a warm haze that
+  swallows the streets so the roofs float above it, lit windows, light strips on every edge you jump from, soft
+  bloom, a city of towers and cranes either side that never runs out. CC0 scans from Poly Haven.
+- Checks: the bot runs 5 seeds without a fall (14 checks), and the 32 movement checks.

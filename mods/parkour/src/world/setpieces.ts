@@ -98,15 +98,18 @@ function sharkMesh() {
 
 /** One leap across a gap: out of the water on one side, over the line you jump along, back in on the other. */
 type Leap = { z: number; dir: 1 | -1; offset: number; mesh: THREE.Group }
+/** A basin anywhere: its walls (x), its length (z0 near, z1 far), its water's height, its pontoons, its dock. */
+export type BasinSpec = { x0: number; x1: number; z0: number; z1: number; water: number; pontoons: readonly number[]; pontoonTop: number; pontoonDepth: number; dock: number; leapsFrom?: number }
+export const GYM_BASIN: BasinSpec = { ...BASIN, pontoons: PONTOONS, pontoonTop: PONTOON.top, pontoonDepth: PONTOON.depth, dock: DOCK }
 export const SHARK = { period: 3.4, leap: 1.35, apex: 1.6, reach: 9, bite: 0.6 } as const
 
 export class Sharks {
   readonly leaps: Leap[] = []
-  constructor(decor: THREE.Group) {
+  constructor(decor: THREE.Group, readonly basin: BasinSpec = GYM_BASIN) {
     // A shark in each gap: between the roof and the first pontoon, between pontoons, and before the dock.
-    const edges = [BASIN.z0, ...PONTOONS, DOCK]
+    const edges = [basin.leapsFrom ?? basin.z0, ...basin.pontoons, basin.dock]
     for (let i = 0; i < edges.length - 1; i++) {
-      const a = i === 0 ? edges[0] : edges[i] - PONTOON.depth / 2, b = i === edges.length - 2 ? edges[i + 1] : edges[i + 1] + PONTOON.depth / 2
+      const half = basin.pontoonDepth / 2, a = i === 0 ? edges[0] : edges[i] - half, b = i === edges.length - 2 ? edges[i + 1] : edges[i + 1] + half
       const mesh = sharkMesh()
       decor.add(mesh)
       this.leaps.push({ z: (a + b) / 2, dir: i % 2 ? -1 : 1, offset: (i * 0.53) % 1, mesh })
@@ -116,9 +119,11 @@ export class Sharks {
   /** Where a leap's shark is at time `t`: on its arc, or under the water. */
   private place(leap: Leap, t: number, out = new THREE.Vector3()) {
     const cycle = ((t / SHARK.period + leap.offset) % 1) * SHARK.period
-    const k = cycle / SHARK.leap, cx = (BASIN.x0 + BASIN.x1) / 2
+    const b = this.basin, k = cycle / SHARK.leap, cx = (b.x0 + b.x1) / 2
     if (k > 1) return null
-    out.set(cx + leap.dir * SHARK.reach * (k - 0.5) * 2, BASIN.water - 0.8 + (SHARK.apex - BASIN.water + 0.8) * Math.sin(Math.PI * k), leap.z)
+    // The apex is measured from the pontoons: the sharks clear them by the same height wherever the basin is.
+    const apex = b.pontoonTop + SHARK.apex + 1.2
+    out.set(cx + leap.dir * SHARK.reach * (k - 0.5) * 2, b.water - 0.8 + (apex - b.water + 0.8) * Math.sin(Math.PI * k), leap.z)
     return { at: out, k }
   }
 
@@ -130,7 +135,8 @@ export class Sharks {
       if (!here) continue
       leap.mesh.position.copy(here.at)
       // Nose along the arc: up on the way out, down on the way back in.
-      const slope = Math.cos(Math.PI * here.k) * Math.PI * (SHARK.apex - BASIN.water + 0.8) / (SHARK.reach * 2)
+      const apex = this.basin.pontoonTop + SHARK.apex + 1.2
+      const slope = Math.cos(Math.PI * here.k) * Math.PI * (apex - this.basin.water + 0.8) / (SHARK.reach * 2)
       leap.mesh.rotation.set(0, leap.dir > 0 ? 0 : Math.PI, Math.atan(slope))
     }
   }
@@ -141,7 +147,7 @@ export class Sharks {
     for (const leap of this.leaps) {
       if (Math.abs(leap.z - feet.z) > 3) continue
       const here = this.place(leap, t)
-      if (!here || here.at.y < BASIN.water) continue
+      if (!here || here.at.y < this.basin.water) continue
       // The head and the front of the body bite; the tail only knocks.
       for (const along of [1.2, 0.4, -0.5]) {
         const p = here.at.clone().add(new THREE.Vector3(leap.dir * along, 0, 0))
@@ -151,9 +157,15 @@ export class Sharks {
     }
     return false
   }
+
+  /** In this basin's water (feet under the surface, inside its walls). */
+  inWater(feet: THREE.Vector3) {
+    const b = this.basin
+    return feet.x > b.x0 && feet.x < b.x1 && feet.z < b.z0 && feet.z > b.z1 && feet.y < b.water + 0.05
+  }
 }
 
-/** In the basin's water (feet under the surface, inside its walls). */
+/** In the gym basin's water. */
 export function inWater(feet: THREE.Vector3) {
   return feet.x > BASIN.x0 && feet.x < BASIN.x1 && feet.z < BASIN.z0 && feet.z > BASIN.z1 && feet.y < BASIN.water + 0.05
 }

@@ -21,3 +21,8 @@ button.quiet { margin-top: 10px; font-size: 12px; opacity: 0.8; }
 #settings b { font-weight: 600; color: #d8d2c8; }
 #settings input { width: 100%; accent-color: #e0433a; }
 #settings span { font-variant-numeric: tabular-nums; text-align: right; color: #b9b3a9; }
+
+body:not(.gym) .gym-only, body.gym .city-only { display: none; }
+#hud-distance { position: fixed; top: 18px; left: 50%; transform: translateX(-50%); font: 600 15px/1 system-ui, sans-serif; letter-spacing: 0.08em; color: rgba(255, 246, 236, 0.86); text-shadow: 0 1px 6px rgba(0, 0, 0, 0.45); pointer-events: none; }
+.switch { margin-top: 14px; font-size: 13px; }
+.switch a { color: #ff8f7a; }

@@ -1,5 +1,6 @@
 import * as THREE from 'three'
-import type { CollisionWorld, Surface } from '../world/collision'
+import type { Surface } from '../world/collision'
+import type { Space } from '../world/space'
 import { AIR, BODY, JUMP, KILL_Y, LAND, LEDGE, RUN, SLIDE, WALL } from './tuning'
 
 /** What the player is asking for this step. `forward` and `right` are -1..1; yaw and pitch in radians. */
@@ -62,7 +63,7 @@ export class Mover {
   private hang: { normal: THREE.Vector3; top: number } | null = null
   private input: Input = NO_INPUT
 
-  constructor(readonly world: CollisionWorld, spawn: THREE.Vector3) {
+  constructor(readonly world: Space, spawn: THREE.Vector3) {
     this.teleport(spawn)
   }
 
@@ -115,7 +116,8 @@ export class Mover {
       this.safeWait = 0.25
       if (this.world.fits(this.feet, BODY.stand, BODY.radius)) this.safe.copy(this.feet)
     }
-    if (this.feet.y < KILL_Y) { this.teleport(this.safe); this.events.push({ type: 'respawn' }) }
+    // Fallen well below where you last stood (or off the bottom of the world): back you go.
+    if (this.feet.y < Math.max(KILL_Y, this.safe.y - 24)) { this.teleport(this.safe); this.events.push({ type: 'respawn' }) }
   }
 
   // ------------------------------------------------------------------------------------------------ helpers
@@ -290,8 +292,9 @@ export class Mover {
       else if (ledge && ledge.distance < reach) {
         const room = ledge.standRoom || ledge.lowRoom
         if (ledge.rise >= LEDGE.vaultLow && ledge.rise <= LEDGE.vaultHigh && ledge.depth <= LEDGE.vaultDepth && speed >= LEDGE.vaultMinSpeed && this.startVault(ledge, heading)) return
-        // Too deep to vault but no higher than the waist: the run carries you up onto it.
-        if (ledge.rise > RUN.step && ledge.rise <= LEDGE.climbOn && speed >= LEDGE.vaultMinSpeed && room) { this.startMantle(ledge, heading); return }
+        // Too deep to vault, or too slow to: no higher than the waist and you are pushing on, so up onto it you go
+        // (from a walk too: walking into a waist-high block never just stops you).
+        if (ledge.rise > RUN.step && ledge.rise <= LEDGE.climbOn && (speed >= LEDGE.vaultMinSpeed || this.input.forward > 0.3) && room) { this.startMantle(ledge, heading); return }
         if (ledge.rise <= LEDGE.mantleHigh && this.jumpBuffer > 0 && room) { this.startMantle(ledge, heading); return }
       }
     }

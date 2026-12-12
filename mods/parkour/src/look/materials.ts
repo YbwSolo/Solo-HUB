@@ -1,0 +1,141 @@
+import * as THREE from 'three'
+
+/**
+ * Every material in the world, by the key the builders give each piece (`mat` on a solid, the key on decor).
+ * Surfaces use CC0 scans from Poly Haven (public/textures); the facades, the run walls' chevrons and the lights
+ * are drawn here. The builders' UVs are in metres, so `repeat` is "one texture per so many metres".
+ */
+
+const loader = new THREE.TextureLoader()
+const base = import.meta.env.BASE_URL
+
+function scan(name: string, metres: number, renderer: THREE.WebGLRenderer) {
+  const load = (file: string, colour: boolean) => {
+    const t = loader.load(`${base}textures/${name}/${file}.jpg`)
+    t.wrapS = t.wrapT = THREE.RepeatWrapping
+    t.repeat.set(1 / metres, 1 / metres)
+    t.anisotropy = Math.min(8, renderer.capabilities.getMaxAnisotropy())
+    if (colour) t.colorSpace = THREE.SRGBColorSpace
+    return t
+  }
+  return { map: load('color', true), normalMap: load('normal', false), roughnessMap: load('rough', false) }
+}
+
+function canvas(w: number, h: number, draw: (g: CanvasRenderingContext2D) => void) {
+  const c = Object.assign(document.createElement('canvas'), { width: w, height: h })
+  draw(c.getContext('2d')!)
+  return c
+}
+function texture(c: HTMLCanvasElement, metresX: number, metresY: number, colour = true) {
+  const t = new THREE.CanvasTexture(c)
+  t.wrapS = t.wrapT = THREE.RepeatWrapping
+  t.repeat.set(1 / metresX, 1 / metresY)
+  t.anisotropy = 8
+  if (colour) t.colorSpace = THREE.SRGBColorSpace
+  return t
+}
+
+/** A seeded random, so the windows lit are the same each time. */
+function random(seed: number) { return () => ((seed = (seed * 16807) % 2147483647) / 2147483647) }
+
+/**
+ * A facade: 8 bays by 8 floors (32 m by 28 m) of concrete frame and deep glass, some windows lit for the
+ * evening. Its colour map, its glow map and its roughness map (glass is smooth, so it takes the sky).
+ */
+function facade(tone: string, seed: number) {
+  const W = 1024, H = 896, bay = W / 8, floor = H / 8, r = random(seed)
+  const lit: boolean[] = []
+  for (let i = 0; i < 64; i++) lit.push(r() < 0.22)
+  const window = (fill: (x: number, y: number, w: number, h: number, i: number) => void) => {
+    for (let fy = 0; fy < 8; fy++) for (let bx = 0; bx < 8; bx++) fill(bx * bay + 12, fy * floor + 20, bay - 24, floor - 46, fy * 8 + bx)
+  }
+  const colour = canvas(W, H, g => {
+    g.fillStyle = tone; g.fillRect(0, 0, W, H)
+    // Panel joints and weathering streaks down from each sill.
+    g.fillStyle = 'rgba(0,0,0,0.13)'
+    for (let fy = 0; fy < 8; fy++) g.fillRect(0, fy * floor + floor - 10, W, 3)
+    for (let i = 0; i < 90; i++) { g.fillStyle = `rgba(30,24,22,${0.03 + r() * 0.06})`; g.fillRect(r() * W, r() * H, 2 + r() * 5, 30 + r() * 90) }
+    window((x, y, w, h, i) => {
+      const glass = g.createLinearGradient(0, y, 0, y + h)
+      glass.addColorStop(0, '#5d6b7d'); glass.addColorStop(0.5, '#2b3340'); glass.addColorStop(1, '#1a1f28')
+      g.fillStyle = 'rgba(0,0,0,0.35)'; g.fillRect(x - 4, y - 4, w + 8, h + 8)
+      g.fillStyle = lit[i] ? '#d9a86a' : glass; g.fillRect(x, y, w, h)
+      g.fillStyle = '#3a3a3e'; g.fillRect(x + w / 2 - 2, y, 4, h); g.fillRect(x, y + h * 0.62, w, 3)
+    })
+  })
+  const glow = canvas(W, H, g => {
+    g.fillStyle = '#000'; g.fillRect(0, 0, W, H)
+    window((x, y, w, h, i) => {
+      if (!lit[i]) return
+      const warm = r() < 0.8
+      g.fillStyle = warm ? `hsl(${32 + r() * 10}, 90%, ${55 + r() * 15}%)` : `hsl(200, 60%, ${60 + r() * 10}%)`
+      g.fillRect(x, y, w, h)
+      g.fillStyle = 'rgba(0,0,0,0.5)'; g.fillRect(x + w / 2 - 2, y, 4, h); g.fillRect(x, y + h * 0.62, w, 3)
+      if (r() < 0.5) { g.fillStyle = 'rgba(0,0,0,0.55)'; g.fillRect(x + r() * w * 0.6, y, w * 0.3, h) }
+    })
+  })
+  const rough = canvas(W, H, g => {
+    g.fillStyle = '#e6e6e6'; g.fillRect(0, 0, W, H)
+    window((x, y, w, h) => { g.fillStyle = '#1c1c1c'; g.fillRect(x, y, w, h) })
+  })
+  return { map: texture(colour, 32, 28), emissiveMap: texture(glow, 32, 28), roughnessMap: texture(rough, 32, 28, false) }
+}
+
+/** The run walls' chevrons: a band of white arrows on red, pointing the way on. One arrow per 1.6 m. */
+function chevrons() {
+  const c = canvas(256, 128, g => {
+    g.fillStyle = '#9e1d1d'; g.fillRect(0, 0, 256, 128)
+    g.fillStyle = '#f3ece4'
+    g.beginPath(); g.moveTo(60, 10); g.lineTo(150, 64); g.lineTo(60, 118); g.lineTo(110, 118); g.lineTo(200, 64); g.lineTo(110, 10); g.closePath(); g.fill()
+    g.fillStyle = 'rgba(0,0,0,0.25)'; g.fillRect(0, 0, 256, 6); g.fillRect(0, 122, 256, 6)
+  })
+  const t = new THREE.CanvasTexture(c)
+  t.wrapS = THREE.RepeatWrapping; t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8
+  return t
+}
+
+export type Materials = Map<string, THREE.Material>
+
+export function makeMaterials(renderer: THREE.WebGLRenderer): Materials {
+  const m = new Map<string, THREE.Material>()
+  const std = (p: THREE.MeshStandardMaterialParameters) => new THREE.MeshStandardMaterial({ roughness: 0.85, metalness: 0, ...p })
+  const glow = (r: number, g: number, b: number) => new THREE.MeshBasicMaterial({ color: new THREE.Color(r, g, b) })
+
+  const roof = scan('concrete_floor_02', 3, renderer)
+  const wall = scan('concrete_wall_008', 3, renderer)
+  const plate = scan('metal_plate', 2, renderer)
+  const iron = scan('corrugated_iron_02', 2.5, renderer)
+  const grate = scan('metal_grate_rusty', 1.5, renderer)
+  const wood = scan('plank_flooring_04', 2.5, renderer)
+
+  m.set('roof', std({ ...roof, color: 0xf2ece6, roughness: 1, envMapIntensity: 0.6 }))
+  m.set('parapet', std({ ...wall, color: 0xc9bfb6 }))
+  m.set('runwall', std({ ...wall, color: 0xc8443c, emissive: 0x4a0d09 }))
+  m.set('facade', std({ ...facade('#a69c95', 5), emissive: 0xffffff, emissiveIntensity: 1.0, envMapIntensity: 1.2 }))
+  m.set('facadeDark', std({ ...facade('#6f6a6b', 9), emissive: 0xffffff, emissiveIntensity: 1.0, envMapIntensity: 1.2 }))
+  m.set('metal', std({ ...plate, color: 0xbfc3c8, metalness: 0.6, roughness: 0.55 }))
+  m.set('frame', std({ ...plate, color: 0x55585e, metalness: 0.7, roughness: 0.45 }))
+  m.set('deck', std({ ...wood, color: 0xc9a27c }))
+  m.set('grate', std({ ...grate, color: 0x8f8f94, metalness: 0.7, roughness: 0.6 }))
+  m.set('crane', std({ ...plate, color: 0xe0a321, metalness: 0.35, roughness: 0.55 }))
+  m.set('cab', std({ ...plate, color: 0xd7d2c8, metalness: 0.3, roughness: 0.5 }))
+  m.set('container', std({ ...iron, color: 0xb3342c, metalness: 0.4, roughness: 0.6 }))
+  m.set('glassSolid', new THREE.MeshStandardMaterial({ color: 0x9fbcc6, roughness: 0.08, metalness: 0, transparent: true, opacity: 0.12, envMapIntensity: 0.25, side: THREE.DoubleSide, depthWrite: false }))
+  m.set('grey', std({ color: 0x9a9ca3 }))
+
+  // Decor.
+  m.set('steel', std({ color: 0x8c8f95, metalness: 0.8, roughness: 0.35 }))
+  m.set('dark', std({ color: 0x2a2b2e, roughness: 0.6 }))
+  m.set('tank', std({ ...plate, color: 0x9aa3a7, metalness: 0.5, roughness: 0.5 }))
+  m.set('glass', new THREE.MeshPhysicalMaterial({ color: 0x8fb0c2, roughness: 0.05, metalness: 0.1, envMapIntensity: 1.8 }))
+  m.set('soil', std({ color: 0x3b2c22, roughness: 1 }))
+  m.set('bark', std({ color: 0x4a3a32, roughness: 0.9 }))
+  m.set('blossom', std({ color: 0xf2a7bd, roughness: 0.8, emissive: 0x3a1018, emissiveIntensity: 0.4 }))
+  m.set('cable', std({ color: 0x1c1c1e, roughness: 0.5 }))
+  m.set('water', new THREE.MeshPhysicalMaterial({ color: 0x1f4a52, roughness: 0.06, metalness: 0, envMapIntensity: 1.4 }))
+  m.set('lightWarm', glow(5, 3.4, 1.8))
+  m.set('lightRed', glow(6, 0.5, 0.35))
+  const arrows = chevrons()
+  m.set('chevron', new THREE.MeshStandardMaterial({ map: arrows, roughness: 0.6, emissive: 0xffffff, emissiveMap: arrows, emissiveIntensity: 0.3, side: THREE.DoubleSide }))
+  return m
+}

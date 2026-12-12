@@ -3,24 +3,28 @@
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
-  <title>Parkour movement test</title>
-  <meta name="claude:search" content="A first-person parkour movement test in a greybox: sprint, slide, vault, mantle, wall-run, wall jump and climb across rooftops with momentum. Colour-coded lanes for each move, a flow line that chains them, and camera comfort settings. A free-running movement prototype in the spirit of momentum parkour games." />
+  <title>Endless Parkour</title>
+  <meta name="claude:search" content="Endless first-person parkour across the rooftops of a city at golden hour: sprint, slide, vault, climb, wall-run and wall jump through one endless run that starts easy and slowly gets harder, with a crane run, a harbour of leaping sharks and roof gardens to rest in. Also a movement greybox for tuning." />
 </head>
 <body>
   <div id="game"></div>
   <div id="hud"><b id="hud-speed">0.0 m/s</b><span id="hud-state">air</span></div>
+  <div id="hud-distance"></div>
   <div id="crosshair"></div>
   <div id="overlay">
     <div class="card">
-      <h1>Movement test</h1>
-      <p class="lead">A greybox to feel and tune the movement on. Click to run.</p>
-      <p class="keys"><b>W A S D</b> run · <b>Shift</b> sprint · <b>Mouse</b> look · <b>Space</b> jump · <b>C</b> or <b>right mouse</b> slide · <b>1–0, -, =</b> the lanes · <b>R</b> back to the start · <b>Esc</b> this card</p>
+      <h1 class="city-only">Endless Parkour</h1>
+      <h1 class="gym-only">Movement gym</h1>
+      <p class="lead city-only">One endless city at golden hour. Easy for a good while, then slowly harder. Click to run.</p>
+      <p class="lead gym-only">A greybox to feel and tune the movement on. Click to run.</p>
+      <p class="keys"><b>W A S D</b> run · <b>Shift</b> sprint · <b>Mouse</b> look · <b>Space</b> jump · <b>C</b> or <b>right mouse</b> slide · <span class="gym-only"><b>1–0, -, =</b> the lanes · </span><b>R</b> back to the start · <b>Esc</b> this card</p>
       <p class="how">Run at a wall beside you with W held and you run along it. Jump into a wall you are facing and you run up it. Sprint for the long gaps and the wall-runs. Hold slide as you land to dive into a slide. Jump at a ledge to climb it, or catch it if it is high. Low things you just vault.</p>
-      <h2>Lanes</h2>
-      <div id="lanes"></div>
+      <h2 class="gym-only">Lanes</h2>
+      <div id="lanes" class="gym-only"></div>
       <h2>Camera</h2>
       <div id="settings"></div>
       <button id="reset" class="quiet">Reset camera settings</button>
+      <p class="switch"><a class="city-only" href="?gym">Movement gym</a><a class="gym-only" href="?">Back to the city</a></p>
     </div>
   </div>
   <script type="module" src="/src/main.ts"></script>
