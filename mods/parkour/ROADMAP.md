@@ -67,6 +67,27 @@ What it costs, honestly:
 9. **Audio**: footsteps by surface, slides, wind with height and speed, ambience by area, music, volumes.
 10. **Modes, progression and polish**: Free Run, Chill Sessions, Challenges; cosmetics, trails, titles, stats.
 
+## Set-pieces (the moments the endless world builds up to)
+
+Shay, 12 December 2026: relaxing, immersive, nice obstacles but nothing too crazy; a crane run; a jump over sharks
+trying to bite you. Moving things run off the game clock (never chance) so a party sees them together.
+
+- **Crane run** (greybox, done): sprint along a tower crane's jib, jump to the container hanging off its end.
+  Later: the container swinging gently, a crane that slews round while you ride its jib.
+- **Shark jump** (greybox, done): pontoons across a basin, sharks leaping across the gaps in turn; a bite or the
+  water puts you back on the last pontoon. Later: splashes, fins circling, a harbour version with boats.
+- **Train roof**: a train passes under a bridge; drop onto it, run along its roof, jump off at the next station.
+- **Window cleaners' cradles**: platforms going slowly up and down a glass tower, to ride and hop between.
+- **Billboard runs**: huge lit screens on the side of towers to wall-run across, showing invented adverts.
+- **Ziplines**: across a valley, between towers, down from a mountain station.
+- **Cable cars**: hop between cabins moving across a valley.
+- **Behind the waterfall**: a wall-run along a cliff behind falling water, mist and spray.
+- **Koi pond**: stepping stones across a garden pond in the Tokyo district, lanterns, falling petals.
+- **Updraft fans**: big industrial fans that lift you up to the next level of the factory.
+- **Glass roofs and pipes**: long slides down a greenhouse roof or along giant pipes, all momentum.
+- **Airships**: in the Void, slow airships and balloons drifting between the floating blocks, to hop across.
+- **Life**: pigeons that scatter where you land, washing lines, a skybridge with a whale of cloud under it.
+
 ## Done
 
 ### Milestone 1, first pass (12 December 2026)
@@ -84,3 +105,14 @@ What it costs, honestly:
   the wall, landing dip on a spring, nods on vaults and mantles; every effect has a setting.
 - `npm test`: 25 checks run the real movement headless through every lane and the flow line.
 - A playable copy for Shay as a private Claude artifact ("Parkour movement test"); not in Solo Hub yet.
+
+### After Shay's first runs (12 December 2026)
+
+He found it a bit buggy and wanted it smoother, wall-runs above all, and Shift as a full sprint. So:
+- A jog by default (6 m/s) and a sprint on Shift (9.4 m/s); slide moved to C or the right mouse button.
+- Wall-runs ease on over a moment instead of snapping, hold a steady distance off the wall (they used to push
+  into it every step, which juddered), arc gently, last longer, and a jump just after leaving a wall still counts.
+- Fixed a drift: long, thin floor triangles made the collision push runners sideways (off the crane's jib, for
+  one). Faces are now cut into 2 m tiles, and the ground can no longer bend a run.
+- The camera eases over kerbs and steps; softer wall-run tilt and head bob; hard landings cost less.
+- The crane run and the shark jump, as greybox set-pieces with their own checks (32 in all).

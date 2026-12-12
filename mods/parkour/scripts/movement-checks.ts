@@ -6,21 +6,23 @@ import { CollisionWorld } from '../src/world/collision'
 import { SPOTS, buildGreybox } from '../src/world/greybox'
 import { Mover, type Input, type MoveEvent } from '../src/movement/mover'
 import { RUN } from '../src/movement/tuning'
+import { BASIN, PONTOON, PONTOONS, SHARK, inWater } from '../src/world/setpieces'
 
-const world = new CollisionWorld(buildGreybox())
+const built = buildGreybox(), world = new CollisionWorld(built.geometry), sharks = built.sharks
 const STEP = 1 / 120
 const trace = process.argv.includes('--trace') ? process.argv[process.argv.indexOf('--trace') + 1] : ''
 const spot = (name: string) => { const s = SPOTS.find(s => s.name === name); assert(s, name); return s }
 
 type Run = { mover: Mover; events: MoveEvent[]; states: Set<string>; log: string[] }
 /** Run `seconds` from a spot, asking `drive` for the input each step. */
-function run(name: string, from: string, seconds: number, drive: (t: number, m: Mover) => Partial<Input>, at?: THREE.Vector3): Run {
+function run(name: string, from: string, seconds: number, drive: (t: number, m: Mover) => Partial<Input>, at?: THREE.Vector3, hazards = false): Run {
   const s = spot(from), mover = new Mover(world, at ?? s.at.clone().setY(s.at.y + 0.02))
   const events: MoveEvent[] = [], states = new Set<string>(), log: string[] = []
   let last = ''
   for (let t = 0; t < seconds; t += STEP) {
-    const input: Input = { forward: 0, right: 0, jump: false, slide: false, yaw: s.yaw, pitch: 0, ...drive(t, mover) }
+    const input: Input = { forward: 0, right: 0, jump: false, slide: false, sprint: true, yaw: s.yaw, pitch: 0, ...drive(t, mover) }
     mover.step(STEP, input)
+    if (hazards) { if (sharks.bites(mover.clock, mover.feet, mover.height, 0.34)) mover.knock('bitten'); else if (inWater(mover.feet)) mover.knock('splash') }
     for (const e of mover.drain()) events.push(e)
     states.add(mover.state)
     const line = `${mover.state.padEnd(9)} x ${mover.feet.x.toFixed(2)} y ${mover.feet.y.toFixed(2)} z ${mover.feet.z.toFixed(2)} v ${mover.speed.toFixed(2)} vy ${mover.vel.y.toFixed(2)}`
@@ -38,10 +40,12 @@ const check = (ok: unknown, what: string, r?: Run) => {
   passed++
 }
 
-// ---- Running: up to speed in about a second, quickest at first; stops when you let go.
+// ---- Running: a jog, or a sprint on Shift, each up to speed quickly; stops when you let go.
 {
-  const r = run('run', 'Start', 1.4, () => ({ forward: 1 }))
-  check(r.mover.state === 'ground' && r.mover.speed > RUN.top - 0.3, `runs up to speed (${r.mover.speed.toFixed(2)})`, r)
+  const jog = run('jog', 'Start', 1.2, () => ({ forward: 1, sprint: false }))
+  check(jog.mover.state === 'ground' && Math.abs(jog.mover.speed - RUN.top) < 0.1, `jogs at an easy pace (${jog.mover.speed.toFixed(2)})`, jog)
+  const r = run('run', 'Start', 1.8, () => ({ forward: 1 }))
+  check(r.mover.state === 'ground' && r.mover.speed > RUN.sprint - 0.3, `sprints with Shift (${r.mover.speed.toFixed(2)})`, r)
   const early = run('run-early', 'Start', 0.3, () => ({ forward: 1 }))
   check(early.mover.speed > 4.5, `gets going fast (${early.mover.speed.toFixed(2)} after 0.3 s)`, early)
   const stop = run('stop', 'Start', 2.0, t => ({ forward: t < 1.2 ? 1 : 0 }))
@@ -117,6 +121,31 @@ const check = (ok: unknown, what: string, r?: Run) => {
   check(r.mover.feet.y < -3.5 && r.mover.feet.z < -134, `down onto the lower roofs and away down the ramp (z ${r.mover.feet.z.toFixed(1)}, y ${r.mover.feet.y.toFixed(1)})`, r)
   check(has(r, 'slide') || has(r, 'dive'), 'with a slide on the way', r)
   check(r.mover.speed > 6.5, `still moving fast at the end (${r.mover.speed.toFixed(1)} m/s)`, r)
+}
+
+// ---- The crane run: sprint along the jib, jump to the hanging container, jump on to the next roof.
+{
+  let onBox = false
+  const r = run('crane', 'Crane run', 8.5, (_t, m) => {
+    if (m.state === 'ground' && m.feet.y > 2.7 && m.feet.y < 2.9) onBox = true
+    return { forward: m.feet.z < -64 ? 0 : 1, jump: (m.feet.z < -45.2 && m.feet.z > -46.1) || (m.feet.z < -54.8 && m.feet.z > -56.1) }
+  })
+  check(onBox, 'off the end of the jib onto the hanging container', r)
+  check(r.mover.state === 'ground' && Math.abs(r.mover.feet.y - 2) < 0.05 && r.mover.feet.z < -60, `and on to the roof after it (z ${r.mover.feet.z.toFixed(1)}, y ${r.mover.feet.y.toFixed(2)})`, r)
+}
+
+// ---- The shark jump: the pontoons can be crossed; a shark at the top of its leap bites; the water puts you back.
+{
+  const r = run('pontoons', 'Shark jump', 10.5, (_t, m) => ({ forward: m.feet.z < -123 ? 0 : 1, sprint: false,
+    jump: (m.state === 'air' && m.vel.y > 0) || (m.state === 'ground' && [BASIN.z0, ...PONTOONS.map(z => z - PONTOON.depth / 2)].some(edge => m.feet.z < edge + 0.6 && m.feet.z > edge - 0.2)) }))
+  check(r.mover.feet.z < -121 && r.mover.feet.y > -0.1, `across the pontoons to the dock, sharks or not (z ${r.mover.feet.z.toFixed(1)}, y ${r.mover.feet.y.toFixed(1)})`, r)
+  const leap = sharks.leaps[0]
+  const up = (0.5 * SHARK.leap / SHARK.period - leap.offset + 1) % 1 * SHARK.period, down = (0.7 - leap.offset + 1) % 1 * SHARK.period
+  const there = new THREE.Vector3((BASIN.x0 + BASIN.x1) / 2, SHARK.apex - 0.9, leap.z)
+  check(sharks.bites(up, there, 1.8, 0.34), 'a shark at the top of its leap bites whoever is in its way')
+  check(!sharks.bites(down, there, 1.8, 0.34), 'and under the water it does not')
+  const wet = run('splash', 'Shark jump', 3.0, (_t, m) => ({ forward: m.feet.z < -79 ? 0 : 1, sprint: false }), undefined, true)
+  check(has(wet, 'splash') && wet.mover.feet.y > 1.9, `walking off into the water puts you back on the roof (y ${wet.mover.feet.y.toFixed(1)})`, wet)
 }
 
 // ---- Falling off: you are put back where you last stood safely.

@@ -8,6 +8,8 @@ import { SURFACES, type Surface } from './collision'
  */
 export type Piece = { surface?: Surface; color?: THREE.ColorRepresentation }
 
+const TILE = 2
+
 export class WorldBuilder {
   private positions: number[] = []
   private normals: number[] = []
@@ -17,7 +19,23 @@ export class WorldBuilder {
   private indices: number[] = []
   private color = new THREE.Color()
 
+  /**
+   * A face, cut into tiles no bigger than `TILE` a side: long thin triangles make the collision maths imprecise
+   * (a body running the length of one drifts sideways), and small ones keep the BVH tight.
+   */
   private quad(corners: THREE.Vector3[], normal: THREE.Vector3, piece: Piece) {
+    const [a, b, c, d] = corners
+    const nu = Math.max(1, Math.ceil(a.distanceTo(b) / TILE)), nv = Math.max(1, Math.ceil(a.distanceTo(d) / TILE))
+    if (nu === 1 && nv === 1) { this.tile(corners, normal, piece); return }
+    const at = (u: number, v: number) => {
+      const top = a.clone().lerp(b, u), bottom = d.clone().lerp(c, u)
+      return top.lerp(bottom, v)
+    }
+    for (let i = 0; i < nu; i++) for (let j = 0; j < nv; j++)
+      this.tile([at(i / nu, j / nv), at((i + 1) / nu, j / nv), at((i + 1) / nu, (j + 1) / nv), at(i / nu, (j + 1) / nv)], normal, piece)
+  }
+
+  private tile(corners: THREE.Vector3[], normal: THREE.Vector3, piece: Piece) {
     const base = this.positions.length / 3
     const surface = SURFACES.indexOf(piece.surface ?? 'concrete')
     this.color.set(piece.color ?? 0x9a9ca3)

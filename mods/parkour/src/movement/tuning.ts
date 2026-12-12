@@ -11,16 +11,17 @@ export const BODY = {
 }
 
 export const RUN = {
-  /** Top running speed, reached from a standstill in about a second, quickest at first. */
-  top: 8.2,
+  /** An easy jog by default; Shift is a full sprint. Each is reached quickly, quickest at first. */
+  top: 6.0,
+  sprint: 9.4,
   /** Acceleration below `easy`, and from `easy` up to `top`. */
-  accelLow: 22, accelHigh: 9, easy: 5.0,
+  accelLow: 20, accelHigh: 8, easy: 4.5,
   /** Slowing with no input, and with input pointing the other way. */
   stop: 16, brake: 28,
   /** Above top speed (from a slide, a fall, a wall jump) speed bleeds away slowly: momentum. */
   overDrag: 2.2,
   /** How fast a run turns towards where you steer at speed (radians a second); slower the faster you go. */
-  turn: 9, turnAtSpeed: 4.5,
+  turn: 10, turnAtSpeed: 5.5,
   /** Small steps (kerbs, stairs) are walked up without a jump. */
   step: 0.42,
 }
@@ -28,7 +29,7 @@ export const RUN = {
 export const JUMP = {
   speed: 6.3,
   /** Running jumps carry you further: a little extra along the run above this speed. */
-  longFrom: 6.5, longBoost: 0.9,
+  longFrom: 7.5, longBoost: 0.8,
   /** Gravity going up with jump held, going up without it (a short hop), and coming down. */
   gravityUp: 19, gravityCut: 34, gravityDown: 26,
   fallMax: 34,
@@ -61,18 +62,22 @@ export const SLIDE = {
 
 export const WALL = {
   /** A wall-run needs this much speed along the wall, a wall within `reach` to one side, and forward held. */
-  minSpeed: 4.6,
-  reach: 0.75,
-  runSpeed: 8.6,
+  minSpeed: 4.2,
+  reach: 0.8,
+  runSpeed: 8.8,
+  /** How quickly the run swings round onto the wall (a rate, not a snap), and how far off the wall you hold. */
+  ease: 9, gap: 0.08,
   /** Upward kick on starting a run, and the light gravity while on the wall. */
-  lift: 2.6, gravity: 7.5, sinkMax: 3.5,
-  duration: 1.9,
+  lift: 2.4, gravity: 6.0, sinkMax: 3.0,
+  duration: 2.3,
   /** Off the wall: away, up, and along. */
   jumpOut: 5.2, jumpUp: 6.4, jumpAlong: 0.92,
   /** Where you look turns a wall jump by up to this much. */
   aimTurn: 0.75,
   /** The same wall again only after this long (or after touching the ground). */
   sameWallAfter: 0.45,
+  /** Jump just after leaving a wall and it still counts as a wall jump. */
+  grace: 0.18,
   /** Running straight at a wall runs you up it: this fast, for this long. */
   climbSpeed: 6.4, climbTime: 0.5, climbGravity: 9,
   /** A wall right in front: looking within this of straight at it. */
@@ -92,8 +97,8 @@ export const LEDGE = {
 
 export const LAND = {
   /** Landing this hard without slide held costs speed (and shakes the camera a little more). */
-  hard: 13.5,
-  keep: 0.7,
+  hard: 15.5,
+  keep: 0.85,
 }
 
 export const KILL_Y = -40

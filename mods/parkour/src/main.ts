@@ -5,6 +5,7 @@ import { Controls } from './input/input'
 import { Mover, type MoveEvent } from './movement/mover'
 import { CollisionWorld } from './world/collision'
 import { SPOTS, buildGreybox } from './world/greybox'
+import { inWater } from './world/setpieces'
 import './style.css'
 
 /** The simulation's step: 120 a second, whatever the screen's frame rate. */
@@ -57,7 +58,8 @@ function gridTexture() {
   texture.anisotropy = renderer.capabilities.getMaxAnisotropy()
   return texture
 }
-const geometry = buildGreybox()
+const { geometry, decor, sharks } = buildGreybox()
+scene.add(decor)
 const world = new CollisionWorld(geometry)
 const course = new THREE.Mesh(geometry, new THREE.MeshStandardMaterial({ map: gridTexture(), vertexColors: true, roughness: 0.82, metalness: 0.02, side: THREE.DoubleSide }))
 course.castShadow = course.receiveShadow = true
@@ -90,7 +92,15 @@ const goTo = (index: number) => {
 controls.onKey = code => {
   const digit = /^Digit([0-9])$/.exec(code)
   if (digit) goTo(digit[1] === '0' ? 9 : Number(digit[1]) - 1)
+  if (code === 'Minus') goTo(10)
+  if (code === 'Equal') goTo(11)
   if (code === 'KeyR') goTo(0)
+}
+
+/** After each step: the sharks, and the water. */
+function hazards() {
+  if (sharks.bites(mover.clock, mover.feet, mover.height, 0.34)) mover.knock('bitten')
+  else if (inWater(mover.feet)) mover.knock('splash')
 }
 
 /** For the checks: drive the game with scripted input instead of the keys. */
@@ -107,10 +117,12 @@ function advance(drive: (m: Mover) => Partial<ReturnType<Controls['state']>> | n
     if (!want) break
     previous.copy(mover.feet)
     mover.step(STEP, { forward: 0, right: 0, jump: false, slide: false, ...want, yaw: view.yaw, pitch: view.pitch })
+    hazards()
     const events = mover.drain()
     view.update(STEP, mover, mover.feet, events, want.right ?? 0)
   }
   view.update(0, mover, mover.feet, [], 0)
+  sharks.update(mover.clock)
   drawFrame()
   return { state: mover.state, speed: mover.speed, feet: mover.feet.toArray() }
 }
@@ -138,12 +150,14 @@ function frame(now: number) {
   while (accumulator >= STEP) {
     previous.copy(mover.feet)
     mover.step(STEP, input)
+    hazards()
     carried.push(...mover.drain())
     accumulator -= STEP
   }
   // Draw between the last two steps, so motion is smooth at any refresh rate.
   shown.lerpVectors(previous, mover.feet, accumulator / STEP)
   if (mover.feet.distanceTo(previous) > 3) shown.copy(mover.feet)
+  sharks.update(mover.clock)
   view.update(dt, mover, shown, carried, input.right)
   carried = []
   drawFrame()
@@ -160,7 +174,7 @@ addEventListener('resize', () => {
 {
   const lanes = document.querySelector('#lanes')!
   SPOTS.forEach((spot, i) => {
-    const button = Object.assign(document.createElement('button'), { textContent: `${(i + 1) % 10} · ${spot.name}` })
+    const button = Object.assign(document.createElement('button'), { textContent: `${'1234567890-='[i] ?? ''} · ${spot.name}` })
     button.addEventListener('click', e => { e.stopPropagation(); goTo(i); renderer.domElement.requestPointerLock?.() })
     lanes.append(button)
   })

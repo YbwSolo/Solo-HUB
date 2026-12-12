@@ -3,12 +3,12 @@ import type { CollisionWorld, Surface } from '../world/collision'
 import { AIR, BODY, JUMP, KILL_Y, LAND, LEDGE, RUN, SLIDE, WALL } from './tuning'
 
 /** What the player is asking for this step. `forward` and `right` are -1..1; yaw and pitch in radians. */
-export type Input = { forward: number; right: number; jump: boolean; slide: boolean; yaw: number; pitch: number }
+export type Input = { forward: number; right: number; jump: boolean; slide: boolean; sprint?: boolean; yaw: number; pitch: number }
 export const NO_INPUT: Input = { forward: 0, right: 0, jump: false, slide: false, yaw: 0, pitch: 0 }
 
 export type MoveState = 'ground' | 'air' | 'slide' | 'wallrun' | 'wallclimb' | 'vault' | 'mantle' | 'hang'
 export type MoveEvent = {
-  type: 'jump' | 'longjump' | 'land' | 'hardland' | 'slide' | 'dive' | 'slideEnd' | 'wallrun' | 'wallrunEnd' | 'walljump' | 'wallclimb' | 'vault' | 'mantle' | 'hang' | 'step' | 'respawn'
+  type: 'jump' | 'longjump' | 'land' | 'hardland' | 'slide' | 'dive' | 'slideEnd' | 'wallrun' | 'wallrunEnd' | 'walljump' | 'wallclimb' | 'vault' | 'mantle' | 'hang' | 'step' | 'respawn' | 'bitten' | 'splash'
   /** How hard (landings: the speed you hit at); which side (wall-runs: +1 wall on the right). */
   strength?: number; side?: number; surface?: Surface
 }
@@ -50,6 +50,8 @@ export class Mover {
   private slideBuffer = 0
   private slideCooldown = 0
   private climbUsed = false
+  /** Time left in which a jump still counts as off the wall just left. */
+  private wallGrace = 0
   private lastWall = new THREE.Vector3()
   private lastWallAt = -99
   private safeWait = 0
@@ -69,6 +71,12 @@ export class Mover {
     this.state = 'air'; this.timer = 0; this.script = null; this.hang = null; this.height = BODY.stand
   }
 
+  /** Bitten, or in the water: back to the last place you stood, with no fuss. */
+  knock(type: 'bitten' | 'splash') {
+    this.teleport(this.safe)
+    this.events.push({ type })
+  }
+
   /** Events since the last drain: landings, jumps, wall-runs; for the camera, the body and the sound. */
   drain() { const out = this.events; this.events = []; return out }
   get speed() { return flat(this.vel) }
@@ -86,6 +94,7 @@ export class Mover {
     this.slideBuffer = pressedSlide ? 0.2 : Math.max(0, this.slideBuffer - dt)
     this.coyote = Math.max(0, this.coyote - dt)
     this.slideCooldown = Math.max(0, this.slideCooldown - dt)
+    this.wallGrace = Math.max(0, this.wallGrace - dt)
     const before = this.state, x = this.feet.x, z = this.feet.z
 
     switch (this.state) {
@@ -140,8 +149,9 @@ export class Mover {
     this.grounded = false
     let ceiling = false
     for (const c of contacts) {
-      if (c.y > 0.64) { this.grounded = true; this.groundNormal.copy(c) }
-      else if (c.y < -0.6) ceiling = true
+      // The ground only stops you going down: it never bends your run.
+      if (c.y > 0.64) { this.grounded = true; this.groundNormal.copy(c); if (this.vel.y < 0) this.vel.y = 0; continue }
+      if (c.y < -0.6) ceiling = true
       const into = this.vel.dot(c)
       if (into < 0) this.vel.addScaledVector(c, -into)
     }
@@ -204,7 +214,7 @@ export class Mover {
     } else if (wish.lengthSq() < 0.01) {
       h.setLength(Math.max(0, speed - RUN.stop * dt))
     } else {
-      const want = wish.clone().normalize(), target = RUN.top * Math.min(1, wish.length())
+      const want = wish.clone().normalize(), target = (this.input.sprint ? RUN.sprint : RUN.top) * Math.min(1, wish.length())
       const along = speed > 0.01 ? h.dot(want) / speed : 1
       if (speed > target + 0.01 && along > 0.5) {
         // Momentum: above top speed, turn but bleed the extra away slowly.
@@ -322,6 +332,8 @@ export class Mover {
         if (hit && forward.dot(hit.normal) < -WALL.facing) { this.startWallclimb(hit.normal); return }
       }
     }
+    // Jumped a moment after running off the end of a wall: still a wall jump.
+    if (this.jumpBuffer > 0 && this.wallGrace > 0) { this.wallGrace = 0; this.wallJump(this.lastWall); this.move(dt); return }
     // Jump near a wall (not running on it): kick off it.
     if (this.jumpBuffer > 0) {
       for (const dir of [heading, rightOf(heading), rightOf(heading).negate(), heading.clone().negate()]) {
@@ -377,6 +389,7 @@ export class Mover {
 
   private startWallrun(normal: THREE.Vector3, side: number) {
     this.wallNormal.copy(normal).setY(0).normalize(); this.wallSide = side
+    // A lift onto the wall: up to the run's own rise whether you met it falling or rising; faster rises are kept.
     this.vel.y = Math.max(this.vel.y, WALL.lift)
     this.events.push({ type: 'wallrun', side })
     this.setState('wallrun')
@@ -388,26 +401,35 @@ export class Mover {
     const along = new THREE.Vector3().crossVectors(UP, n).normalize()
     if (along.dot(this.vel) < 0) along.negate()
     if (this.jumpBuffer > 0) { this.wallJump(n, along); this.move(dt); return }
-    const end = !hit || Math.abs(hit.normal.y) > 0.35 || this.timer > WALL.duration || this.input.forward < 0.3
+    const end = !hit || Math.abs(hit.normal.y) > 0.35 || this.timer > WALL.duration || this.input.forward < 0.1
     if (end) { this.endWallrun(); this.move(dt); return }
     n.copy(hit.normal).setY(0).normalize()
     // Speed along the wall only (the little push into it is not speed).
     let speed = Math.abs(along.x * this.vel.x + along.z * this.vel.z)
     if (speed < WALL.runSpeed) speed += (WALL.runSpeed - speed) * Math.min(1, 2 * dt)
-    this.vel.x = along.x * speed - n.x * 0.8; this.vel.z = along.z * speed - n.z * 0.8
-    this.vel.y = Math.max(-WALL.sinkMax, this.vel.y - WALL.gravity * dt)
+    // Swing round onto the wall over a moment, not in a snap; and hold a steady distance off it (a spring, not
+    // a shove into it, which made the body judder against the wall).
+    const offWall = hit.distance - BODY.radius - WALL.gap
+    const ease = Math.min(1, WALL.ease * dt)
+    this.vel.x += (along.x * speed - n.x * offWall * 8 - this.vel.x) * ease
+    this.vel.z += (along.z * speed - n.z * offWall * 8 - this.vel.z) * ease
+    // A gentle arc: lighter gravity early on, heavier towards the end.
+    this.vel.y = Math.max(-WALL.sinkMax, this.vel.y - WALL.gravity * (0.55 + this.timer / WALL.duration) * dt)
     this.move(dt)
     if (this.grounded && this.vel.y <= 0.01) { this.endWallrun(); this.land(0) }
   }
 
   private endWallrun() {
     this.lastWall.copy(this.wallNormal); this.lastWallAt = this.clock
+    this.wallGrace = WALL.grace
+    this.vel.addScaledVector(this.wallNormal, 0.8)
     this.events.push({ type: 'wallrunEnd', side: this.wallSide })
     this.setState('air')
   }
 
   /** Off a wall: away from it, up, and on along it; where you look turns it. */
   private wallJump(normal: THREE.Vector3, along?: THREE.Vector3) {
+    this.wallGrace = 0
     const n = normal.clone().setY(0).normalize()
     const h = v1.set(this.vel.x, 0, this.vel.z)
     const keep = along ? along.clone().multiplyScalar(Math.max(this.speed, WALL.minSpeed) * WALL.jumpAlong) : h.clone().sub(n.clone().multiplyScalar(h.dot(n))).multiplyScalar(0.6)
@@ -477,7 +499,7 @@ export class Mover {
 
   private startMantle(ledge: Ledge, dir: THREE.Vector3) {
     const to = ledge.face.clone().addScaledVector(dir, BODY.radius + 0.3).setY(ledge.top + 0.01)
-    const keep = Math.min(5, Math.max(2.2, this.speed * 0.6))
+    const keep = Math.min(6, Math.max(3, this.speed * 0.75))
     if (!ledge.standRoom) this.height = BODY.low
     this.script = { from: this.feet.clone(), to, peak: ledge.top, duration: LEDGE.mantleBase + LEDGE.mantlePerMetre * Math.max(0, ledge.rise), exit: dir.clone().setY(0).normalize().multiplyScalar(keep),
       then: ledge.standRoom ? 'ground' : 'slide', kind: 'mantle' }

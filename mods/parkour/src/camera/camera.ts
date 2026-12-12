@@ -3,7 +3,7 @@ import type { MoveEvent, Mover } from '../movement/mover'
 
 /** What the player can turn down (or off) for comfort. Kept on this computer. */
 export type CameraSettings = { fov: number; sensitivity: number; bob: number; speedFov: number; tilt: number; landing: number }
-export const DEFAULT_SETTINGS: CameraSettings = { fov: 92, sensitivity: 1, bob: 1, speedFov: 1, tilt: 1, landing: 1 }
+export const DEFAULT_SETTINGS: CameraSettings = { fov: 92, sensitivity: 1, bob: 0.8, speedFov: 1, tilt: 1, landing: 1 }
 const KEY = 'parkour-camera'
 export function loadSettings(): CameraSettings {
   try { return { ...DEFAULT_SETTINGS, ...JSON.parse(localStorage.getItem(KEY) ?? '{}') } } catch { return { ...DEFAULT_SETTINGS } }
@@ -37,6 +37,7 @@ export class ParkourCamera {
   /** Each footfall (for the sound): set true on the step it lands. */
   footfall = false
   private eyeHeight = 1.64
+  private feetY = 0
   private phase = 0
   private bobWeight = 0
   private roll = 0
@@ -71,6 +72,11 @@ export class ParkourCamera {
     // Eye height follows the body down into a slide and up out of it, never in a snap.
     const target = mover.eye - mover.feet.y
     this.eyeHeight = approach(this.eyeHeight, target, 14, dt)
+    // Small sudden changes of height on the ground (a kerb, a step, the top of a mantle) are eased; jumps and falls
+    // are followed exactly.
+    const onFoot = state === 'ground' || state === 'slide'
+    const rise = feet.y - this.feetY
+    this.feetY = onFoot && Math.abs(rise) < 0.7 && dt > 0 ? approach(this.feetY, feet.y, 22, dt) : feet.y
 
     // Stride: a step every ~1.9 m at a run; the bob is the body rising and falling on each, and a little sway.
     const striding = (state === 'ground' || state === 'wallrun') && speed > 0.6
@@ -82,16 +88,16 @@ export class ParkourCamera {
     const bobX = Math.sin(this.phase * 0.5) * 0.022 * this.bobWeight * s.bob * (state === 'wallrun' ? 0.4 : 1)
 
     // Lean: away from the wall on a wall-run, a touch into a turn when strafing, a little in a slide.
-    const rollTarget = state === 'wallrun' ? -mover.wallSide * 0.16 * s.tilt : state === 'slide' ? 0.035 * s.tilt : -strafe * 0.018 * s.tilt
-    this.roll = approach(this.roll, rollTarget, state === 'wallrun' ? 7 : 5, dt)
+    const rollTarget = state === 'wallrun' ? -mover.wallSide * 0.13 * s.tilt : state === 'slide' ? 0.035 * s.tilt : -strafe * 0.018 * s.tilt
+    this.roll = approach(this.roll, rollTarget, state === 'wallrun' ? 5 : 4, dt)
 
     // A wider view the faster you go: from a run upwards.
-    const fast = Math.max(0, Math.min(1, (speed - 7.5) / 6))
+    const fast = Math.max(0, Math.min(1, (speed - 6.5) / 6))
     this.fov = approach(this.fov, s.fov + (fast * 12 + (state === 'slide' ? 3 : 0)) * s.speedFov, 4, dt)
     if (Math.abs(this.camera.fov - this.fov) > 0.01) { this.camera.fov = this.fov; this.camera.updateProjectionMatrix() }
 
     const right = new THREE.Vector3(Math.cos(this.yaw), 0, -Math.sin(this.yaw))
-    this.camera.position.set(feet.x, feet.y + this.eyeHeight + bobY + this.dip.value * 0.18, feet.z).addScaledVector(right, bobX)
+    this.camera.position.set(feet.x, this.feetY + this.eyeHeight + bobY + this.dip.value * 0.18, feet.z).addScaledVector(right, bobX)
     this.camera.rotation.set(this.pitch + this.nod.value * 0.06, this.yaw, this.roll)
   }
 }

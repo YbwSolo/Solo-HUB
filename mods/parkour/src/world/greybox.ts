@@ -1,5 +1,6 @@
 import * as THREE from 'three'
 import { WorldBuilder } from './builder'
+import { buildSetpieces } from './setpieces'
 
 /**
  * The movement gym: a lane for every move, then gaps, a wall-run, a chimney, a wall to run up, a ledge to catch,
@@ -14,7 +15,7 @@ export type Spot = { name: string; at: THREE.Vector3; yaw: number }
 
 /** Where each part of the gym starts: for the checks, and a key to jump to each in the game. */
 export const SPOTS: Spot[] = [
-  { name: 'Start', at: new THREE.Vector3(0, 0, 6), yaw: 0 },
+  { name: 'Start', at: new THREE.Vector3(-3, 0, 8), yaw: 0 },
   { name: 'Vault lane', at: new THREE.Vector3(-7, 0, 4), yaw: 0 },
   { name: 'Slide lane', at: new THREE.Vector3(0, 0, 4), yaw: 0 },
   { name: 'Climb lane', at: new THREE.Vector3(7, 0, 4), yaw: 0 },
@@ -24,6 +25,8 @@ export const SPOTS: Spot[] = [
   { name: 'Run up', at: new THREE.Vector3(4, 0, -83), yaw: 0 },
   { name: 'Catch a ledge', at: new THREE.Vector3(4, 0, -89.6), yaw: 0 },
   { name: 'Flow line', at: new THREE.Vector3(-3.6, 0, -72), yaw: 0 },
+  { name: 'Crane run', at: new THREE.Vector3(60, 4, 6), yaw: 0 },
+  { name: 'Shark jump', at: new THREE.Vector3(60, 2, -66), yaw: 0 },
 ]
 
 export function buildGreybox() {
@@ -78,5 +81,7 @@ export function buildGreybox() {
   roof(-5, 5, -157, -166, -4.2)
   b.span(-5, 5, -4.2, 0, -166, -167, { color: COLOURS.trim })
 
-  return b.finish()
+  // Off to the side: the set-pieces (the crane run, the shark jump).
+  const { decor, sharks } = buildSetpieces(b)
+  return { geometry: b.finish(), decor, sharks }
 }
