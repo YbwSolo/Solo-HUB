@@ -3,7 +3,7 @@ import { readFileSync } from 'node:fs'
 import * as THREE from 'three'
 import { NavGraph, type NavData } from '../src/game/zombies/navgraph'
 import { DEAD_END } from '../src/game/zombies/city'
-import { HOUSE, NEEDS, ROB, houseOf, hospital, robChance, snatch } from '../src/game/zombies/story/trade-rules'
+import { HOUSE, NEEDS, ROB, SHOPS, houseOf, hospital, robChance, snatch } from '../src/game/zombies/story/trade-rules'
 import { COOK, COOKED, HOME_SPOTS, LOCKUP, RAID_FROM, STRAINS, TRADE, TRADE_SPOTS, act, cookQuality, lostThem, newCook, nick, stepCook, customersAtOnce, loadTrade, nameLevel, newTrade, nextPotCost, raidCount, raidDue, raidReward, salePrice, saveOf, stepTrade, take, put } from '../src/game/zombies/story/trade-rules'
 
 // The Roads' rules (story/trade-rules.ts): pots, packing, pockets, customers, the crew's name, visits, and the save.
@@ -222,5 +222,22 @@ assert(walkable(LOCKUP.stove[0], LOCKUP.stove[1] - 1.2, 2.2), 'and so can the st
   const again = loadTrade(JSON.parse(JSON.stringify(saveOf(state))))
   assert(again.stove && again.runner && again.heat === 0 && again.police === 0, 'kept: the stove and the runner; not the heat')
   assert(!loadTrade({ stove: 'yes', runner: 1 }).stove && !loadTrade({ stove: 'yes', runner: 1 }).runner, 'and only a true is a true')
+}
+
+// ---- The High Road's counters: a purchase, a burner phone, a wash.
+{
+  const state = newTrade(); state.cash = 10
+  assert(act(state, 0, { a: 'buy', what: 'Wings and chips', cost: 4 }).ok && state.cash === 6, 'something from a counter is paid for')
+  assert(!act(state, 0, { a: 'buy', what: 'A fry-up', cost: 9 }).ok && state.cash === 6, 'and not without the money')
+  assert(!act(state, 0, { a: 'buy', what: 'Nothing', cost: 0 }).ok && !act(state, 0, { a: 'buy', what: 'A car', cost: 5000 }).ok && state.cash === 6, 'a counter sells nothing free and nothing dear')
+  state.cash = SHOPS.phone
+  assert(act(state, 0, { a: 'phone' }).ok && state.phone && state.cash === 0 && !act(state, 0, { a: 'phone' }).ok, 'a burner is bought once')
+  assert.equal(loadTrade(saveOf(state)).phone, true, 'and kept')
+  const gaps = (phone: boolean) => { const s = newTrade(); s.phone = phone; s.next = 0; stepTrade(s, 0.01, TRADE_SPOTS, () => 0.5); return s.next }
+  assert(gaps(true) < gaps(false), 'with it customers come sooner')
+  state.cash = 10; state.heat = 50
+  assert(act(state, 0, { a: 'wash' }).ok && state.heat === 50 - SHOPS.washHeat && state.cash === 10 - SHOPS.wash, 'a wash takes heat off')
+  state.heat = 0
+  assert(!act(state, 0, { a: 'wash' }).ok, 'and is not sold to someone nobody is looking for')
 }
 console.log('trade checks: ok')

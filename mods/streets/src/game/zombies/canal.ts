@@ -106,7 +106,7 @@ function terrace(root: THREE.Group, name: string, x0: number, x1: number, z: num
       // The glass: it stops you, not your eyes.
       rooms.box(cx + x + (w0 + w1) / 2, 1.5, cz + side * 0.98, w1 - w0, 2.1, 0.04, MAT.glass, true, false)
       const room = new Room(rooms, cx + x, cz + side * (1 - front), end - x, SHOP_ROOM.depth, SHOP_ROOM.height, SHOP_ROOM.door, Math.round(x0 * 7 + x))
-      furnish(room, roomKind(title))
+      furnish(room.name(title, 'High Road'), roomKind(title), title)
       SHOP_ROOMS.push({ title, x: cx + x + SHOP_ROOM.door[0] - 0.4, z: cz + side * (1 - front) - side * 2.2 })
     })
     const last = slots.length ? Math.min(slots[slots.length - 1] + 8, length / 2) : -length / 2

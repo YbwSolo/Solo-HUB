@@ -151,6 +151,7 @@ export class MissionHUD {
   /** A campaign mission is loading: Begin waits for it. */
   loading(on: boolean) { this.menu.loading(on) }
   showMap() { this.menu.showMap() }
+  showPage(page: string) { this.menu.showPage(page) }
   setPlaying(playing: boolean) { this.menu.setPlaying(playing) }
   /** Co-op: a teammate's pause is holding the game (null when nobody's is). */
   setPausedBy(name: string | null) { this.menu.pausedBy = name }
@@ -219,6 +220,7 @@ export class MissionHUD {
     this.root.hidden = !data.enabled || !data.playing
     const health = Math.max(0, Math.min(100, state.health))
     this.health.setAttribute('aria-valuenow', String(Math.ceil(health)))
+    this.health.style.setProperty('--health', (health / 100).toFixed(3)); this.health.dataset.low = String(health > 0 && health < 30)
     this.health.setAttribute('aria-valuetext', `${Math.ceil(health)} of 100`)
     this.healthFill.setAttribute('y', String(56 - 48 * health / 100))
     this.healthFill.setAttribute('height', String(48 * health / 100))

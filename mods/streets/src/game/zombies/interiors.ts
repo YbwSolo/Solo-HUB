@@ -31,6 +31,18 @@ export const GLOW = {
 const unit = new THREE.BoxGeometry(1, 1, 1), plane = new THREE.PlaneGeometry(1, 1), round = new THREE.CircleGeometry(0.5, 20), tube = new THREE.CylinderGeometry(0.5, 0.5, 1, 16)
 const placed = new THREE.Object3D()
 
+/** Where something can be done in a room (a counter, a chair, a regular at the bar), by the room's title: world metres. Filled as rooms are built. */
+export type ServicePoint = { title: string; kind: RoomKind | 'corner' | 'lobby'; at: [number, number, number] }
+export const SERVICE_POINTS = new Map<string, ServicePoint>()
+function serve(room: Room, title: string, kind: ServicePoint['kind'], u: number, y: number, v: number) {
+  const at: [number, number, number] = [room.k.x + room.x(u), y, room.k.z + room.z(v)]
+  SERVICE_POINTS.set(`${title}@${at[0].toFixed(1)},${at[2].toFixed(1)}`, { title, kind, at })
+}
+
+/** The floor of every named room (world metres), for the screen to say where you are when you walk in. */
+export type RoomArea = { title: string; place: string; minX: number; maxX: number; minZ: number; maxZ: number }
+export const ROOM_AREAS = new Map<string, RoomArea>()
+
 export class Interiors {
   readonly ink: Draft
   private solid = new Map<THREE.Material, THREE.BufferGeometry[]>()
@@ -101,6 +113,12 @@ export class Room {
   constructor(readonly k: Interiors, readonly x0: number, readonly zFront: number, readonly W: number, readonly D: number, readonly H: number,
     /** The door, across the front (u from, u to). */ readonly door: readonly [number, number], readonly seed: number) {}
   x(u: number) { return this.x0 + u }
+  /** Give the room its name on the screen: its title, and the place it is in. */
+  name(title: string, place: string) {
+    const a = this.k.x + this.x(0), b = this.k.x + this.x(this.W), c = this.k.z + this.z(0), d = this.k.z + this.z(this.D)
+    ROOM_AREAS.set(`${title}@${a.toFixed(1)}`, { title, place, minX: Math.min(a, b), maxX: Math.max(a, b), minZ: Math.min(c, d), maxZ: Math.max(c, d) })
+    return this
+  }
   z(v: number) { return this.zFront - v }
   /** A box by its room-space corner ranges. */
   box(u0: number, u1: number, y0: number, y1: number, v0: number, v1: number, material: THREE.Material, solid = true, outline = true) {
@@ -237,8 +255,11 @@ export function roomKind(title: string): RoomKind {
  * Furnish a room as what it is. The way in from the door (`room.door`) to the middle stays clear, and the
  * window side (low u) is where customers sit or browse, the back is where the staff are.
  */
-export function furnish(room: Room, kind: RoomKind) {
+export function furnish(room: Room, kind: RoomKind, title = kind as string) {
   const { W, D } = room, [d0, d1] = room.door
+  const point = ({ shop: [(4.6 + W - 0.3) / 2, 1.15, D - 2.55], chicken: [W / 2, 1.2, D - 2.85], cafe: [W / 2 + 1, 1.2, D - 2.35], pharmacy: [(4.2 + W - 0.3) / 2, 1.15, D - 2.15],
+    phones: [W / 2, 1.15, D - 2.75], cabs: [W / 2, 1.15, D - 2.95], barber: [1.45, 1.0, 2.0], pub: [W / 2 + 0.5, 1.15, D - 2.45], laundry: [0.95, 1.0, 2.0], greengrocer: [W - 1.45, 1.1, 2.6] } as Partial<Record<RoomKind, [number, number, number]>>)[kind]
+  if (point) serve(room, title, kind, point[0], point[1], point[2])
   switch (kind) {
     case 'shop': {
       room.shell(MAT.wallTile, MAT.lino)
@@ -440,6 +461,7 @@ export function furnish(room: Room, kind: RoomKind) {
 /** Dead End's corner shop: bigger than the High Road's, three aisles, the till by the door. */
 export function cornerShop(room: Room) {
   const { W, D } = room
+  serve(room, 'NEWS & TOBACCO', 'corner', W - 1.15, 1.15, 3.5)
   room.shell(MAT.wallTile, MAT.lino)
   room.fridges(1.0, D - 0.7)
   for (const u of [3.0, 5.2, 7.4]) room.shelves(u, u + 0.6, 2.0, D - 2.6, 1.6, 4, MAT.steel, MAT.goods, Math.round(u * 10))
@@ -492,6 +514,7 @@ export function flat(room: Room) {
 /** The block's way in: post boxes, a lift that does not work, the stairs behind a locked gate, a noticeboard. */
 export function lobby(room: Room) {
   const { W, D } = room
+  serve(room, 'MINICABS 24HR', 'lobby', W - 0.45, 1.5, 2.1)
   room.shell(MAT.wallBlue, MAT.lino)
   for (let i = 0; i < 4; i++) for (let j = 0; j < 3; j++) room.box(0.15, 0.4, 1.0 + j * 0.42, 1.38 + j * 0.42, 1.2 + i * 0.42, 1.58 + i * 0.42, MAT.steel)
   room.left(1.1, 2.9, 2.35, 2.6, MAT.black, 0.42)

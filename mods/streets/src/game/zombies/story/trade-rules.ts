@@ -60,6 +60,9 @@ export const houseOf = (state: Pick<TradeState, 'house'>) => HOUSE[Math.max(0, M
 /** What the stove and the runner need. */
 export const NEEDS = { stove: 1, runner: 2 } as const
 
+/** The High Road's counters. A burner phone brings customers sooner; the launderette takes some heat off; anything else costs no more than this. */
+export const SHOPS = { phone: 60, phoneGap: 0.6, wash: 3, washHeat: 35, most: 100 } as const
+
 /**
  * Some of the people who ask are not buying: when you come to sell they pull a blade. More so for a bigger
  * order, out on the High Road, and once the crew's name is known; never more than one in four.
@@ -126,6 +129,8 @@ export type TradeState = {
   house: number
   /** The stove is in, and seconds until it can be used again. The runner is on, and seconds until his next sale. */
   stove: boolean; stoveLeft: number; runner: boolean; runnerNext: number
+  /** A burner phone from the phone shop: customers call ahead, so they come sooner. */
+  phone: boolean
   /** Police heat, 0 to 100; seconds since anything was sold; officers out looking; and the spot of the last sale. */
   heat: number; quiet: number; police: number; lastSpot: number
   /** The officers as they stand, for the guests to draw: x, y, z, the way they face, moving or not. */
@@ -136,7 +141,7 @@ export const emptyLoad = (): Load => ({ bags: 0, worth: 0 })
 export function newTrade(): TradeState {
   return { cash: TRADE.cash, pots: Array.from({ length: TRADE.pots.start }, () => ({ stage: 'empty' as PotStage, strain: 0, left: 0 })), unlocked: 0, planting: 0,
     loose: emptyLoad(), stash: emptyLoad(), carry: [], sales: 0, customers: [], next: 4, raid: 0,
-    house: 0, stove: false, stoveLeft: 0, runner: false, runnerNext: TRADE.runner.every, heat: 0, quiet: 0, police: 0, lastSpot: 0 }
+    house: 0, stove: false, stoveLeft: 0, runner: false, phone: false, runnerNext: TRADE.runner.every, heat: 0, quiet: 0, police: 0, lastSpot: 0 }
 }
 
 /** The crew's name: it grows with what they have sold. More people ask at once, and pay a little more. */
@@ -166,6 +171,8 @@ export type TradeAction =
   | { a: 'sell'; i: number }
   | { a: 'pot' } | { a: 'unlock' } | { a: 'strain' }
   | { a: 'stove' } | { a: 'cook'; q: number } | { a: 'runner' } | { a: 'house' } | { a: 'hospital' }
+  /** At a shop's counter: something bought for what it says (its effect is the buyer's own), a burner phone, clothes washed. */
+  | { a: 'buy'; what: string; cost: number } | { a: 'phone' } | { a: 'wash' }
 /** What happened, for the screen to say; `ok` false is why not. */
 export type TradeResult = { ok: boolean; say: string; cash?: number }
 
@@ -281,6 +288,25 @@ export function act(state: TradeState, player: number, action: TradeAction): Tra
       put(state.loose, { bags: TRADE.stove.bags, worth: TRADE.stove.bags * each })
       return { ok: true, say: `${quality > 0.8 ? 'A clean batch' : quality > 0.45 ? 'A fair batch' : 'A rough batch'} of ${COOKED}: ${TRADE.stove.bags} bags at £${each}. Pack it at the bench.`, cash: -TRADE.stove.batch }
     }
+    case 'buy': {
+      const cost = Math.round(action.cost)
+      if (!(cost > 0 && cost <= SHOPS.most)) return no('Not for sale.')
+      if (state.cash < cost) return no(`${action.what} is £${cost}. You have £${state.cash}.`)
+      state.cash -= cost
+      return { ok: true, say: `${action.what}: £${cost}.`, cash: -cost }
+    }
+    case 'phone': {
+      if (state.phone) return no('You already have a burner. It rings enough.')
+      if (state.cash < SHOPS.phone) return no(`A burner is £${SHOPS.phone}. You have £${state.cash}.`)
+      state.cash -= SHOPS.phone; state.phone = true
+      return { ok: true, say: 'A burner phone. People will call ahead now: they come sooner.', cash: -SHOPS.phone }
+    }
+    case 'wash': {
+      if (state.cash < SHOPS.wash) return no(`A wash is £${SHOPS.wash}. You have £${state.cash}.`)
+      if (state.heat <= 0 && state.police <= 0) return no('Nobody is looking for you. Save your money.')
+      state.cash -= SHOPS.wash; state.heat = Math.max(0, state.heat - SHOPS.washHeat)
+      return { ok: true, say: 'Different clothes. Harder to pick out: some of the heat is off.', cash: -SHOPS.wash }
+    }
     case 'runner': {
       if (state.runner) return no('He already works for you.')
       if (state.house < NEEDS.runner) return no(`A runner wants to see a proper set-up first (${HOUSE[NEEDS.runner].name}).`)
@@ -333,7 +359,7 @@ export function stepTrade(state: TradeState, dt: number, spots: number, random: 
       state.customers.push({ spot, want: 1 + Math.floor(random() * TRADE.most) % TRADE.most, left: TRADE.patience, look: Math.floor(random() * 100000) })
       events.came.push(spot)
     }
-    state.next = TRADE.gap[0] + random() * (TRADE.gap[1] - TRADE.gap[0])
+    state.next = (TRADE.gap[0] + random() * (TRADE.gap[1] - TRADE.gap[0])) * (state.phone ? SHOPS.phoneGap : 1)
   }
   return events
 }
@@ -362,12 +388,12 @@ export function nick(state: TradeState, player: number) {
 export function lostThem(state: TradeState) { state.police = 0; state.heat = Math.min(state.heat, TRADE.heat.call - 25); state.quiet = TRADE.heat.quiet }
 
 /** What is kept between games (the host's), and read back with care: a save somebody edited cannot break the game. */
-export type TradeSave = Pick<TradeState, 'cash' | 'pots' | 'unlocked' | 'planting' | 'loose' | 'stash' | 'sales' | 'stove' | 'runner' | 'house'>
+export type TradeSave = Pick<TradeState, 'cash' | 'pots' | 'unlocked' | 'planting' | 'loose' | 'stash' | 'sales' | 'stove' | 'runner' | 'house' | 'phone'>
 export function saveOf(state: TradeState): TradeSave {
   // What is in pockets goes back in the stash: nobody carries anything out of the game.
   const stash = { ...state.stash }
   for (const load of state.carry) if (load) put(stash, load)
-  return { cash: state.cash, pots: state.pots.map(pot => ({ ...pot })), unlocked: state.unlocked, planting: state.planting, loose: { ...state.loose }, stash, sales: state.sales, stove: state.stove, runner: state.runner, house: state.house }
+  return { cash: state.cash, pots: state.pots.map(pot => ({ ...pot })), unlocked: state.unlocked, planting: state.planting, loose: { ...state.loose }, stash, sales: state.sales, stove: state.stove, runner: state.runner, house: state.house, phone: state.phone }
 }
 export function loadTrade(raw: unknown): TradeState {
   const state = newTrade()
@@ -380,7 +406,7 @@ export function loadTrade(raw: unknown): TradeState {
   state.planting = Math.min(state.unlocked, whole(data.planting, STRAINS.length - 1))
   state.sales = whole(data.sales, 9999999)
   state.loose = load(data.loose); state.stash = load(data.stash)
-  state.stove = data.stove === true; state.runner = data.runner === true
+  state.stove = data.stove === true; state.runner = data.runner === true; state.phone = data.phone === true
   state.house = Number.isInteger(data.house) ? Math.max(0, Math.min(HOUSE.length - 1, data.house as number)) : (state.stove ? NEEDS.stove : 0)
   // A save from before the house had tiers: as done up as what was already bought from it.
   if (state.runner) state.house = Math.max(state.house, NEEDS.runner)

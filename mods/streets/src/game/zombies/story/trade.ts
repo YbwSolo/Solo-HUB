@@ -23,6 +23,13 @@ export type TradeHost = {
 }
 
 const SAVE_KEY = 'streets-trade'
+/** What the menu says about the crew before a game: its money, its place, its name (from the save on this computer). */
+export function savedCrew() {
+  try {
+    const state = loadTrade(JSON.parse(localStorage.getItem(SAVE_KEY) ?? 'null'))
+    return { cash: state.cash, house: HOUSE[state.house]?.name ?? HOUSE[0].name, name: nameLevel(state.sales) }
+  } catch { return { cash: newTrade().cash, house: HOUSE[0].name, name: 0 } }
+}
 const flat = (colour: number, more: THREE.MeshBasicMaterialParameters = {}) => new THREE.MeshBasicMaterial({ color: colour, toneMapped: false, ...more })
 const MATERIALS = {
   pot: flat(0x3a2f2a), soil: flat(0x1c1612), leaf: flat(0x3fa34a), leafRipe: flat(0x6fd05a), lamp: flat(0xd070ff), wood: flat(0x7a5a38), bag: flat(0xd9d5c8),

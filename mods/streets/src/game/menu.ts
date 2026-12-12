@@ -405,6 +405,8 @@ export class MissionMenu {
   private get titleScreen() { return (!this.hasPlayed && this.phase === 'active') || (this.mainMenu && this.phase === 'dead') }
 
   showMap() { this.returnFocus = null; this.show('mission') }
+  /** Open one of the menu's pages over a paused game (a mode's own page, by its id). */
+  showPage(page: string) { this.returnFocus = null; this.show(page as MenuPage) }
   setPlaying(playing: boolean) {
     if (playing) {
       this.hasPlayed = true

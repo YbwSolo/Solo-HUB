@@ -33,15 +33,17 @@ import { BODIES, CHARACTER_PAGE, GLOVES_WORN, TOPS, lookCode, myLook, onLookChan
 import './story/story.css'
 import './story/streets-menu.css'
 import { Story, onPlayChange, storyProgress } from './story/story'
-import { Trade } from './story/trade'
+import { Trade, savedCrew } from './story/trade'
 import { Civilians, Officers } from './story/people'
-import { CANAL, CANAL_GAP, createCanalSide } from './canal'
+import { CANAL, CANAL_GAP, CANAL_PLACES, createCanalSide } from './canal'
+import { ROOM_AREAS, SERVICE_POINTS, type ServicePoint } from './interiors'
+import { rainDataUrl, skylineDataUrl } from './story/skyline'
 import { BARS, Bikes } from './story/bikes'
 import { Weather } from './story/weather'
 import { poseArms } from './story/goons'
 import { BIKE } from './story/bike-rules'
-import { HOUSE, RAID_FROM, ROB, TRADE_SPOTS, lostThem, nameLevel, nick, raidCount, raidDue, raidReward, robChance, snatch, type TradeAction } from './story/trade-rules'
-import { CHAPTERS, GOAL } from './story/rules'
+import { HOUSE, RAID_FROM, ROB, SHOPS, TRADE_SPOTS, lostThem, nameLevel, nick, raidCount, raidDue, raidReward, robChance, snatch, type TradeAction } from './story/trade-rules'
+import { CHAPTERS, GOAL, OLD_RAY } from './story/rules'
 import { CREW_PAGE, crewName, nextCallout, onCrewChange } from './story/crew'
 import { BLADE, GOON_KINDS, MOVES, armOf, canFinish, cleanLine, guard as meetBlow, heatDamage, heatSpeed, nextCut, type ArmKind, type GoonKind } from './story/rules'
 import { equippedCosmetics } from './cosmetics/profile'
@@ -228,7 +230,10 @@ function streetsHome(slot: HTMLElement) {
       li.append(Object.assign(document.createElement('b'), { textContent: `${c.number}` }), Object.assign(document.createElement('span'), { textContent: c.title }))
       steps.append(li)
     })
-    slot.replaceChildren(goal, steps, row('Crew', crewName()),
+    const crew = savedCrew(), card = document.createElement('div')
+    card.className = 'streets-crewcard'
+    for (const [label, value] of [['Money', `£${crew.cash}`], ['Place', crew.house], ['Name', crew.name ? `Level ${crew.name}` : 'Nobody yet']]) card.append(row(label, value))
+    slot.replaceChildren(goal, card, steps, row('Crew', crewName()),
       row('Next', progress.done ? 'The get back is done' : stage === 0 ? `${chapter.title} (${chapter.needs.name ? `name level ${chapter.needs.name}` : 'open'}${chapter.needs.house ? `, ${HOUSE[chapter.needs.house].name}` : ''})` : chapter.stages[stage].go))
   }
   render()
@@ -594,6 +599,7 @@ export class ZombiesRuntime {
     this.epilogue = new Epilogue(scene, document.body)
     this.guide = new Guide(document.body)
     document.body.classList.add('streets')
+    document.body.style.setProperty('--streets-skyline', skylineDataUrl()); document.body.style.setProperty('--streets-rain', rainDataUrl())
     this.trade = new Trade(scene, { runs: () => !this.isGuest, me: () => this.coop.id, origin: DEAD_END, random: () => Math.random(),
       floor: (x, z) => { const y = this.player.world.floor(new THREE.Vector3(x, 2.2, z), 0.3, 4); return Number.isFinite(y) ? new THREE.Vector3(x, y, z) : null } }, document.body)
     this.people = new Civilians(scene, { graph: () => this.graph, origin: DEAD_END, random: () => Math.random() })
@@ -1099,6 +1105,87 @@ export class ZombiesRuntime {
     event.preventDefault(); this.invalidate()
   }
 
+  // ---------------------------------------------------------------- the High Road's counters
+
+  // ---------------------------------------------------------------- where you are
+
+  private placeBanner: HTMLElement | null = null
+  private placeNow = ''
+  private placeWait = 0
+  /** The name of where you are standing: a room with a name, else the part of the map. */
+  private placeHere(): [string, string] {
+    const { x, z } = this.player.body.position
+    for (const area of ROOM_AREAS.values()) if (x > area.minX && x < area.maxX && z > area.minZ && z < area.maxZ) return [area.title, area.place]
+    if (Math.abs(x - (DEAD_END.x - 24)) < 7 && Math.abs(z - (DEAD_END.z + 17)) < 5) return ['THE LOCK-UP', 'Yours']
+    if (Math.abs(x - DEAD_END.x) <= DEAD_END.halfWidth + 1 && Math.abs(z - DEAD_END.z) <= DEAD_END.halfDepth + 1) return ['DEAD END', 'The estate']
+    if (x > CANAL.x - 1) return z < DEAD_END.z + 11 ? ['HIGH ROAD', 'Canal Side'] : z < DEAD_END.z + 30 ? ['THE TOWPATH', 'Canal Side'] : ['NINE WHARF', 'Canal Side']
+    return ['', '']
+  }
+  private placeFrame(dt: number) {
+    if ((this.placeWait -= dt) > 0) return
+    this.placeWait = 0.35
+    const [title, place] = this.placeHere(), key = `${title}|${place}`
+    if (key === this.placeNow) return
+    const first = !this.placeNow
+    this.placeNow = key
+    if (!title || first) return
+    const banner = this.placeBanner ??= Object.assign(document.createElement('div'), { className: 'streets-place' })
+    if (!banner.isConnected) this.zombieHud.root.append(banner)
+    banner.replaceChildren(Object.assign(document.createElement('strong'), { textContent: title }), Object.assign(document.createElement('small'), { textContent: place }))
+    banner.classList.remove('is-on'); void banner.offsetWidth; banner.classList.add('is-on')
+  }
+
+  private serviceObject = new THREE.Object3D()
+  private rayLine = 0
+  /** What can be had at the counters of the shops with insides (interiors.ts SERVICE_POINTS), for F. */
+  private serviceTargets(): ActionTarget[] {
+    const out: ActionTarget[] = [], cash = this.trade.state.cash, feet = this.player.body.position
+    for (const point of SERVICE_POINTS.values()) {
+      if (Math.abs(point.at[0] - feet.x) > 4 || Math.abs(point.at[2] - feet.z) > 4) continue
+      const offer = this.serviceOffer(point)
+      if (!offer) continue
+      out.push({ object: this.serviceObject, point: new THREE.Vector3(...point.at), kind: 'mission', descending: false,
+        label: offer.cost && cash < offer.cost ? `${offer.label} · need £${offer.cost - cash} more` : offer.label, use: offer.use })
+    }
+    return out
+  }
+  private serviceOffer(point: ServicePoint): { label: string; cost?: number; use: () => boolean } | null {
+    const heal = (what: string, cost: number, amount: number) => ({ label: `${what} · £${cost}`, cost, use: () => {
+      if (this.state.health >= this.maxHealth()) { this.hud.notify('You are not hungry. Or hurt.', 2.5); return false }
+      if (!this.buy(what, cost)) return false
+      this.state.health = Math.min(this.maxHealth(), this.state.health + amount)
+      this.hud.notify(`${what}. You feel better.`, 2.5); this.invalidate(); return true } })
+    switch (point.kind) {
+      case 'chicken': return heal('Wings and chips', 4, 999)
+      case 'cafe': return /CAFF/.test(point.title) ? heal('A fry-up', 6, 999) : heal('A slice and a can', 3, 60)
+      case 'shop': case 'corner': return heal('An energy drink', 2, 25)
+      case 'pharmacy': return heal('A first aid kit', 5, 70)
+      case 'greengrocer': return heal('Some fruit', 1, 15)
+      case 'phones': return this.trade.state.phone ? null : { label: `A burner phone · £${SHOPS.phone}`, cost: SHOPS.phone, use: () => this.tradeDo({ a: 'phone' }) }
+      case 'laundry': return { label: `Wash and change · £${SHOPS.wash} · heat down`, cost: SHOPS.wash, use: () => this.tradeDo({ a: 'wash' }) }
+      case 'cabs': case 'lobby': {
+        const home = point.kind === 'cabs', cost = 8
+        return { label: home ? `A cab back to the lock-up · £${cost}` : `Ring a cab to the High Road · £${cost}`, cost, use: () => {
+          if (this.story.onJob) { this.hud.notify('Not now. Finish what you started.', 2.5); return false }
+          if (!this.buy(home ? 'A cab home' : 'A cab', cost)) return false
+          const at = home ? this.story.startPlace(this.coop.id) : { at: new THREE.Vector3(DEAD_END.x + CANAL_PLACES.parade[0], 0.1, DEAD_END.z + CANAL_PLACES.parade[1] + 3), look: new THREE.Vector3(DEAD_END.x + CANAL_PLACES.parade[0] + 10, 1.5, DEAD_END.z + CANAL_PLACES.parade[1]) }
+          this.setDown(at.at, at.look)
+          this.hud.notify(home ? 'The cab drops you at the lock-up.' : 'The cab drops you on the High Road.', 3); return true } }
+      }
+      case 'barber': return { label: 'Get a trim (change your look)', use: () => { this.player.pause(); setTimeout(() => this.hud.showPage('character'), 60); return true } }
+      case 'pub': {
+        const progress = storyProgress(), lines = OLD_RAY[progress.done ? 'done' : progress.chapter.id] ?? OLD_RAY.done
+        return { label: 'Talk to Old Ray', use: () => { this.hud.notify(`Old Ray: “${lines[this.rayLine++ % lines.length]}”`, 7); return true } }
+      }
+      default: return null
+    }
+  }
+  /** Pay at a counter from the crew's money. On a guest the host takes it; the guest can see the cash, so it checks first. */
+  private buy(what: string, cost: number) {
+    if (this.trade.state.cash < cost) { this.hud.notify(`${what} is £${cost}. You have £${this.trade.state.cash}.`, 2.5); return false }
+    return this.tradeDo({ a: 'buy', what, cost })
+  }
+
   // ---------------------------------------------------------------- spending
 
   private targets(): ActionTarget[] {
@@ -1112,6 +1199,7 @@ export class ZombiesRuntime {
       // At the stove nothing else is in reach: F is the stove's own key until the batch is done.
       if (!this.trade.cooking) for (const target of this.trade.targets()) if (!this.bikes.riding || target.action.a === 'sell') targets.push({ object: target.object, point: target.point, kind: 'mission', descending: false, label: target.label,
         use: () => { if (!target.cook) return this.tradeDo(target.action); const start = this.trade.startCook(); this.hud.notify(start.say, 3); this.invalidate(); return start.ok } })
+      if (!this.bikes.riding && !this.trade.cooking) targets.push(...this.serviceTargets())
       return targets
     }
     if (this.dollBuy) {
@@ -1680,6 +1768,7 @@ export class ZombiesRuntime {
     const story = this.story
     if (!this.storyOn || !story.active) { if (document.body.dataset.deadInkStory) delete document.body.dataset.deadInkStory; return }
     story.update(dt)
+    if (!story.watching) this.placeFrame(dt)
     // The estate's people are about whenever the game is on; they clear off from anybody with a blade out for someone.
     if (story.active !== this.people.active) { if (story.active) this.people.begin(); else this.people.end() }
     this.people.update(dt, this.director?.zombies.filter(zombie => zombie.goon && zombie.state === 'chase').map(zombie => zombie.position) ?? [], story.watching)

@@ -118,7 +118,7 @@ export function createCityBlock(at: { x: number; z: number } = CITY, westGap = 0
       north.line([[x + win[0], 0.9, 1.02], [x + win[0], 2.3, 1.02], [x + win[1], 2.3, 1.02], [x + win[1], 0.9, 1.02]], 'detail', true)
       north.line([[x + door[0], 0.02, 1.02], [x + door[0], 2.25, 1.02], [x + door[1], 2.25, 1.02], [x + door[1], 0.02, 1.02]], 'detail')
       const room = new Room(rooms, x, -D - 1 + (1 - front), 8, 7, 2.78, door, 50 + i)
-      if (kind === 'lobby') lobby(room); else flat(room)
+      if (kind === 'lobby') lobby(room.name('WEXLEY HOUSE', 'Dead End')); else flat(room.name(i ? 'NUMBER 14' : 'NUMBER 2', 'Wexley House'))
     })
     fill(edge, half)
   }
@@ -171,7 +171,7 @@ export function createCityBlock(at: { x: number; z: number } = CITY, westGap = 0
   add(shop)
   const inside = new Interiors('Dead End · corner shop inside', origin.x, origin.z)
   inside.box(-27, 1.5, -13.02, 8, 2.1, 0.04, MAT.glass, true, false)
-  cornerShop(new Room(inside, -33, -13 - t, 16, 10 - 2 * t, 3.2, [11.8, 13.6], 4))
+  cornerShop(new Room(inside, -33, -13 - t, 16, 10 - 2 * t, 3.2, [11.8, 13.6], 4).name('NEWS & TOBACCO', 'Dead End'))
   root.add(inside.finish())
   const sign = wallText('NEWS & TOBACCO', [origin.x - 27, 3.9, origin.z - 12.96], 0.7); sign.userData.noCollision = true; root.add(sign)
   for (const [x, z] of [[-30, -25.2], [-22, -25.4], [-37.4, -17]] as const) { const bin = part('bin', x, z); bin.box(1.9, 1.25, 1.1, 0, 0.625, 0, 'roof'); bin.line([[-0.95, 1.27, 0], [0.95, 1.27, 0]], 'detail'); add(bin) }

@@ -93,3 +93,25 @@ body.streets .char-options.swatches button[style*="transparent"] { border-radius
 body.streets .char-options.swatches button[style*="transparent"][aria-pressed="true"] { background: #c8141e; color: #fff; }
 /* The minimap: the same plan, at night. */
 body.streets .dead-ink-minimap { filter: invert(0.9) hue-rotate(180deg) contrast(1.05); }
+
+/* 0.10.0 ------------------------------------------------------------------------------------------------------
+   The title stands on its own backdrop, the estate at night with rain going across it; every other page sits on
+   dark, before Play as well as in a game. */
+body.streets[data-dead-ink] #walk-pause { background-color: rgba(6, 6, 9, 0.9); }
+body.streets[data-dead-ink] #walk-pause.menu-host:has(.menu-card[data-title="true"]),
+body.streets[data-dead-ink][data-mission="true"] #walk-pause.menu-host:has(.menu-card[data-title="true"]) {
+  background-color: #050508 !important;
+  background-image: var(--streets-rain), var(--streets-rain), var(--streets-skyline) !important;
+  background-size: 160px 200px, 240px 300px, cover !important;
+  background-position: 0 0, 70px 40px, right bottom;
+  background-repeat: repeat, repeat, no-repeat !important;
+  backdrop-filter: none !important;
+  animation: streets-rain 0.55s linear infinite;
+}
+@keyframes streets-rain { to { background-position: -44px 200px, 4px 340px, right bottom; } }
+body.streets[data-reduced-motion="true"] #walk-pause { animation: none !important; }
+@media (prefers-reduced-motion: reduce) { body.streets #walk-pause { animation: none !important; } }
+/* The crew card on the home screen: what you have, at a glance. */
+body.streets .menu-card[data-page="home"] .streets-crewcard { grid-column: 1 / -1; display: grid; grid-template-columns: repeat(3, 1fr); gap: 1px; margin: 0 0 10px; background: rgba(244, 241, 234, 0.1); border-left: 3px solid #c8141e; }
+body.streets .menu-card[data-page="home"] .streets-crewcard div { padding: 9px 12px; background: rgba(10, 10, 13, 0.85); }
+body.streets .menu-card[data-page="home"] .streets-crewcard strong { display: block; font-size: 17px; font-weight: 800; color: #f4f1ea; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }

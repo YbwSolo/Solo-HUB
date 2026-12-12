@@ -241,6 +241,32 @@ export const PROLOGUE = [
   'Then get the get back.',
 ] as const
 /** The goal the game is played for, in a few words. */
+/**
+ * Old Ray, at the bar of the Lock Keeper: he has been on the High Road longer than anyone and says what he thinks.
+ * What he says follows where the crew is: by the id of the next chapter, or 'done' once the get back is got.
+ */
+export const OLD_RAY: Record<string, readonly string[]> = {
+  'dead-end': [
+    'Kettle? He was a nobody two summers ago. Now he walks about Dead End like he owns the bins.',
+    'You want the estate back, people need to know your name first. Sell. Get seen. Then go and see him.',
+    'Lose the lock-up and you lose everything. Do your place up before you start a war.',
+  ],
+  'canal-side': [
+    'Twice runs this road from the wharf. Never in the same place two nights running. Hence the name.',
+    'Nobody on this road takes a crew serious that lives in a garage. Do the place up.',
+    'Keep your heat down, son. The launderette is cheaper than a cell.',
+  ],
+  'the-get-back': [
+    'Auntie. Nobody has seen her in person in years. Everything on these roads goes back to her in the end.',
+    'Get yourself a proper set-up and a runner. She does not talk to people who do their own corners.',
+    'When you go for her, go the long way: High Road, the bridge, the wharf. She will be watching the short one.',
+  ],
+  done: [
+    'Funny. Whole road is quieter since you got it back. Do not let it go to your head.',
+    'Tape is back where it belongs, then. Play it at my wake.',
+  ],
+}
+
 export const GOAL = 'Make money. Build your house up. Take out the Cinders. Get the get back.'
 
 /**
@@ -266,8 +292,9 @@ export const CHAPTERS: readonly Chapter[] = [{
     { who: '', text: 'Dead End is yours. The tape is not, yet.' },
   ],
   stages: [
-    { id: 'shop', go: 'Take the corner shop', fight: 'Clear the corner shop', at: [-25, -11], radius: 9,
-      waves: [{ younger: 4, from: [[-34, -25], [-14, -24], [-36, -14]] }],
+    { id: 'shop', go: 'Take the corner shop', fight: 'Clear the corner shop: they are in the aisles', at: [-25, -11], radius: 9,
+      // They are inside, between the shelves and behind the till, and one more comes round from the alley.
+      waves: [{ younger: 4, from: [[-29, -21], [-19, -19], [-31.5, -16], [-34, -25]] }],
       after: 'First ones down. They know you are here now.' },
     { id: 'garage', go: 'Check the garage', fight: 'Hold the garage', at: [-22, 13], radius: 8,
       waves: [{ younger: 3, bat: 1, from: [[-36, 24], [-12, 24], [-34, 8]] }, { younger: 3, bat: 1, from: [[-8, 8], [-36, 24], [-14, 25]] }],

@@ -102,3 +102,18 @@ body.streets .guide-marker .guide-marker-label { background: rgba(12, 12, 14, 0.
 body.streets .guide-marker svg { stroke: #111; fill: #f4f1ea; filter: none; }
 body.streets .guide-marker[data-tone="red"] svg { fill: #ff2a3a; } body.streets .guide-marker[data-tone="green"] svg { fill: #3dff8a; }
 body.streets .mission-vitals { color: #c8141e; filter: drop-shadow(0 0 3px rgba(0, 0, 0, 0.8)); }
+
+/* 0.10.0: health is a bar, not Dead Ink's heart, with the word over it; it goes red and beats when low. */
+body.streets .mission-vitals { width: 220px; height: 30px; color: #f4f1ea; filter: none; }
+body.streets .mission-vitals svg { display: none; }
+body.streets .mission-vitals::before { content: 'Health'; position: absolute; left: 0; top: 0; font: 700 10px/1 Poppins, system-ui, sans-serif; letter-spacing: 0.24em; text-transform: uppercase; color: #b4b1a9; }
+body.streets .mission-vitals::after { content: ''; position: absolute; left: 0; bottom: 0; height: 12px; width: calc(var(--health, 1) * 100%); background: linear-gradient(90deg, #8e0f16, #e0313a); box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.6); transition: width 0.2s ease-out; }
+body.streets #mission-health { background: linear-gradient(to top, rgba(244, 241, 234, 0.14) 0 12px, transparent 12px); }
+body.streets #mission-health[data-low="true"]::after { animation: streets-low 0.8s ease-in-out infinite; }
+@keyframes streets-low { 50% { filter: brightness(1.7); } }
+/* Where you are: a sign that comes down when you walk somewhere new, and goes again. */
+body.streets .streets-place { position: absolute; left: 50%; top: 13%; transform: translateX(-50%); pointer-events: none; text-align: center; opacity: 0; }
+body.streets .streets-place strong { display: block; padding: 8px 20px 6px; background: rgba(8, 8, 10, 0.86); border-bottom: 3px solid #c8141e; font: 800 clamp(18px, 2.2vw, 28px)/1.1 Poppins, system-ui, sans-serif; letter-spacing: 0.08em; color: #f4f1ea; }
+body.streets .streets-place small { display: block; margin-top: 5px; font: 600 11px/1 Poppins, system-ui, sans-serif; letter-spacing: 0.3em; text-transform: uppercase; color: #d8d4ca; text-shadow: 0 1px 3px #000; }
+body.streets .streets-place.is-on { animation: streets-place 3.2s ease-out both; }
+@keyframes streets-place { 0% { opacity: 0; transform: translate(-50%, -12px); } 10%, 78% { opacity: 1; transform: translate(-50%, 0); } 100% { opacity: 0; transform: translate(-50%, 0); } }
