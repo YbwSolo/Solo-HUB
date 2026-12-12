@@ -123,8 +123,13 @@ try {
   const joined = new URL(link); joined.searchParams.set("probe", "1");
   await guest.evaluate((url) => { location.href = url; }, joined.href);
   check(/join=[A-Z0-9]{5}/.test(link) && await until(guest, () => !!window.__deadInk && !!document.querySelector(".coop-panel"), null, 90000) && await until(host, () => window.__deadInk.mission.coop.paired, null, 90000), "a guest joins by the link");
+  // The host's game is already going: the guest's way in is the Join button, which is drawn a moment after the
+  // first word from the host arrives. Press whatever is offered until the guest is in.
   await until(guest, () => !!document.querySelector(".coop-start") || !!window.__deadInk.mission.lastTick, null, 90000);
-  await guest.evaluate(() => (document.querySelector(".coop-start") || document.querySelector("#walk-start")).click());
+  for (let i = 0; i < 40 && !await guest.evaluate(() => window.__deadInk.player.playing); i++) {
+    await guest.evaluate(() => (document.querySelector(".coop-start") || document.querySelector("#walk-start"))?.click());
+    await guest.waitForTimeout(3000);
+  }
   check(await until(guest, () => { const m = window.__deadInk.mission; return window.__deadInk.player.playing && m.bikes.active && Math.abs(m.bikes.at.x - (213 - 18.1)) < 0.2; }, null, 120000), "the guest has a moped of their own, in the next place along");
   check(await until(host, () => { const o = window.__deadInk.mission.bikes.others.get(1); return !!o && Math.abs(o.root.position.x - (213 - 18.1)) < 0.2 && o.root.parent !== null; }, null, 60000), "the host sees it standing there");
   check(await until(guest, () => { const o = window.__deadInk.mission.bikes.others.get(0); return !!o && Math.abs(o.root.position.x - (213 - 10)) < 0.3 && Math.abs(o.root.position.z - (11 + 2)) < 0.3; }, null, 60000), "and the guest sees the host's where the host left it");

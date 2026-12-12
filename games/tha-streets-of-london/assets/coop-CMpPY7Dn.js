@@ -1,1 +1,0 @@
-import{a as e}from"./main-CDx4R2G9.js";export{e as PartnerAvatar};

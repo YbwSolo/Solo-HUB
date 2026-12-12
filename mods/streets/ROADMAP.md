@@ -58,6 +58,16 @@ here so whoever picks the work up knows what was asked for and where it stands.
   standing (it rides along in your own state, `bk`). Sales can be made from the saddle; the lock-up's jobs
   cannot. Rules: `story/bike-rules.ts` (`scripts/bike-checks.ts`); scene and sound: `story/bikes.ts`; the
   engine's hooks: `PlayerBody.carry` and `PlayerController.mount`; the hub's check: `test/streets-bike.mjs`.
+- 0.6.0: Canal Side (`zombies/canal.ts`), the district east of Dead End, out through a gap in its east side.
+  The High Road: 236 m of shops with lit signs (every name made up) under a railway viaduct, a bus at its stop,
+  cars at the kerb. Behind the south side the canal, with railings you can see through and cannot get over, a
+  towpath reached by two alleys and the viaduct's arch, and a road bridge at the far end to the wharf: a yard
+  of containers and the warehouse with the counting office in its corner. It is in the walking graph (baked
+  with the district; `scripts/canal-checks.ts` proves it is reachable and closed in). Chapter two, "Canal
+  Side": the parade, the arches, the towpath, and Twice on the wharf. The menu lists the chapters; one opens
+  when the one before is finished, and finishing a chapter moves Play on to the next. The Roads: six more
+  corners for customers out there, which pay 1.35 times as much; eleven people about, across both districts.
+  The hub's check: `test/streets-canal.mjs`.
 
 ## Next, in this order
 
@@ -73,12 +83,15 @@ here so whoever picks the work up knows what was asked for and where it stands.
 3. **People.** Civilians who walk about and react (done in 0.4.0); customers with a regular spot; the other
    side holding corners; people who talk.
 4. **Interiors.** The lock-up, a flat, the corner shop: doors you walk through, rooms with things in them.
-5. **A bigger map.** Longer London streets joining several estates, so there is somewhere to ride.
+   (The warehouse and its counting office are the first, in 0.6.0. The shops on the High Road are still fronts.)
+5. **A bigger map.** Longer London streets joining several estates, so there is somewhere to ride. (Canal Side,
+   0.6.0. Next: Larkspur Tower for chapter three, a footbridge over the canal, a second estate to the north.)
 6. **Mopeds and bikes.** Riding, wheelies, slides, burnouts: done in 0.5.0. Still to do: a third-person view
    to watch your own wheelie; a passenger; knocking people over; tyre marks; a proper engine sound; more than
    one kind of bike; somewhere long to ride (item 5).
 7. **Characters and clothes.** A fuller figure and UK clothing.
-8. **More campaign.** Chapter two (Twice, canal side) onward; more kinds of enemy; a harder second run.
+8. **More campaign.** Chapter two is in (0.6.0). Chapter three: Auntie, Larkspur Tower, top floor. More kinds of
+   enemy; a boss look of his own for each chapter; a harder second run.
 
 ## Rules that do not change
 

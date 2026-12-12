@@ -32,9 +32,10 @@ import { colourWorld } from './colour'
 import { BODIES, CHARACTER_PAGE, GLOVES_WORN, TOPS, lookCode, myLook, onLookChange } from './cosmetics/character'
 import './story/story.css'
 import './story/streets-menu.css'
-import { Story, onPlayChange, playKind, setPlayKind, storyProgress } from './story/story'
+import { Story, onPlayChange, playKind, setPlayKind, setStoryChapter, storyChapters, storyProgress } from './story/story'
 import { Trade } from './story/trade'
 import { Civilians } from './story/people'
+import { CANAL, CANAL_GAP, createCanalSide } from './canal'
 import { Bikes } from './story/bikes'
 import { BIKE } from './story/bike-rules'
 import { RAID_FROM, raidCount, raidDue, raidReward, type TradeAction } from './story/trade-rules'
@@ -212,7 +213,7 @@ const DEATH_MACHINE_ROUNDS = 999
 function streetsHome(slot: HTMLElement) {
   slot.classList.add('streets-record')
   const render = () => {
-    const { chapter, stage, best } = storyProgress()
+    const { chapter, stage } = storyProgress()
     const row = (label: string, value: string) => { const div = document.createElement('div'); div.append(Object.assign(document.createElement('span'), { textContent: label }), Object.assign(document.createElement('strong'), { textContent: value })); return div }
     const kind = playKind()
     const pick = document.createElement('div')
@@ -224,8 +225,19 @@ function streetsHome(slot: HTMLElement) {
       button.addEventListener('click', event => { event.stopPropagation(); setPlayKind(id); render() })
       pick.append(button)
     }
-    slot.replaceChildren(pick, row('Crew', crewName()), ...(kind === 'roads' ? [row('Playing', 'The Roads')] : [row('Chapter', `${chapter.number} · ${chapter.title}`),
-      row('Next', stage === 0 ? 'From the start' : chapter.stages[stage].go), row('Best mark', best ?? 'None yet')]))
+    // The chapters: the one Play starts is lit; one opens when the one before it is finished.
+    const chapters = document.createElement('div')
+    chapters.className = 'streets-play streets-chapters'
+    chapters.hidden = kind !== 'story'
+    for (const entry of storyChapters()) {
+      const button = document.createElement('button')
+      button.type = 'button'; button.dataset.chapter = entry.chapter.id; button.disabled = !entry.open; button.setAttribute('aria-pressed', String(entry.current))
+      button.append(Object.assign(document.createElement('b'), { textContent: `${entry.chapter.number} · ${entry.chapter.title}` }),
+        Object.assign(document.createElement('small'), { textContent: !entry.open ? 'Finish the one before' : entry.best ? `Best mark ${entry.best}` : 'Not finished yet' }))
+      button.addEventListener('click', event => { event.stopPropagation(); if (setStoryChapter(entry.chapter.id)) render() })
+      chapters.append(button)
+    }
+    slot.replaceChildren(pick, chapters, row('Crew', crewName()), kind === 'roads' ? row('Playing', 'The Roads') : row('Next', stage === 0 ? `${chapter.title}, from the start` : chapter.stages[stage].go))
   }
   render()
   onCrewChange(render)
@@ -288,6 +300,8 @@ export class ZombiesRuntime {
   /** The Roads (story/trade.ts): the crew's lock-up and its customers; the sale a visit was last due at. */
   private trade!: Trade
   /** The people of the estate (story/people.ts): each screen's own, there to be looked at. */
+  /** Canal Side (zombies/canal.ts): the district east of Dead End. */
+  private canal!: THREE.Group
   private people!: Civilians
   /** Mopeds (story/bikes.ts): every player has one; this screen rides its own. */
   private bikes!: Bikes
@@ -312,7 +326,7 @@ export class ZombiesRuntime {
   /** Playing on Paper Street right now. */
   private get inCity() { return this.pvp && this.arena === 'city' }
   /** The zombies map's edge: the compound's own, and the city east of it. */
-  private get mapBounds() { return { ...this.world.bounds, maxX: DEAD_END.x + DEAD_END.halfWidth + 4 } }
+  private get mapBounds() { return { ...this.world.bounds, maxX: CANAL.x + CANAL.length + 4 } }
   private pvpBar = document.createElement('div')
   private pvpSpawns: THREE.Vector3[] = []
   /** Seconds until you are back after a death; the gun game's rung; deaths this match; who hit you last. */
@@ -567,9 +581,13 @@ export class ZombiesRuntime {
     this.hell = createHell()
     scene.add(this.hell.root)
     // And Dead End, the city east of the compound: the same block as Paper Street, with a way in.
-    this.deadEnd = createCityBlock(DEAD_END, DEAD_END.gap, 'Dead End')
+    this.deadEnd = createCityBlock(DEAD_END, DEAD_END.gap, 'Dead End', CANAL_GAP)
     scene.add(this.deadEnd)
     colourWorld(scene, this.deadEnd)
+    // ThaStreetsOfLondon: Canal Side, the district east of it (zombies/canal.ts).
+    this.canal = createCanalSide()
+    scene.add(this.canal)
+    colourWorld(scene, this.canal)
     this.epilogue = new Epilogue(scene, document.body)
     this.guide = new Guide(document.body)
     document.body.classList.add('streets')
@@ -729,6 +747,7 @@ export class ZombiesRuntime {
       this.hell.root.add(this.hell.plug)
       this.player.world.addObject(this.hell.root)
       this.player.world.addObject(this.deadEnd)
+      this.player.world.addObject(this.canal)
       this.player.world.refresh()
       const response = await fetch(`${import.meta.env?.BASE_URL ?? '/'}nav/compound.json`)
       if (!response.ok) throw new Error(`navigation data: HTTP ${response.status}`)

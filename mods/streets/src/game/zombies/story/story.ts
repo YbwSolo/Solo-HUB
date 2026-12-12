@@ -58,6 +58,20 @@ export function storyProgress() {
   const save = loadSave(), chapter = CHAPTERS.find(c => c.id === save.chapter) ?? CHAPTERS[0]
   return { chapter, stage: Math.min(save.stage, chapter.stages.length - 1), best: save.best[chapter.id] ?? null }
 }
+/** The chapters as the menu lists them: one is open once the one before it has been finished. */
+export function storyChapters() {
+  const save = loadSave()
+  return CHAPTERS.map((chapter, i) => ({ chapter, best: save.best[chapter.id] ?? null, open: i === 0 || !!save.best[CHAPTERS[i - 1].id], current: chapter.id === (CHAPTERS.find(c => c.id === save.chapter) ?? CHAPTERS[0]).id }))
+}
+/** The host picks which chapter Play starts (only one that is open), from its beginning. */
+export function setStoryChapter(id: string) {
+  const entry = storyChapters().find(e => e.chapter.id === id)
+  if (!entry || !entry.open || entry.current) return false
+  writeSave({ ...loadSave(), chapter: id, stage: 0 })
+  // As when the way of playing changes: the game behind the menu is set up again.
+  playListeners.forEach(listener => listener())
+  return true
+}
 export function resetStoryProgress() { const save = loadSave(); writeSave({ ...save, stage: 0 }) }
 
 /** Which way of playing Play starts: the campaign's chapters, or The Roads. The host's choice, kept between games. */
@@ -217,7 +231,8 @@ export class Story {
     const save = loadSave(), order = ['S', 'A', 'B', 'C', 'D']
     const old = save.best[this.chapter.id]
     if (!old || order.indexOf(this.mark) < order.indexOf(old)) save.best[this.chapter.id] = this.mark
-    writeSave({ ...save, chapter: this.chapter.id, stage: 0 })
+    // On to the next chapter, when there is one; the last can be played again for a better mark.
+    writeSave({ ...save, chapter: (CHAPTERS[CHAPTERS.indexOf(this.chapter) + 1] ?? this.chapter).id, stage: 0 })
     this.setPhase('done')
   }
 

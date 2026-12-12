@@ -53,7 +53,7 @@ try {
 
   // The menu: Story is what Play starts until The Roads is chosen, and the choice is kept.
   const menu = await host.evaluate(async () => {
-    const pressed = () => [...document.querySelectorAll(".streets-play button")].map((b) => `${b.dataset.play}:${b.getAttribute("aria-pressed")}`).join();
+    const pressed = () => [...document.querySelectorAll(".streets-play button[data-play]")].map((b) => `${b.dataset.play}:${b.getAttribute("aria-pressed")}`).join();
     const before = pressed();
     document.querySelector('[data-play="roads"]').click();
     await new Promise((r) => setTimeout(r, 400));
@@ -73,9 +73,9 @@ try {
   // The people: you, until you dress yourself, and the estate's own.
   const me = await host.evaluate(() => ({ ch: window.__deadInk.mission.myState().ch, saved: localStorage.getItem("dead-ink-character") }));
   check(/^20\./.test(me.ch) && me.saved === null, `nobody starts as a blue stickman: a person in a hoodie until they dress themselves (${JSON.stringify(me)})`);
-  check(await until(host, () => { const w = window.__deadInk.mission.people.walkers; return w.length === 6 && w.every((x) => !!x.avatar.actor) && w.some((x) => x.state.mv === 1); }, null, 90000), "six people of the estate are about, and some of them are walking somewhere");
+  check(await until(host, () => { const w = window.__deadInk.mission.people.walkers; return w.length === 11 && w.every((x) => !!x.avatar.actor) && w.some((x) => x.state.mv === 1); }, null, 90000), "eleven people are about, in the estate and out in Canal Side, and some of them are walking somewhere");
   const estate = await host.evaluate(() => { const m = window.__deadInk.mission; return m.people.walkers.map((w) => ({ tone: Number(w.state.ch.split(".")[0]), far: Math.round(Math.hypot(w.at.x - 213, w.at.z - 11)), face: !!w.avatar.actor.rig.bones.head.getObjectByName("Character wear"), gun: w.avatar.actor.gun.visible })); });
-  check(estate.every((w) => w.tone >= 18 && w.far < 70 && w.face && !w.gun) && new Set(estate.map((w) => w.tone)).size > 1, `ordinary people with faces, inside the estate, carrying nothing (${JSON.stringify(estate)})`);
+  check(estate.every((w) => w.tone >= 18 && w.far < 290 && w.face && !w.gun) && estate.some((w) => w.far < 45) && new Set(estate.map((w) => w.tone)).size > 1, `ordinary people with faces, in the estate and down the High Road, carrying nothing (${JSON.stringify(estate)})`);
 
   // The lock-up.
   const planted = [await press(host, "^Plant Estate Green"), await press(host, "^Plant Estate Green")];
@@ -97,10 +97,10 @@ try {
   await host.evaluate(() => { window.__deadInk.mission.trade.state.next = 0.05; });
   check(await until(host, () => { const t = window.__deadInk.mission.trade; return t.state.customers.length === 1 && !![...t.people.values()][0]?.avatar.actor; }, null, 90000), "somebody comes asking, and stands where they can be found");
   const asking = await host.evaluate(() => { const m = window.__deadInk.mission, t = m.trade, c = t.state.customers[0], p = t.people.get(c.spot); m.updateGuide(0);
-    return { want: c.want, look: p.state.ch, tone: Number(p.state.ch.split(".")[0]), far: Math.round(Math.hypot(p.at.x - (213 - 24), p.at.z - (11 + 16))), gun: p.avatar.actor.gun.visible, guide: [...document.querySelectorAll(".guide-list li")].map((li) => li.textContent).join(" / "), label: m.player.actions.extraTargets().find((x) => /^Sell/.test(x.label))?.label ?? "" }; });
-  check(asking.want >= 1 && asking.want <= 3 && asking.tone >= 18 && !asking.gun && asking.far > 8 && /Someone is asking/.test(asking.guide) && new RegExp(`^Sell ${asking.want} · £${asking.want * 20}$`).test(asking.label),
-    `an ordinary person, out on the estate and not at your door, wanting one to three bags at £20 (${JSON.stringify(asking)})`);
-  check(await press(host, "^Sell") && (now = await trade(host)).cash === 20 + asking.want * 20 && now.mine === 10 - asking.want && now.sales === 1 && now.customers === 0, `the sale: the money in, the bags out, and they go (${JSON.stringify(now)})`);
+    return { want: c.want, spot: c.spot, price: Math.round(c.want * 20 * (c.spot >= 8 ? 1.35 : 1)), look: p.state.ch, tone: Number(p.state.ch.split(".")[0]), far: Math.round(Math.hypot(p.at.x - (213 - 24), p.at.z - (11 + 16))), gun: p.avatar.actor.gun.visible, guide: [...document.querySelectorAll(".guide-list li")].map((li) => li.textContent).join(" / "), label: m.player.actions.extraTargets().find((x) => /^Sell/.test(x.label))?.label ?? "" }; });
+  check(asking.want >= 1 && asking.want <= 3 && asking.tone >= 18 && !asking.gun && asking.far > 8 && /Someone is asking/.test(asking.guide) && new RegExp(`^Sell ${asking.want} · £${asking.price}$`).test(asking.label),
+    `an ordinary person, out on the roads and not at your door, wanting one to three bags at £20 each, or £27 down the High Road (${JSON.stringify(asking)})`);
+  check(await press(host, "^Sell") && (now = await trade(host)).cash === 20 + asking.price && now.mine === 10 - asking.want && now.sales === 1 && now.customers === 0, `the sale: the money in, the bags out, and they go (${JSON.stringify(now)})`);
 
   // The visit: after six sales the estate's old owners come for a cut.
   await host.evaluate(() => { const m = window.__deadInk.mission, s = m.trade.state; s.sales = 5; s.carry[m.coop.id] = { bags: 12, worth: 240 }; s.next = 0.05; });
@@ -139,8 +139,13 @@ try {
   const joined = new URL(link); joined.searchParams.set("probe", "1");
   await guest.evaluate((url) => { location.href = url; }, joined.href);
   check(await until(guest, () => !!window.__deadInk && !!document.querySelector(".coop-panel"), null, 90000) && await until(host, () => window.__deadInk.mission.coop.paired, null, 90000), "a guest joins by the link");
+  // The host's game is already going: the guest's way in is the Join button, which is drawn a moment after the
+  // first word from the host arrives. Press whatever is offered until the guest is in.
   await until(guest, () => !!document.querySelector(".coop-start") || !!window.__deadInk.mission.lastTick, null, 90000);
-  await guest.evaluate(() => (document.querySelector(".coop-start") || document.querySelector("#walk-start")).click());
+  for (let i = 0; i < 40 && !await guest.evaluate(() => window.__deadInk.player.playing); i++) {
+    await guest.evaluate(() => (document.querySelector(".coop-start") || document.querySelector("#walk-start"))?.click());
+    await guest.waitForTimeout(3000);
+  }
   check(await until(guest, () => { const m = window.__deadInk.mission; return window.__deadInk.player.playing && m.story.phase === "roam" && m.trade.active && m.trade.state.cash === 380 && m.trade.state.pots.length === 3; }, null, 120000), `and is on the roads too, looking at the host's lock-up: the same cash, the same pots (${await guest.evaluate(() => { const m = window.__deadInk.mission; return JSON.stringify({ playing: window.__deadInk.player.playing, guest: m.isGuest, mode: m.mode, phase: m.story.phase, storyOn: m.storyOn, active: m.story.active, trade: m.trade.active, cash: m.trade.state.cash, pots: m.trade.state.pots.length, tick: !!m.lastTick, state: m.state.phase, start: !!document.querySelector(".coop-start") }); })})`);
   const where = await guest.evaluate(() => { const m = window.__deadInk.mission, p = m.player.body.position; return { x: Math.round(p.x - 213), z: Math.round(p.z - 11), hud: document.querySelector(".trade-hud").textContent }; });
   check(Math.abs(where.x + 24) <= 5 && Math.abs(where.z - 9) <= 5 && /£380/.test(where.hud), `set down at the lock-up, with the crew's cash on screen (${JSON.stringify(where)})`);

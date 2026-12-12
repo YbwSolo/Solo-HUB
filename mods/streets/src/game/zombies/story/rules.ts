@@ -213,6 +213,8 @@ export type Chapter = {
   stages: readonly Stage[]
   /** The score a clean run makes with one player. */
   par: number
+  /** How far its places may lie from Dead End's middle (left out: inside Dead End itself). */
+  bounds?: { minX: number; maxX: number; minZ: number; maxZ: number }
 }
 
 /**
@@ -251,6 +253,41 @@ export const CHAPTERS: readonly Chapter[] = [{
       waves: [{ boss: 1, younger: 2, from: [[30, -24], [12, -24], [36, -12]] }] },
   ],
   par: 5200,
+}, {
+  // Chapter two. Kettle's phone says where the drive went: east down the High Road to the wharf on the canal,
+  // where Twice counts everything the Cinders bring in (zombies/canal.ts; places are still metres from Dead End's
+  // middle, so they are large).
+  id: 'canal-side', number: 2, title: 'Canal Side', place: 'Canal Side', rivals: 'the Cinders', boss: 'Twice',
+  start: [49, 0], facing: Math.PI / 2,
+  bounds: { minX: 43, maxX: 279, minZ: -8, maxZ: 62 },
+  intro: [
+    { who: '', text: 'Saturday. Dead End is quiet, and it is yours.' },
+    { who: '', text: 'Kettle’s phone says the drive went east the same night: down the High Road, to the wharf on the canal.' },
+    { who: 'crew', text: 'Twice. He counts every pound the Cinders make, and he never stands anywhere without a crowd.' },
+    { who: 'crew', text: 'Then we go through the crowd.' },
+    { who: '', text: 'Canal Side. The shops are still open, and half the people outside them are his.' },
+  ],
+  outro: [
+    { who: 'them', name: 'Twice', text: 'All this for a hard drive? I counted it in and I counted it out again.' },
+    { who: 'crew', text: 'Out to who?' },
+    { who: 'them', name: 'Twice', text: 'Auntie wanted it. Larkspur Tower, top floor. Nobody goes up there without being asked.' },
+    { who: '', text: 'His ledger is on the desk in the counting office. Every corner the Cinders hold is written in it.' },
+    { who: '', text: 'Canal Side is yours. The tape went up the tower.' },
+  ],
+  stages: [
+    { id: 'parade', go: 'Walk the High Road', fight: 'Hold the parade', at: [105, 0], radius: 11,
+      waves: [{ younger: 5, from: [[135, 4], [96, 14], [128, -5]] }, { younger: 4, bat: 2, from: [[140, 0], [96, 14], [75, -5]] }],
+      after: 'That was the welcome. The rest are under the railway.' },
+    { id: 'arches', go: 'Get under the railway', fight: 'Clear the arches', at: [164, 0], radius: 9,
+      waves: [{ younger: 4, bat: 2, from: [[164, 13], [186, -4], [180, 5]] }, { younger: 6, bat: 1, from: [[150, 5], [164, 14], [190, 0]] }],
+      after: 'Through. The wharf is across the water: down the alley and along the towpath to the bridge.' },
+    { id: 'towpath', go: 'Take the towpath', fight: 'Hold the towpath', at: [213, 14], radius: 8,
+      waves: [{ younger: 5, bat: 2, from: [[236, 14], [190, 14], [262, 13]] }, { younger: 4, bat: 3, from: [[258, 14], [180, 14], [236, 5]] }],
+      after: 'Nothing left on this side. He is in the warehouse, counting.' },
+    { id: 'twice', go: 'Cross the bridge to the wharf', fight: 'Twice', at: [213, 42], radius: 12,
+      waves: [{ boss: 1, younger: 3, bat: 1, from: [[203, 52], [245, 48], [258, 40]] }] },
+  ],
+  par: 7400,
 }]
 
 /** How many a stage puts up against `players`, in all. */

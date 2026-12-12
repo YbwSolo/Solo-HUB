@@ -14,7 +14,9 @@ import type { Random } from '../shared/random'
  */
 export type SpawnRules = { near: number; far: number; eyes: readonly THREE.Vector3[] }
 
-export function pickSpawn(graph: NavGraph, world: CollisionWorld, rules: SpawnRules, random: Random, tries = 320) {
+// ThaStreetsOfLondon: the tries grow with the map (320 for the map as it was before Canal Side), so a spot in range is
+// found as often as it was however much ground there is elsewhere.
+export function pickSpawn(graph: NavGraph, world: CollisionWorld, rules: SpawnRules, random: Random, tries = Math.max(320, Math.ceil(graph.cells / 120))) {
   const point = new THREE.Vector3(), head = new THREE.Vector3()
   const hidden = (p: THREE.Vector3) => {
     head.copy(p).y += 1.5

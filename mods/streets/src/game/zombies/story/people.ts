@@ -31,7 +31,7 @@ export function strideArms(swing: number, running: boolean): ArmPose {
   return { L: [[0.06 + swing * far, -1, -0.1], [0.12 + swing * far + bend, running ? -0.35 : -1, -0.06]], R: [[0.06 - swing * far, -1, 0.1], [0.12 - swing * far + bend, running ? -0.35 : -1, 0.06]] }
 }
 
-export const PEOPLE = { count: 6, walk: 1.25, run: 3.7, wait: [3, 11] as const, scare: 15, calm: 7, reach: 62 } as const
+export const PEOPLE = { count: 11, walk: 1.25, run: 3.7, wait: [3, 11] as const, scare: 15, calm: 7, reach: 330 } as const
 /** Where they go between: the corners people stand on, and the ways into the estate (metres from its middle). */
 export const CORNERS: readonly (readonly [number, number])[] = [...TRADE_SPOTS, ...RAID_FROM]
 

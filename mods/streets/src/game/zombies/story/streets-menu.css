@@ -53,3 +53,6 @@ body.streets[data-dead-ink] .menu-card[data-page="home"] .streets-play button b 
 body.streets[data-dead-ink] .menu-card[data-page="home"] .streets-play button small { font-size: 11px; opacity: 0.8; }
 body.streets[data-dead-ink] .menu-card[data-page="home"] .streets-play button[aria-pressed="true"] { background: rgba(244, 241, 234, 0.16); color: #f4f1ea; border-bottom-color: #c8141e; }
 body.streets[data-dead-ink] .menu-card[data-page="home"] .streets-play button:hover { background: rgba(244, 241, 234, 0.2); color: #f4f1ea; }
+body.streets .menu-card[data-page="home"] .menu-home-extra .streets-chapters[hidden] { display: none; }
+body.streets[data-dead-ink] .menu-card[data-page="home"] .streets-play button small { color: #c9c6be; opacity: 1; }
+body.streets[data-dead-ink] .menu-card[data-page="home"] .streets-play button:disabled { opacity: 0.45; cursor: default; background: rgba(244, 241, 234, 0.04); color: #a9a69e; }

@@ -8,7 +8,7 @@
     "start": "electron .",
     "index": "node scripts/build-index.mjs",
     "bench": "node scripts/bench.mjs",
-    "test": "node test/relay.test.mjs && node test/native.test.mjs && node test/relay-rooms.test.mjs && node test/logic.mjs && node test/typing.mjs && node test/zombies.mjs && node test/social.mjs && node test/apps.mjs && node test/native.mjs && node test/library.mjs && node test/ink.mjs && node test/ink-pvp.mjs && node test/ink-invite.mjs && node test/ink-hell.mjs && node test/streets.mjs && node test/streets-long.mjs && node test/streets-coop.mjs && node test/streets-roads.mjs && node test/streets-bike.mjs",
+    "test": "node test/relay.test.mjs && node test/native.test.mjs && node test/relay-rooms.test.mjs && node test/logic.mjs && node test/typing.mjs && node test/zombies.mjs && node test/social.mjs && node test/apps.mjs && node test/native.mjs && node test/library.mjs && node test/ink.mjs && node test/ink-pvp.mjs && node test/ink-invite.mjs && node test/ink-hell.mjs && node test/streets.mjs && node test/streets-long.mjs && node test/streets-coop.mjs && node test/streets-roads.mjs && node test/streets-bike.mjs && node test/streets-canal.mjs",
     "dist": "node scripts/build-index.mjs && electron-builder --win --publish never -c electron-builder.config.cjs",
     "release": "node scripts/build-index.mjs && electron-builder --win --publish always -c electron-builder.config.cjs",
     "zombies": "node scripts/fetch-zombies.mjs",

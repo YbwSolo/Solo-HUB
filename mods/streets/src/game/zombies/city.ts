@@ -67,13 +67,13 @@ const POOL = new THREE.MeshBasicMaterial({ color: 0xff9a2e, transparent: true, o
 const BULB = new THREE.MeshBasicMaterial({ color: 0xffd9a0, toneMapped: false })
 function unsolid<T extends THREE.Object3D>(object: T, name: string) { object.name = name; object.userData.noCollision = true; return object }
 /** The lit panes of a facade along x at `z` (as `windows` draws it), turned by `angle` about the block's own middle. */
-function litWindows(root: THREE.Group, cx: number, cz: number, angle: number, from: number, to: number, z: number, side: number, floors: number) {
+function litWindows(root: THREE.Group, cx: number, cz: number, angle: number, from: number, to: number, z: number, side: number, floors: number, gap = 0) {
   const group = unsolid(new THREE.Group(), 'lit windows')
   group.position.set(origin.x + cx, 0, origin.z + cz); group.rotation.y = angle
   const pane = new THREE.PlaneGeometry(1.3, 1.7)
   for (let floor = 0; floor < floors; floor++) for (let x = from + 1.6; x < to - 1.6; x += 3.4) {
     const roll = (Math.round(x * 13) * 7 + floor * 11 + Math.round(cx + cz * 3)) % 9
-    if (roll > 3) continue
+    if (roll > 3 || (gap > 0 && Math.abs(x) < gap / 2 + 0.8)) continue
     const lit = unsolid(new THREE.Mesh(pane, roll === 3 ? LIT_COOL : LIT), 'lit window')
     lit.position.set(x, 3.9 + floor * 2.9, z + side * 0.035)
     if (side < 0) lit.rotation.y = Math.PI
@@ -83,7 +83,7 @@ function litWindows(root: THREE.Group, cx: number, cz: number, angle: number, fr
 }
 
 /** `at`: where the block stands (Paper Street's own place when left out). `westGap`: a way in through the west tenement, this wide. */
-export function createCityBlock(at: { x: number; z: number } = CITY, westGap = 0, name = 'Paper Street') {
+export function createCityBlock(at: { x: number; z: number } = CITY, westGap = 0, name = 'Paper Street', eastGap = 0) {
   origin = at
   const root = new THREE.Group()
   root.name = name
@@ -94,14 +94,15 @@ export function createCityBlock(at: { x: number; z: number } = CITY, westGap = 0
   const north = part('north terrace', 0, -D - 1); north.box(W * 2 + 4, 9.5, 2, 0, 4.75, 0); windows(north, -W, W, 1, 1, 2); add(north)
   const south = part('south terrace', 0, D + 1); south.box(W * 2 + 4, 9.5, 2, 0, 4.75, 0); windows(south, -W, W, -1, -1, 2); add(south)
   litWindows(root, 0, -D - 1, 0, -W, W, 1, 1, 2); litWindows(root, 0, D + 1, 0, -W, W, -1, -1, 2)
-  for (const side of [-1, 1]) litWindows(root, side * (W + 1), 0, Math.PI / 2, -D, D, side, side, 2)
+  for (const side of [-1, 1]) litWindows(root, side * (W + 1), 0, Math.PI / 2, -D, D, side, side, 2, side < 0 ? westGap : eastGap)
   for (const side of [-1, 1]) {
     const end = part(side < 0 ? 'west tenement' : 'east tenement', side * (W + 1), 0, Math.PI / 2)
-    if (side < 0 && westGap > 0) {
+    const gap = side < 0 ? westGap : eastGap
+    if (gap > 0) {
       // Two halves with the road between them, and a lintel over it so the street still reads as closed in.
-      const half = D - westGap / 2
-      for (const way of [-1, 1]) { end.box(half, 9.5, 2, way * (westGap / 2 + half / 2), 4.75, 0); windows(end, way < 0 ? -D : westGap / 2, way < 0 ? -westGap / 2 : D, side, side, 2) }
-      end.box(westGap, 3.2, 2, 0, 7.9, 0)
+      const half = D - gap / 2
+      for (const way of [-1, 1]) { end.box(half, 9.5, 2, way * (gap / 2 + half / 2), 4.75, 0); windows(end, way < 0 ? -D : gap / 2, way < 0 ? -gap / 2 : D, side, side, 2) }
+      end.box(gap, 3.2, 2, 0, 7.9, 0)
     } else { end.box(D * 2, 9.5, 2, 0, 4.75, 0); windows(end, -D, D, side, side, 2) }
     add(end)
   }

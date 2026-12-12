@@ -23,6 +23,9 @@ const WOOD = 0x7a5a38, STEEL = 0x76828c, DIRT = 0x2b2d32, OLIVE = 0x4a5a3a
 /** First match wins. A list is one colour per building (or per numbered thing), picked from its name. */
 const RULES: [RegExp, number | number[] | null][] = [
   [/camera|Wall buy sheet|EXIT sign|operations-map|guidance stripe|keypad|wire leaf|razor wire|zone fence|Zipline|monitor|computer|briefing board/i, PAPER],
+  // ThaStreetsOfLondon, Canal Side: a red bus, dark railway brick, the canal's stone, painted containers and cars.
+  [/double decker/, 0xc0141e], [/viaduct/, 0x5c4034], [/canal wall|wharf wall|bollard/, 0x5e5a56], [/container|· (?:car|van) [a-z]$/, PAINT], [/warehouse (?:desk|counting)/, WOOD], [/warehouse/, 0x566068],
+  [/narrowboat/, 0x2c6a40], [/bench/, WOOD], [/bus shelter/, STEEL],
   [/Compound ground|· roads$/, DIRT],
   [/trees and low vegetation/, 0x2f4a30],
   [/Second Draft cabinet/, 0x8fbbe0], [/Quick Dip cabinet/, 0xe6857a], [/Thick Ink cabinet/, 0x8fce8a], [/Double Line cabinet/, 0xf0cf6a],

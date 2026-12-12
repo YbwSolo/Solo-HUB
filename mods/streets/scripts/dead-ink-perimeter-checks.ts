@@ -45,7 +45,18 @@ const DEAD_END = { x: 213, z: 11, halfWidth: 41, halfDepth: 29, gap: 9.6 }
 const inCity = (p: { x: number; z: number }) =>
   (p.x > 162.5 && p.x < DEAD_END.x - DEAD_END.halfWidth + 0.5 && Math.abs(p.z - DEAD_END.z) < DEAD_END.gap / 2 + 0.2)
   || (Math.abs(p.x - DEAD_END.x) < DEAD_END.halfWidth + 0.3 && Math.abs(p.z - DEAD_END.z) < DEAD_END.halfDepth + 0.3)
-const outside = (p: { x: number; z: number }) => !contains(p.x, p.z) && edge(p.x, p.z).d > 0.6 && !inCity(p)
+// ThaStreetsOfLondon: and Canal Side beyond Dead End's east side (zombies/canal.ts): the High Road between its
+// terraces, the towpath, the bridge road and the wharf. Not the canal, not the bank west of the railway, and not
+// under the railway on the wharf's side.
+const CANAL_SIDE = { x: DEAD_END.x + DEAD_END.halfWidth + 2, z: DEAD_END.z }
+const inCanalSide = (p: { x: number; z: number }) => {
+  const x = p.x - CANAL_SIDE.x, z = p.z - CANAL_SIDE.z
+  // (Under the railway the street is a step deeper: back to the wall that closes the arch.)
+  return x > -2.5 && x < 236.3 && z < 61.9 && (z > -8.3 || (x > 114.4 && x < 127.6 && z > -9.4))
+}
+const inWater = (p: { x: number; z: number }) => { const x = p.x - CANAL_SIDE.x, z = p.z - CANAL_SIDE.z; return x > 0 && x < 225.8 && z > 18.75 && z < 25.25 }
+const cutOff = (p: { x: number; z: number }) => { const x = p.x - CANAL_SIDE.x, z = p.z - CANAL_SIDE.z; return z > 26.4 && x > 0 && x < 127 }
+const outside = (p: { x: number; z: number }) => !contains(p.x, p.z) && edge(p.x, p.z).d > 0.6 && !inCity(p) && !inCanalSide(p)
 
 const w = sweepWorld()
 for (const g of w.zones.gates) w.zones.open(g)
@@ -58,6 +69,12 @@ spawn.y = w.world.floor(spawn.clone().setY(0.6), 1, 1.5, 0.28)
 const { places, trace } = playerReach(w.world, w.bounds, spawn, w.ways, { leaps: true })
 const out = places.filter(outside)
 assert.equal(out.length, 0, `${out.length} places outside the compound, e.g. (${out[0] && at(out[0])}) by ${out[0] && trace(out[0]).slice(-4).map(s => `${s[3]} (${s[0]}, ${s[1].toFixed(2)}, ${s[2]})`).join(' > ')}`)
+{
+  const wet = places.filter(inWater), far = places.filter(cutOff), there = places.filter(p => inCanalSide(p) && p.x > CANAL_SIDE.x + 5)
+  assert(there.length > 5000, `a player can get into Canal Side and about it (${there.length} places)`)
+  assert.equal(wet.length, 0, `${wet.length} places in the canal, e.g. (${wet[0] && at(wet[0])}) by ${wet[0] && trace(wet[0]).slice(-4).map(s => `${s[3]} (${s[0]}, ${s[1].toFixed(2)}, ${s[2]})`).join(' > ')}`)
+  assert.equal(far.length, 0, `${far.length} places on the far bank west of the railway, e.g. (${far[0] && at(far[0])})`)
+}
 assert(places.filter(inCity).length > 3000, `the city is somewhere to be (${places.filter(inCity).length} places in it and on its road)`)
 const roof = places.filter(p => p.y > 6 && p.y < 7 && p.x > -48.2 && p.x < -20.2 && p.z > -57.4 && p.z < -35.8)
 assert(roof.length > 200, 'the mess hall roof is still somewhere to stand')

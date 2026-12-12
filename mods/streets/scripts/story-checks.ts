@@ -108,7 +108,8 @@ for (const chapter of CHAPTERS) {
   for (const stage of chapter.stages) {
     const spot = graph.nearest(here(...stage.at), 3)
     assert(spot >= 0 && Number.isFinite(graph.distance(spot)), `${chapter.title}: ${stage.id} can be walked to from the start`)
-    assert(Math.abs(stage.at[0]) < DEAD_END.halfWidth && Math.abs(stage.at[1]) < DEAD_END.halfDepth, `${chapter.title}: ${stage.id} is inside the block`)
+    const bounds = chapter.bounds ?? { minX: -DEAD_END.halfWidth, maxX: DEAD_END.halfWidth, minZ: -DEAD_END.halfDepth, maxZ: DEAD_END.halfDepth }
+    assert(stage.at[0] > bounds.minX && stage.at[0] < bounds.maxX && stage.at[1] > bounds.minZ && stage.at[1] < bounds.maxZ, `${chapter.title}: ${stage.id} is inside its district`)
     for (const wave of stage.waves) {
       assert(waveKinds(wave, 1).length > 0, `${chapter.title}: ${stage.id} has someone in every wave`)
       for (const [x, z] of wave.from) {

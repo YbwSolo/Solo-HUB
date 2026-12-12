@@ -157,7 +157,7 @@ try {
   await ink.keyboard.press("Enter");
   check(await until(() => window.__deadInk.mission.story.phase === "done" && /Dead End estate belongs to Test b Crew/.test(document.querySelector(".story-result").textContent)), "then the result: a mark, and the estate is the crew's");
   const mark = await ink.evaluate(() => { const m = window.__deadInk.mission; const out = { mark: document.querySelector(".story-result .mark").textContent, save: JSON.parse(localStorage.getItem("dead-ink-story")) }; m.story.doneFor = 6.9; return out; });
-  check(/^[SABCD]$/.test(mark.mark) && mark.save.stage === 0 && mark.save.best["dead-end"] === mark.mark, `the mark is kept, and the next game starts the chapter again (${JSON.stringify(mark)})`);
+  check(/^[SABCD]$/.test(mark.mark) && mark.save.stage === 0 && mark.save.best["dead-end"] === mark.mark && mark.save.chapter === "canal-side", `the mark is kept, and the next game is chapter two, from its start (${JSON.stringify(mark)})`);
   check(await until(() => window.__deadInk.mission.state.phase !== "active" && /Dead End is yours/.test(document.querySelector("#gameover-page-title")?.textContent ?? "")), "and the game ends, won, on the scores");
 
   check(errors.length === 0, `no errors on the page (${errors.slice(0, 3).join(" | ") || "none"})`);

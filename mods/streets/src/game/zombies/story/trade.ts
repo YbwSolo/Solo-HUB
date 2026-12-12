@@ -282,7 +282,7 @@ export class Trade {
     for (const customer of state.customers) {
       const person = this.people.get(customer.spot)
       if (!person?.avatar.actor) continue
-      const price = salePrice(mine, customer.want, state.sales)
+      const price = salePrice(mine, customer.want, state.sales, customer.spot)
       out.push({ object: person.avatar.actor.root, point: person.at.clone().setY(person.at.y + 1.3), action: { a: 'sell', i: customer.spot },
         label: mine.bags >= customer.want ? `Sell ${customer.want} · £${price}` : `Wants ${customer.want} · you have ${mine.bags} on you` })
     }

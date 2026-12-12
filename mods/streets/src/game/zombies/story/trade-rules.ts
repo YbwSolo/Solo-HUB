@@ -17,7 +17,7 @@ export const STRAINS: readonly Strain[] = [
   { id: 'crown', name: 'Crown Jewel', seed: 55, grow: 125, bags: 7, price: 62, unlock: 1600 },
 ]
 
-export const TRADE = {
+export const TRADE = { far: 1.35,
   /** Pots: how many the lock-up starts with, the most it holds, and what the next one costs (more each time). */
   pots: { start: 2, most: 8, cost: 120, more: 60 },
   /** What the crew starts with in its pocket. */
@@ -65,9 +65,11 @@ export const nameLevel = (sales: number) => Math.min(TRADE.cap, Math.floor(Math.
 export const customersAtOnce = (sales: number) => Math.min(4, 1 + Math.floor(nameLevel(sales) / 2))
 export const nextPotCost = (pots: number) => TRADE.pots.cost + TRADE.pots.more * Math.max(0, pots - TRADE.pots.start)
 /** What a customer pays for `want` bags out of a pocket: what the bags are worth, and the crew's name on top. */
-export function salePrice(load: Load, want: number, sales: number) {
+/** The first of the customers' spots are in Dead End, by the lock-up; the rest are out in Canal Side, and pay `TRADE.far` times as much. */
+export const HOME_SPOTS = 8
+export function salePrice(load: Load, want: number, sales: number, spot = 0) {
   if (load.bags <= 0) return 0
-  return Math.round(load.worth / load.bags * want * (1 + TRADE.bonus * nameLevel(sales)))
+  return Math.round(load.worth / load.bags * want * (1 + TRADE.bonus * nameLevel(sales)) * (spot >= HOME_SPOTS ? TRADE.far : 1))
 }
 /** Take `bags` out of a load (as many as there are), with their share of its worth. */
 export function take(load: Load, bags: number): Load {
@@ -139,7 +141,7 @@ export function act(state: TradeState, player: number, action: TradeAction): Tra
       const customer = state.customers.find(c => c.spot === action.i), mine = pocket(state, player)
       if (!customer) return no('They have gone.')
       if (mine.bags < customer.want) return no(mine.bags ? `They want ${customer.want}. You have ${mine.bags} on you.` : 'You have nothing on you. The stash is in the lock-up.')
-      const paid = salePrice(mine, customer.want, state.sales)
+      const paid = salePrice(mine, customer.want, state.sales, customer.spot)
       take(mine, customer.want)
       state.cash += paid; state.sales++
       state.customers = state.customers.filter(c => c !== customer)
@@ -237,6 +239,8 @@ export function loadTrade(raw: unknown): TradeState {
 /** Where things are in the Dead End estate: metres east and south of the block's middle. */
 export const LOCKUP = { pots: [-30.2, 13.2] as const, potStep: 0.95, bench: [-24, 21.3] as const, stash: [-22.3, 21.3] as const, phone: [-26.2, 21.5] as const, door: [-24, 11] as const }
 /** Where customers stand: out in the open, round the estate, none of them at the lock-up's door. */
-export const TRADE_SPOTS: readonly (readonly [number, number])[] = [[5, 5.5], [-20, -10.5], [17, 9.5], [12, -10], [-10, 21], [30, 3], [-33, -2], [3, -22]]
+export const TRADE_SPOTS: readonly (readonly [number, number])[] = [[5, 5.5], [-20, -10.5], [17, 9.5], [12, -10], [-10, 21], [30, 3], [-33, -2], [3, -22],
+  // Canal Side (zombies/canal.ts): outside the shops, on the towpath, on the wharf. A ride away, and it pays for the ride.
+  [63, -6.5], [112, 6.5], [150, -6.5], [200, 6.5], [245, 14], [222, 36]]
 /** Where the estate's old owners come from when they visit. */
 export const RAID_FROM: readonly (readonly [number, number])[] = [[-36, 2], [-8, 8], [0, 25], [-36, 25]]
