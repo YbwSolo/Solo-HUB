@@ -120,8 +120,8 @@ try {
   await host.keyboard.press("KeyH");
   check(await until(host, () => { const m = window.__deadInk.mission; return !m.thirdPerson.outside && m.bikes.mine.arms.visible === true; }, null, 60000), "H again: back behind your own eyes, hands on the bars");
   // Into one of the other side at speed: he takes it and reels, and the moped loses its speed.
-  const ram = await host.evaluate(() => { const m = window.__deadInk.mission, b = m.bikes, body = m.player.body, V = body.position.constructor; body.teleport(new V(213 - 10, 0.1, 11 + 2)); b.state.heading = b.state.course = Math.PI / 2; b.state.speed = 12;
-    const z = m.director.spawnGoon(new V(213 - 10 + 1.5, 0, 11 + 2), "younger", 900, 0); m.ramWait = 0; return z ? { id: z.id, health: z.health } : null; });
+  const ram = await host.evaluate(() => { const m = window.__deadInk.mission, b = m.bikes, body = m.player.body, V = body.position.constructor; body.teleport(new V(256 + 30, 0.1, 11 + 1)); b.state.heading = b.state.course = Math.PI / 2; b.state.speed = 12;
+    const z = m.director.spawnGoon(new V(256 + 30 + 1.5, 0, 11 + 1), "younger", 900, 0); m.ramWait = 0; return z ? { id: z.id, health: z.health } : null; });
   check(!!ram && await until(host, (id) => { const z = window.__deadInk.mission.director.zombies.find((z) => z.id === id); return !!z && z.health < 900; }, ram.id, 60000), "ridden into at speed, one of the other side is hurt");
   const after = await host.evaluate((id) => { const m = window.__deadInk.mission, z = m.director.zombies.find((z) => z.id === id); return { lost: 900 - z.health, stun: z.stun > 0, speed: +m.bikes.state.speed.toFixed(1), riding: m.bikes.riding }; }, ram.id);
   check(after.lost >= 150 && after.lost <= 260 && after.stun && after.speed < 9 && after.riding, `a hard knock and he reels; the moped keeps going, slower (${JSON.stringify(after)})`);
@@ -131,7 +131,8 @@ try {
   check(await until(host, () => { const w = window.__deadInk.mission.weather; return w.rain.visible && w.rain.material.opacity > 0.25 && w.moon.visible; }, null, 60000), "out in the street it is raining, under a moon");
   await host.evaluate(() => { const m = window.__deadInk.mission; m.player.body.teleport(new m.player.body.position.constructor(213 - 24, 0.1, 11 + 17)); m.player.world.refresh(); });
   check(await until(host, () => !window.__deadInk.mission.weather.rain.visible, null, 60000), "and not inside the lock-up");
-  await host.evaluate(() => { const m = window.__deadInk.mission, b = m.bikes; m.player.body.teleport(new b.at.constructor(213 - 10, 0.1, 11 + 3)); m.player.world.refresh(); });
+  // The moped back where the next part expects the host to have left it.
+  await host.evaluate(() => { const m = window.__deadInk.mission, b = m.bikes; b.at.set(213 - 10, 0, 11 + 2); b.dropped = false; m.player.body.teleport(new b.at.constructor(213 - 10, 0.1, 11 + 3)); m.player.world.refresh(); });
 
   // Two players: each sees the other's.
   let link = "";

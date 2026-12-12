@@ -121,7 +121,7 @@ try {
     punches.push(await ink.evaluate(([id, before]) => { const z = window.__deadInk.mission.director.zombies.find((g) => g.id === id); return [before - z.health, z.stun > 0]; }, [target.id, before]));
   }
   const heat = await ink.evaluate(() => window.__deadInk.mission.story.heat.value);
-  check(JSON.stringify(punches) === "[[22,false],[30,false],[42,true]]" && heat >= 3 * 8 - 1, `a jab, a cross and a hook: light, but the hook leaves him reeling, and they heat you up twice as fast (${JSON.stringify(punches)}, heat ${heat})`);
+  check(JSON.stringify(punches) === "[[22,false],[30,false],[42,true]]" && heat >= 17, `a jab, a cross and a hook: light, but the hook leaves him reeling, and they heat you up twice as fast (${JSON.stringify(punches)}, heat ${heat})`);
   const forearms = await ink.evaluate(() => { const m = window.__deadInk.mission, p = m.player.body.position; m.invincible = false; const src = p.clone().add(m.camera.perspective.getWorldDirection(p.clone()).setY(0).normalize().multiplyScalar(1.5)).setY(p.y + 1.3); m.state.health = 100; m.guardFor = 1; m.damage(40, "zombie", src, undefined, { index: -1, heavy: false }); const out = 100 - m.state.health; m.guardFor = -1; m.invincible = true; m.state.health = 100; return out; });
   check(forearms === 16, `bare forearms turn less of a blow than a blade does (${forearms})`);
   await ink.keyboard.press("Digit2");

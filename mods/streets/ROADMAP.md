@@ -79,11 +79,20 @@ here so whoever picks the work up knows what was asked for and where it stands.
   speed is not caught; left behind for twelve seconds they give up. The host walks them; guests are told where
   they are. Rules in `story/trade-rules.ts` (`scripts/trade-checks.ts`), the officers in `story/people.ts`,
   the hub's check `test/streets-heat.mjs`.
+- 0.8.0: it rains, under a moon (`story/weather.ts`: drawn only, each screen its own, not under a roof;
+  `localStorage['streets-rain'] = '0'` turns the rain off). H shows you from behind (the engine's own
+  over-the-shoulder view): on the moped you are seen in the saddle with your hands on the bars, and so are
+  friends on theirs. Riding into one of the other side at speed is a blow that makes him reel and takes nearly
+  half the moped's speed (not the estate's people, not the police). Faster to draw: the lit panes, the signs'
+  boards, the pools of light and the glints on the canal are one mesh a material instead of one each, and the
+  lamps, bins, bollards, benches and crates of Canal Side are one drawing a kind (the walking graph was baked
+  again for it; nothing solid moved).
 
 ## Next, in this order
 
 1. **Its own look.** Night-time London instead of white paper: a dark sky, brick, tarmac, lit windows, sodium
    street lamps, rain if it is cheap. This is what will make it stop looking like Dead Ink.
+   (Night in 0.2.0, lit signs in 0.6.0, rain and a moon in 0.8.0. Still to do: wet-road shine, darker interiors.)
 2. **The dealing loop, first version.** A lock-up that is yours: grow pots (plant, wait, harvest), a packing
    bench, product you carry; customers who stand about the estate and ask (a marker and a price), paid in cash;
    cash spent on more pots, better seed, blades. (Done in 0.3.0, all but spending on blades.) Cooking as the
@@ -98,9 +107,9 @@ here so whoever picks the work up knows what was asked for and where it stands.
    (The warehouse and its counting office are the first, in 0.6.0. The shops on the High Road are still fronts.)
 5. **A bigger map.** Longer London streets joining several estates, so there is somewhere to ride. (Canal Side,
    0.6.0. Next: Larkspur Tower for chapter three, a footbridge over the canal, a second estate to the north.)
-6. **Mopeds and bikes.** Riding, wheelies, slides, burnouts: done in 0.5.0. Still to do: a third-person view
-   to watch your own wheelie; a passenger; knocking people over; tyre marks; a proper engine sound; more than
-   one kind of bike; somewhere long to ride (item 5).
+6. **Mopeds and bikes.** Riding, wheelies, slides, burnouts: done in 0.5.0; seen from behind and ramming in
+   0.8.0. Still to do: the camera further back when riding; a passenger; tyre marks; a proper engine sound;
+   more than one kind of bike.
 7. **Characters and clothes.** A fuller figure and UK clothing.
 8. **More campaign.** Chapter two is in (0.6.0). Chapter three: Auntie, Larkspur Tower, top floor. More kinds of
    enemy; a boss look of his own for each chapter; a harder second run.

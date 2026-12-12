@@ -13,7 +13,7 @@
   "coop": "relay",
   "credit": "Built on Dead Ink's engine by Ehsan Sarshar, MIT licence",
   "order": 40,
-  "version": "0.7.0",
+  "version": "0.8.0",
   "nameKey": "dead-ink-name",
   "nameMax": 16
 }
