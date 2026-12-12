@@ -28,7 +28,7 @@ export const GLOW = {
   bottle: [0xffc46a, 0x7ad0a0, 0xd06a4a, 0xe8e0c0, 0x8ab0ff].map(color => basic(color)),
 }
 
-const unit = new THREE.BoxGeometry(1, 1, 1), flat = new THREE.PlaneGeometry(1, 1), round = new THREE.CircleGeometry(0.5, 20), tube = new THREE.CylinderGeometry(0.5, 0.5, 1, 16)
+const unit = new THREE.BoxGeometry(1, 1, 1), plane = new THREE.PlaneGeometry(1, 1), round = new THREE.CircleGeometry(0.5, 20), tube = new THREE.CylinderGeometry(0.5, 0.5, 1, 16)
 const placed = new THREE.Object3D()
 
 export class Interiors {
@@ -55,7 +55,7 @@ export class Interiors {
   /** A flat face: on the floor (`facing` 'up'), or upright facing +x, -x, +z or -z. Never solid. */
   face(x: number, y: number, z: number, w: number, h: number, material: THREE.Material, facing: 'up' | 'x' | '-x' | 'z' | '-z') {
     const turn = { up: [-Math.PI / 2, 0], x: [0, Math.PI / 2], '-x': [0, -Math.PI / 2], z: [0, 0], '-z': [0, Math.PI] }[facing]
-    this.put(this.loose, flat, material, x, y, z, w, h, 1, turn[0], turn[1])
+    this.put(this.loose, plane, material, x, y, z, w, h, 1, turn[0], turn[1])
   }
   disc(x: number, y: number, z: number, r: number, material: THREE.Material, facing: 'up' | 'x' | '-x' | 'z' | '-z') {
     const turn = { up: [-Math.PI / 2, 0], x: [0, Math.PI / 2], '-x': [0, -Math.PI / 2], z: [0, 0], '-z': [0, Math.PI] }[facing]
@@ -455,4 +455,56 @@ export function cornerShop(room: Room) {
   room.box(10.05, 12.15, 0.85, 0.87, D - 2.35, D - 1.55, GLOW.fridge, false, false)
   room.box(9.0, 9.9, 0, 1.2, 1.4, 1.8, MAT.wood)
   for (let n = 0; n < 4; n++) room.box(9.05, 9.85, 0.3 + n * 0.25, 0.34 + n * 0.25, 1.42, 1.78, MAT.goods[(n + 4) % MAT.goods.length], false, false)
+}
+
+/** A ground-floor council flat: a front room with the telly on, the kitchen at the back, a door through to the rest. */
+export function flat(room: Room) {
+  const { W, D } = room
+  const walls = [MAT.cream, MAT.wallBlue, MAT.wallGreen, MAT.wall], sofas = [MAT.leather, MAT.plastic, MAT.goods[7], MAT.felt]
+  room.shell(room.pick(walls, 1), MAT.carpet)
+  // The hall: a partition with a doorway, so the front door does not open straight onto the sofa.
+  room.box(2.4, 2.55, 0, room.H, 0.2, 2.2, MAT.cream)
+  room.box(0.15, 0.45, 0, 0.9, 1.0, 1.6, MAT.woodDark)
+  // The front room: a sofa against the left wall, the telly on the right, a table and a rug between them.
+  const sofa = room.pick(sofas, 2)
+  room.box(0.2, 1.1, 0, 0.45, 2.6, 4.8, sofa); room.box(0.2, 0.45, 0.45, 0.95, 2.6, 4.8, sofa, false)
+  for (const v of [2.6, 4.65]) room.box(0.2, 1.1, 0.45, 0.65, v, v + 0.15, sofa, false)
+  room.floor(1.4, 4.2, 2.6, 4.8, MAT.goods[room.rand(3) < 0.5 ? 0 : 5], 0.016)
+  room.box(2.2, 3.2, 0, 0.42, 3.3, 4.1, MAT.wood)
+  room.box(W - 0.6, W - 0.15, 0, 0.55, 2.6, 4.6, MAT.woodDark)
+  room.box(W - 0.45, W - 0.35, 0.55, 1.35, 2.8, 4.4, MAT.black)
+  room.k.face(room.x(W - 0.46), 0.95, room.z(3.6), 1.5, 0.7, GLOW.screen, '-x')
+  room.box(W - 0.3, W - 0.15, 0.2, 0.85, 1.0, 2.2, MAT.white)
+  for (let n = 0; n < 6; n++) room.k.line([[room.x(W - 0.31), 0.25 + n * 0.11, room.z(1.05)], [room.x(W - 0.31), 0.25 + n * 0.11, room.z(2.15)]])
+  // The kitchen along the back: units, a worktop, the cooker and the fridge, and a table for two.
+  room.box(0.2, W - 1.0, 0, 0.88, D - 0.75, D - 0.15, MAT.white)
+  room.box(0.18, W - 0.98, 0.88, 0.92, D - 0.77, D - 0.13, MAT.woodDark, true, false)
+  room.box(0.2, W - 1.0, 1.45, 2.15, D - 0.5, D - 0.15, MAT.white)
+  room.box(2.4, 3.0, 0.92, 0.94, D - 0.7, D - 0.2, MAT.black, false, false)
+  room.box(W - 0.95, W - 0.2, 0, 1.85, D - 0.8, D - 0.15, MAT.white)
+  room.table(4.6, D - 2.0, 0.8, 0.8, MAT.wood, 0.74, 2, MAT.wood)
+  // The door to the rest of the flat, shut.
+  room.box(0.15, 0.2, 0, 2.05, D - 2.8, D - 1.9, MAT.woodDark, false)
+  room.k.line([[room.x(0.21), 0.02, room.z(D - 2.8)], [room.x(0.21), 2.05, room.z(D - 2.8)], [room.x(0.21), 2.05, room.z(D - 1.9)], [room.x(0.21), 0.02, room.z(D - 1.9)]])
+  room.box(0.2, 0.3, 2.3, 2.5, 2.6, 4.8, GLOW.warm, false, false)
+}
+
+/** The block's way in: post boxes, a lift that does not work, the stairs behind a locked gate, a noticeboard. */
+export function lobby(room: Room) {
+  const { W, D } = room
+  room.shell(MAT.wallBlue, MAT.lino)
+  for (let i = 0; i < 4; i++) for (let j = 0; j < 3; j++) room.box(0.15, 0.4, 1.0 + j * 0.42, 1.38 + j * 0.42, 1.2 + i * 0.42, 1.58 + i * 0.42, MAT.steel)
+  room.left(1.1, 2.9, 2.35, 2.6, MAT.black, 0.42)
+  // The lift: two steel doors, shut, and the light over them that never changes.
+  room.back(2.6, 4.2, 0.02, 2.2, MAT.steel, 0.03)
+  room.k.line([[room.x(3.4), 0.02, room.z(D - 0.04)], [room.x(3.4), 2.2, room.z(D - 0.04)]])
+  room.back(3.2, 3.6, 2.3, 2.45, GLOW.amber, 0.03)
+  room.box(4.4, 4.6, 1.0, 1.3, D - 0.2, D - 0.15, MAT.black)
+  // The stairs going up behind a gate.
+  for (let n = 0; n < 6; n++) room.box(5.4, W - 0.2, 0, 0.18 * (n + 1), D - 0.4 - (n + 1) * 0.5, D - 0.4 - n * 0.5, MAT.ceiling, true, n === 5)
+  room.box(5.3, 5.4, 0, 1.9, D - 3.6, D - 0.4, MAT.steel, true)
+  for (let v = D - 3.5; v < D - 0.4; v += 0.18) room.k.line([[room.x(5.35), 0.05, room.z(v)], [room.x(5.35), 1.85, room.z(v)]])
+  room.right(1.4, 2.8, 1.2, 1.9, MAT.cream, 0.17)
+  for (let n = 0; n < 5; n++) room.right(1.5 + n * 0.25, 1.7 + n * 0.25, 1.3 + (n % 2) * 0.25, 1.6 + (n % 2) * 0.25, MAT.goods[n], 0.16)
+  room.box(1.5, 2.1, 0, 0.9, D - 1.4, D - 0.9, MAT.black)
 }

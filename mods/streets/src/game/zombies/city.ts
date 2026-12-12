@@ -1,5 +1,5 @@
 import * as THREE from 'three'
-import { Interiors, MAT, Room, cornerShop } from './interiors'
+import { Interiors, MAT, Room, cornerShop, flat, lobby } from './interiors'
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
 import { Draft, wallText, type Fill } from '../../render/ink'
 
@@ -97,7 +97,33 @@ export function createCityBlock(at: { x: number; z: number } = CITY, westGap = 0
   const add = (draft: Draft) => root.add(draft.finish())
 
   // The buildings that close the block in: four tall fronts, windows on the faces you can see.
-  const north = part('north terrace', 0, -D - 1); north.box(W * 2 + 4, 9.5, 2, 0, 4.75, 0); windows(north, -W, W, 1, 1, 2); add(north)
+  // The north terrace has a way in: the block's lobby, and a flat either side of it you can walk into.
+  const north = part('north terrace', 0, -D - 1)
+  const rooms = new Interiors(`${name} · flats inside`, origin.x, origin.z)
+  {
+    const G = 2.8, front = 0.35, fz = 1 - front / 2, half = W + 2
+    const doors: [number, 'flat' | 'lobby'][] = [[-17, 'flat'], [-4, 'lobby'], [12, 'flat']]
+    north.box(half * 2, 9.5 - G, 2, 0, G + (9.5 - G) / 2, 0)
+    const fill = (a: number, b: number) => { if (b - a > 0.01) north.box(b - a, G, 2, (a + b) / 2, G / 2, 0) }
+    const thin = (a: number, b: number, y0: number, y1: number) => { if (b - a > 0.01 && y1 - y0 > 0.01) north.box(b - a, y1 - y0, front, (a + b) / 2, (y0 + y1) / 2, fz) }
+    let edge = -half
+    doors.forEach(([x, kind], i) => {
+      fill(edge, x); edge = x + 8
+      const door: [number, number] = kind === 'lobby' ? [2.8, 5.2] : [0.5, 2.0], win: [number, number] = kind === 'lobby' ? [0.6, 2.2] : [3.2, 6.8]
+      // Full-height wall between the openings, whichever comes first.
+      const open = [door, win].sort((a, b) => a[0] - b[0])
+      thin(x, x + open[0][0], 0, G); thin(x + open[0][1], x + open[1][0], 0, G); thin(x + open[1][1], x + 8, 0, G)
+      thin(x + win[0], x + win[1], 0, 0.9); thin(x + win[0], x + win[1], 2.3, G); thin(x + door[0], x + door[1], 2.25, G)
+      rooms.box(x + (win[0] + win[1]) / 2, 1.6, -D - 1 + 0.98, win[1] - win[0], 1.4, 0.04, MAT.glass, true, false)
+      north.line([[x + win[0], 0.9, 1.02], [x + win[0], 2.3, 1.02], [x + win[1], 2.3, 1.02], [x + win[1], 0.9, 1.02]], 'detail', true)
+      north.line([[x + door[0], 0.02, 1.02], [x + door[0], 2.25, 1.02], [x + door[1], 2.25, 1.02], [x + door[1], 0.02, 1.02]], 'detail')
+      const room = new Room(rooms, x, -D - 1 + (1 - front), 8, 7, 2.78, door, 50 + i)
+      if (kind === 'lobby') lobby(room); else flat(room)
+    })
+    fill(edge, half)
+  }
+  windows(north, -W, W, 1, 1, 2); add(north)
+  root.add(rooms.finish())
   const south = part('south terrace', 0, D + 1); south.box(W * 2 + 4, 9.5, 2, 0, 4.75, 0); windows(south, -W, W, -1, -1, 2); add(south)
   litWindows(root, 0, -D - 1, 0, -W, W, 1, 1, 2); litWindows(root, 0, D + 1, 0, -W, W, -1, -1, 2)
   for (const side of [-1, 1]) litWindows(root, side * (W + 1), 0, Math.PI / 2, -D, D, side, side, 2, side < 0 ? westGap : eastGap)

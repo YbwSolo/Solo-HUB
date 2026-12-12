@@ -39,9 +39,10 @@ for (const name of Object.keys(CANAL_PLACES) as (keyof typeof CANAL_PLACES)[]) a
 assert(seen[graph.nearest(here(19, 15), 3)] === 1 && seen[graph.nearest(here(-25, -11), 3)] === 1, 'and so can Dead End, through its east side')
 assert(maxX < CANAL.x + CANAL.length + 0.5, `nobody gets past the far end (${maxX.toFixed(1)})`)
 assert(maxZ < CANAL.z + CANAL.south + 0.5, `or south of the wharf's wall (${maxZ.toFixed(1)})`)
-assert(minZ > DEAD_END.z - DEAD_END.halfDepth - 0.5, `or north of Dead End (${minZ.toFixed(1)})`)
+assert(minZ > DEAD_END.z - DEAD_END.halfDepth - 2 - 7.5, `or north of Dead End, further back than its flats go (${minZ.toFixed(1)})`)
 assert.equal(northOfRoad, 0, 'or behind the High Road’s north side, further back than its shops go')
 { const spot = graph.nearest(here(-27, -18), 1.2); assert(spot >= 0 && seen[spot] === 1, 'Dead End’s corner shop can be walked into') }
+for (const [x, what] of [[-14, 'the first flat'], [0, 'the block lobby'], [15, 'the second flat']] as const) { const spot = graph.nearest(here(x, -33.5), 1.2); assert(spot >= 0 && seen[spot] === 1, `Dead End’s ${what} can be walked into`) }
 // The shops on the north side have insides, and every one of them can be walked into from the street.
 createCanalSide()
 assert(SHOP_ROOMS.length >= 18, `the High Road has its shops to go into (${SHOP_ROOMS.length})`)
