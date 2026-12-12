@@ -2,6 +2,7 @@ import * as THREE from 'three'
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
 import { Draft, wallText } from '../../render/ink'
 import { DEAD_END } from './city'
+import { Interiors, MAT, Room, furnish, roomKind } from './interiors'
 
 /**
  * Canal Side (ThaStreetsOfLondon, our own): the district east of Dead End. Out through a gap in Dead End's east
@@ -76,19 +77,53 @@ const PANE = new THREE.PlaneGeometry(1.3, 1.7), BOARD = new THREE.PlaneGeometry(
  * A terrace: one long front from x0 to x1 with its face on the line `z`, looking `side` (1 south, -1 north),
  * a shop to every eight metres of it with a lit sign over the window, and flats above.
  */
-function terrace(root: THREE.Group, name: string, x0: number, x1: number, z: number, side: number, shops: readonly string[]) {
+/** How far the shops go back behind their fronts, and how high their ceilings are. */
+/** Every shop with an inside, as the last `createCanalSide` laid them out: its name, and the middle of its floor (district metres). */
+export const SHOP_ROOMS: { title: string; x: number; z: number }[] = []
+export const SHOP_ROOM = { depth: 7.3, height: 2.78, door: [5.1, 6.7] as const, window: [0.3, 4.7] as const, ground: 2.8 } as const
+
+function terrace(root: THREE.Group, name: string, x0: number, x1: number, z: number, side: number, shops: readonly string[], rooms?: Interiors) {
   const length = x1 - x0, cx = (x0 + x1) / 2, cz = z - side
   const g = part(name, cx, cz)
-  g.box(length, 9.5, 2, 0, 4.75, 0)
-  windows(g, -length / 2, length / 2, side, side, 2, 4.9)
   const face = side * 1.02
+  // Shops with a room behind them (the north side's, `rooms`): the ground floor is a thin shop front with a real
+  // door and glass, and the floors above sit on it. Everywhere else the front is a solid block, as it always was.
+  const G = SHOP_ROOM.ground, front = 0.35, frontZ = side * (1 - front / 2)
+  const slots: number[] = []
+  for (let x = -length / 2 + 0.6; x + 7.4 <= length / 2; x += 8) slots.push(x)
+  if (!rooms) g.box(length, 9.5, 2, 0, 4.75, 0)
+  else {
+    g.box(length, 9.5 - G, 2, 0, G + (9.5 - G) / 2, 0)
+    const fill = (a: number, b: number) => { if (b - a > 0.01) g.box(b - a, G, 2, (a + b) / 2, G / 2, 0) }
+    const thin = (a: number, b: number, y0: number, y1: number) => { if (b - a > 0.01 && y1 - y0 > 0.01) g.box(b - a, y1 - y0, front, (a + b) / 2, (y0 + y1) / 2, frontZ) }
+    fill(-length / 2, slots[0] ?? length / 2)
+    slots.forEach((x, i) => {
+      const end = Math.min(x + 8, length / 2), title = shops[i % shops.length]
+      if (!title) { fill(x, end); return }
+      const [w0, w1] = SHOP_ROOM.window, [d0, d1] = SHOP_ROOM.door
+      thin(x, x + w0, 0, G); thin(x + w1, x + d0, 0, G); thin(x + d1, end, 0, G)
+      thin(x + w0, x + w1, 0, 0.45); thin(x + w0, x + w1, 2.55, G); thin(x + d0, x + d1, 2.4, G)
+      // The glass: it stops you, not your eyes.
+      rooms.box(cx + x + (w0 + w1) / 2, 1.5, cz + side * 0.98, w1 - w0, 2.1, 0.04, MAT.glass, true, false)
+      const room = new Room(rooms, cx + x, cz + side * (1 - front), end - x, SHOP_ROOM.depth, SHOP_ROOM.height, SHOP_ROOM.door, Math.round(x0 * 7 + x))
+      furnish(room, roomKind(title))
+      SHOP_ROOMS.push({ title, x: cx + x + SHOP_ROOM.door[0] - 0.4, z: cz + side * (1 - front) - side * 2.2 })
+    })
+    const last = slots.length ? Math.min(slots[slots.length - 1] + 8, length / 2) : -length / 2
+    fill(last, length / 2)
+  }
+  windows(g, -length / 2, length / 2, side, side, 2, 4.9)
   let shop = 0
-  for (let x = -length / 2 + 0.6; x + 7.4 <= length / 2; x += 8, shop++) {
+  for (const x of slots) {
     // The shop window, its door, and the board over them.
-    g.line([[x + 0.3, 0.45, face], [x + 0.3, 2.55, face], [x + 4.7, 2.55, face], [x + 4.7, 0.45, face]], 'detail', true)
-    g.line([[x + 5.3, 0.02, face], [x + 5.3, 2.4, face], [x + 6.6, 2.4, face], [x + 6.6, 0.02, face]], 'detail')
     const title = shops[shop % shops.length]
+    const roomy = !!rooms && !!title
+    g.line([[x + 0.3, 0.45, face], [x + 0.3, 2.55, face], [x + 4.7, 2.55, face], [x + 4.7, 0.45, face]], 'detail', true)
+    if (roomy) g.line([[x + SHOP_ROOM.door[0], 0.02, face], [x + SHOP_ROOM.door[0], 2.4, face], [x + SHOP_ROOM.door[1], 2.4, face], [x + SHOP_ROOM.door[1], 0.02, face]], 'detail')
+    else g.line([[x + 5.3, 0.02, face], [x + 5.3, 2.4, face], [x + 6.6, 2.4, face], [x + 6.6, 0.02, face]], 'detail')
+    shop++
     if (!title) { g.hatch([x + 0.4, 0.5, face], [4.2, 0, 0], [0, 2, 0], { spacing: 0.32, inset: 0.05, seed: Math.round(x0 + x) }); continue }
+    void roomy
     draw(BOARD, SIGNS[(shop + Math.round(x0)) % SIGNS.length], CANAL.x + cx + x + 3.5, 3.15, CANAL.z + cz + side * 1.03, 0, side < 0 ? Math.PI : 0)
     const words = wallText(title, [CANAL.x + cx + x + 3.5, 3.15, CANAL.z + cz + side * 1.05], 0.5, side < 0 ? Math.PI : 0)
     words.userData.noCollision = true
@@ -131,14 +166,17 @@ export function createCanalSide() {
 
   // The High Road's two sides. North: one unbroken run each side of the railway. South: broken by two alleys
   // down to the towpath, by the viaduct's arch, and at the far end by the road to the bridge.
-  terrace(root, 'terrace north a', 0, 56, -8, 1, ['LUCKY FRY', 'PHONE FIX', '', 'FRESH TRIM BARBERS', 'CORNER OFF LICENCE', 'LAUNDERETTE', ''])
-  terrace(root, 'terrace north b', 56, 114, -8, 1, ['MINICABS', '', 'THE CAFF', 'POUND PLENTY', 'NAILS', '', 'HIGH ROAD PHARMACY'])
-  terrace(root, 'terrace north c', 128, 182, -8, 1, ['', 'PIZZA & GRILL', 'KEYS CUT', 'BOOKIES', '', 'FRUIT & VEG'])
-  terrace(root, 'terrace north d', 182, 238, -8, 1, ['TYRES', '', 'CARPETS', 'SNOOKER HALL', 'SECOND HAND', '', 'THE LOCK KEEPER'])
+  const rooms = new Interiors('Canal Side · shops inside', CANAL.x, CANAL.z)
+  SHOP_ROOMS.length = 0
+  terrace(root, 'terrace north a', 0, 56, -8, 1, ['LUCKY FRY', 'PHONE FIX', '', 'FRESH TRIM BARBERS', 'CORNER OFF LICENCE', 'LAUNDERETTE', ''], rooms)
+  terrace(root, 'terrace north b', 56, 114, -8, 1, ['MINICABS', '', 'THE CAFF', 'POUND PLENTY', 'NAILS', '', 'HIGH ROAD PHARMACY'], rooms)
+  terrace(root, 'terrace north c', 128, 182, -8, 1, ['', 'PIZZA & GRILL', 'KEYS CUT', 'BOOKIES', '', 'FRUIT & VEG'], rooms)
+  terrace(root, 'terrace north d', 182, 238, -8, 1, ['TYRES', '', 'CARPETS', 'SNOOKER HALL', 'SECOND HAND', 'THE LOCK KEEPER', ''], rooms)
   terrace(root, 'terrace south a', 0, 50, 8, -1, ['', 'CHICKEN & CHIPS', 'VAPES', 'CASH FOR GOLD', '', 'TATTOO'])
   terrace(root, 'terrace south b', 56, 114, 8, -1, ['RECORDS', 'CAFE NIGHTS', '', 'MOBILE UNLOCK', 'BARBERS', '', 'FLOWERS'])
   terrace(root, 'terrace south c', 128, 190, 8, -1, ['', 'GYM', 'TAKEAWAY', 'PRINT SHOP', '', 'HARDWARE', 'OFF LICENCE'])
   terrace(root, 'terrace south d', 196, 226, 8, -1, ['MOPED REPAIRS', '', 'THE ANCHOR'])
+  root.add(rooms.finish())
   // The far end: a blank end wall all the way down to the wharf, so the world stops there.
   const end = part('terrace east end', L + 1, (CANAL.north + CANAL.south) / 2)
   end.box(2, 9.5, CANAL.south - CANAL.north + 2, 0, 4.75, 0)

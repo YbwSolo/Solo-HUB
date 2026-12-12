@@ -238,6 +238,8 @@ function streetsHome(slot: HTMLElement) {
   document.addEventListener('pointerlockchange', () => { if (!document.pointerLockElement) setTimeout(render, 60) })
 }
 
+/** A camera layer nothing looks through: what the game keeps but never draws. */
+const UNDRAWN_LAYER = 31
 /** What the pause menu says you are doing: your money, your place, and what is next. Kept up by the game as it runs. */
 let streetsStatus = 'Make money, do the place up, get the get back.'
 export const DEAD_INK_COPY: MenuCopy = {
@@ -1629,6 +1631,20 @@ export class ZombiesRuntime {
 
   // ---------------------------------------------------------------- Get Back: the campaign (story/)
 
+  /**
+   * ThaStreetsOfLondon is played in Dead End and Canal Side only: the engine's compound west of them (its buildings,
+   * dressing and annex, Hell, and Dead Ink's wall guns, perks, box, traps and fences) cannot be reached past the shut
+   * gate, but was still drawn every frame (well over half the ink on screen). Put it on a layer the camera never
+   * draws. It keeps its collision; only the drawing goes.
+   */
+  private leftoversHidden = false
+  private hideEngineLeftovers() {
+    if (this.leftoversHidden) return
+    this.leftoversHidden = true
+    const engine = /^(Rail supply compound|Hostage rescue|Hell|Dead Ink zone fence|Dead Ink barriers|Dead Ink dressing|Wall buy|Mystery box|Perk machine|Pack-a-Punch|Easter egg skull|Power switch|Build site|Inkwell|Ink trap|Buildable part|Southwest Stores gate|Warehouse Yard gate|Rail Yard gate|East Annex gate|Rail Entrance gate)/
+    for (const child of this.scene.children) if (engine.test(child.name)) child.traverse(node => node.layers.set(UNDRAWN_LAYER))
+  }
+
   /** A game starts (or the mode changes): into the story, blade out; or out of it, blade away. */
   private storyBegin() {
     this.bladePress = -1; this.bladeWant = false; this.bladeLast = -1; this.bladeSince = 99; this.bladeWait = 0; this.bladeLand = null; this.guardFor = -1
@@ -1638,6 +1654,7 @@ export class ZombiesRuntime {
       delete document.body.dataset.deadInkStory
       return
     }
+    this.hideEngineLeftovers()
     this.director?.clear()
     this.zombieHud.quest(null)
     if (this.tipped.size) this.hud.notify('', 0)

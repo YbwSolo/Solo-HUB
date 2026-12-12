@@ -1,4 +1,5 @@
 import * as THREE from 'three'
+import { Interiors, MAT, Room, cornerShop } from './interiors'
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
 import { Draft, wallText, type Fill } from '../../render/ink'
 
@@ -132,12 +133,20 @@ export function createCityBlock(at: { x: number; z: number } = CITY, westGap = 0
   }
 
   // North-west: the corner shop, its awning and sign, and the alley behind with its bins.
+  // It has an inside: a thin shell with its window and door open, and the shop fitted out behind them.
   const shop = part('corner shop', -25, -18)
-  shop.box(16, 5.2, 10, 0, 2.6, 0); shop.box(16.6, 0.3, 10.6, 0, 5.35, 0, 'roof')
+  const t = 0.3
+  shop.box(16, 5.2, t, 0, 2.6, -5 + t / 2); shop.box(t, 5.2, 10, -8 + t / 2, 2.6, 0); shop.box(t, 5.2, 10, 8 - t / 2, 2.6, 0)
+  shop.box(2, 5.2, t, -7, 2.6, 5 - t / 2); shop.box(1.8, 5.2, t, 2.9, 2.6, 5 - t / 2); shop.box(2.4, 5.2, t, 6.8, 2.6, 5 - t / 2)
+  shop.box(8, 0.45, t, -2, 0.225, 5 - t / 2); shop.box(8, 5.2 - 2.55, t, -2, (2.55 + 5.2) / 2, 5 - t / 2); shop.box(1.8, 5.2 - 2.4, t, 4.7, (2.4 + 5.2) / 2, 5 - t / 2)
+  shop.box(16.6, 0.3, 10.6, 0, 5.35, 0, 'roof')
   shop.box(9, 0.16, 1.6, -2, 2.9, 5.8, 'roof')
-  shop.line([[-6, 0.1, 5.02], [-6, 2.6, 5.02], [2, 2.6, 5.02], [2, 0.1, 5.02]], 'detail'); shop.line([[4, 0.05, 5.02], [4, 2.3, 5.02], [5.4, 2.3, 5.02], [5.4, 0.05, 5.02]], 'detail')
-  shop.hatch([-5.8, 0.3, 5.03], [7.6, 0, 0], [0, 2.1, 0], { spacing: 0.3, inset: 0.05, seed: 4 })
+  shop.line([[-6, 0.45, 5.02], [-6, 2.55, 5.02], [2, 2.55, 5.02], [2, 0.45, 5.02]], 'detail'); shop.line([[3.8, 0.02, 5.02], [3.8, 2.4, 5.02], [5.6, 2.4, 5.02], [5.6, 0.02, 5.02]], 'detail')
   add(shop)
+  const inside = new Interiors('Dead End · corner shop inside', origin.x, origin.z)
+  inside.box(-27, 1.5, -13.02, 8, 2.1, 0.04, MAT.glass, true, false)
+  cornerShop(new Room(inside, -33, -13 - t, 16, 10 - 2 * t, 3.2, [11.8, 13.6], 4))
+  root.add(inside.finish())
   const sign = wallText('NEWS & TOBACCO', [origin.x - 27, 3.9, origin.z - 12.96], 0.7); sign.userData.noCollision = true; root.add(sign)
   for (const [x, z] of [[-30, -25.2], [-22, -25.4], [-37.4, -17]] as const) { const bin = part('bin', x, z); bin.box(1.9, 1.25, 1.1, 0, 0.625, 0, 'roof'); bin.line([[-0.95, 1.27, 0], [0.95, 1.27, 0]], 'detail'); add(bin) }
 

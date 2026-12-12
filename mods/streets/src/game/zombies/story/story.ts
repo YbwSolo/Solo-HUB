@@ -184,7 +184,7 @@ export class Story {
         ...PROLOGUE.map((line, i) => Object.assign(document.createElement(i === PROLOGUE.length - 1 ? 'strong' : 'p'), { textContent: line })),
         Object.assign(document.createElement('em'), { textContent: 'Any key' }))
       this.opening.hidden = false; this.openingLeft = 16; this.openingSeen = false
-    }
+    } else { this.opening.hidden = true; this.openingSeen = true }
     if (this.host.runs()) this.host.sync()
   }
 
