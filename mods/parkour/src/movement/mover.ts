@@ -1,15 +1,15 @@
 import * as THREE from 'three'
 import type { Surface } from '../world/collision'
 import type { Space } from '../world/space'
-import { AIR, BODY, JUMP, KILL_Y, LAND, LEDGE, RUN, SLIDE, WALL } from './tuning'
+import { AIR, BODY, FLOW, JUMP, KILL_Y, LAND, LEDGE, RUN, SLIDE, SURF, WALL } from './tuning'
 
 /** What the player is asking for this step. `forward` and `right` are -1..1; yaw and pitch in radians. */
 export type Input = { forward: number; right: number; jump: boolean; slide: boolean; sprint?: boolean; yaw: number; pitch: number }
 export const NO_INPUT: Input = { forward: 0, right: 0, jump: false, slide: false, yaw: 0, pitch: 0 }
 
-export type MoveState = 'ground' | 'air' | 'slide' | 'wallrun' | 'wallclimb' | 'vault' | 'mantle' | 'hang'
+export type MoveState = 'ground' | 'air' | 'slide' | 'wallrun' | 'wallclimb' | 'vault' | 'mantle' | 'hang' | 'surf'
 export type MoveEvent = {
-  type: 'jump' | 'longjump' | 'land' | 'hardland' | 'slide' | 'dive' | 'slideEnd' | 'wallrun' | 'wallrunEnd' | 'walljump' | 'wallclimb' | 'vault' | 'mantle' | 'hang' | 'step' | 'respawn' | 'bitten' | 'splash'
+  type: 'jump' | 'longjump' | 'land' | 'hardland' | 'slide' | 'dive' | 'slideEnd' | 'wallrun' | 'wallrunEnd' | 'walljump' | 'wallclimb' | 'vault' | 'mantle' | 'hang' | 'step' | 'respawn' | 'bitten' | 'splash' | 'surf' | 'surfEnd'
   /** How hard (landings: the speed you hit at); which side (wall-runs: +1 wall on the right). */
   strength?: number; side?: number; surface?: Surface
 }
@@ -17,7 +17,7 @@ export type MoveEvent = {
 /** What the probes find ahead: a wall's face, and on top of it a ledge (its height above your feet, how deep it is). */
 type Ledge = { face: THREE.Vector3; normal: THREE.Vector3; distance: number; top: number; rise: number; depth: number; standRoom: boolean; lowRoom: boolean }
 
-const UP = new THREE.Vector3(0, 1, 0), DOWN = new THREE.Vector3(0, -1, 0)
+const UP = new THREE.Vector3(0, 1, 0), DOWN = new THREE.Vector3(0, -1, 0), ACROSS = new THREE.Vector3(1, 0, 0)
 const v1 = new THREE.Vector3(), v2 = new THREE.Vector3()
 const flat = (v: THREE.Vector3) => Math.hypot(v.x, v.z)
 const rightOf = (v: THREE.Vector3) => new THREE.Vector3(-v.z, 0, v.x)
@@ -43,7 +43,13 @@ export class Mover {
   wallSide = 0
   /** The last place it was safe to stand: where a fall puts you back. */
   readonly safe = new THREE.Vector3()
-  readonly stats = { distance: 0, wallDistance: 0, longestJump: 0, time: 0 }
+  readonly stats = { distance: 0, wallDistance: 0, longestJump: 0, time: 0, topSpeed: 0 }
+  /** Flow, 0 to 1: momentum built by chaining moves, raising the top sprint (see FLOW). */
+  flow = 0
+  private flowHeld = 0
+  /** A steep ramp touched this step, and the one being surfed. */
+  private slope: THREE.Vector3 | null = null
+  readonly surfNormal = new THREE.Vector3()
   private events: MoveEvent[] = []
 
   private coyote = 0
@@ -96,7 +102,7 @@ export class Mover {
     this.coyote = Math.max(0, this.coyote - dt)
     this.slideCooldown = Math.max(0, this.slideCooldown - dt)
     this.wallGrace = Math.max(0, this.wallGrace - dt)
-    const before = this.state, x = this.feet.x, z = this.feet.z
+    const before = this.state, x = this.feet.x, z = this.feet.z, eventsBefore = this.events.length
 
     switch (this.state) {
       case 'ground': this.onGround(dt); break
@@ -106,8 +112,10 @@ export class Mover {
       case 'wallclimb': this.onWallclimb(dt); break
       case 'vault': case 'mantle': this.onScript(dt); break
       case 'hang': this.onHang(dt); break
+      case 'surf': this.onSurf(dt); break
     }
     this.timer = this.state === before ? this.timer + dt : 0
+    this.updateFlow(dt, eventsBefore)
 
     const moved = Math.hypot(this.feet.x - x, this.feet.z - z)
     if (this.state !== 'air' && this.state !== 'hang') this.stats.distance += moved
@@ -117,10 +125,36 @@ export class Mover {
       if (this.world.fits(this.feet, BODY.stand, BODY.radius)) this.safe.copy(this.feet)
     }
     // Fallen well below where you last stood (or off the bottom of the world): back you go.
-    if (this.feet.y < Math.max(KILL_Y, this.safe.y - 24)) { this.teleport(this.safe); this.events.push({ type: 'respawn' }) }
+    // (Riding a surf ramp or running a wall counts as held up, however far it has carried you down.)
+    if (this.state === 'surf' || this.state === 'wallrun') this.heldAt = this.feet.y
+    else if (this.state === 'ground') this.heldAt = Infinity
+    // (Standing on something is never a fall, however far down it is.)
+    const standing = this.state === 'ground' || this.state === 'slide'
+    if (standing && this.feet.y < this.safe.y - 20) { this.safe.copy(this.feet); this.safeWait = 0.25 }
+    if (!standing && this.feet.y < Math.max(KILL_Y, Math.min(this.safe.y, this.heldAt) - 24)) { this.teleport(this.safe); this.heldAt = Infinity; this.events.push({ type: 'respawn' }) }
   }
 
   // ------------------------------------------------------------------------------------------------ helpers
+
+  /** The top sprint with your flow on it. */
+  get topSprint() { return RUN.sprint + this.flow * FLOW.max }
+
+  private updateFlow(dt: number, from: number) {
+    let gained = false
+    for (let i = from; i < this.events.length; i++) {
+      const e = this.events[i], gain = FLOW.gain[e.type]
+      if (gain) { this.flow = Math.min(1, this.flow + gain); gained = true }
+      if (e.type === 'hardland') this.flow *= FLOW.hardKeep
+      if (e.type === 'respawn' || e.type === 'bitten' || e.type === 'splash') this.flow = 0
+    }
+    if (this.state === 'surf') { this.flow = Math.min(1, this.flow + FLOW.surfing * dt); gained = true }
+    if (gained) this.flowHeld = FLOW.hold
+    else if ((this.flowHeld -= dt) <= 0) {
+      const slow = this.speed < RUN.top || (this.state === 'ground' && !this.input.sprint)
+      this.flow = Math.max(0, this.flow - (slow ? FLOW.drainSlow : FLOW.drain) * dt)
+    }
+    this.stats.topSpeed = Math.max(this.stats.topSpeed, this.speed)
+  }
 
   private dirs() {
     const yaw = this.input.yaw
@@ -149,10 +183,12 @@ export class Mover {
       this.feet.copy(a).y -= r
     }
     this.grounded = false
+    this.slope = null
     let ceiling = false
     for (const c of contacts) {
       // The ground only stops you going down: it never bends your run.
       if (c.y > 0.64) { this.grounded = true; this.groundNormal.copy(c); if (this.vel.y < 0) this.vel.y = 0; continue }
+      if (c.y > SURF.minNormal) this.slope = c.clone()
       if (c.y < -0.6) ceiling = true
       const into = this.vel.dot(c)
       if (into < 0) this.vel.addScaledVector(c, -into)
@@ -216,14 +252,14 @@ export class Mover {
     } else if (wish.lengthSq() < 0.01) {
       h.setLength(Math.max(0, speed - RUN.stop * dt))
     } else {
-      const want = wish.clone().normalize(), target = (this.input.sprint ? RUN.sprint : RUN.top) * Math.min(1, wish.length())
+      const want = wish.clone().normalize(), target = (this.input.sprint ? this.topSprint : RUN.top) * Math.min(1, wish.length())
       const along = speed > 0.01 ? h.dot(want) / speed : 1
       if (speed > target + 0.01 && along > 0.5) {
         // Momentum: above top speed, turn but bleed the extra away slowly.
         const turn = Math.min(1, RUN.turnAtSpeed * dt)
         h.normalize().lerp(want, turn).normalize().multiplyScalar(Math.max(target, speed - RUN.overDrag * dt))
       } else {
-        const accel = along < 0 ? RUN.brake : speed < RUN.easy ? RUN.accelLow : RUN.accelHigh
+        const accel = along < 0 ? RUN.brake : speed < RUN.easy ? RUN.accelLow : speed < RUN.sprint ? RUN.accelHigh : FLOW.accel
         // Turn the run first (fast at low speed, slower when quick), then gain speed along it.
         if (speed > 0.5 && along > -0.2) {
           const rate = speed > RUN.easy ? RUN.turnAtSpeed + (RUN.turn - RUN.turnAtSpeed) * 0.3 : RUN.turn
@@ -320,7 +356,12 @@ export class Mover {
       // Ledges ahead: climb onto low ones, catch higher ones.
       const ledge = this.ledge(heading.dot(forward) > 0.2 ? heading : forward)
       if (ledge && ledge.distance < BODY.radius + LEDGE.reach + 0.2 && (ledge.standRoom || ledge.lowRoom)) {
-        if (ledge.rise > 0.3 && ledge.rise <= LEDGE.mantleHigh) { this.startMantle(ledge, ledge.normal.clone().negate()); return }
+        // Something low and shallow you are jumping at: over it (a vault, which keeps your speed), not onto it.
+        const low = ledge.rise <= LEDGE.vaultHigh - 0.2 && ledge.depth <= LEDGE.vaultDepth
+        if (low && ledge.rise > 0.2 && speed >= LEDGE.vaultMinSpeed && this.startVault(ledge, heading)) return
+        // Already clearing it: let the jump carry you.
+        const clearing = ledge.rise < 0.5 || (this.vel.y > 1 && ledge.rise < 1.0)
+        if (!clearing && ledge.rise > 0.3 && ledge.rise <= LEDGE.mantleHigh) { this.startMantle(ledge, ledge.normal.clone().negate()); return }
         if (ledge.rise <= LEDGE.grab && this.vel.y < 2.5) { this.startHang(ledge); return }
       }
       // A wall to the side, running along it: wall-run.
@@ -348,9 +389,71 @@ export class Mover {
         if (hit && (this.clock - this.lastWallAt > 0.2 || hit.normal.dot(this.lastWall) < 0.7)) { this.wallJump(hit.normal); this.move(dt); return }
       }
     }
-    const falling = -this.vel.y
+    const before = this.vel.clone()
     this.move(dt)
-    if (this.grounded && this.vel.y <= 0.01) { this.snap(0.1); this.land(falling) }
+    // How hard you hit: your speed into the ground (on a slope falling away, much less than your fall).
+    if (this.grounded && this.vel.y <= 0.01) { this.snap(0.1); this.land(Math.max(0, -before.dot(this.groundNormal))); return }
+    // On a steep ramp: ride it.
+    if (this.slope && this.slope.y < SURF.maxNormal) this.startSurf(this.slope)
+  }
+
+  // ------------------------------------------------------------------------------------------------ surfing
+
+  private surfLost = 0
+  private heldAt = Infinity
+  private surfLeft = -99
+  private startSurf(normal: THREE.Vector3) {
+    this.surfNormal.copy(normal)
+    this.surfLost = 0
+    const again = this.clock - this.surfLeft < 0.3
+    const inH = new THREE.Vector3(-normal.x, 0, -normal.z).normalize()
+    this.wallSide = Math.sign(rightOf(this.heading()).dot(inH)) || 1
+    if (!again) this.events.push({ type: 'surf', side: this.wallSide })
+    this.setState('surf')
+  }
+
+  private onSurf(dt: number) {
+    const n = this.surfNormal
+    // Still on it? A ray from the body's middle into the ramp.
+    const hit = this.world.raycast(v2.copy(this.feet).setY(this.feet.y + 0.9), n.clone().negate(), 0.9 + BODY.radius + 0.5)
+    const touching = (hit && hit.normal.y >= SURF.minNormal && hit.normal.y <= SURF.maxNormal) || (this.slope && this.slope.y < SURF.maxNormal)
+    // A moment off it (a seam, a bump) is still surfing; longer and you have left it.
+    if (!touching) {
+      if ((this.surfLost += dt) > 0.15) { this.surfLeft = this.clock; this.events.push({ type: 'surfEnd' }); this.setState('air'); this.onAir(dt); return }
+    } else {
+      this.surfLost = 0
+      if (hit && hit.normal.y >= SURF.minNormal && hit.normal.y <= SURF.maxNormal) n.copy(hit.normal)
+    }
+    if (this.jumpBuffer > 0) {
+      this.jumpBuffer = 0
+      this.vel.addScaledVector(new THREE.Vector3(n.x, 0, n.z).normalize(), SURF.jumpOut); this.vel.y = Math.max(this.vel.y, SURF.jumpUp)
+      this.jumpFrom = this.feet.clone()
+      this.events.push({ type: 'jump', strength: this.speed }, { type: 'surfEnd' })
+      this.setState('air'); this.move(dt); return
+    }
+    // The ramp's own directions: along its ridge (ramps run with the way on, along z, so that is the line in
+    // its face that does not move across), falling with it if it falls away ahead; and up its face, square to it.
+    const along = new THREE.Vector3().crossVectors(n, ACROSS).normalize()
+    if (along.dot(this.vel) < 0 || (Math.abs(along.dot(this.vel)) < 0.1 && along.z > 0)) along.negate()
+    const up = new THREE.Vector3().crossVectors(along, n).normalize()
+    if (up.y < 0) up.negate()
+    const g = JUMP.gravityDown
+    let vAlong = this.vel.dot(along), vUp = this.vel.dot(up)
+    const { wish } = this.dirs()
+    const inH = new THREE.Vector3(-n.x, 0, -n.z).normalize()
+    const into = wish.dot(inH), on = wish.dot(new THREE.Vector3(along.x, 0, along.z).normalize())
+    // Along: gravity where the ramp falls away ahead, a little push from steering on, no friction.
+    vAlong += (-g * along.y * SURF.pull + Math.max(0, on) * SURF.accel) * dt
+    // Up and down the face: steer into the ramp and you hold your line on it; let go and you slip slowly down
+    // it; steer away and you slide off. A jump or a landing's push up the face settles out.
+    const target = into > 0.2 ? -0.35 : into < -0.2 ? -SURF.off : -SURF.slip
+    vUp += (target - vUp) * Math.min(1, SURF.hold * dt)
+    vAlong = Math.min(SURF.max, vAlong)
+    this.vel.copy(along).multiplyScalar(vAlong).addScaledVector(up, vUp).addScaledVector(n, -0.4)
+    this.move(dt)
+    // Down onto real ground (not the ramp itself, whose contacts can read a little flatter than it is).
+    const floor = this.grounded && this.world.raycast(v2.copy(this.feet).setY(this.feet.y + 0.2), DOWN, 0.35)
+    if (floor && floor.normal.y > 0.8) { this.events.push({ type: 'surfEnd' }); this.land(0) }
   }
 
   private startSlide(boost: boolean) {
@@ -495,10 +598,10 @@ export class Mover {
     const landY = floor && floor.normal.y > 0.64 ? floor.point.y : ledge.top - 0.4
     const to = past.setY(Math.min(landY, ledge.top))
     if (!this.world.fits(to, BODY.stand, r)) return false
-    // Over it at your own speed (a touch quicker, it is a spring over): never slower than a jog.
-    const speed = Math.max(this.speed, RUN.top)
+    // Over it quicker than you came at it, and off it faster still: a vault is a spring, never a check.
+    const speed = Math.max(this.speed, RUN.top), out = Math.min(speed + LEDGE.vaultBoost, Math.max(speed, this.topSprint + 1.5))
     const distance = Math.hypot(to.x - this.feet.x, to.z - this.feet.z)
-    this.script = { from: this.feet.clone(), to, peak: ledge.top + 0.15, duration: Math.max(LEDGE.vaultTime, distance / (speed * 1.15)), exit: heading.clone().multiplyScalar(speed),
+    this.script = { from: this.feet.clone(), to, peak: ledge.top + 0.12, duration: Math.max(0.16, distance / (speed * 1.35)), exit: heading.clone().multiplyScalar(out),
       then: floor && floor.normal.y > 0.64 && Math.abs(landY - to.y) < 0.05 ? 'ground' : 'air', kind: 'vault' }
     this.events.push({ type: 'vault', strength: ledge.rise })
     this.setState('vault')
@@ -508,7 +611,7 @@ export class Mover {
   private startMantle(ledge: Ledge, dir: THREE.Vector3) {
     const to = ledge.face.clone().addScaledVector(dir, BODY.radius + 0.3).setY(ledge.top + 0.01)
     // Keep the run going: most of your speed, never less than a jog, as you come over the top.
-    const keep = Math.min(RUN.sprint, Math.max(RUN.top * 0.8, this.speed * 0.9))
+    const keep = Math.min(this.topSprint, Math.max(RUN.top * 0.8, this.speed))
     if (!ledge.standRoom) this.height = BODY.low
     this.script = { from: this.feet.clone(), to, peak: ledge.top, duration: LEDGE.mantleBase + LEDGE.mantlePerMetre * Math.max(0, ledge.rise), exit: dir.clone().setY(0).normalize().multiplyScalar(keep),
       then: ledge.standRoom ? 'ground' : 'slide', kind: 'mantle' }

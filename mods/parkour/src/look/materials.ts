@@ -81,6 +81,35 @@ function facade(tone: string, seed: number) {
   return { map: texture(colour, 32, 28), emissiveMap: texture(glow, 32, 28), roughnessMap: texture(rough, 32, 28, false) }
 }
 
+/** A curtain wall: tall glass panels in thin frames, a floor's spandrel band, a few floors lit. */
+function curtain(glass: string, frame: string, seed: number) {
+  const W = 512, H = 1024, r = random(seed)
+  const colour = canvas(W, H, g => {
+    for (let y = 0; y < 8; y++) for (let x = 0; x < 4; x++) {
+      const shade = g.createLinearGradient(0, y * 128, 0, y * 128 + 128)
+      shade.addColorStop(0, glass); shade.addColorStop(1, '#2d3a48')
+      g.fillStyle = shade; g.fillRect(x * 128, y * 128, 128, 128)
+    }
+    g.fillStyle = frame
+    for (let x = 0; x <= 4; x++) g.fillRect(x * 128 - 3, 0, 6, H)
+    for (let y = 0; y <= 8; y++) g.fillRect(0, y * 128 - 10, W, 20)
+  })
+  const glow = canvas(W, H, g => {
+    g.fillStyle = '#000'; g.fillRect(0, 0, W, H)
+    for (let y = 0; y < 8; y++) if (r() < 0.3) {
+      g.fillStyle = `hsl(${36 + r() * 12}, 70%, ${45 + r() * 20}%)`
+      for (let x = 0; x < 4; x++) if (r() < 0.75) g.fillRect(x * 128 + 4, y * 128 + 12, 120, 104)
+    }
+  })
+  const rough = canvas(W, H, g => {
+    g.fillStyle = '#121212'; g.fillRect(0, 0, W, H)
+    g.fillStyle = '#9a9a9a'
+    for (let x = 0; x <= 4; x++) g.fillRect(x * 128 - 3, 0, 6, H)
+    for (let y = 0; y <= 8; y++) g.fillRect(0, y * 128 - 10, W, 20)
+  })
+  return { map: texture(colour, 8, 32), emissiveMap: texture(glow, 8, 32), roughnessMap: texture(rough, 8, 32, false) }
+}
+
 /** The run walls' chevrons: a band of white arrows on red, pointing the way on. One arrow per 1.6 m. */
 function chevrons() {
   const c = canvas(256, 128, g => {
@@ -122,6 +151,19 @@ export function makeMaterials(renderer: THREE.WebGLRenderer): Materials {
   m.set('container', std({ ...iron, color: 0xb3342c, metalness: 0.4, roughness: 0.6 }))
   m.set('glassSolid', new THREE.MeshStandardMaterial({ color: 0x9fbcc6, roughness: 0.08, metalness: 0, transparent: true, opacity: 0.12, envMapIntensity: 0.25, side: THREE.DoubleSide, depthWrite: false }))
   m.set('grey', std({ color: 0x9a9ca3 }))
+  // Solid but not drawn: the collision under a 3D model that draws itself.
+  m.set('none', new THREE.MeshBasicMaterial({ visible: false }))
+  // The districts' own surfaces.
+  m.set('roofLight', std({ ...roof, color: 0xffffff, roughness: 1, envMapIntensity: 0.6 }))
+  m.set('roofDark', std({ ...roof, color: 0xb9b0a8, roughness: 1, envMapIntensity: 0.6 }))
+  m.set('parapetLight', std({ ...wall, color: 0xf1eeea }))
+  m.set('facadeBrick', std({ ...facade('#8a4f3e', 13), emissive: 0xffffff, emissiveIntensity: 1.0 }))
+  m.set('facadeGlass', std({ ...curtain('#7d93a6', '#d7dadd', 21), metalness: 0.55, emissive: 0xffffff, emissiveIntensity: 0.8, envMapIntensity: 1.5 }))
+  m.set('facadeGlassBlue', std({ ...curtain('#5d7f9c', '#2a2f36', 33), metalness: 0.55, emissive: 0xffffff, emissiveIntensity: 0.8, envMapIntensity: 1.5 }))
+  m.set('surf', std({ ...plate, color: 0x2fa7bd, metalness: 0.45, roughness: 0.35, envMapIntensity: 1.2 }))
+  m.set('glassRoof', std({ color: 0x9fc4d2, roughness: 0.06, metalness: 0.3, envMapIntensity: 1.6 }))
+  m.set('hedge', std({ color: 0x3d6b33, roughness: 1 }))
+  m.set('lightCool', glow(0.45, 1.5, 2.1))
 
   // Decor.
   m.set('steel', std({ color: 0x8c8f95, metalness: 0.8, roughness: 0.35 }))
@@ -135,6 +177,7 @@ export function makeMaterials(renderer: THREE.WebGLRenderer): Materials {
   m.set('water', new THREE.MeshPhysicalMaterial({ color: 0x1f4a52, roughness: 0.06, metalness: 0, envMapIntensity: 1.4 }))
   m.set('lightWarm', glow(5, 3.4, 1.8))
   m.set('lightRed', glow(6, 0.5, 0.35))
+  m.set('lightStrip', glow(1.5, 1.05, 0.6))
   const arrows = chevrons()
   m.set('chevron', new THREE.MeshStandardMaterial({ map: arrows, roughness: 0.6, emissive: 0xffffff, emissiveMap: arrows, emissiveIntensity: 0.3, side: THREE.DoubleSide }))
   return m

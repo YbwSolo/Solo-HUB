@@ -1,5 +1,7 @@
 import * as THREE from 'three'
 import { Sky } from 'three/addons/objects/Sky.js'
+import { HDRLoader } from 'three/addons/loaders/HDRLoader.js'
+import { assetUrl } from './asset'
 
 /**
  * Golden hour over the city: a low sun off to the right of the way on, a sky that runs from blue overhead to
@@ -36,6 +38,9 @@ THREE.ShaderChunk.fog_fragment = `#ifdef USE_FOG
   float fogLow = smoothstep(${HAZE.floor.toFixed(1)}, ${(HAZE.floor - HAZE.depth).toFixed(1)}, vFogHeight) * smoothstep(0.0, 60.0, vFogDepth);
   gl_FragColor.rgb = mix(gl_FragColor.rgb, fogColor, max(fogDistance, fogLow * 0.96));
 #endif`
+
+/** How bright the photographed sky is drawn, how much it lights things, and its horizon's share in the haze. */
+export const SKY = { background: 0.55, environment: 0.7, horizon: 0.55 }
 
 export class Atmosphere {
   readonly sun = new THREE.Vector3()
@@ -78,6 +83,56 @@ export class Atmosphere {
     this.ground = new THREE.Mesh(new THREE.PlaneGeometry(6000, 6000).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: HAZE.colour }))
     this.ground.position.y = -72
     scene.add(this.ground)
+  }
+
+  /**
+   * The real sky: a photographed sunset (an HDR panorama), as the background and as what everything reflects.
+   * Its sun is found (the brightest point), the panorama turned so the sun sits where the city wants it (ahead
+   * and to the right of the way on), the light set along it in its colour, and the haze matched to its horizon.
+   */
+  loadSky(url: string, scene: THREE.Scene, renderer: THREE.WebGLRenderer, done: () => void = () => {}) {
+    assetUrl(url).then(found => new HDRLoader().setDataType(THREE.FloatType).load(found, texture => {
+      const { width: W, height: H, data } = texture.image as { width: number; height: number; data: Float32Array }
+      // The sun: the brightest pixel in the upper half.
+      let best = 0, bx = 0, by = 0
+      for (let y = 0; y < H / 2; y++) for (let x = 0; x < W; x++) {
+        const i = (y * W + x) * 4, l = data[i] * 0.2126 + data[i + 1] * 0.7152 + data[i + 2] * 0.0722
+        if (l > best) { best = l; bx = x; by = y }
+      }
+      const lat = (0.5 - (by + 0.5) / H) * Math.PI, azimuth = ((bx + 0.5) / W - 0.5) * Math.PI * 2
+      const want = THREE.MathUtils.degToRad(-20), turn = want - azimuth
+      const elevation = Math.max(THREE.MathUtils.degToRad(7), lat)
+      this.sun.set(Math.cos(want) * Math.cos(elevation), Math.sin(elevation), Math.sin(want) * Math.cos(elevation)).normalize()
+      // The light's colour: the sky just around the sun, softened.
+      const c = new THREE.Color(0, 0, 0)
+      let n = 0
+      for (let y = Math.max(0, by - 12); y < Math.min(H, by + 12); y++) for (let x = bx - 24; x < bx + 24; x++) {
+        const i = (y * W + ((x + W) % W)) * 4; c.r += data[i]; c.g += data[i + 1]; c.b += data[i + 2]; n++
+      }
+      c.multiplyScalar(1 / n); const m = Math.max(c.r, c.g, c.b) || 1
+      this.light.color.setRGB(c.r / m, c.g / m, c.b / m).lerp(new THREE.Color(1, 0.86, 0.7), 0.5)
+      // The haze: the panorama's horizon, all the way round.
+      const haze = new THREE.Color(0, 0, 0)
+      n = 0
+      for (let y = Math.floor(H * 0.47); y < Math.floor(H * 0.5); y++) for (let x = 0; x < W; x += 4) {
+        const i = (y * W + x) * 4; haze.r += data[i]; haze.g += data[i + 1]; haze.b += data[i + 2]; n++
+      }
+      haze.multiplyScalar(SKY.horizon / n)
+      HAZE.colour.copy(haze)
+      if (scene.fog) (scene.fog as THREE.Fog).color.copy(haze)
+      ;(this.ground.material as THREE.MeshBasicMaterial).color.copy(haze)
+      texture.mapping = THREE.EquirectangularReflectionMapping
+      scene.background = texture
+      scene.backgroundIntensity = SKY.background
+      scene.backgroundRotation.set(0, turn, 0)
+      scene.environmentRotation.set(0, turn, 0)
+      const pmrem = new THREE.PMREMGenerator(renderer)
+      scene.environment = pmrem.fromEquirectangular(texture).texture
+      scene.environmentIntensity = SKY.environment
+      pmrem.dispose()
+      this.sky.visible = false
+      done()
+    }))
   }
 
   /** Keep the sun's shadow box and the ground round the player. */

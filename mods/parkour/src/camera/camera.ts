@@ -63,7 +63,7 @@ export class ParkourCamera {
       if (event.type === 'land') this.dip.kick(-Math.min(1.1, (event.strength ?? 0) * 0.07) * s.landing)
       if (event.type === 'hardland') this.dip.kick(-Math.min(2, (event.strength ?? 0) * 0.11) * s.landing)
       if (event.type === 'dive') this.dip.kick(-0.35 * s.landing)
-      if (event.type === 'vault') this.nod.kick(-0.35 * s.landing)
+      if (event.type === 'vault') this.nod.kick(-0.16 * s.landing)
       if (event.type === 'mantle') this.nod.kick(-0.5 * s.landing)
       if (event.type === 'walljump') this.nod.kick(0.35 * s.landing)
     }
@@ -88,12 +88,12 @@ export class ParkourCamera {
     const bobX = Math.sin(this.phase * 0.5) * 0.022 * this.bobWeight * s.bob * (state === 'wallrun' ? 0.4 : 1)
 
     // Lean: away from the wall on a wall-run, a touch into a turn when strafing, a little in a slide.
-    const rollTarget = state === 'wallrun' ? -mover.wallSide * 0.13 * s.tilt : state === 'slide' ? 0.035 * s.tilt : -strafe * 0.018 * s.tilt
+    const rollTarget = state === 'wallrun' ? -mover.wallSide * 0.13 * s.tilt : state === 'surf' ? mover.wallSide * 0.16 * s.tilt : state === 'slide' ? 0.035 * s.tilt : -strafe * 0.018 * s.tilt
     this.roll = approach(this.roll, rollTarget, state === 'wallrun' ? 5 : 4, dt)
 
     // A wider view the faster you go: from a run upwards.
-    const fast = Math.max(0, Math.min(1, (speed - 6.5) / 6))
-    this.fov = approach(this.fov, s.fov + (fast * 12 + (state === 'slide' ? 3 : 0)) * s.speedFov, 4, dt)
+    const fast = Math.max(0, Math.min(1.4, (speed - 6.5) / 6))
+    this.fov = approach(this.fov, s.fov + (fast * 12 + (state === 'slide' || state === 'surf' ? 3 : 0)) * s.speedFov, 4, dt)
     if (Math.abs(this.camera.fov - this.fov) > 0.01) { this.camera.fov = this.fov; this.camera.updateProjectionMatrix() }
 
     const right = new THREE.Vector3(Math.cos(this.yaw), 0, -Math.sin(this.yaw))

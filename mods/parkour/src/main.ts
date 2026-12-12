@@ -7,6 +7,8 @@ import { OutputPass } from 'three/addons/postprocessing/OutputPass.js'
 import { Atmosphere } from './look/atmosphere'
 import { makeMaterials } from './look/materials'
 import { Skyline } from './look/skyline'
+import { Props } from './look/props'
+import { Run, DISTRICT_NAMES, formatTime, type RunEvent } from './game/run'
 import { ParkourCamera, DEFAULT_SETTINGS, saveSettings, type CameraSettings } from './camera/camera'
 import { Controls } from './input/input'
 import { Mover, type MoveEvent } from './movement/mover'
@@ -45,12 +47,27 @@ composer.addPass(bloom)
 composer.addPass(new OutputPass())
 
 /** One world or the other: what the body runs in, what is drawn, where the sharks are, where the light goes. */
-type Stage = { space: Space; start: THREE.Vector3; startYaw: number; sharks: () => Sharks[]; follow(at: THREE.Vector3): void; update(at: THREE.Vector3): void; metres(at: THREE.Vector3): number }
+type Stage = { space: Space; start: THREE.Vector3; startYaw: number; sharks: () => Sharks[]; follow(at: THREE.Vector3): void; update(at: THREE.Vector3): void; metres(at: THREE.Vector3): number; tick(dt: number): RunEvent[] }
 
 function cityStage(): Stage & { endless: Endless; goMetres(m: number): void } {
   const materials = makeMaterials(renderer)
   const atmosphere = new Atmosphere(scene, renderer)
+  atmosphere.loadSky(`${import.meta.env.BASE_URL}sky/sky.hdr`, scene, renderer)
   const skyline = new Skyline(scene, materials)
+  const props = new Props()
+  // Sparks: little lights over the harder lines. Beacons: columns of light, one per district.
+  const sparkShape = new THREE.OctahedronGeometry(0.24, 0), sparkLook = new THREE.MeshBasicMaterial({ color: new THREE.Color(4.5, 3.2, 1.1) })
+  const halo = (() => {
+    const c = Object.assign(document.createElement('canvas'), { width: 64, height: 64 }), g = c.getContext('2d')!
+    const grad = g.createRadialGradient(32, 32, 0, 32, 32, 32)
+    grad.addColorStop(0, 'rgba(255,220,150,0.9)'); grad.addColorStop(0.35, 'rgba(255,180,90,0.35)'); grad.addColorStop(1, 'rgba(255,160,60,0)')
+    g.fillStyle = grad; g.fillRect(0, 0, 64, 64)
+    return new THREE.SpriteMaterial({ map: new THREE.CanvasTexture(c), blending: THREE.AdditiveBlending, depthWrite: false, fog: false })
+  })()
+  const beamShape = new THREE.CylinderGeometry(1.1, 1.1, 600, 24, 1, true).translate(0, 300, 0)
+  const beamLook = () => new THREE.MeshBasicMaterial({ color: new THREE.Color(1.2, 0.9, 0.6), transparent: true, opacity: 0.18, blending: THREE.AdditiveBlending, depthWrite: false, fog: false, side: THREE.DoubleSide })
+  type Live = { section: Section; group: THREE.Group; sparks: THREE.Mesh[]; beams: { mesh: THREE.Mesh; lit: boolean }[] }
+  const live: Live[] = []
   const seed = Number(new URLSearchParams(location.search).get('seed')) || 1 + Math.floor(Math.random() * 1e6)
   const endless = new Endless(seed)
   const drawn = new Map<Section, THREE.Group>()
@@ -68,12 +85,27 @@ function cityStage(): Stage & { endless: Endless; goMetres(m: number): void } {
     }
     const sharks = (section as Section & { sharkGroup?: THREE.Group }).sharkGroup
     if (sharks) group.add(sharks)
+    props.place(section.props, group)
+    const sparks = section.sparks.map(p => {
+      const m = new THREE.Mesh(sparkShape, sparkLook); m.position.set(p.x, p.y, p.z)
+      const glowSprite = new THREE.Sprite(halo); glowSprite.scale.setScalar(1.6); m.add(glowSprite)
+      group.add(m); return m
+    })
+    const beams = section.beacons.map(b => { const m = new THREE.Mesh(beamShape, beamLook()); m.position.set(b.x, b.y, b.z); group.add(m); return { mesh: m, lit: false } })
+    live.push({ section, group, sparks, beams })
     drawn.set(section, group)
     scene.add(group)
   }
   endless.onAdd = add
   for (const s of endless.sections) add(s)
-  endless.onRemove = section => { const g = drawn.get(section); if (g) scene.remove(g); drawn.delete(section) }
+  endless.onRemove = section => {
+    const g = drawn.get(section)
+    if (g) { scene.remove(g); props.drop(g) }
+    drawn.delete(section)
+    const i = live.findIndex(l => l.section === section)
+    if (i >= 0) { for (const b of live[i].beams) (b.mesh.material as THREE.Material).dispose(); live.splice(i, 1) }
+  }
+  let clock = 0
   endless.update(12)
   return {
     endless, space: endless.chunks, start: new THREE.Vector3(0, 0.05, 6), startYaw: 0,
@@ -81,6 +113,33 @@ function cityStage(): Stage & { endless: Endless; goMetres(m: number): void } {
     follow: at => { atmosphere.follow(at); skyline.follow(at.z) },
     update: at => endless.update(at.z),
     metres: at => endless.metres(at.z),
+    tick(dt) {
+      clock += dt
+      const out: RunEvent[] = [], body = mover.feet.clone().setY(mover.feet.y + 0.9)
+      run.tick(dt)
+      run.distance(endless.metres(mover.feet.z), mover.speed)
+      for (const l of live) {
+        for (let i = l.sparks.length - 1; i >= 0; i--) {
+          const m = l.sparks[i]
+          m.rotation.y += dt * 2.2; m.position.y += Math.sin(clock * 2.4 + m.position.z) * 0.12 * dt
+          if (m.position.distanceTo(body) < 1.4) {
+            l.group.remove(m); l.sparks.splice(i, 1)
+            out.push(run.spark(mover.flow))
+            mover.flow = Math.min(1, mover.flow + 0.04)
+          }
+        }
+        for (const b of l.beams) {
+          const p = b.mesh.position, mat = b.mesh.material as THREE.MeshBasicMaterial
+          if (!b.lit && Math.abs(mover.feet.x - p.x) < 1.8 && Math.abs(mover.feet.z - p.z) < 1.8 && Math.abs(mover.feet.y - p.y) < 3) {
+            b.lit = true
+            mat.color.setRGB(3.2, 2.2, 0.9); mat.opacity = 0.42
+            out.push(run.beacon(l.section.district, l.section.theme))
+          }
+          mat.opacity = (b.lit ? 0.42 : 0.18) + Math.sin(clock * 1.7) * 0.03
+        }
+      }
+      return out
+    },
     goMetres(m: number) {
       endless.update(12 - m)
       const s = endless.at(12 - m)
@@ -124,10 +183,11 @@ function gymStage(): Stage {
   return {
     space: new CollisionWorld(geometry), start: SPOTS[0].at.clone(), startYaw: 0, sharks: () => [sharks],
     follow: at => { light.position.copy(at).addScaledVector(sun, 120); light.target.position.copy(at) },
-    update: () => {}, metres: () => 0,
+    update: () => {}, metres: () => 0, tick: () => [],
   }
 }
 
+const run = new Run()
 const city = GYM ? null : cityStage()
 const stage: Stage = city ?? gymStage()
 
@@ -176,6 +236,7 @@ function advance(drive: (m: Mover) => Partial<ReturnType<Controls['state']>> | n
     mover.step(STEP, { forward: 0, right: 0, jump: false, slide: false, ...want, yaw: view.yaw, pitch: view.pitch })
     hazards()
     stage.update(mover.feet)
+    announce(stage.tick(STEP))
     const events = mover.drain()
     view.update(STEP, mover, mover.feet, events, want.right ?? 0)
   }
@@ -190,7 +251,27 @@ const probe = { mover, view, spots: SPOTS, goTo, advance, goMetres: (m: number) 
 const hud = {
   state: document.querySelector<HTMLElement>('#hud-state')!, speed: document.querySelector<HTMLElement>('#hud-speed')!,
   distance: document.querySelector<HTMLElement>('#hud-distance')!, overlay: document.querySelector<HTMLElement>('#overlay')!,
+  sparks: document.querySelector<HTMLElement>('#hud-sparks')!, flow: document.querySelector<HTMLElement>('#hud-flow i')!,
+  banner: document.querySelector<HTMLElement>('#banner')!, records: document.querySelector<HTMLElement>('#records')!,
 }
+let bannerUntil = 0
+/** What the run says back: a spark's worth, a beacon's split against your best. */
+function announce(events: RunEvent[]) {
+  for (const e of events) {
+    if (e.type === 'spark') { hud.sparks.classList.remove('pop'); void hud.sparks.offsetWidth; hud.sparks.classList.add('pop') }
+    if (e.type === 'beacon') {
+      const versus = e.best === null ? 'first time' : e.split <= e.best ? `best by ${(e.best - e.split).toFixed(1)} s` : `best ${formatTime(e.best)}`
+      hud.banner.innerHTML = `<small>Beacon ${e.index} lit</small><b>${DISTRICT_NAMES[e.district]}</b><span>${formatTime(e.split)} · ${versus}</span>`
+      hud.banner.classList.add('on'); bannerUntil = performance.now() + 4200
+    }
+  }
+}
+function showRecords() {
+  const r = run.records
+  hud.records.textContent = r.furthest > 0 ? `Furthest ${(r.furthest / 1000).toFixed(2)} km · top speed ${r.topSpeed.toFixed(1)} m/s · ${r.beacons} beacons lit · ${r.sparks} sparks · best glow ${r.bestGlow}` : ''
+}
+showRecords()
+addEventListener('beforeunload', () => run.save())
 const previous = new THREE.Vector3(), shown = new THREE.Vector3()
 let carried: MoveEvent[] = [], accumulator = 0, last = performance.now(), furthest = 0
 
@@ -200,6 +281,10 @@ function drawFrame() {
   hud.speed.textContent = `${mover.speed.toFixed(1)} m/s`
   furthest = Math.max(furthest, stage.metres(mover.feet))
   hud.distance.textContent = GYM ? '' : furthest < 1000 ? `${Math.floor(furthest)} m` : `${(furthest / 1000).toFixed(2)} km`
+  hud.sparks.textContent = GYM ? '' : `✦ ${run.sparks}   ${run.glow} glow`
+  hud.flow.style.width = `${Math.round(mover.flow * 100)}%`
+  if (bannerUntil && performance.now() > bannerUntil) { hud.banner.classList.remove('on'); bannerUntil = 0 }
+  if (!controls.locked) showRecords()
   hud.overlay.hidden = controls.locked || !!scripted || manual
   if (GYM) renderer.render(scene, view.camera); else composer.render()
 }
@@ -218,6 +303,7 @@ function frame(now: number) {
     accumulator -= STEP
   }
   stage.update(mover.feet)
+  announce(stage.tick(dt))
   // Draw between the last two steps, so motion is smooth at any refresh rate.
   shown.lerpVectors(previous, mover.feet, accumulator / STEP)
   if (mover.feet.distanceTo(previous) > 3) shown.copy(mover.feet)

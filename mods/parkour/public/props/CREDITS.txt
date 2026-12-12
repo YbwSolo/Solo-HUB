@@ -1,0 +1,1 @@
+3D models from Poly Haven (polyhaven.com), CC0: exterior_aircon_unit, potted_plant_02, painted_wooden_bench, Barrel_01, plastic_crate_01, portable_generator, cardboard_box_01, metal_trash_can. Textures resized to 512 px and stored as WebP; some meshes simplified.

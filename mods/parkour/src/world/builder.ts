@@ -100,6 +100,37 @@ export class WorldBuilder {
     this.quad(dz > 0 ? [f(top3), f(top0), top0, top3] : [f(top0), f(top3), top3, top0], new THREE.Vector3(-1, 0, 0), piece)
   }
 
+  /** Any flat four-cornered face, facing `outward` (the corners are put in the right order). */
+  face(corners: THREE.Vector3[], outward: THREE.Vector3, piece: Piece = {}) {
+    const [a, b, , d] = corners
+    const n = new THREE.Vector3().subVectors(b, a).cross(new THREE.Vector3().subVectors(d, a))
+    if (n.lengthSq() < 1e-9) return
+    if (n.dot(outward) < 0) { corners = [...corners].reverse(); n.negate() }
+    this.quad(corners, n.normalize(), piece)
+  }
+
+  /**
+   * A surf ramp: a long wedge whose steep face (`angle` from flat, steep enough to ride, not stand on) faces
+   * `side` (+1: towards +x). Its ridge runs at x `ridge` from z0 (height `top0`) to z1 (height `top1`); the face
+   * drops `drop` metres from the ridge to its foot.
+   */
+  surfRamp(ridge: number, side: number, z0: number, z1: number, top0: number, top1: number, drop: number, angle = 1.05, piece: Piece = {}) {
+    const w = drop / Math.tan(angle), foot = ridge + side * w
+    const r0 = new THREE.Vector3(ridge, top0, z0), r1 = new THREE.Vector3(ridge, top1, z1)
+    const f0 = new THREE.Vector3(foot, top0 - drop, z0), f1 = new THREE.Vector3(foot, top1 - drop, z1)
+    const b0 = new THREE.Vector3(ridge, top0 - drop, z0), b1 = new THREE.Vector3(ridge, top1 - drop, z1)
+    this.face([r0, r1, f1, f0], new THREE.Vector3(side * Math.sin(angle), Math.cos(angle), 0), piece)
+    this.face([r0, b0, b1, r1], new THREE.Vector3(-side, 0, 0), piece)
+    this.face([b0, f0, f1, b1], new THREE.Vector3(0, -1, 0), piece)
+    const dz = Math.sign(z0 - z1)
+    // A lip along the ridge, a body high: steer into the ramp as hard as you like, you never go over the top.
+    const lip = 1.7, l0 = r0.clone().setY(top0 + lip), l1 = r1.clone().setY(top1 + lip)
+    this.face([r0, r1, l1, l0], new THREE.Vector3(side, 0, 0), piece)
+    this.face([l0, l1, l1.clone().setX(ridge - side * 0.25), l0.clone().setX(ridge - side * 0.25)], new THREE.Vector3(0, 1, 0), piece)
+    this.face([r0, f0, b0, b0.clone()], new THREE.Vector3(0, 0, dz), piece)
+    this.face([r1, b1, f1, f1.clone()], new THREE.Vector3(0, 0, -dz), piece)
+  }
+
   finish() {
     const geometry = new THREE.BufferGeometry()
     geometry.setAttribute('position', new THREE.Float32BufferAttribute(this.positions, 3))

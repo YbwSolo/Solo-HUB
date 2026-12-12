@@ -10,8 +10,14 @@ import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
 const unit = new THREE.BoxGeometry(1, 1, 1).toNonIndexed(), tube = new THREE.CylinderGeometry(0.5, 0.5, 1, 10).toNonIndexed(), ball = new THREE.IcosahedronGeometry(0.5, 1)
 const placed = new THREE.Object3D()
 
+/** A 3D model placed in the world (see look/props.ts): its name, where its base sits, its turn and size. */
+export type Prop = { name: string; x: number; y: number; z: number; turn: number; scale: number }
+
 export class Decor {
   private parts = new Map<string, THREE.BufferGeometry[]>()
+  readonly props: Prop[] = []
+  /** A model standing on (`x`, `y`, `z`). */
+  prop(name: string, x: number, y: number, z: number, turn = 0, scale = 1) { this.props.push({ name, x, y, z, turn, scale }) }
 
   private put(key: string, geometry: THREE.BufferGeometry, position: THREE.Vector3, scale: THREE.Vector3, quaternion?: THREE.Quaternion) {
     placed.position.copy(position); placed.scale.copy(scale)

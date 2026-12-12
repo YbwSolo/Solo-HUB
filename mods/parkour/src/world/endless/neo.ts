@@ -13,11 +13,22 @@ import { Decor } from './decor'
  */
 
 export type Socket = { x: number; y: number; z: number }
-export type Beat = { z: number; act: 'jump' | 'slide' | 'stand' | 'wall' | 'walljump'; side?: number; sprint?: boolean }
+export type Beat = { z: number; act: 'jump' | 'slide' | 'stand' | 'wall' | 'walljump' | 'surf'; side?: number; sprint?: boolean }
 export type Rng = () => number
 /** `bias`: which way the run should head, to keep it between the street haze and the clouds (-1 down, 1 up). */
-export type Ctx = { b: WorldBuilder; decor: Decor; beats: Beat[]; rng: Rng; d: number; sharks: BasinSpec[]; bias: number }
-export type SectionKind = 'start' | 'run' | 'gap' | 'wall' | 'bridge' | 'drops' | 'climb' | 'garden' | 'crane' | 'sharks'
+export type Ctx = { b: WorldBuilder; decor: Decor; beats: Beat[]; rng: Rng; d: number; sharks: BasinSpec[]; bias: number; theme: Theme; line: LinePoint[]; sparks: Spark[]; beacons: Socket[] }
+/** The line through a section a runner keeps to (x at z), for the checks' bot and the sparks. */
+export type LinePoint = { z: number; x: number; y: number }
+/** Something to collect, on the harder or higher line. */
+export type Spark = { x: number; y: number; z: number }
+/** A district's look: which materials its buildings use. */
+export type Theme = 'neo' | 'glass' | 'yard'
+export const THEMES: Record<Theme, { roof: string; facades: string[]; parapet: string }> = {
+  neo: { roof: 'roof', facades: ['facade', 'facadeDark'], parapet: 'parapet' },
+  glass: { roof: 'roofLight', facades: ['facadeGlass', 'facadeGlassBlue'], parapet: 'parapetLight' },
+  yard: { roof: 'roofDark', facades: ['facadeBrick', 'facadeDark'], parapet: 'parapet' },
+}
+export type SectionKind = 'start' | 'run' | 'gap' | 'wall' | 'bridge' | 'drops' | 'climb' | 'garden' | 'crane' | 'sharks' | 'surf' | 'terraces' | 'slideRoof'
 
 const lerp = (a: number, b: number, t: number) => a + (b - a) * t
 /** How far you can jump at a jog and at a sprint, landing level, with a little in hand. */
@@ -30,16 +41,16 @@ export const REACH = { jog: 3.2, sprint: 5.4 }
  * the sides are safe: you only ever leave a roof by its ends), light strips along the ends you jump from.
  */
 function building(c: Ctx, x: number, z0: number, z1: number, top: number, half: number, { rails = true, lights = true } = {}) {
-  const { b, decor } = c
-  b.span(x - half, x + half, top - 0.5, top, z0, z1, { mat: 'roof', surface: 'concrete' })
-  const facade = c.rng() < 0.6 ? 'facade' : 'facadeDark'
+  const { b, decor } = c, look = THEMES[c.theme]
+  b.span(x - half, x + half, top - 0.5, top, z0, z1, { mat: look.roof, surface: 'concrete' })
+  const facade = look.facades[c.rng() < 0.6 ? 0 : 1]
   b.span(x - half, x + half, top - 6, top - 0.5, z0, z1, { mat: facade, surface: 'concrete' })
   b.span(x - half, x + half, top - 70, top - 6, z0, z1, { mat: facade, surface: 'concrete', coarse: true })
   if (rails) for (const side of [-1, 1]) {
     const edge = x + side * half
     // A low concrete upstand you see the city over, and above it a glass screen too tall to climb (2.7 m: higher
     // than any vault, climb or ledge catch), so a roof's sides are never a way off it.
-    b.span(edge - side * 0.3, edge, top, top + 0.95, z0, z1, { mat: 'parapet', surface: 'concrete' })
+    b.span(edge - side * 0.3, edge, top, top + 0.95, z0, z1, { mat: look.parapet, surface: 'concrete' })
     b.span(edge - side * 0.2, edge - side * 0.1, top + 0.95, top + 2.7, z0, z1, { mat: 'glassSolid', surface: 'glass' })
     decor.span('steel', edge - side * 0.22, edge - side * 0.08, top + 2.66, top + 2.74, z0, z1)
   }
@@ -50,7 +61,13 @@ function building(c: Ctx, x: number, z0: number, z1: number, top: number, half: 
   for (let z = Math.max(z0, z1) - 4; z > Math.min(z0, z1) + 4; z -= 7 + r() * 8) {
     const side = r() < 0.5 ? -1 : 1, px = x + side * (half - 1.2)
     const pick = r()
-    if (pick < 0.35) { b.box(px, top + 0.45, z, 1.2, 0.9, 1.6, { mat: 'metal', surface: 'metal' }); decor.box('dark', px, top + 0.91, z, 0.9, 0.02, 1.2) }
+    if (pick < 0.2) { b.box(px, top + 0.45, z, 1.2, 0.9, 1.6, { mat: 'metal', surface: 'metal' }); decor.box('dark', px, top + 0.91, z, 0.9, 0.02, 1.2) }
+    else if (pick < 0.35) {
+      // Kit at the roof's edge, the district's own: crates and drums in the yards, bins and generators elsewhere.
+      const kit = c.theme === 'yard' ? ['Barrel_01', 'plastic_crate_01', 'cardboard_box_01', 'portable_generator'] : ['metal_trash_can', 'portable_generator', 'potted_plant_02']
+      decor.prop(kit[Math.floor(r() * kit.length)], px, top, z, r() * 6.28)
+      if (r() < 0.5) decor.prop(kit[Math.floor(r() * kit.length)], px, top, z + 1.3, r() * 6.28)
+    }
     else if (pick < 0.55 && half > 5.5) { decor.post('tank', px, top + 1.6, top + 3.6, z, 0.9); for (const a of [0, 2.1, 4.2]) decor.post('steel', px + Math.cos(a) * 0.7, top, top + 1.6, z + Math.sin(a) * 0.7, 0.06) }
     else if (pick < 0.75) { decor.post('steel', px, top, top + 4 + r() * 3, z, 0.05); decor.box('lightRed', px, top + 4.2 + r() * 2.6, z, 0.12, 0.12, 0.12) }
   }
@@ -61,7 +78,12 @@ function building(c: Ctx, x: number, z0: number, z1: number, top: number, half: 
 function obstacle(c: Ctx, at: Socket, z: number, half: number) {
   const { b, decor, rng, beats, d } = c
   const roll = rng(), x = at.x + (rng() - 0.5) * 2
-  if (roll < 0.36) {
+  if (roll < 0.18) {
+    // A pair of air-con units on a steel plinth: vault them.
+    b.box(x, at.y + 0.08, z, 3.8, 0.16, 0.9, { mat: 'frame', surface: 'metal' })
+    b.box(x, at.y + 0.6, z, 3.6, 0.88, 0.5, { mat: 'none', surface: 'metal' })
+    decor.prop('exterior_aircon_unit', x - 0.9, at.y + 0.16, z, 0); decor.prop('exterior_aircon_unit', x + 0.9, at.y + 0.16, z, 0)
+  } else if (roll < 0.36) {
     const w = 2.6 + rng() * 1.6, h = 0.85 + rng() * 0.3, depth = 0.9 + rng() * 0.5
     b.box(x, at.y + h / 2, z, w, h, depth, { mat: 'metal', surface: 'metal' })
     decor.post('dark', x - w * 0.22, at.y + h, at.y + h + 0.03, z, depth * 0.36); decor.post('dark', x + w * 0.22, at.y + h, at.y + h + 0.03, z, depth * 0.36)
@@ -85,11 +107,12 @@ function obstacle(c: Ctx, at: Socket, z: number, half: number) {
 }
 
 /** A roof from `at` for `length`, with obstacles spaced along it and a clear run-up at the far end. */
-function roof(c: Ctx, at: Socket, length: number, half: number, obstacles = true): Socket {
+function roof(c: Ctx, at: Socket, length: number, half: number, obstacles = true, clear = 13): Socket {
   const z1 = at.z - length
   building(c, at.x, at.z, z1, at.y, half)
+  c.line.push({ z: at.z, x: at.x, y: at.y }, { z: z1, x: at.x, y: at.y })
   // Nothing in the first 13 m: that is where you land, from a jump or off a wall, and get your feet back.
-  if (obstacles) for (let z = at.z - 13 - c.rng() * 3; z > z1 + 10; z -= 9 + c.rng() * 7) obstacle(c, at, z, half)
+  if (obstacles) for (let z = at.z - clear - c.rng() * 3; z > z1 + 10; z -= 9 + c.rng() * 7) obstacle(c, at, z, half)
   return { x: at.x, y: at.y, z: z1 }
 }
 
@@ -114,8 +137,12 @@ export function gap(c: Ctx, at: Socket): Socket {
   const width = Math.min(d < 0.2 ? REACH.jog : lerp(REACH.jog, REACH.sprint, d), lerp(2.2, 5.2, d) * (0.85 + rng() * 0.3))
   const roll = rng() + c.bias * 0.35
   const drop = roll < 0.45 ? -(0.6 + rng() * 2.4) : roll < 0.8 || width >= 3.4 ? 0 : 0.4 + rng() * 0.5
+  // Later on the next roof can sit a little to one side: a jump on the diagonal (no longer than a straight one).
+  const shift = d > 0.08 && rng() < 0.6 ? (rng() < 0.5 ? -1 : 1) * Math.min(width * 0.6, 1 + rng() * 2.5) : 0
+  const along = Math.sqrt(Math.max(1.5, width * width - shift * shift))
   c.beats.push({ z: at.z + 0.7, act: 'jump', sprint: width > REACH.jog - 0.2 })
-  return roof(c, { x: at.x, y: at.y + drop, z: at.z - width }, 22 + rng() * 18, 5 + rng() * 2)
+  c.sparks.push({ x: at.x + shift / 2, y: at.y + Math.max(0, drop) + 1.6, z: at.z - along / 2 })
+  return roof(c, { x: at.x + shift, y: at.y + drop, z: at.z - along }, 22 + rng() * 18, 5 + rng() * 2)
 }
 
 /** A gap with a building wall beside it: run along the wall across it. Later on, two walls to run between. */
@@ -140,6 +167,8 @@ export function wall(c: Ctx, at: Socket): Socket {
     wallAt(-side, at.z - length * 0.5 + 1, at.z - length - 3)
     c.beats.push({ z: at.z - length * 0.5 + 1.5, act: 'walljump', side: -side })
   } else wallAt(side, at.z + 8, at.z - length - 3)
+  // Sparks along the wall-run's line, up where the run carries you.
+  for (let k = 1; k < 4; k++) c.sparks.push({ x: at.x + side * 0.9, y: at.y + 2.6, z: at.z - length * k / 4 })
   return roof(c, { x: at.x, y: at.y - (rng() < 0.4 ? 1 : 0), z: at.z - length }, 20 + rng() * 14, 5 + rng())
 }
 
@@ -151,7 +180,7 @@ export function bridge(c: Ctx, at: Socket): Socket {
   for (const s of [-1, 1]) {
     b.span(x + s * 1.6, x + s * 1.75, y, y + 1.5, at.z, z1, { mat: 'glassSolid', surface: 'glass' })
     decor.span('steel', x + s * 1.62, x + s * 1.78, y + 1.5, y + 1.58, at.z, z1)
-    decor.span('lightWarm', x + s * 1.5, x + s * 1.58, y + 0.02, y + 0.06, at.z, z1)
+    decor.span('lightStrip', x + s * 1.5, x + s * 1.56, y + 0.02, y + 0.05, at.z, z1)
   }
   // The truss underneath.
   for (let z = at.z, up = true; z > z1; z -= 2.4, up = !up) for (const s of [-1.5, 1.5])
@@ -190,13 +219,21 @@ export function garden(c: Ctx, at: Socket): Socket {
   const { b, decor, rng } = c
   const length = 36, half = 9, x = at.x, y = at.y
   building(c, x, at.z, at.z - length, y, half)
+  c.line.push({ z: at.z, x, y }, { z: at.z - length, x, y })
+  // The beacon: a column of light in the middle of the garden, seen from far off. Run through it to light it.
+  c.beacons.push({ x, y, z: at.z - 18 })
+  decor.post('steel', x, y, y + 0.12, at.z - 18, 1.6)
+  decor.post('lightWarm', x, y + 0.12, y + 0.16, at.z - 18, 1.3)
   for (let z = at.z - 6, i = 0; z > at.z - length + 5; z -= 8, i++) {
     for (const s of [-1, 1]) {
       b.box(x + s * 6.3, y + 0.3, z, 2.4, 0.6, 2.4, { mat: 'parapet', surface: 'concrete' })
       decor.box('soil', x + s * 6.3, y + 0.61, z, 2.1, 0.02, 2.1)
       decor.tree(x + s * 6.3, y + 0.6, z, 3 + rng() * 1.2, 'blossom', i * 2 + (s > 0 ? 1 : 0))
     }
-    b.box(x - 3.6, y + 0.22, z - 4, 2, 0.44, 0.55, { mat: 'deck', surface: 'wood' })
+    if (Math.abs(z - 4 - (at.z - 18)) < 3) continue
+    b.box(x - 3.6, y + 0.25, z - 4, 1.7, 0.5, 0.6, { mat: 'none', surface: 'wood' })
+    decor.prop('painted_wooden_bench', x - 3.6, y, z - 4, Math.PI / 2)
+    decor.prop('potted_plant_02', x - 2.2, y, z - 4.3, rng() * 6.28)
     decor.post('steel', x + 3.6, y, y + 3.2, z - 4, 0.05); decor.blob('lightWarm', x + 3.6, y + 3.25, z - 4, 0.3, 0.3, 0.3)
   }
   return { x, y, z: at.z - length }
@@ -224,6 +261,7 @@ export function crane(c: Ctx, at: Socket): Socket {
   for (const dx of [-1, 1]) for (const dz of [-4.4, -9.6]) decor.rod('cable', new THREE.Vector3(x, deck - 0.1, to + 0.2), new THREE.Vector3(x + dx, boxTop, to + dz), 0.025)
   decor.box('lightRed', x, deck + 6.2, mast, 0.2, 0.2, 0.2)
   c.beats.push({ z: to + 0.8, act: 'jump', sprint: true }, { z: to - 9.3, act: 'jump', sprint: true })
+  for (let k = 1; k < 5; k++) c.sparks.push({ x, y: deck + 1.1, z: from - (from - to) * k / 5 })
   return roof(c, { x, y: deck - 2, z: to - 14 }, 22 + rng() * 10, 6)
 }
 
@@ -253,5 +291,79 @@ export function sharks(c: Ctx, at: Socket): Socket {
   return roof(c, { x, y: y - 2, z: dock }, Math.abs(z1 - dock) + 10, 6)
 }
 
-export const SECTIONS: Record<SectionKind, (c: Ctx, at: Socket) => Socket> = { start, run, gap, wall, bridge, drops, climb, garden, crane, sharks }
+/**
+ * Surf: off the roof onto the steep face of a long ramp falling away ahead; hold into it and ride, faster and
+ * faster; later on, off the end of one and onto the next; then down onto a long roof below.
+ */
+export function surf(c: Ctx, at: Socket): Socket {
+  const { b, decor, rng, d } = c
+  const runIn = roof(c, at, 14 + rng() * 6, 6, false)
+  const ramps = d > 0.3 && rng() < 0.6 ? 2 : 1
+  const side = rng() < 0.5 ? -1 : 1
+  let z = runIn.z - 1, top = at.y + 1.2
+  c.beats.push({ z: runIn.z + 0.7, act: 'jump', sprint: true })
+  let end = z, endTop = top
+  for (let i = 0; i < ramps; i++) {
+    const length = 40 + rng() * 18, fall = length * (0.11 + rng() * 0.06), ridge = at.x - side * 1.5
+    b.surfRamp(ridge, side, z, z - length, top, top - fall, 9, 1.05, { mat: 'surf', surface: 'metal' })
+    // A light along the ridge, so you can read the ramp from far off.
+    decor.rod('lightCool', new THREE.Vector3(ridge, top + 1.73, z), new THREE.Vector3(ridge, top - fall + 1.73, z - length), 0.05)
+    c.beats.push({ z: z - 0.5, act: 'surf', side: -side })
+    c.line.push({ z, x: at.x, y: top - 2.6 }, { z: z - length, x: at.x, y: top - fall - 2.6 })
+    for (let k = 1; k < 4; k++) c.sparks.push({ x: at.x, y: top - fall * k / 4 - 1.7, z: z - length * k / 4 })
+    end = z - length; endTop = top - fall
+    // On to the next: a gap, and a lower one in line with it (you fly off one and onto the next).
+    z -= length + 6 + rng() * 2
+    top = top - fall - 2.5
+  }
+  // Off the last one, whatever height you left it at, down onto a steep run-out that takes your speed on (a
+  // landing on a slope is soft), and onto a long roof.
+  const catchTop = endTop - 9.6, catchLength = 16, catchDrop = catchLength * Math.tan(0.5)
+  b.ramp(at.x, 12, end - 0.3, catchTop, end - 0.3 - catchLength, catchTop - catchDrop, catchTop - catchDrop - 60, { mat: THEMES[c.theme].roof, surface: 'concrete' })
+  c.line.push({ z: end - 0.3, x: at.x, y: catchTop }, { z: end - 0.3 - catchLength, x: at.x, y: catchTop - catchDrop })
+  return roof(c, { x: at.x, y: catchTop - catchDrop, z: end - 0.3 - catchLength }, 40 + rng() * 10, 6, true, 18)
+}
+
+/**
+ * Terraces: up the outside of a stepped building, wall after wall, each one run at and run up (low enough to
+ * climb with a jog early on, up to a full wall later), a floor or more higher each time.
+ */
+export function terraces(c: Ctx, at: Socket): Socket {
+  const { b, rng, d } = c
+  let here = roof(c, at, 12, 6, false)
+  // Later on, sometimes a real wall: narrow ledges a storey apart, straight up the face of a tower.
+  const ledges = d > 0.3 && rng() < 0.45
+  const steps = ledges ? 4 + Math.floor(rng() * 3) : 3 + Math.floor(rng() * (2 + d * 2))
+  for (let i = 0; i < steps; i++) {
+    const h = ledges ? 2.6 + rng() * 0.4 : d < 0.25 ? 1.9 + rng() * 0.4 : 2.2 + rng() * (0.6 + d * 0.5)
+    const depth = ledges ? 1.8 + rng() * 0.4 : 8 + rng() * 4
+    c.beats.push({ z: here.z + 1.6, act: 'jump' })
+    const next = { x: here.x, y: here.y + h, z: here.z }
+    if (i === steps - 1) return roof(c, next, 26 + rng() * 12, 6)
+    here = roof(c, next, depth, 6 - i * 0.2, false)
+    if (!ledges) {
+      // Planters on the terraces, out at the sides.
+      b.box(here.x - 4, next.y + 0.3, next.z - depth / 2, 1.6, 0.6, depth * 0.6, { mat: THEMES[c.theme].parapet })
+      c.decor.box('hedge', here.x - 4, next.y + 0.75, next.z - depth / 2, 1.4, 0.4, depth * 0.55)
+      c.decor.prop('potted_plant_02', here.x + 4.2, next.y, next.z - 1.5, rng() * 6.28)
+    }
+    c.sparks.push({ x: here.x, y: next.y + 1.2, z: next.z - depth * 0.6 })
+  }
+  return here
+}
+
+/** A long glass roof falling away: slide down it and come off the bottom quicker than you went on. */
+export function slideRoof(c: Ctx, at: Socket): Socket {
+  const { b, decor, rng } = c
+  const runIn = roof(c, at, 14, 6, false)
+  const drop = 5 + rng() * 5, length = drop / Math.tan(0.36), x = at.x
+  b.ramp(x, 9, runIn.z, at.y, runIn.z - length, at.y - drop, at.y - drop - 60, { mat: 'glassRoof', surface: 'glass' })
+  for (let k = 0; k <= length; k += 3) decor.span('steel', x - 4.5, x + 4.5, at.y - drop * k / length + 0.01, at.y - drop * k / length + 0.05, runIn.z - k - 0.05, runIn.z - k + 0.05)
+  c.beats.push({ z: runIn.z - 0.5, act: 'slide' }, { z: runIn.z - length - 8, act: 'stand' })
+  c.line.push({ z: runIn.z, x, y: at.y }, { z: runIn.z - length, x, y: at.y - drop })
+  c.sparks.push({ x, y: at.y - drop / 2 + 1.0, z: runIn.z - length / 2 })
+  return roof(c, { x, y: at.y - drop, z: runIn.z - length }, 30 + rng() * 10, 6, true, 18)
+}
+
+export const SECTIONS: Record<SectionKind, (c: Ctx, at: Socket) => Socket> = { start, run, gap, wall, bridge, drops, climb, garden, crane, sharks, surf, terraces, slideRoof }
 export { Sharks }

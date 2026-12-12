@@ -160,4 +160,27 @@ const check = (ok: unknown, what: string, r?: Run) => {
   check(Math.abs(a.mover.speed - run('rate2', 'Start', 1.0, () => ({ forward: 1 })).mover.speed) < 1e-9, 'deterministic: the same input, the same run')
 }
 
+// ---- Vaults spring you on: faster off one than onto it.
+{
+  let before = 0
+  const r = run('vault-boost', 'Vault lane', 1.6, (_t, m) => { if (m.state !== 'vault' && m.state !== 'air' && !before) before = 0; if (m.state === 'ground' && m.feet.z > -3) before = m.speed; return { forward: 1, sprint: false } })
+  const after = r.log.length ? r.mover.speed : 0
+  check(has(r, 'vault') && after > before + 0.5, `a vault speeds you up (${before.toFixed(1)} to ${after.toFixed(1)} m/s)`, r)
+}
+
+// ---- Flow: chaining moves builds speed past the plain sprint.
+{
+  const r = run('flow-build', 'Vault lane', 3.4, () => ({ forward: 1 }))
+  check(r.mover.flow > 0.3 && r.mover.stats.topSpeed > RUN.sprint + 1, `three vaults in a row build flow (${r.mover.flow.toFixed(2)}, top ${r.mover.stats.topSpeed.toFixed(1)} m/s)`, r)
+}
+
+// ---- Surfing: onto the ramp's face, held on by steering into it, faster and faster, off the end onto the roof.
+{
+  let fastest = 0
+  const r = run('surf', 'Surf ramp', 7, (_t, m) => { fastest = Math.max(fastest, m.speed); return { forward: 1, right: m.state === 'surf' || m.state === 'air' && m.feet.z < -4 ? -1 : 0, jump: m.feet.z < -3.2 && m.feet.z > -4 } }, undefined, false)
+  check(has(r, 'surf') && r.states.has('surf'), 'rides the surf ramp', r)
+  check(fastest > 15, `and builds up speed on it (${fastest.toFixed(1)} m/s)`, r)
+  check(r.mover.feet.z < -66 && r.mover.feet.y > -7.6 && !has(r, 'respawn'), `off the end onto the roof below (z ${r.mover.feet.z.toFixed(1)}, y ${r.mover.feet.y.toFixed(1)})`, r)
+}
+
 console.log(`movement checks: ok (${passed})`)

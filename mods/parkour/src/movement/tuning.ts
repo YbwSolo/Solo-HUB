@@ -53,7 +53,7 @@ export const SLIDE = {
   endSpeed: 2.6,
   minTime: 0.3,
   steer: 1.6,
-  maxSpeed: 15,
+  maxSpeed: 18,
   /** Jumping out of a slide: a touch lower than a normal jump, keeps the speed. */
   jumpScale: 0.92,
   /** Landing with slide held turns the fall into speed: this much, plus the boost. */
@@ -93,6 +93,8 @@ export const LEDGE = {
   vaultTime: 0.2, mantleBase: 0.13, mantlePerMetre: 0.09,
   /** A waist-high block too deep to vault over: a run carries you up onto it (no jump needed) up to this high. */
   climbOn: 1.3,
+  /** A vault springs you on: this much faster coming off it than going in. */
+  vaultBoost: 1.3,
   /** Moves start this far from the obstacle, plus a little more the faster you go, so you never bump it first. */
   reach: 0.35, reachPerSpeed: 0.07,
   /** How far ahead the probes look for a wall to vault or climb. */
@@ -105,4 +107,37 @@ export const LAND = {
   keep: 0.85,
 }
 
-export const KILL_Y = -40
+/**
+ * Flow: momentum that builds. Chaining moves (vaults, wall-runs, wall jumps, surfing, dives) raises your top
+ * sprint by up to `max`; it holds while you keep moving and drains when you stop or crash a landing.
+ */
+export const FLOW = {
+  max: 5.6,
+  gain: { vault: 0.16, wallrun: 0.12, walljump: 0.14, longjump: 0.05, slide: 0.06, dive: 0.12, mantle: 0.06, surf: 0.1 } as Record<string, number>,
+  /** Flow gained each second on a surf ramp. */
+  surfing: 0.3,
+  /** Seconds after the last gain before it drains; draining slowly while you keep running, fast when slow. */
+  hold: 2.5, drain: 0.06, drainSlow: 0.5,
+  /** Gaining speed above the plain sprint is gentler than reaching it. */
+  accel: 3.5,
+  /** A hard landing keeps this much of it. */
+  hardKeep: 0.6,
+}
+
+/**
+ * Surfing: steep ramps (between `minNormal` and `maxNormal` of upright) are ridden, not climbed or stood on.
+ * Gravity pulls you along a ramp that falls away ahead; steering into it holds you up on it; no friction.
+ */
+export const SURF = {
+  minNormal: 0.15, maxNormal: 0.72,
+  /** Down the face: speed when you let go (`slip`) and when you steer off it (`off`); how fast it settles. */
+  slip: 1.8, off: 5, hold: 3,
+  /** Steering along it, the forward push from gravity on a falling ramp, and the top speed. */
+  accel: 4, max: 24,
+  /** How much of gravity down a falling ramp becomes speed along it. */
+  pull: 0.85,
+  /** Off a ramp with a jump: away and up. */
+  jumpOut: 4.5, jumpUp: 5.5,
+}
+
+export const KILL_Y = -90

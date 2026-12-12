@@ -43,7 +43,10 @@ What it costs, honestly:
 - `src/world/`: the collision world (BVH) and `space.ts` (a stream of them), the greybox gym, the set-pieces.
 - `src/world/endless/`: the endless world: `neo.ts` (Neo District's sections), `endless.ts` (the seeded generator,
   its difficulty curve, building ahead and dropping behind), `decor.ts` (what is drawn and not collided with).
-- `src/look/`: materials (Poly Haven scans and drawn facades), the sky, light and haze, the skyline.
+- `src/look/`: materials (Poly Haven scans and drawn facades), the HDR sky, light and haze, the skyline, the 3D
+  props (`props.ts`), and `asset.ts` (loads a model or the sky, or its `.json` wrapped copy on hosts that will
+  not serve .glb or .hdr: `node scripts/artifact-build.mjs` makes `dist-artifact/` that way).
+- `src/game/run.ts`: what a run is for: beacons, sparks, glow, records.
 - `src/camera/`: the first-person camera: bob, speed FOV, wall-run tilt, landing dip, comfort settings.
 - `src/anim/`: the body and hands (later), driven by movement's events.
 - `src/net/`: the relay connection and replication (later).
@@ -138,3 +141,27 @@ terrain, easy for a good while then slowly harder, always fun and never annoying
   swallows the streets so the roofs float above it, lit windows, light strips on every edge you jump from, soft
   bloom, a city of towers and cranes either side that never runs out. CC0 scans from Poly Haven.
 - Checks: the bot runs 5 seeds without a fall (14 checks), and the 32 movement checks.
+
+### Surf, climbs, flow and a purpose (12 December 2026)
+
+Shay: too repetitive; wants big wall climbs and different levels, more wall-running, CS-style surfing now and
+then; vaulting felt like it slowed you down; build up loads of speed; real 3D objects and HDRs; and a purpose.
+- Vaults now speed you up (+1.3 m/s off them, quicker over); jumping at something low no longer grabs you into a
+  climb (you vault it or clear it); climbing onto things keeps your speed.
+- Flow (the bar under your speed): vaults, wall-runs, wall jumps, dives, surfing and sparks build it; it raises
+  your top sprint from 9.4 to 15 m/s and drains when you stop or crash a landing. Landings on slopes are soft.
+- Surfing: steep ramps (60°) you ride in the air with no friction; hold towards the ramp to keep your line, let go
+  to slip down. Ramps falling away ahead turn height into speed (9 to about 24 m/s). A lip on the ridge stops you
+  going over the top. Surf runs: one or two ramps in line, then a steep run-out onto a long roof. Gym lane 13.
+- Terraces: up a stepped building wall after wall; later, tall tower faces with narrow ledges a storey apart.
+  Slide roofs: long glass roofs to slide down. Gaps can sit to one side. Heights now range about -30 to +30 m.
+- Districts, each with its own look and leaning: Redline Rooftops (concrete, red run walls), Glass Heights
+  (curtain-wall glass, more surfing and wall-runs), Rustyards (brick, crates and drums, more climbing).
+- The look: a real photographed sky (Poly Haven HDR, CC0), its sun found and the light and haze matched to it;
+  reflections of it in glass, metal and water; CC0 3D props (air-con units on the vaults, benches, plants, drums,
+  crates, generators, bins).
+- The purpose: a beacon (a column of light seen from far off) in the garden at the start of every district; run
+  through it to light it and bank the stretch, with your time against your best. Sparks over the lines, worth
+  more the more flow you carry (glow). Records kept on the computer: furthest, top speed, beacons, sparks, glow.
+- Checks: 37 movement (vault boost, flow, surf added), 24 endless (5 seeds, 600 m at a jog and 4 km at a sprint
+  without a fall, sparks on the line, top speed over 16 m/s).

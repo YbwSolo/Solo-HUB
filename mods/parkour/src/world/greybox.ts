@@ -27,6 +27,7 @@ export const SPOTS: Spot[] = [
   { name: 'Flow line', at: new THREE.Vector3(-3.6, 0, -72), yaw: 0 },
   { name: 'Crane run', at: new THREE.Vector3(60, 4, 6), yaw: 0 },
   { name: 'Shark jump', at: new THREE.Vector3(60, 2, -66), yaw: 0 },
+  { name: 'Surf ramp', at: new THREE.Vector3(-60, 6, 8), yaw: 0 },
 ]
 
 export function buildGreybox() {
@@ -82,6 +83,11 @@ export function buildGreybox() {
   b.span(-5, 5, -4.2, 0, -166, -167, { color: COLOURS.trim })
 
   // Off to the side: the set-pieces (the crane run, the shark jump).
+  // A surf ramp: off a high roof onto the face of a long wedge falling away ahead (hold into it), off its end
+  // onto a long roof far below.
+  b.span(-64, -56, 5.5, 6, 12, -4, { color: COLOURS.floor })
+  b.surfRamp(-61.5, 1, -4.5, -64, 6.5, -2, 9, 1.05, { color: COLOURS.flow, surface: 'metal' })
+  b.span(-68, -50, -7.5, -7, -65, -120, { color: COLOURS.floor })
   const { decor, sharks } = buildSetpieces(b)
   return { geometry: b.finish(), decor, sharks }
 }
