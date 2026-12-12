@@ -45,6 +45,8 @@ const DEAD_END = { x: 213, z: 11, halfWidth: 41, halfDepth: 29, gap: 9.6 }
 const inCity = (p: { x: number; z: number }) =>
   (p.x > 162.5 && p.x < DEAD_END.x - DEAD_END.halfWidth + 0.5 && Math.abs(p.z - DEAD_END.z) < DEAD_END.gap / 2 + 0.2)
   || (Math.abs(p.x - DEAD_END.x) < DEAD_END.halfWidth + 0.3 && Math.abs(p.z - DEAD_END.z) < DEAD_END.halfDepth + 0.3)
+  // ThaStreetsOfLondon 0.10.0: Wexley House, behind the north terrace: its lobby and two flats, 8 m wide, 7.4 m deep.
+  || ([-17, -4, 12].some(x0 => p.x > DEAD_END.x + x0 - 0.3 && p.x < DEAD_END.x + x0 + 8.3) && p.z < DEAD_END.z - DEAD_END.halfDepth && p.z > DEAD_END.z - DEAD_END.halfDepth - 2 - 7.6)
 // ThaStreetsOfLondon: and Canal Side beyond Dead End's east side (zombies/canal.ts): the High Road between its
 // terraces, the towpath, the bridge road and the wharf. Not the canal, not the bank west of the railway, and not
 // under the railway on the wharf's side.
@@ -52,7 +54,9 @@ const CANAL_SIDE = { x: DEAD_END.x + DEAD_END.halfWidth + 2, z: DEAD_END.z }
 const inCanalSide = (p: { x: number; z: number }) => {
   const x = p.x - CANAL_SIDE.x, z = p.z - CANAL_SIDE.z
   // (Under the railway the street is a step deeper: back to the wall that closes the arch.)
-  return x > -2.5 && x < 236.3 && z < 61.9 && (z > -8.3 || (x > 114.4 && x < 127.6 && z > -9.4))
+  // 0.10.0: the shops of the north side go 7.3 m back behind their fronts (canal.ts SHOP_ROOM).
+  const shops = ((x > 0 && x < 114.4) || (x > 127.6 && x < 236.3)) && z > -8.35 - 7.3 - 0.3
+  return x > -2.5 && x < 236.3 && z < 61.9 && (z > -8.3 || shops || (x > 114.4 && x < 127.6 && z > -9.4))
 }
 const inWater = (p: { x: number; z: number }) => { const x = p.x - CANAL_SIDE.x, z = p.z - CANAL_SIDE.z; return x > 0 && x < 225.8 && z > 18.75 && z < 25.25 }
 const cutOff = (p: { x: number; z: number }) => { const x = p.x - CANAL_SIDE.x, z = p.z - CANAL_SIDE.z; return z > 26.4 && x > 0 && x < 127 }

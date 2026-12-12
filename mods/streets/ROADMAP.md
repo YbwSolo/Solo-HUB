@@ -112,6 +112,20 @@ fighting mixed (customers who try to rob you). So:
   and a two-handed drive, fists an uppercut and a body shot) and a running attack (click at a sprint).
 - The moped's F works (it got on and straight off in the same press).
 
+## Done (0.10.0): insides, things to do in them, and the look
+
+Shay, 12 December 2026: keep on the story, upgrade the UI everywhere, make it a fun UK game, and above all
+interiors: so many buildings had none.
+
+- Interiors (`zombies/interiors.ts`): a room builder that merges a district's rooms into a few draws, and kits for a
+  chicken shop, barbers, off-licence, launderette, caff, bookies, snooker hall, pub, pharmacy, phone shop, minicab
+  office, nail bar, greengrocer, gym, a plain shop, a council flat and a block lobby. The High Road's north side
+  (19 shops), Dead End's corner shop, and Wexley House (a lobby and two flats) on Dead End's north terrace.
+- The counters: food, first aid, an energy drink, a burner phone, a wash for heat, cabs, a trim, Old Ray.
+- Side jobs (`story/jobs.ts`): seven, from the people in the shops; fights and timed runs; once each.
+- The look: the menu's own night backdrop and rain (`story/skyline.ts`), a crew card, dark pages, a health bar,
+  a sign naming where you are. The engine's compound and Dead Ink's zombie-mode things are not drawn any more.
+
 ## Next, in this order
 
 1. **Its own look.** Night-time London instead of white paper: a dark sky, brick, tarmac, lit windows, sodium
@@ -128,7 +142,8 @@ fighting mixed (customers who try to rob you). So:
 3. **People.** Civilians who walk about and react (done in 0.4.0); customers with a regular spot; the other
    side holding corners; people who talk.
 4. **Interiors.** The lock-up, a flat, the corner shop: doors you walk through, rooms with things in them.
-   (The warehouse and its counting office are the first, in 0.6.0. The shops on the High Road are still fronts.)
+   (The warehouse in 0.6.0; the High Road's north side, the corner shop, a lobby and two flats in 0.10.0. Still to do:
+   the south side's shops, upstairs, the lock-up as a room of its own, the other side's hideouts.)
 5. **A bigger map.** Longer London streets joining several estates, so there is somewhere to ride. (Canal Side,
    0.6.0. Next: Larkspur Tower for chapter three, a footbridge over the canal, a second estate to the north.)
 6. **Mopeds and bikes.** Riding, wheelies, slides, burnouts: done in 0.5.0; seen from behind and ramming in

@@ -119,8 +119,9 @@ try {
   // A sale out here pays for the ride.
   const sale = await ink.evaluate(() => { const m = window.__deadInk.mission, s = m.trade.state; s.sales = 0; s.carry[m.coop.id] = { bags: 6, worth: 120 }; s.customers = [{ spot: 10, want: 2, left: 100, look: 77 }]; return true; });
   check(sale && await until(() => { const t = window.__deadInk.mission.trade; return !![...t.people.values()][0]?.avatar.actor; }, null, 60000), "somebody asks outside the shops");
-  const paid = await ink.evaluate(() => { const m = window.__deadInk.mission, t = m.trade, p = t.people.get(10), before = t.state.cash; const label = m.player.actions.extraTargets().find((x) => /^Sell/.test(x.label))?.label ?? ""; m.tradeDo({ a: "sell", i: 10 });
-    return { label, got: t.state.cash - before, x: Math.round(p.at.x - 213), z: +(p.at.z - 11).toFixed(1) }; });
+  // Since 0.9.0 a customer may pull a blade instead of paying: here the dice say he pays.
+  const paid = await ink.evaluate(() => { const random = Math.random; Math.random = () => 0.99; try { return (() => { const m = window.__deadInk.mission, t = m.trade, p = t.people.get(10), before = t.state.cash; const label = m.player.actions.extraTargets().find((x) => /^Sell/.test(x.label))?.label ?? ""; m.tradeDo({ a: "sell", i: 10 });
+    return { label, got: t.state.cash - before, x: Math.round(p.at.x - 213), z: +(p.at.z - 11).toFixed(1) }; })(); } finally { Math.random = random; } });
   check(paid.label === "Sell 2 · £54" && paid.got === 54 && paid.x === 150 && Math.abs(paid.z + 6.5) < 1, `two bags that are £40 by the lock-up are £54 out here (${JSON.stringify(paid)})`);
   check(errors.length === 0, `no errors on the page (${errors.slice(0, 3).join(" | ") || "none"})`);
 } catch (error) {

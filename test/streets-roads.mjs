@@ -151,7 +151,10 @@ try {
   check(await until(guest, () => window.__deadInk.mission.trade.state.stash.bags === 9, null, 60000) && await press(guest, "^Take") !== null && await until(guest, () => (window.__deadInk.mission.trade.state.carry[1]?.bags ?? 0) === 9, null, 60000), "the guest fills their own pockets from the stash");
   check(await until(guest, () => { const t = window.__deadInk.mission.trade; return t.state.customers.length === 1 && !![...t.people.values()][0]?.avatar.actor && window.__deadInk.mission.player.actions.extraTargets().some((x) => /^Sell/.test(x.label)); }, null, 120000), "somebody asks, and the guest sees them in the same place");
   const cash = (await trade(host)).cash;
+  // Since 0.9.0 a customer may pull a blade instead of paying: here the host's dice say he pays.
+  await host.evaluate(() => { window.__random = Math.random; Math.random = () => 0.99; });
   check(await press(guest, "^Sell") !== null && await until(host, (cash) => { const s = window.__deadInk.mission.trade.state; return s.cash > cash && s.sales === 7 && s.customers.length === 0; }, cash, 60000), "the guest sells: the money goes to the crew, on the host");
+  await host.evaluate(() => { Math.random = window.__random; });
   check(await until(guest, () => { const m = window.__deadInk.mission; return m.trade.state.sales === 7 && m.trade.people.size === 0 && (m.trade.state.carry[1]?.bags ?? 9) < 9; }, null, 60000), "and on the guest's screen the bags are gone and so is the customer");
   check(errors.length === 0, `no errors on the way (${errors.join(" | ").slice(0, 300)})`);
 } catch (error) {
