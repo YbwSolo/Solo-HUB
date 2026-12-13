@@ -67,7 +67,7 @@ export class Minimap {
     this.kept.set(geometry, { picture: c, origin: this.origin.clone() })
   }
 
-  draw(feet: THREE.Vector3, yaw: number, gems: { x: number; z: number; rare: boolean; bonus?: boolean }[], next: THREE.Vector3 | null, guards: { x: number; z: number }[] = []) {
+  draw(feet: THREE.Vector3, yaw: number, gems: { x: number; z: number; rare: boolean; bonus?: boolean }[], next: THREE.Vector3 | null, guards: { x: number; z: number }[] = [], ghost: { x: number; z: number } | null = null) {
     const g = this.g, S = SIZE * 2, half = S / 2, scale = S / VIEW / PX
     g.clearRect(0, 0, S, S)
     if (!this.place || !this.marks) return
@@ -82,6 +82,7 @@ export class Minimap {
     for (const d of gems) { const [x, z] = at(d); g.fillStyle = d.bonus ? '#ffd24a' : d.rare ? '#ff8fc0' : '#9fe8ff'; g.beginPath(); g.arc(x, z, d.bonus ? 3.6 : 2.6, 0, 7); g.fill() }
     for (const d of guards) { const [x, z] = at(d); g.fillStyle = '#ff5a2a'; g.beginPath(); g.moveTo(x, z - 5); g.lineTo(x + 4.5, z + 4); g.lineTo(x - 4.5, z + 4); g.closePath(); g.fill() }
     for (const c of this.marks.checkpoints) { const [x, z] = at(c); g.strokeStyle = '#ffe2a8'; g.lineWidth = 1.6; g.strokeRect(x - 3.5, z - 3.5, 7, 7) }
+    if (ghost) { const [x, z] = at(ghost); g.fillStyle = 'rgba(143,230,255,0.9)'; g.strokeStyle = 'rgba(143,230,255,0.35)'; g.lineWidth = 3; g.beginPath(); g.arc(x, z, 4, 0, 7); g.fill(); g.beginPath(); g.arc(x, z, 8, 0, 7); g.stroke() }
     const [rx, rz] = at(this.marks.rift)
     g.strokeStyle = this.marks.colour; g.lineWidth = 3; g.beginPath(); g.arc(rx, rz, 9, 0, 7); g.stroke()
     g.restore()

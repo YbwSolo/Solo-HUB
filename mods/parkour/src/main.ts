@@ -38,6 +38,7 @@ import { SPOTS, buildGreybox } from './world/greybox'
 import { inWater, type Sharks } from './world/setpieces'
 import type { Space } from './world/space'
 import { Sound } from './audio/sound'
+import { GhostFigure, Recorder, loadTape, sample, saveTape } from './look/ghost'
 import { PAR, RUN_PAR, medalFor, nextMedal } from './game/medals'
 import './style.css'
 
@@ -255,6 +256,59 @@ function courseStage(): Stage {
   const heading = new THREE.Vector3(), boostPad = materials.get('boostPad') as THREE.MeshBasicMaterial | undefined
   /** A run started from a later place is practice: it does not count for the best time. */
   let practice = false
+  // The ghost: the best run's tape played back beside you, and this run written down in case it beats it.
+  let tape = best.time ? loadTape(LAYOUT) : null
+  const recorder = new Recorder(), ghost = new GhostFigure(), ghostAt = new THREE.Vector3(), ghostNext = new THREE.Vector3()
+  scene.add(ghost.root)
+  let ghostHere: { x: number; z: number } | null = null
+  // Hints: a line the first time you come up to each kind of thing, never twice.
+  const HINTS = 'runaway-hints', hintEl = document.querySelector<HTMLElement>('#hint')!
+  const told = new Set<string>((() => { try { return JSON.parse(localStorage.getItem(HINTS) ?? '[]') as string[] } catch { return [] } })())
+  const LINES: Record<string, [string, string]> = {
+    start: ['Run', '<kbd>W</kbd> run · <kbd>Shift</kbd> sprint · <kbd>Space</kbd> jump. The clock starts at the first line.'],
+    jump: ['Double jump', 'Press <kbd>Space</kbd> again in the air: more height, and it turns you the way you steer.'],
+    wall: ['Wall-run', 'Jump at the wall and keep <kbd>W</kbd> held. You run along it. <kbd>Space</kbd> kicks you off.'],
+    wallup: ['Run up it', 'On a wall, <b>look up</b>: you run up it. Jump across to the next and climb that.'],
+    walljump: ['Wall to wall', '<kbd>Space</kbd> on a wall throws you to the one facing it. You keep your speed.'],
+    slide: ['Slide', 'Hold <kbd>C</kbd> to slide under it. Jump out of a slide to keep the speed.'],
+    surf: ['Surf', 'Land on the slope and steer <b>into</b> it. It carries you, faster and faster.'],
+    zip: ['Zip line', 'Jump at the cable. You catch it and ride it down. <kbd>Space</kbd> lets go early.'],
+    grind: ['Rail', 'Jump onto the rail and you grind down it. <kbd>Space</kbd> hops off.'],
+    vent: ['Vent', 'Run over it and it throws you. Steer in the air.'],
+    boost: ['Boost strip', 'Run over the lit strip for a kick of speed that carries.'],
+    hoop: ['Ring', 'Go through the ring in the air for a burst.'],
+    guard: ['Guard', '<kbd>Click</kbd> when he is in front of you to go through him. Hold <kbd>Q</kbd> to slow time and lock on.'],
+    rush: ['Rush is charged', 'Press <kbd>E</kbd>: a kick, then a higher top speed for a few seconds. Diamonds charge it.'],
+    flow: ['Flow', 'The bar under your speed. Chain moves without stopping and your top speed climbs.'],
+  }
+  let hintUntil = 0, hintNext = 0
+  const hint = (key: string) => {
+    if (!prefs.hints || told.has(key) || clock < hintNext) return
+    told.add(key); try { localStorage.setItem(HINTS, JSON.stringify([...told])) } catch { /* not kept */ }
+    const [title, line] = LINES[key]
+    hintEl.innerHTML = `<b>${title}</b><span>${line}</span>`
+    hintEl.classList.remove('on'); void hintEl.offsetWidth; hintEl.classList.add('on')
+    hintUntil = clock + 4.6; hintNext = clock + 5
+    sound.menu('tab')
+  }
+  /** What is coming up, for the hints: looked for a few times a second, and only while there is still something to teach. */
+  const ahead = new THREE.Vector3()
+  const coach = (feet: THREE.Vector3) => {
+    if (hintUntil && clock > hintUntil) { hintEl.classList.remove('on'); hintUntil = 0 }
+    if (!prefs.hints || told.size >= Object.keys(LINES).length || clock < hintNext) return
+    const p = here(), fwd = heading.set(-Math.sin(view.yaw), 0, -Math.cos(view.yaw))
+    const near = (at: THREE.Vector3, within: number) => { ahead.subVectors(at, feet); const d = Math.hypot(ahead.x, ahead.z); return d < within && ahead.x * fwd.x + ahead.z * fwd.z > d * 0.5 && Math.abs(ahead.y) < 14 }
+    if (!started && index === 0) return hint('start')
+    // What you have to do something about comes first; what works by itself can wait for another time.
+    const want = (key: string, is: boolean) => { if (is && !told.has(key)) { hint(key); return true } return false }
+    for (const r of p.course.route) if (r.act && r.act !== 'stand' && r.act !== 'jump' && !told.has(r.act) && near(r.at, 18)) return hint(r.act)
+    for (const z of p.zips) if (!z.express && !told.has(z.grind ? 'grind' : 'zip') && near(z.a, 22)) return hint(z.grind ? 'grind' : 'zip')
+    if (want('guard', guards.list.some(g => g.state === 'stand' && near(g.at, 26)))) return
+    if (want('rush', charge >= 1)) return
+    if (want('vent', p.vents.some(v => near(v.at, 14))) || want('boost', p.boosts.some(b => near(b.at, 12))) || want('hoop', p.hoops.some(h => near(h.at, 22)))) return
+    if (want('jump', p.course.route.some(r => r.act === 'jump' && near(r.at, 9)))) return
+    want('flow', mover.flow > 0.5)
+  }
   let index = 0, gems: Gem[] = [], checkpoint: Checkpoint = courses[0].checkpoints[0], started = false, finished = false, time = 0, got = 0, clock = 0, progress = 0
   const splits: number[] = []
   const total = courses.reduce((n, c) => n + c.diamonds.length, 0)
@@ -327,7 +381,7 @@ function courseStage(): Stage {
     return false
   }
   const progressOf = (feet: THREE.Vector3) => { const p = here(); return THREE.MathUtils.clamp((p.z0 - feet.z) / (p.z0 - p.course.finish.z), 0, 1) }
-  ;(window as unknown as { __course: unknown }).__course = { places, enter, toCheckpoint, warm, guards, strike: () => stage.strike?.(), focus: (held: boolean, dt: number) => stage.focus?.(held, dt), get index() { return index }, get course() { return here().course } }
+  ;(window as unknown as { __course: unknown }).__course = { places, enter, toCheckpoint, warm, guards, ghost, strike: () => stage.strike?.(), focus: (held: boolean, dt: number) => stage.focus?.(held, dt), get index() { return index }, get course() { return here().course } }
   return {
     course: true,
     begin: () => enter(0),
@@ -339,7 +393,7 @@ function courseStage(): Stage {
       if (prefs.minimap) {
         const cps = here().course.checkpoints, n = cps.indexOf(checkpoint) + 1, f = here().course.finish
         const next = n < cps.length ? cps[n].at : new THREE.Vector3((f.x0 + f.x1) / 2, f.y, f.z)
-        minimap.draw(mover.feet, view.yaw, gems.map(g => ({ x: g.root.position.x, z: g.root.position.z, rare: g.rare, bonus: g.bonus })), next, guards.list.filter(g => g.state === 'stand').map(g => g.at))
+        minimap.draw(mover.feet, view.yaw, gems.map(g => ({ x: g.root.position.x, z: g.root.position.z, rare: g.rare, bonus: g.bonus })), next, guards.list.filter(g => g.state === 'stand').map(g => g.at), ghostHere)
       }
       // The mark on the guard you are locked onto (or one close enough to strike): where he is on the screen.
       view.camera.getWorldDirection(sight)
@@ -353,7 +407,7 @@ function courseStage(): Stage {
       }
       focusBar.style.setProperty('--p', `${Math.round(meter * 100)}%`); focusBar.classList.toggle('on', !!locked); focusBar.classList.toggle('show', guards.list.some(g => g.state === 'stand'))
     },
-    startAt(i) { downs = 0; meter = 1; marks = {}; gap = null; charge = 0; started = i === 0 ? false : true; practice = i > 0; finished = false; time = 0; got = 0; bonusGot = 0; splits.length = 0; mover.vel.set(0, 0, 0); mover.flow = 0; enter(i) },
+    startAt(i) { recorder.reset(); ghost.hide(); downs = 0; meter = 1; marks = {}; gap = null; charge = 0; started = i === 0 ? false : true; practice = i > 0; finished = false; time = 0; got = 0; bonusGot = 0; splits.length = 0; mover.vel.set(0, 0, 0); mover.flow = 0; enter(i) },
     places: () => PLACES.map((p, i) => {
       const leg = best.legs?.[i] ?? undefined, medal = medalFor(leg, PAR[i]), next = nextMedal(leg, PAR[i])
       return { key: p.key, name: p.name, weather: p.weather, colour: i === 0 ? 0xffd9a0 : p.rift, reached: i <= (best.reached ?? 0), leg, medal, next: next ? { name: next.medal.name, colour: next.medal.colour, time: next.time } : null }
@@ -363,7 +417,7 @@ function courseStage(): Stage {
     update: () => {},
     metres: () => 0,
     respawn() { toCheckpoint(checkpoint); return true },
-    restart() { downs = 0; meter = 1; marks = {}; gap = null; charge = 0; started = false; practice = false; finished = false; time = 0; got = 0; bonusGot = 0; splits.length = 0; mover.vel.set(0, 0, 0); mover.flow = 0; enter(0) },
+    restart() { recorder.reset(); ghost.hide(); downs = 0; meter = 1; marks = {}; gap = null; charge = 0; started = false; practice = false; finished = false; time = 0; got = 0; bonusGot = 0; splits.length = 0; mover.vel.set(0, 0, 0); mover.flow = 0; enter(0) },
     running: () => started && !finished,
     /** Holding the lock: slows time while a guard is in sight and there is focus left. Returns how fast time should run. */
     focus(held, realDt) {
@@ -410,12 +464,16 @@ function courseStage(): Stage {
         flashThrough(0xffffff); say('Takedown', `${downs} / ${guardTotal}`, '', 1200); popRight()
       }
       figures.update(guards.list, guards.clock, dt, mover.feet)
+      coach(mover.feet)
       diamonds.update(dt)
       here().rift.update(clock)
       const feet = mover.feet, body = feet.clone().setY(feet.y + 0.9), p = here()
       if (!started && index === 0 && feet.z < courses[0].checkpoints[0].at.z - 2) started = true
       // The clock is not slowed with the world.
       if (started && !finished) time += dt / Math.max(0.05, timeScale)
+      if (started && !finished && !practice) recorder.add(index, time, feet)
+      if (prefs.ghost && tape && started && !finished && !practice && sample(tape, index, time, ghostAt, ghostNext)) { ghost.set(ghostAt, ghostNext, dt / Math.max(0.05, timeScale), view.camera.position); ghostHere = { x: ghostAt.x, z: ghostAt.z } }
+      else { ghost.hide(); ghostHere = null }
       // The weather turns as you go: from the place's start look to its end look.
       progress += (progressOf(feet) - progress) * Math.min(1, dt * 0.8)
       look.apply(blend(PLACES[index].start, PLACES[index].end, progress))
@@ -473,7 +531,7 @@ function courseStage(): Stage {
             splits: practice ? [] : legs,
             share: `Runaway ${practice ? '(practice) ' : ''}${formatTime(time, true)} · ◆ ${got}/${total} · bonus ${bonusGot}/${bonusTotal} · v${__VERSION__}`,
           })
-          if (record) { best.time = time; best.splits = [...splits]; best.marks = { ...marks } }
+          if (record) { best.time = time; best.splits = [...splits]; best.marks = { ...marks }; tape = recorder.tape(LAYOUT, time); saveTape(tape) }
           if (!practice) {
             runs.push({ when: new Date().toISOString(), time, diamonds: got, bonus: bonusGot })
             runs.sort((a, b) => a.time - b.time); runs.length = Math.min(10, runs.length)

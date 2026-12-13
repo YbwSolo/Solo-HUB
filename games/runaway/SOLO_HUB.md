@@ -81,3 +81,7 @@ cut into clips by `fps/arms.json`); textures from Poly Haven and ambientCG and p
   music. Diamonds ring a note higher each one you chain. Four volumes in Settings. Medals: bronze, silver, gold
   and diamond for each place and for the whole run, set against a clean run's time (diamond needs the secret
   lines); shown on the result, the Places page and your best time.
+- 0.14.0: Your ghost: the best run is kept as it was run, and on the next run a runner of light follows it on
+  the same clock (also a mark on the minimap). Hints: one line the first time you come up to each kind of
+  thing (wall-run, running up a wall, slide, surf, zip line, rail, vent, boost, ring, guard, rush, flow, the
+  double jump). Both have a switch in Settings.

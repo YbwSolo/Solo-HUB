@@ -439,6 +439,15 @@ jump, for height and momentum.
 - `src/game/medals.ts`: `PAR` per place (the checks' runner's time; course-checks fails if a layout moves it
   more than 8%), `medalFor`, `nextMedal`. `best.legs` keeps your best time through each place.
 
+## The ghost, hints: 0.14.0 (13 December 2026, night)
+
+- `src/look/ghost.ts`: `Recorder` writes [time, x, y, z] ten times a second for each place of a counted run;
+  the best run's `Tape` is kept under `runaway-ghost` (with `layout`, so a new layout drops it); `sample` finds
+  where it was at a run time; `GhostFigure` is the runner (no collision, no sound, fades as it nears you).
+  It only shows on a counted run from the first place. `prefs.ghost`.
+- Hints: `LINES`, `hint`, `coach` in the course stage; told ones are kept under `runaway-hints`; one at a
+  time, five seconds apart, what needs a key before what works by itself. `prefs.hints`. `#hint` in the page.
+
 Next, in this order:
 
 1. Shay's and his friend's notes from playing (13 December 2026, evening), in hand:

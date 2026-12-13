@@ -337,3 +337,12 @@ body:not(.course) .course-only, body.course .endless-only, body.gym .endless-onl
 #res-medal b { font: italic 800 28px/1 var(--display); text-transform: uppercase; color: var(--m); }
 #res-medal span { margin-left: auto; font: 600 13px/1.2 var(--display); letter-spacing: 0.16em; text-transform: uppercase; color: var(--dim); font-variant-numeric: tabular-nums; }
 @keyframes medal-in { from { scale: 2.6; rotate: -40deg; opacity: 0; } }
+
+/* A hint: one line the first time you meet each kind of thing. */
+#hint { position: fixed; left: 50%; bottom: 21%; translate: -50% 12px; max-width: min(680px, 86vw); display: flex; align-items: baseline; gap: 14px; padding: 11px 20px 12px; background: rgba(8, 9, 14, 0.78); border-left: 3px solid var(--cyan); clip-path: var(--cut-s); color: #fff; opacity: 0; transition: opacity 0.3s, translate 0.3s; pointer-events: none; z-index: 4; }
+#hint.on { opacity: 1; translate: -50% 0; }
+#hint b { flex: none; font: italic 800 20px/1 var(--display); text-transform: uppercase; color: var(--cyan); }
+#hint span { font: 400 15px/1.4 var(--body, inherit); color: #e6e2ee; }
+#hint span b { font: inherit; font-weight: 600; color: #fff; text-transform: none; }
+#hint kbd { display: inline-block; min-width: 22px; padding: 1px 6px 2px; margin: 0 1px; font: 600 12px/1.4 var(--display); letter-spacing: 0.08em; text-align: center; color: #fff; background: rgba(255, 255, 255, 0.12); border: 1px solid rgba(255, 255, 255, 0.28); border-radius: 3px; }
+body.menu-open #hint { opacity: 0; }
