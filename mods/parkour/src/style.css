@@ -346,3 +346,11 @@ body:not(.course) .course-only, body.course .endless-only, body.gym .endless-onl
 #hint span b { font: inherit; font-weight: 600; color: #fff; text-transform: none; }
 #hint kbd { display: inline-block; min-width: 22px; padding: 1px 6px 2px; margin: 0 1px; font: 600 12px/1.4 var(--display); letter-spacing: 0.08em; text-align: center; color: #fff; background: rgba(255, 255, 255, 0.12); border: 1px solid rgba(255, 255, 255, 0.28); border-radius: 3px; }
 body.menu-open #hint { opacity: 0; }
+
+/* All-time totals on the Records page; the bar towards the next medal on a result. */
+.stats.wrap { flex-wrap: wrap; margin: 0; }
+.stats.wrap div { flex: 1 1 150px; }
+.stats.wrap b { font-size: 22px; }
+#res-medal span { display: grid; gap: 6px; justify-items: end; }
+#res-medal span u { display: block; width: 180px; height: 4px; background: rgba(255, 255, 255, 0.12); text-decoration: none; }
+#res-medal span u em { display: block; height: 100%; background: var(--m); box-shadow: 0 0 10px var(--m); transition: width 0.9s 0.5s cubic-bezier(0.2, 0.8, 0.2, 1); }

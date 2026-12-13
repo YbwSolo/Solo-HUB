@@ -472,6 +472,15 @@ jump, for height and momentum.
 - movement-checks: the swing, jumped and run off the edge.
 - Not done: a live ahead/behind readout against the ghost; arms reaching up on a line.
 
+## Live ghost gap, totals, results: 0.17.0 (13 December 2026, night)
+
+- `ghostTimeAt` (look/ghost.ts): the tape's time at the sample nearest where you are; the course stage sets
+  the HUD's `gap` from it four times a second (the same field the checkpoint deltas use).
+- `game/stats.ts`: `Stats` (totals under `runaway-stats`), fed from the frame loop and the course stage; shown
+  by `Menu.setStats` in `#totals` on the Records page.
+- Results: `seconds` (the time counts up), `bar` (towards the next medal). `KeyT`: `stage.respawn`.
+  `MenuHost.now()`: the Resume button says where the run stands.
+
 Next, in this order:
 
 1. Shay's and his friend's notes from playing (13 December 2026, evening), in hand:

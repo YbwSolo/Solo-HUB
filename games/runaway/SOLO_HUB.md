@@ -94,3 +94,7 @@ cut into clips by `fps/arms.json`); textures from Poly Haven and ambientCG and p
   the view follows the arc of a swing. Each place has its number and name painted on the deck where it starts.
   The Monolith Gate's concrete is paler and cooler; Neon Downpour's towers carry signs of light. Old best times
   and the ghost are cleared (three places changed).
+- 0.17.0: The clock shows, live, how far ahead of or behind your ghost you are where you stand. Records has
+  all-time totals (time played, distance, top speed, runs, rifts, diamonds, takedowns, swings, metres on walls,
+  double jumps, falls). A result counts its time up and shows a bar towards the next medal. T takes you back to
+  the last checkpoint with the clock still running. Resume says where the run stands. No layout changed.

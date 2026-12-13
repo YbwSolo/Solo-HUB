@@ -45,6 +45,19 @@ export function sample(tape: Tape, place: number, time: number, out: THREE.Vecto
   return true
 }
 
+/**
+ * How the ghost stands against you where you are now: the run time at which it was nearest this spot (looked
+ * for near `from`, a sample index, which is given back to start from next time). Null if it never came near.
+ */
+export function ghostTimeAt(tape: Tape, place: number, feet: THREE.Vector3, from: number) {
+  const d = tape.places[place]
+  if (!d || d.length < N * 2) return null
+  const count = d.length / N, lo = Math.max(0, from - 30), hi = Math.min(count - 1, from + 90)
+  let best = -1, least = 22 * 22
+  for (let i = lo; i <= hi; i++) { const dx = d[i * N + 1] - feet.x, dy = d[i * N + 2] - feet.y, dz = d[i * N + 3] - feet.z, q = dx * dx + dy * dy * 0.25 + dz * dz; if (q < least) { least = q; best = i } }
+  return best < 0 ? null : { time: d[best * N], index: best }
+}
+
 /** The runner you see: a figure of light, running when it moves, tucked in the air. */
 export class GhostFigure {
   readonly root = new THREE.Group()

@@ -14,8 +14,10 @@ type MedalMark = { name: string; colour: number }
 export type PlaceCard = { key: string; name: string; weather: string; colour: number; reached: boolean; leg?: number; medal?: MedalMark | null; next?: (MedalMark & { time: number }) | null }
 export type Results = {
   kicker: string; time: string; line: string; cells: [string, string][]
-  /** The medal the whole run earned, and what the next one up takes. */
-  medal?: MedalMark | null; next?: string | null
+  /** The medal the whole run earned, and what the next one up takes (`bar`: how far towards it, 0 to 1). */
+  medal?: MedalMark | null; next?: string | null; bar?: number
+  /** The time in seconds, to count up to. */
+  seconds?: number
   /** One line to paste to a friend. */
   share: string
   splits: { name: string; colour: number; medal?: MedalMark | null; time: string; delta: string; better: boolean | null }[]
@@ -35,6 +37,8 @@ export type MenuHost = {
   onStudio(): boolean
   /** A run is under way (so the menu is a pause, over the game). */
   running(): boolean
+  /** Where the run in hand stands ("03 · Whiteout · 1:23.4"), for the Resume button. */
+  now?(): string
   studioOpen(): boolean
 }
 
@@ -161,7 +165,8 @@ export class Menu {
       for (const m of ['cover', 'pause', 'show', 'studio']) this.overlay.classList.toggle(m, m === mode)
       const running = this.host.running()
       $('#play-label').textContent = running ? 'Resume' : 'Play'
-      $('#play-sub').textContent = running ? 'Back to the run' : 'Start the run'
+      const now = running ? this.host.now?.() : ''
+      $('#play-sub').textContent = running ? (now ? `Back to ${now}` : 'Back to the run') : 'Start the run'
     }
     return mode
   }
@@ -337,6 +342,9 @@ export class Menu {
     $('#bests').innerHTML = cells.map(([label, value]) => `<div><small>${label}</small><b>${value}</b></div>`).join('')
   }
 
+  /** Everything added up. */
+  setStats(cells: [string, string][]) { $('#totals').innerHTML = cells.map(([label, value]) => `<div><small>${label}</small><b>${value}</b></div>`).join('') }
+
   /** Your ten best runs. */
   setRuns(runs: { when: string; time: string; diamonds: string }[]) {
     $('#runs').innerHTML = runs.length ? runs.map((r, i) => `<div class="${i === 0 ? 'first' : ''}"><i>${String(i + 1).padStart(2, '0')}</i><b>${r.time}</b><span>◆ ${r.diamonds}</span><em>${r.when}</em></div>`).join('') : '<p class="how">No finished runs yet. Run all eight places from the first and your time goes here.</p>'
@@ -348,7 +356,13 @@ export class Menu {
     const medal = $('#res-medal')
     medal.hidden = !r.medal && !r.next
     medal.style.setProperty('--m', r.medal ? hex(r.medal.colour) : '#5a6070')
-    medal.innerHTML = `<i>◆</i><b>${r.medal ? r.medal.name : 'No medal yet'}</b><span>${r.next ?? ''}</span>`
+    medal.innerHTML = `<i>◆</i><b>${r.medal ? r.medal.name : 'No medal yet'}</b><span>${r.next ?? ''}<u><em style="width: ${Math.round((r.bar ?? 0) * 100)}%"></em></u></span>`
+    // The time counts up to where it ended.
+    if (r.seconds) {
+      const el = $('#res-time'), to = r.seconds, t0 = performance.now(), fmt = this.placeTime
+      const tick = (now: number) => { const k = Math.min(1, (now - t0) / 900), e = 1 - Math.pow(1 - k, 3); el.textContent = k < 1 ? fmt(to * e) : r.time; if (k < 1 && this.tab === 'results') requestAnimationFrame(tick); else el.textContent = r.time }
+      requestAnimationFrame(tick)
+    }
     $('#res-cells').innerHTML = r.cells.map(([label, value]) => `<div><small>${label}</small><b>${value}</b></div>`).join('')
     $('#res-splits').innerHTML = r.splits.map((s, i) => `<div style="--c: ${hex(s.colour)}"><i>${String(i + 1).padStart(2, '0')}</i><b>${s.name}${s.medal ? ` <u class="medal" style="--m: ${hex(s.medal.colour)}" title="${s.medal.name}">◆</u>` : ''}</b><span>${s.time}</span><em class="${s.better === null ? '' : s.better ? 'up' : 'down'}">${s.delta}</em></div>`).join('')
     const share = $<HTMLButtonElement>('#res-share')
