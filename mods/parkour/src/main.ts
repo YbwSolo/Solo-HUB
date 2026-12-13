@@ -13,7 +13,13 @@ import { Skyline } from './look/skyline'
 import { Props } from './look/props'
 import { Diamonds, type Gem } from './look/diamonds'
 import { CourseLook } from './look/courseLook'
-import { buildMonolithGate, type Checkpoint } from './world/course/monolith'
+import { Weather } from './look/weather'
+import { Rift } from './look/rift'
+import { Viewmodel } from './look/viewmodel'
+import { PLACES, blend } from './look/worlds'
+import { buildMonolithGate, type Checkpoint, type Course } from './world/course/monolith'
+import { BUILDERS } from './world/course/places'
+import type { Vent } from './world/course/path'
 import { Run, DISTRICT_NAMES, formatTime, type RunEvent } from './game/run'
 import { ParkourCamera, DEFAULT_SETTINGS, saveSettings, type CameraSettings } from './camera/camera'
 import { Controls } from './input/input'
@@ -30,7 +36,7 @@ const STEP = 1 / 120
 /** `?gym` opens the movement greybox instead of the city. */
 const PARAMS = new URLSearchParams(location.search)
 const GYM = PARAMS.has('gym')
-/** Section 01 is the game for now; `?mode=endless` opens the endless city (a preview). */
+/** The run through the places is the game; `?mode=endless` opens the endless city (a preview). */
 const COURSE = !GYM && PARAMS.get('mode') !== 'endless'
 
 const renderer = new THREE.WebGLRenderer({ antialias: false, powerPreference: 'high-performance' })
@@ -66,6 +72,12 @@ ao.blendIntensity = 0.9
   })
 }
 composer.addPass(ao)
+// Your arms, over everything, in their own little scene: never in a wall, never fogged, but bloomed and graded.
+const arms = new Viewmodel(`${import.meta.env.BASE_URL}fps/arms.glb`)
+arms.resize(innerWidth / innerHeight)
+const armsPass = new RenderPass(arms.scene, arms.camera)
+armsPass.clear = false; armsPass.clearDepth = true
+composer.addPass(armsPass)
 const bloom = new UnrealBloomPass(new THREE.Vector2(innerWidth / 2, innerHeight / 2), 0.3, 0.55, 0.92)
 composer.addPass(bloom)
 composer.addPass(new OutputPass())
@@ -77,7 +89,7 @@ const applyQuality = () => { ao.enabled = quality === 'high'; renderer.setPixelR
 applyQuality()
 
 /** One world or the other: what the body runs in, what is drawn, where the sharks are, where the light goes. */
-type Stage = { course?: boolean; respawn?: () => boolean; restart?: () => void; hud?: () => { top: string; right: string }; space: Space; start: THREE.Vector3; startYaw: number; sharks: () => Sharks[]; follow(at: THREE.Vector3): void; update(at: THREE.Vector3): void; metres(at: THREE.Vector3): number; tick(dt: number): RunEvent[] }
+type Stage = { course?: boolean; begin?: () => void; respawn?: () => boolean; restart?: () => void; hud?: () => { top: string; right: string }; space: Space; start: THREE.Vector3; startYaw: number; sharks: () => Sharks[]; follow(at: THREE.Vector3): void; update(at: THREE.Vector3): void; metres(at: THREE.Vector3): number; tick(dt: number): RunEvent[] }
 
 function cityStage(): Stage & { endless: Endless; goMetres(m: number): void } {
   const materials = makeMaterials(renderer)
@@ -172,75 +184,128 @@ function cityStage(): Stage & { endless: Endless; goMetres(m: number): void } {
 }
 
 /**
- * Section 01: the handmade course. A timer from the start line to the gate, checkpoints along the way (a fall
- * puts you back at the last one, facing on), diamonds to collect, your best time and best haul kept.
+ * The run: place after place, each its own world with its own weather, joined by rifts. A timer from the start
+ * line to the last rift, checkpoints in every place (a fall puts you back at the last one, facing on), diamonds to
+ * collect, your best time and best haul kept. Coming through a rift you keep your speed.
  */
 function courseStage(): Stage {
-  const course = buildMonolithGate()
   const materials = makeMaterials(renderer)
-  const look = new CourseLook(scene, renderer, course.lights)
+  const look = new CourseLook(scene, renderer)
+  const weather = new Weather(scene)
   const props = new Props()
   const diamonds = new Diamonds(scene)
-  const group = new THREE.Group()
-  const keys = course.geometry.userData.materials as string[]
-  const solid = new THREE.Mesh(course.geometry, keys.map(k => materials.get(k) ?? materials.get('grey')!))
-  solid.castShadow = solid.receiveShadow = true
-  group.add(solid)
-  for (const [key, g] of course.decor) {
-    const mesh = new THREE.Mesh(g, materials.get(key) ?? materials.get('grey')!)
-    mesh.castShadow = !key.startsWith('light') && !key.startsWith('lamp') && key !== 'chevron'
-    mesh.receiveShadow = true
-    group.add(mesh)
-  }
-  props.place(course.props, group)
-  scene.add(group)
-  const KEY = 'parkour-section-01'
-  const best = (() => { try { return JSON.parse(localStorage.getItem(KEY) ?? '{}') as { time?: number; diamonds?: number } } catch { return {} } })()
-  let gems: Gem[] = [], checkpoint: Checkpoint = course.checkpoints[0], started = false, finished = false, time = 0, got = 0, clock = 0
+  const courses: (Course & { vents?: Vent[] })[] = [buildMonolithGate(), ...BUILDERS.map(build => build())]
+  const places = courses.map((course, i) => {
+    const group = new THREE.Group()
+    const keys = course.geometry.userData.materials as string[]
+    const solid = new THREE.Mesh(course.geometry, keys.map(k => materials.get(k) ?? materials.get('grey')!))
+    solid.castShadow = solid.receiveShadow = true
+    group.add(solid)
+    for (const [key, g] of course.decor) {
+      const mesh = new THREE.Mesh(g, materials.get(key) ?? materials.get('grey')!)
+      mesh.castShadow = !/^(light|lamp|neon|gold|warn|ice)/.test(key) && key !== 'chevron' && key !== 'iceStrip'
+      mesh.receiveShadow = true
+      group.add(mesh)
+    }
+    props.place(course.props, group)
+    // The way on: a rift into the next place, or (in the last) back home, which ends the run.
+    const f = course.finish, next = PLACES[(i + 1) % PLACES.length]
+    const rift = new Rift(i === courses.length - 1 ? 0xffffff : next.rift)
+    rift.root.position.set((f.x0 + f.x1) / 2, f.y + 6.6, f.z)
+    group.add(rift.root)
+    const z0 = course.checkpoints[0].at.z
+    return { course, group, rift, world: new CollisionWorld(course.geometry), vents: course.vents ?? [], z0 }
+  })
+  const KEY = 'parkour-run'
+  const best = (() => { try { return JSON.parse(localStorage.getItem(KEY) ?? '{}') as { time?: number; diamonds?: number; splits?: number[] } } catch { return {} } })()
+  let index = 0, gems: Gem[] = [], checkpoint: Checkpoint = courses[0].checkpoints[0], started = false, finished = false, time = 0, got = 0, clock = 0, progress = 0
+  const splits: number[] = []
+  const total = courses.reduce((n, c) => n + c.diamonds.length, 0)
+  const here = () => places[index]
   const placeGems = () => {
     for (const g of gems) scene.remove(g.root)
-    gems = course.diamonds.map(d => { const g = diamonds.make(d.at, d.rare); scene.add(g.root); return g })
+    gems = here().course.diamonds.map(d => { const g = diamonds.make(d.at, d.rare); scene.add(g.root); return g })
   }
-  placeGems()
   const toCheckpoint = (c: Checkpoint) => { mover.teleport(c.at.clone()); view.yaw = c.yaw; view.pitch = 0 }
-  ;(window as unknown as { __course: unknown }).__course = { course, toCheckpoint }
+  /** Into place `i`: its world, its look, its lamps and diamonds; at its start, keeping your speed if you have any. */
+  const enter = (i: number, keep = false) => {
+    scene.remove(here().group)
+    index = i
+    const p = here()
+    scene.add(p.group)
+    mover.world = p.world
+    look.setLamps(p.course.lights)
+    progress = 0
+    look.apply(PLACES[i].start)
+    placeGems()
+    checkpoint = p.course.checkpoints[0]
+    const vel = mover.vel.clone(), flow = mover.flow
+    toCheckpoint(checkpoint)
+    if (keep) { mover.vel.copy(vel); mover.flow = flow }
+    arms.draw()
+  }
+  const progressOf = (feet: THREE.Vector3) => { const p = here(); return THREE.MathUtils.clamp((p.z0 - feet.z) / (p.z0 - p.course.finish.z), 0, 1) }
+  ;(window as unknown as { __course: unknown }).__course = { places, enter, toCheckpoint, get index() { return index }, get course() { return here().course } }
   return {
     course: true,
-    space: new CollisionWorld(course.geometry), start: course.checkpoints[0].at.clone(), startYaw: course.checkpoints[0].yaw, sharks: () => [],
-    follow: at => look.follow(at, clock),
+    begin: () => enter(0),
+    space: places[0].world, start: courses[0].checkpoints[0].at.clone(), startYaw: 0, sharks: () => [],
+    follow: at => {
+      look.flash = weather.flash
+      look.follow(at, clock)
+    },
     update: () => {},
     metres: () => 0,
     respawn() { toCheckpoint(checkpoint); return true },
-    restart() { checkpoint = course.checkpoints[0]; started = false; finished = false; time = 0; got = 0; placeGems(); toCheckpoint(checkpoint) },
+    restart() { started = false; finished = false; time = 0; got = 0; splits.length = 0; mover.vel.set(0, 0, 0); mover.flow = 0; enter(0) },
     hud: () => ({
-      top: finished ? formatTime(time, true) : started ? formatTime(time, true) : best.time ? `Best ${formatTime(best.time, true)}` : 'Section 01',
-      right: `<em>◆</em> ${got} / ${course.diamonds.length}<span>${best.diamonds ? `best ${best.diamonds}` : ''}</span>`,
+      top: started || finished ? formatTime(time, true) : best.time ? `Best ${formatTime(best.time, true)}` : PLACES[0].name,
+      right: `<em>◆</em> ${got} / ${total}<span>${String(index + 1).padStart(2, '0')} / ${String(places.length).padStart(2, '0')}</span>`,
     }),
     tick(dt) {
       clock += dt
       diamonds.update(dt)
-      const feet = mover.feet, body = feet.clone().setY(feet.y + 0.9)
-      if (!started && feet.z < course.checkpoints[0].at.z - 2) started = true
+      here().rift.update(clock)
+      const feet = mover.feet, body = feet.clone().setY(feet.y + 0.9), p = here()
+      if (!started && index === 0 && feet.z < courses[0].checkpoints[0].at.z - 2) started = true
       if (started && !finished) time += dt
+      // The weather turns as you go: from the place's start look to its end look.
+      progress += (progressOf(feet) - progress) * Math.min(1, dt * 0.8)
+      look.apply(blend(PLACES[index].start, PLACES[index].end, progress))
+      weather.update(look.look, view.camera.position, clock, dt)
+      // Wind leans on you in the air.
+      const wind = look.look.wind
+      if (mover.state === 'air') { mover.vel.x += wind[0] * 0.1 * dt; mover.vel.z += wind[1] * 0.1 * dt }
+      for (const v of p.vents) if (Math.abs(feet.x - v.at.x) < v.wide && Math.abs(feet.z - v.at.z) < v.half && Math.abs(feet.y - v.at.y) < 0.6) mover.launch(v.up)
       for (let i = gems.length - 1; i >= 0; i--) {
         const g = gems[i]
         diamonds.animate(g, clock, dt)
         if (g.root.position.distanceTo(body) < 1.5) { diamonds.burst(g); scene.remove(g.root); gems.splice(i, 1); got++; mover.flow = Math.min(1, mover.flow + 0.05); popRight() }
       }
-      for (const c of course.checkpoints) if (c !== checkpoint && course.checkpoints.indexOf(c) > course.checkpoints.indexOf(checkpoint) && c.at.distanceTo(feet) < 4) {
+      const cps = p.course.checkpoints
+      for (const c of cps) if (cps.indexOf(c) > cps.indexOf(checkpoint) && c.at.distanceTo(feet) < 4) {
         checkpoint = c
         say('Checkpoint', c.name, started ? formatTime(time, true) : '', 1800)
       }
       // A fall: well below the last checkpoint and still going down.
       if (feet.y < checkpoint.at.y - 14 && mover.vel.y < 0) { toCheckpoint(checkpoint); mover.flow = 0 }
-      const f = course.finish
+      const f = p.course.finish
       if (!finished && feet.z < f.z && feet.x > f.x0 && feet.x < f.x1 && feet.y > f.y - 1) {
-        finished = true
-        const record = !best.time || time < best.time
-        if (record) best.time = time
-        best.diamonds = Math.max(best.diamonds ?? 0, got)
-        try { localStorage.setItem(KEY, JSON.stringify(best)) } catch { /* not kept */ }
-        say(record ? 'New best' : 'The Monolith Gate', formatTime(time, true), `◆ ${got} of ${course.diamonds.length} · best ${formatTime(best.time!, true)} · R to run it again`, 8000)
+        splits.push(time)
+        flashThrough(PLACES[(index + 1) % PLACES.length].rift)
+        if (index < places.length - 1) {
+          enter(index + 1, true)
+          const pl = PLACES[index], was = best.splits?.[index - 1]
+          say(`${String(index + 1).padStart(2, '0')} · ${pl.weather}`, pl.name, `${formatTime(time, true)}${was ? ` · best ${formatTime(was, true)}` : ''}`, 4200)
+        } else {
+          finished = true
+          const record = !best.time || time < best.time
+          if (record) { best.time = time; best.splits = [...splits] }
+          best.diamonds = Math.max(best.diamonds ?? 0, got)
+          try { localStorage.setItem(KEY, JSON.stringify(best)) } catch { /* not kept */ }
+          say(record ? 'New best' : 'Through all five', formatTime(time, true), `◆ ${got} of ${total} · best ${formatTime(best.time!, true)} · R to run it again`, 9000)
+          enter(0, true)
+        }
       }
       return []
     },
@@ -292,6 +357,7 @@ const stage: Stage = COURSE ? courseStage() : city ?? gymStage()
 // ---- Play.
 const mover = new Mover(stage.space, stage.start.clone())
 view.yaw = stage.startYaw
+stage.begin?.()
 const controls = new Controls(renderer.domElement)
 controls.onLook = (dx, dy) => view.look(dx, dy)
 const goTo = (index: number) => {
@@ -327,7 +393,8 @@ let manual = false
  */
 function advance(drive: (m: Mover) => Partial<ReturnType<Controls['state']>> | null, most = 10) {
   manual = true
-  for (let t = 0; t < most; t += STEP) {
+  let t = 0
+  for (; t < most; t += STEP) {
     const want = drive(mover)
     if (!want) break
     previous.copy(mover.feet)
@@ -340,6 +407,7 @@ function advance(drive: (m: Mover) => Partial<ReturnType<Controls['state']>> | n
   }
   view.update(0, mover, mover.feet, [], 0)
   for (const s of stage.sharks()) s.update(mover.clock)
+  frameDt = t
   drawFrame()
   return { state: mover.state, speed: mover.speed, feet: mover.feet.toArray() }
 }
@@ -357,6 +425,12 @@ let bannerUntil = 0
 function say(small: string, big: string, under: string, ms: number) {
   hud.banner.innerHTML = `<small>${small}</small><b>${big}</b><span>${under}</span>`
   hud.banner.classList.add('on'); bannerUntil = performance.now() + ms
+}
+/** Coming through a rift: the screen fills with its colour and clears. */
+function flashThrough(colour: number) {
+  const el = document.querySelector<HTMLElement>('#flash')!
+  el.style.background = `radial-gradient(circle, #fff 0%, #${colour.toString(16).padStart(6, '0')} 45%, #000 120%)`
+  el.classList.remove('on'); void el.offsetWidth; el.classList.add('on')
 }
 function popRight() { hud.sparks.classList.remove('pop'); void hud.sparks.offsetWidth; hud.sparks.classList.add('pop') }
 /** What the run says back: a spark's worth, a beacon's split against your best. */
@@ -379,6 +453,7 @@ addEventListener('beforeunload', () => run.save())
 const previous = new THREE.Vector3(), shown = new THREE.Vector3()
 let carried: MoveEvent[] = [], accumulator = 0, last = performance.now(), furthest = 0
 
+let frameDt = 0
 function drawFrame() {
   stage.follow(view.camera.position)
   hud.state.textContent = mover.state
@@ -393,6 +468,7 @@ function drawFrame() {
   hud.overlay.hidden = controls.locked || !!scripted || manual
   grade.uniforms.speed.value = Math.max(0, Math.min(1, (mover.speed - 9) / 12))
   grade.uniforms.time.value = (grade.uniforms.time.value + 0.37) % 100
+  arms.update(frameDt, mover, view.yaw, view.pitch, scene.environment)
   if (GYM) renderer.render(scene, view.camera); else composer.render()
 }
 
@@ -417,6 +493,7 @@ function frame(now: number) {
   for (const s of stage.sharks()) s.update(mover.clock)
   view.update(dt, mover, shown, carried, input.right)
   carried = []
+  frameDt = dt
   drawFrame()
   requestAnimationFrame(frame)
 }
@@ -427,6 +504,7 @@ addEventListener('resize', () => {
   composer.setSize(innerWidth, innerHeight)
   bloom.resolution.set(innerWidth / 2, innerHeight / 2)
   view.camera.aspect = innerWidth / innerHeight; view.camera.updateProjectionMatrix()
+  arms.resize(innerWidth / innerHeight)
 })
 
 // ---- The pause card: what the keys do, the camera settings, and (in the gym) the test lanes.

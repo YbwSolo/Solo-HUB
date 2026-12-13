@@ -84,6 +84,11 @@ export const WALL = {
   climbSpeed: 6.4, climbTime: 0.5, climbGravity: 9,
   /** A wall right in front: looking within this of straight at it. */
   facing: 0.82,
+  /**
+   * Look up on a wall and the run climbs: from looking `riseFrom` above level (full at `riseFull`) it rises at up
+   * to `riseSpeed` for the run's first `riseTime`, a little slower along the wall while it does.
+   */
+  riseFrom: 0.2, riseFull: 0.55, riseSpeed: 4.4, riseTime: 1.2, riseSlow: 0.12,
 }
 
 export const LEDGE = {
@@ -119,7 +124,7 @@ export const LAND = {
  */
 export const FLOW = {
   max: 5.6,
-  gain: { hurdle: 0.14, vault: 0.16, wallrun: 0.12, walljump: 0.14, longjump: 0.05, slide: 0.06, dive: 0.12, mantle: 0.06, surf: 0.1 } as Record<string, number>,
+  gain: { hurdle: 0.14, vault: 0.16, wallrun: 0.12, walljump: 0.14, longjump: 0.05, slide: 0.06, dive: 0.12, mantle: 0.06, surf: 0.1, launch: 0.06 } as Record<string, number>,
   /** Flow gained each second on a surf ramp. */
   surfing: 0.3,
   /** Seconds after the last gain before it drains; draining slowly while you keep running, fast when slow. */
@@ -145,5 +150,8 @@ export const SURF = {
   /** Off a ramp with a jump: away and up. */
   jumpOut: 4.5, jumpUp: 5.5,
 }
+
+/** A vent's updraft: straight up at this speed, keeping most of the run. */
+export const LAUNCH = { keep: 0.9 }
 
 export const KILL_Y = -90

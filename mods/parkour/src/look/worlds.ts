@@ -1,0 +1,86 @@
+import * as THREE from 'three'
+
+/**
+ * How a place looks and what the weather is doing there: the sky, the sun, the fog, the cloud sea below, and
+ * rain, snow, wind, flying debris, lightning and drifting light. Each place has a look at its start and one at
+ * its end; the run moves from one to the other as you go, so the weather turns while you run.
+ */
+export type Look = {
+  skyTop: number; skyHorizon: number; glow: number
+  /** Where the sun is: its bearing (0: ahead, -z) and height above the horizon, in degrees. */
+  sunBearing: number; sunHeight: number
+  sun: number; sunPower: number
+  hemiSky: number; hemiGround: number; hemiPower: number
+  fog: number; fogNear: number; fogFar: number
+  seaLow: number; seaHigh: number; seaY: number
+  exposure: number; env: number; bloom: number
+  /** 0 to 1 each: how much of it. Wind in m/s (blows rain, snow and debris; pushes you a little in the air). */
+  stars: number; rain: number; snow: number; debris: number; motes: number
+  wind: [number, number]
+  /** Strikes a minute. */
+  lightning: number
+}
+
+const base: Look = {
+  skyTop: 0x6f8791, skyHorizon: 0xc9d3d2, glow: 0xf2e6d4, sunBearing: 25, sunHeight: 33, sun: 0xffeedb, sunPower: 2.6,
+  hemiSky: 0xdfe8ea, hemiGround: 0x8c8b80, hemiPower: 2.3, fog: 0xa9b7b8, fogNear: 45, fogFar: 520,
+  seaLow: 0x8f9ea8, seaHigh: 0xedf0ee, seaY: -42, exposure: 0.95, env: 1.1, bloom: 0.3,
+  stars: 0, rain: 0, snow: 0, debris: 0, motes: 0, wind: [0, 0], lightning: 0,
+}
+const look = (l: Partial<Look>): Look => ({ ...base, ...l })
+
+export type Place = { key: string; name: string; weather: string; start: Look; end: Look; rift: number }
+
+/** The run's places, in order. `rift`: the colour of the way through into each. */
+export const PLACES: Place[] = [
+  {
+    key: 'monolith', name: 'The Monolith Gate', weather: 'High cloud, then sun', rift: 0xffd9a0,
+    start: look({}),
+    end: look({ skyTop: 0x4f86b0, skyHorizon: 0xd8e2e4, glow: 0xfff0d0, sunHeight: 38, sunPower: 3.4, fog: 0xb4c4cc, fogFar: 700, seaHigh: 0xf6f8f8, exposure: 0.9, motes: 0.3 }),
+  },
+  {
+    key: 'neon', name: 'Neon Downpour', weather: 'Night, heavy rain', rift: 0xff3cb4,
+    start: look({ skyTop: 0x05060c, skyHorizon: 0x241a34, glow: 0x6a2a6a, sunBearing: -40, sunHeight: 50, sun: 0x8fa8ff, sunPower: 0.35,
+      hemiSky: 0x6a7ab8, hemiGround: 0x3a2440, hemiPower: 2.2, fog: 0x1b1628, fogNear: 20, fogFar: 300, seaLow: 0x0d0c16, seaHigh: 0x2a2140, seaY: -60,
+      exposure: 1.15, env: 1.4, bloom: 0.65, stars: 0.2, rain: 1, wind: [2.5, 1], lightning: 3 }),
+    end: look({ skyTop: 0x07080f, skyHorizon: 0x34204a, glow: 0x9a3a7a, sunBearing: -40, sunHeight: 50, sun: 0x8fa8ff, sunPower: 0.4,
+      hemiSky: 0x7080c0, hemiGround: 0x40244a, hemiPower: 2.3, fog: 0x251a36, fogNear: 25, fogFar: 340, seaLow: 0x0d0c16, seaHigh: 0x3a2654, seaY: -60,
+      exposure: 1.15, env: 1.4, bloom: 0.7, stars: 0.4, rain: 0.55, wind: [1, 0.5], lightning: 5 }),
+  },
+  {
+    key: 'whiteout', name: 'Whiteout', weather: 'Snow, clearing to blue', rift: 0x9fe4ff,
+    start: look({ skyTop: 0xb7c4d0, skyHorizon: 0xe8eef2, glow: 0xffffff, sunHeight: 20, sun: 0xe6eeff, sunPower: 1.4, hemiSky: 0xeef4fa, hemiGround: 0xa8b4c0, hemiPower: 2.6,
+      fog: 0xdfe6ec, fogNear: 18, fogFar: 230, seaLow: 0xc8d2da, seaHigh: 0xffffff, seaY: -50, exposure: 0.82, env: 1, bloom: 0.25, snow: 1, wind: [-3, 1] }),
+    end: look({ skyTop: 0x2f6fae, skyHorizon: 0xdce8f2, glow: 0xfff6e8, sunHeight: 26, sun: 0xfff4e6, sunPower: 3.2, hemiSky: 0xd8e8f6, hemiGround: 0x9aa8b8, hemiPower: 2.2,
+      fog: 0xcad9e6, fogNear: 60, fogFar: 800, seaLow: 0xb8c8d6, seaHigh: 0xffffff, seaY: -50, exposure: 0.78, env: 1.1, bloom: 0.3, snow: 0.2, motes: 0.2, wind: [-1, 0] }),
+  },
+  {
+    key: 'eye', name: 'The Eye', weather: 'Hurricane, then the calm in its eye', rift: 0x7dffb0,
+    start: look({ skyTop: 0x1d2326, skyHorizon: 0x4a5552, glow: 0x7a8a80, sunBearing: 60, sunHeight: 40, sun: 0xb8c8c0, sunPower: 0.7, hemiSky: 0x8a9a98, hemiGround: 0x3a3a34, hemiPower: 1.6,
+      fog: 0x3d4744, fogNear: 15, fogFar: 240, seaLow: 0x1c2224, seaHigh: 0x5a6664, seaY: -55, exposure: 1.05, env: 0.9, bloom: 0.4, rain: 0.9, debris: 1, wind: [11, -3], lightning: 9 }),
+    end: look({ skyTop: 0x3f7fb8, skyHorizon: 0xc8d8cc, glow: 0xfff2c8, sunBearing: 0, sunHeight: 62, sun: 0xfff2d8, sunPower: 3.4, hemiSky: 0xd4e4e0, hemiGround: 0x6a6a5c, hemiPower: 2.1,
+      fog: 0x8fa4a2, fogNear: 40, fogFar: 520, seaLow: 0x4a5858, seaHigh: 0xdde4e0, seaY: -55, exposure: 0.88, env: 1.1, bloom: 0.35, rain: 0, debris: 0.25, wind: [2, 0], lightning: 0.5, motes: 0.4 }),
+  },
+  {
+    key: 'golden', name: 'Golden Hour', weather: 'Sunset over the ruins', rift: 0xffb84a,
+    start: look({ skyTop: 0x3d5f8c, skyHorizon: 0xf0b878, glow: 0xffb060, sunBearing: -5, sunHeight: 9, sun: 0xffb070, sunPower: 3.2, hemiSky: 0xf0d0b0, hemiGround: 0x6a5040, hemiPower: 1.9,
+      fog: 0xd9a77a, fogNear: 40, fogFar: 560, seaLow: 0x9a6a5a, seaHigh: 0xffd6a8, seaY: -46, exposure: 0.92, env: 1.1, bloom: 0.5, motes: 1, wind: [0.5, 0] }),
+    end: look({ skyTop: 0x241c48, skyHorizon: 0xff8a5a, glow: 0xff7a40, sunBearing: -5, sunHeight: 2, sun: 0xff8a50, sunPower: 2.6, hemiSky: 0xd8a8b8, hemiGround: 0x4a3040, hemiPower: 1.6,
+      fog: 0xb8786a, fogNear: 40, fogFar: 520, seaLow: 0x5a3a4a, seaHigh: 0xff9a80, seaY: -46, exposure: 1.0, env: 1.1, bloom: 0.6, motes: 1, stars: 0.3, wind: [0.5, 0] }),
+  },
+]
+
+const ca = new THREE.Color(), cb = new THREE.Color()
+const mixHex = (a: number, b: number, t: number) => ca.setHex(a).lerp(cb.setHex(b), t).getHex()
+
+/** Between two looks, `t` of the way. */
+export function blend(a: Look, b: Look, t: number): Look {
+  const out = { ...a } as Record<string, unknown>
+  for (const key of Object.keys(a) as (keyof Look)[]) {
+    const x = a[key], y = b[key]
+    if (key === 'wind') out.wind = [a.wind[0] + (b.wind[0] - a.wind[0]) * t, a.wind[1] + (b.wind[1] - a.wind[1]) * t]
+    else if (key === 'skyTop' || key === 'skyHorizon' || key === 'glow' || key === 'sun' || key === 'hemiSky' || key === 'hemiGround' || key === 'fog' || key === 'seaLow' || key === 'seaHigh') out[key] = mixHex(x as number, y as number, t)
+    else out[key] = (x as number) + ((y as number) - (x as number)) * t
+  }
+  return out as Look
+}

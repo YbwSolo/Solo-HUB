@@ -212,3 +212,29 @@ movement and level design perfected together, worth playing again and again.
   28.5 s, 22 of 27 diamonds on its line.
 - Next: Shay plays it; tune spacing, timing and feel from what he says; then Section 02 in another environment,
   then sections with designed entrances and exits that the generator joins, then weather.
+
+## Five places, one run (13 December 2026)
+
+Shay: "make the map huge… a bunch of different obstacles… wall running where u have to go up… really enhance
+the graphics… different types of terrains, rain, snow, sunny, hurricane… almost like u are changing dimensions".
+- The run is five places joined by rifts: The Monolith Gate (high cloud turning to sun), Neon Downpour (rooftops
+  at night in heavy rain, lightning), Whiteout (a mountain plant in a blizzard that clears to blue), The Eye
+  (a plant in a hurricane: slanted rain, flying debris, lightning, wind that leans on you in the air, then the
+  calm and sun in its eye) and Golden Hour (old ruins at sunset, drifting light). About 2 km, 139 diamonds, the
+  bot's run about 172 s. Coming through a rift keeps your speed; the screen flashes the next place's colour.
+- Each place has a start look and an end look (`look/worlds.ts`); the weather turns as you go. `courseLook.ts`
+  is driven by them (sky with stars and lightning, cloud sea, fog, lights, re-baked reflections);
+  `look/weather.ts` draws rain, snow, debris and motes on the GPU and throws lightning; `look/rift.ts` the rifts.
+- Looking up on a wall-run climbs it (`WALL.rise*`): about 6 m a wall. Spires are staggered facing walls: climb
+  one, wall-jump to the next, climb that, off the last onto a roof up to 26 m higher. A wall-run that meets a
+  roof's edge climbs onto it. Vents (grates across a roof) throw you up onto higher roofs (`Mover.launch`).
+- New pieces (`course/kit.ts`, `course/path.ts`): crates, rail fences, AC units, kerbs, ducts to slide under,
+  climb walls with arrows, vents, narrow rails, rift frames; each place has its own materials (new Poly Haven
+  scans: snow, rock, old stone blocks, rusted metal, asphalt). `course/places.ts` lays the four new places out
+  with `Path`, piece by piece, and puts towers, mountains, chimneys or ruins round them clear of the line.
+- `scripts/course-checks.ts` runs every place with the bot (`scripts/course-bot.ts`, now steering a little way
+  along the line ahead), from the start and from every checkpoint.
+- First-person arms: `look/viewmodel.ts` draws `public/fps/arms.glb` over the world in its own scene (sway, bob,
+  slide dip, wall lean) and plays its `draw` clip on spawn and at every rift. The file is not in the repo or the
+  public build (`.gitignore`, `artifact-build.mjs`): the one Shay exported from Blender is CS2's knife and arms.
+  The game runs without arms when the file is missing; his own arms and knife can drop in under that name.

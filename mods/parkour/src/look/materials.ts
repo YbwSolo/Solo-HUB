@@ -170,6 +170,16 @@ function curtain(glass: string, frame: string, seed: number) {
   return { map: texture(colour, 8, 32), emissiveMap: texture(glow, 8, 32), roughnessMap: texture(rough, 8, 32, false) }
 }
 
+/** Hazard paint: yellow and black diagonal bands, a metre apart. */
+function hazard() {
+  const c = canvas(256, 256, g => {
+    g.fillStyle = '#e8b21c'; g.fillRect(0, 0, 256, 256)
+    g.fillStyle = '#1b1b1d'
+    for (let k = -256; k < 512; k += 128) { g.beginPath(); g.moveTo(k, 0); g.lineTo(k + 64, 0); g.lineTo(k + 64 - 256, 256); g.lineTo(k - 256, 256); g.closePath(); g.fill() }
+  })
+  return { map: texture(c, 2, 2), emissive: new THREE.Color(0x3a2a04), emissiveIntensity: 0.5 }
+}
+
 /** The run walls' chevrons: a band of white arrows on red, pointing the way on. One arrow per 1.6 m. */
 function chevrons() {
   const c = canvas(256, 128, g => {
@@ -236,6 +246,43 @@ export function makeMaterials(renderer: THREE.WebGLRenderer): Materials {
   m.set('coursePanel', std({ ...tiles, color: 0xe2e6da, envMapIntensity: 0.7 }))
   m.set('courseCast', std({ ...cast, color: 0xe6e8e0, envMapIntensity: 0.7 }))
   m.set('lampWarm', glow(6, 4.2, 2.4))
+
+  // The other places the run goes through.
+  const snow = scan('snow_02', 3, renderer), rock = scan('rock_face', 7, renderer), stone = scan('medieval_blocks_02', 3, renderer)
+  const rust = scan('rusty_metal_02', 2.5, renderer), asphalt = scan('asphalt_02', 4, renderer)
+  // Neon Downpour: rain-black roofs that shine, dark towers, neon.
+  m.set('wetRoof', std({ ...asphalt, color: 0x6a6e78, roughness: 0.42, metalness: 0.15, envMapIntensity: 1.6 }))
+  m.set('nightPanel', std({ ...wall, color: 0x3a404c, roughness: 0.6, envMapIntensity: 1.2 }))
+  m.set('nightCast', std({ ...cast, color: 0x484c57, roughness: 0.5, envMapIntensity: 1.2 }))
+  m.set('runNeon', std({ ...ribbed, color: 0x4a1a46, emissive: 0xff2aa0, emissiveIntensity: 0.09, roughness: 0.35, envMapIntensity: 1.4 }))
+  m.set('facadeNight', std({ ...curtain('#26303c', '#0d1117', 57), metalness: 0.6, roughness: 0.3, emissive: 0xa8c0ff, emissiveIntensity: 0.55, envMapIntensity: 1.6 }))
+  m.set('facadeNightWarm', std({ ...curtain('#2a2830', '#100e12', 61), metalness: 0.6, roughness: 0.3, emissive: 0xffc890, emissiveIntensity: 0.42, envMapIntensity: 1.6 }))
+  m.set('neonCyan', glow(0.3, 2.8, 3.4))
+  m.set('neonPink', glow(3.6, 0.45, 2.3))
+  // Whiteout: snow on everything, cold metal, ice-blue light.
+  m.set('snowDeck', std({ ...snow, color: 0xf6f9fc, roughness: 0.95, envMapIntensity: 0.8 }))
+  m.set('plantPanel', std({ ...plate, color: 0x8f9aa6, metalness: 0.45, roughness: 0.55 }))
+  m.set('coldCast', std({ ...cast, color: 0xcfd6de, envMapIntensity: 0.8 }))
+  m.set('runIce', std({ ...ribbed, color: 0x86c9ec, emissive: 0x0b3a58, emissiveIntensity: 0.7, roughness: 0.25, metalness: 0.1 }))
+  m.set('iceStrip', glow(0.7, 2.0, 3.0))
+  m.set('lampCold', glow(2.6, 3.6, 4.4))
+  m.set('rock', std({ ...rock, color: 0x9aa0a8, roughness: 1 }))
+  // The Eye: rusted plant in the storm, hazard paint, sodium lamps.
+  m.set('stormDeck', std({ ...rust, color: 0xa09488, metalness: 0.45, roughness: 0.7 }))
+  m.set('rustPanel', std({ ...iron, color: 0x8c7d70, metalness: 0.5, roughness: 0.65 }))
+  m.set('stormCast', std({ ...cast, color: 0x7a7d82 }))
+  m.set('runHazard', std({ ...hazard(), roughness: 0.5, metalness: 0.2 }))
+  m.set('warnStrip', glow(3.4, 1.7, 0.3))
+  m.set('lampSodium', glow(4.2, 2.5, 0.8))
+  // Golden Hour: old stone, moss, gold light.
+  m.set('ruinStone', std({ ...stone, color: 0xc9c0b2, roughness: 0.95 }))
+  m.set('rockWarm', std({ ...rock, color: 0xd8c2a4, roughness: 1 }))
+  m.set('ruinWall', std({ ...stone, color: 0xb8ac9c }))
+  m.set('ruinCast', std({ ...sand, color: 0xe0cdaa }))
+  m.set('runMoss', std({ ...stone, color: 0x86a35c, emissive: 0x1a2a08, emissiveIntensity: 0.5 }))
+  m.set('gold', glow(4.6, 3.2, 1.3))
+  m.set('leaf', std({ color: 0x5b7f34, roughness: 0.9, emissive: 0x0e1a04, emissiveIntensity: 0.4 }))
+  m.set('leafGold', std({ color: 0xd2a246, roughness: 0.85, emissive: 0x3a2208, emissiveIntensity: 0.4 }))
 
   // The districts' own surfaces.
   m.set('roofLight', std({ ...roof, color: 0xffffff, roughness: 1, envMapIntensity: 0.6 }))

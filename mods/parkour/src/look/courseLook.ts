@@ -1,48 +1,54 @@
 import * as THREE from 'three'
 import { HAZE } from './atmosphere'
+import type { Look } from './worlds'
 
 /**
- * The look of Section 01: an overcast, fog-filled sky over a sea of cloud. The sky is a soft gradient (pale at the
- * horizon, cool overhead), everything reflects it, the light comes down soft and slightly warm through high
- * cloud, and far below, the cloud sea drifts. The concrete sinks into the fog as it goes down.
+ * The look of a place on the run: a sky dome (a soft gradient, the sun's glow, stars at night), a sea of cloud
+ * far below drifting with the wind, fog, a soft sky light and the sun with its shadows. `apply` sets all of it
+ * from a Look; the reflections everything carries are re-baked from the same sky when it has changed enough.
  */
 
-const SKY_TOP = new THREE.Color(0x6f8791), SKY_HORIZON = new THREE.Color(0xc9d3d2), FOG = new THREE.Color(0xa9b7b8)
-
-function skyDome() {
-  const material = new THREE.ShaderMaterial({
+function skyMaterial() {
+  return new THREE.ShaderMaterial({
     side: THREE.BackSide, depthWrite: false, fog: false,
-    uniforms: { top: { value: SKY_TOP }, horizon: { value: SKY_HORIZON }, glow: { value: new THREE.Color(0xf2e6d4) }, sun: { value: new THREE.Vector3(0.4, 0.35, -0.85).normalize() } },
+    uniforms: { top: { value: new THREE.Color() }, horizon: { value: new THREE.Color() }, glow: { value: new THREE.Color() }, sun: { value: new THREE.Vector3(0, 0.5, -1).normalize() }, stars: { value: 0 }, flash: { value: 0 } },
     vertexShader: `varying vec3 vDir; void main() { vDir = normalize(position); gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); gl_Position.z = gl_Position.w; }`,
     fragmentShader: `
-      uniform vec3 top, horizon, glow, sun; varying vec3 vDir;
+      uniform vec3 top, horizon, glow, sun; uniform float stars, flash; varying vec3 vDir;
+      float hash(vec3 p) { return fract(sin(dot(p, vec3(127.1, 311.7, 74.7))) * 43758.5453); }
       void main() {
-        float h = clamp(vDir.y, -0.2, 1.0);
+        vec3 d = normalize(vDir);
+        float h = clamp(d.y, -0.2, 1.0);
         vec3 c = mix(horizon, top, pow(max(h, 0.0), 0.6));
         c = mix(c, horizon * 0.92, smoothstep(0.0, -0.2, h));
-        float s = max(dot(normalize(vDir), sun), 0.0);
-        c += glow * (pow(s, 6.0) * 0.35 + pow(s, 60.0) * 0.4);
+        float s = max(dot(d, sun), 0.0);
+        c += glow * (pow(s, 6.0) * 0.35 + pow(s, 60.0) * 0.4 + pow(s, 900.0) * 2.5);
+        // Stars: a fixed scatter over the upper sky, twinkle-free, fading at the horizon.
+        vec3 cell = floor(d * 260.0);
+        float star = step(0.9965, hash(cell)) * smoothstep(0.05, 0.35, d.y);
+        c += vec3(0.9, 0.95, 1.0) * star * stars * (0.6 + hash(cell + 3.0));
+        c += vec3(0.75, 0.8, 1.0) * flash;
         gl_FragColor = vec4(c, 1.0);
       }`,
   })
-  return new THREE.Mesh(new THREE.SphereGeometry(4000, 32, 16), material)
 }
 
 function cloudSea() {
   const material = new THREE.ShaderMaterial({
     transparent: true, depthWrite: false, fog: false,
-    uniforms: { time: { value: 0 }, fogColor: { value: FOG }, eye: { value: new THREE.Vector3() }, near: { value: 60 }, far: { value: 900 } },
+    uniforms: { time: { value: 0 }, fogColor: { value: new THREE.Color() }, low: { value: new THREE.Color() }, high: { value: new THREE.Color() }, eye: { value: new THREE.Vector3() }, near: { value: 60 }, far: { value: 900 }, wind: { value: new THREE.Vector2() }, flash: { value: 0 } },
     vertexShader: `varying vec3 vWorld; void main() { vec4 w = modelMatrix * vec4(position, 1.0); vWorld = w.xyz; gl_Position = projectionMatrix * viewMatrix * w; }`,
     fragmentShader: `
-      uniform float time, near, far; uniform vec3 fogColor, eye; varying vec3 vWorld;
+      uniform float time, near, far, flash; uniform vec3 fogColor, eye, low, high; uniform vec2 wind; varying vec3 vWorld;
       float hash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
       float noise(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
         return mix(mix(hash(i), hash(i + vec2(1, 0)), f.x), mix(hash(i + vec2(0, 1)), hash(i + vec2(1, 1)), f.x), f.y); }
       float fbm(vec2 p) { float v = 0.0, a = 0.5; for (int i = 0; i < 6; i++) { v += a * noise(p); p = p * 2.03 + vec2(1.7, 9.2); a *= 0.5; } return v; }
       void main() {
-        vec2 p = vWorld.xz * 0.012 + vec2(time * 0.006, time * 0.003);
-        float n = fbm(p + fbm(p * 0.7 - time * 0.004));
-        vec3 shade = mix(vec3(0.56, 0.62, 0.66), vec3(0.93, 0.94, 0.93), smoothstep(0.35, 0.75, n));
+        vec2 drift = (vec2(0.006, 0.003) + wind * 0.0012) * time;
+        vec2 p = vWorld.xz * 0.012 + drift;
+        float n = fbm(p + fbm(p * 0.7 - drift * 0.7));
+        vec3 shade = mix(low, high, smoothstep(0.35, 0.75, n)) + flash * 0.5;
         float d = distance(eye, vWorld);
         vec3 c = mix(shade, fogColor, smoothstep(near, far, d) * 0.85);
         gl_FragColor = vec4(c, 1.0);
@@ -55,21 +61,28 @@ function cloudSea() {
 
 export class CourseLook {
   readonly light: THREE.DirectionalLight
-  private sea = cloudSea()
-  private dome = skyDome()
+  readonly hemi: THREE.HemisphereLight
   readonly sun = new THREE.Vector3(0.4, 0.55, -0.75).normalize()
+  private sea = cloudSea()
+  private skyMat = skyMaterial()
+  private dome = new THREE.Mesh(new THREE.SphereGeometry(4000, 32, 16), this.skyMat)
+  private envMat = skyMaterial()
+  private envScene = new THREE.Scene()
+  private pmrem: THREE.PMREMGenerator
+  private envTarget: THREE.WebGLRenderTarget | null = null
+  private baked = ''
+  private lamps: THREE.PointLight[] = []
+  look!: Look
+  /** Lightning: how bright the sky is lit right now (0 to 1), set by the weather. */
+  flash = 0
 
-  constructor(scene: THREE.Scene, renderer: THREE.WebGLRenderer, lights: { at: THREE.Vector3; colour: number; power: number }[]) {
+  constructor(private scene: THREE.Scene, private renderer: THREE.WebGLRenderer) {
     scene.add(this.dome, this.sea)
-    // What everything reflects: the same sky, baked once.
-    const pmrem = new THREE.PMREMGenerator(renderer), env = new THREE.Scene()
-    env.add(skyDome())
-    scene.environment = pmrem.fromScene(env, 0.04).texture
-    scene.environmentIntensity = 1.1
-    pmrem.dispose()
-    HAZE.colour.copy(FOG)
-    scene.fog = new THREE.Fog(FOG, 45, 520)
-    scene.add(new THREE.HemisphereLight(0xdfe8ea, 0x8c8b80, 2.3))
+    this.envScene.add(new THREE.Mesh(new THREE.SphereGeometry(100, 32, 16), this.envMat))
+    this.pmrem = new THREE.PMREMGenerator(renderer)
+    scene.fog = new THREE.Fog(0xffffff, 45, 520)
+    this.hemi = new THREE.HemisphereLight(0xffffff, 0x888888, 2)
+    scene.add(this.hemi)
     this.light = new THREE.DirectionalLight(0xffeedb, 2.6)
     this.light.castShadow = true
     this.light.shadow.mapSize.set(2048, 2048)
@@ -77,11 +90,40 @@ export class CourseLook {
     s.left = -45; s.right = 45; s.top = 45; s.bottom = -45; s.near = 1; s.far = 400
     this.light.shadow.bias = -0.0003; this.light.shadow.normalBias = 0.05; this.light.shadow.radius = 4
     scene.add(this.light, this.light.target)
-    // The lamps: warm pools in the tunnel and at the gate.
-    for (const l of lights) {
-      const p = new THREE.PointLight(l.colour, l.power, 14, 2)
-      p.position.copy(l.at)
-      scene.add(p)
+  }
+
+  /** The place's lamps: warm pools in tunnels, neon over the roofs. Replaces the last place's. */
+  setLamps(lights: { at: THREE.Vector3; colour: number; power: number }[]) {
+    for (const l of this.lamps) this.scene.remove(l)
+    this.lamps = lights.slice(0, 14).map(l => { const p = new THREE.PointLight(l.colour, l.power, 20, 1.6); p.position.copy(l.at); this.scene.add(p); return p })
+  }
+
+  apply(look: Look) {
+    this.look = look
+    const sun = this.sun.setFromSphericalCoords(1, THREE.MathUtils.degToRad(90 - look.sunHeight), THREE.MathUtils.degToRad(180 + look.sunBearing))
+    for (const m of [this.skyMat, this.envMat]) {
+      const u = m.uniforms
+      u.top.value.setHex(look.skyTop); u.horizon.value.setHex(look.skyHorizon); u.glow.value.setHex(look.glow)
+      u.sun.value.copy(sun); u.stars.value = look.stars
+    }
+    const fog = this.scene.fog as THREE.Fog
+    fog.color.setHex(look.fog); fog.near = look.fogNear; fog.far = look.fogFar
+    HAZE.colour.copy(fog.color)
+    const su = (this.sea.material as THREE.ShaderMaterial).uniforms
+    su.fogColor.value.setHex(look.fog); su.low.value.setHex(look.seaLow); su.high.value.setHex(look.seaHigh)
+    su.wind.value.set(look.wind[0], look.wind[1])
+    this.sea.position.y = look.seaY
+    this.hemi.color.setHex(look.hemiSky); this.hemi.groundColor.setHex(look.hemiGround)
+    this.light.color.setHex(look.sun)
+    this.renderer.toneMappingExposure = look.exposure
+    this.scene.environmentIntensity = look.env
+    // Re-bake the reflections when the sky has visibly changed.
+    const key = [look.skyTop, look.skyHorizon, look.glow].map(c => (c >> 4) & 0x0f0f0f).join() + Math.round(look.sunHeight / 6)
+    if (key !== this.baked) {
+      this.baked = key
+      this.envTarget?.dispose()
+      this.envTarget = this.pmrem.fromScene(this.envScene, 0.04)
+      this.scene.environment = this.envTarget.texture
     }
   }
 
@@ -91,7 +133,11 @@ export class CourseLook {
     this.light.target.position.copy(centre)
     this.sea.position.x = at.x; this.sea.position.z = at.z
     this.dome.position.copy(at)
-    const u = (this.sea.material as THREE.ShaderMaterial).uniforms
-    u.time.value = time; u.eye.value.copy(at)
+    const su = (this.sea.material as THREE.ShaderMaterial).uniforms
+    su.time.value = time; su.eye.value.copy(at); su.flash.value = this.flash * 0.6
+    this.skyMat.uniforms.flash.value = this.flash
+    const l = this.look
+    this.hemi.intensity = l.hemiPower + this.flash * 3
+    this.light.intensity = l.sunPower * (this.sun.y > 0 ? 1 : 0.2)
   }
 }

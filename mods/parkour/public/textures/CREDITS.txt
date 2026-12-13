@@ -1,2 +1,2 @@
-Textures from Poly Haven (polyhaven.com), CC0: concrete_floor_02, concrete_wall_008, metal_plate, corrugated_iron_02, metal_grate_rusty, plank_flooring_04.
+Textures from Poly Haven (polyhaven.com), CC0: concrete_floor_02, concrete_wall_008, metal_plate, corrugated_iron_02, metal_grate_rusty, plank_flooring_04, snow_02, rock_face, medieval_blocks_02, rusty_metal_02, asphalt_02.
 Also from ambientCG (ambientcg.com), CC0: Concrete048 (acg_sand), Concrete045 (acg_board), Concrete028 (acg_cast), Concrete013 (acg_ribbed), Concrete034 (acg_plaster), Concrete031 (acg_tiles), 1K, recompressed.
