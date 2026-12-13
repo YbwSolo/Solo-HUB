@@ -1,0 +1,5 @@
+arms.glb: "FPS Butterfly Knife" by BURNER (@Alexander_Ovelar),
+https://sketchfab.com/3d-models/fps-butterfly-knife-fc1dcc17f9434540a7165255dfa7f66a
+Licensed under Creative Commons Attribution 4.0 (https://creativecommons.org/licenses/by/4.0/).
+Changes: converted from FBX to glTF, textures resized to 1024 and saved as JPEG, unused nodes removed.
+arms.json cuts its one animation into clips (draw, idle, attack, attack2, inspect, trick1-3) and sets material roughness.

@@ -471,6 +471,7 @@ function drawFrame() {
   hud.overlay.hidden = controls.locked || !!scripted || manual
   grade.uniforms.speed.value = Math.max(0, Math.min(1, (mover.speed - 9) / 12))
   grade.uniforms.time.value = (grade.uniforms.time.value + 0.37) % 100
+  arms.followFov(view.settings.fov)
   arms.update(frameDt, mover, view.yaw, view.pitch, scene.environment)
   if (GYM) renderer.render(scene, view.camera); else composer.render()
 }

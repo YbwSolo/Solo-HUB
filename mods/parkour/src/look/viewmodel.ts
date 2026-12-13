@@ -122,6 +122,12 @@ export class Viewmodel {
 
   resize(aspect: number) { this.camera.aspect = aspect; this.camera.updateProjectionMatrix() }
 
+  /** A wider view sets the arms further off, as other games do: their own field of view follows yours. */
+  followFov(fov: number) {
+    const want = THREE.MathUtils.clamp(58 + (fov - 92) * 0.6, 44, 74)
+    if (Math.abs(this.camera.fov - want) > 0.01) { this.camera.fov = want; this.camera.updateProjectionMatrix() }
+  }
+
   /** Sway with looking, bob with running, dip in a slide, lean on a wall. */
   update(dt: number, mover: Mover, yaw: number, pitch: number, environment: THREE.Texture | null) {
     this.scene.environment = environment

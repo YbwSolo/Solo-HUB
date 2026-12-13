@@ -52,6 +52,14 @@ These are listed under `more` in `games/index.json`, which hubs older than 1.0.6
 - The mopeds are `story/bike-rules.ts` (checked by `scripts/bike-checks.ts`) and `story/bikes.ts`; the rider's body is carried by `PlayerBody.carry` and the keys come through `PlayerController.mount`. The estate's people are `story/people.ts`.
 - The story's rules are `src/game/zombies/story/rules.ts` (checked by `scripts/story-checks.ts`); the chapters run in `story/story.ts`; the other side's look and every arm pose are in `story/goons.ts`; the first-person hands, stances and moves are in `src/game/weapons.ts` (`STANCES`).
 
+## Runaway
+
+`games/runaway/` is a build, our own game: first-person parkour (three.js, Vite), single player. Its source is `mods/parkour/`; `mods/parkour/ROADMAP.md` says what it is to become and what is done.
+
+- It is live: Shay said on 13 December 2026 to put it on the hub. Work in progress is done on the `parkour` branch; `main` is moved up to it only when a version has passed its checks.
+- To change it: edit `mods/parkour/src`, `npm test` in `mods/parkour` (the movement, every place's route run by a bot, the endless city; about four minutes), run `mods/parkour/solo-build.sh`, then from the hub `node test/runaway.mjs` (its card opens it, it loads, the arms load, the runner runs). Bump `version` in `games/runaway/game.json`, add a line to its `SOLO_HUB.md`, rebuild the index.
+- Everything in it must be ours or free to pass on: the arms and knife are CC BY 4.0 (credited on the pause card and in `fps/CREDITS.txt`), textures and props CC0. No model, texture or animation taken from another game.
+
 ## Games that are real Windows programs
 
 A game with a `native` block in `game.json` is downloaded, checked and unpacked by the hub (`main/native.js`) into the player's data folder, then started as an ordinary program. The folder under `games/<id>/` holds only `game.json` and the thumb.

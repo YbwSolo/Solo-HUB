@@ -4,6 +4,8 @@
  * this unwraps it into a local URL the loaders can read as usual.
  */
 export async function assetUrl(path: string): Promise<string> {
+  // Only a web host can refuse a file type: from the hub or from disk the file is always there.
+  if (!location.protocol.startsWith('http')) return path
   try {
     const head = await fetch(path, { method: 'HEAD' })
     if (head.ok) return path
