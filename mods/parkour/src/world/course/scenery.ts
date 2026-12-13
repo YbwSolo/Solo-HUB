@@ -1,0 +1,88 @@
+import * as THREE from 'three'
+import type { Decor } from '../endless/decor'
+import type { Skin } from './kit'
+
+/**
+ * The great structures that stand round a course: built things, each with a foot in the cloud and a top with
+ * something on it. Drawn only, and only ever placed clear of the line.
+ * `r(k)`: this structure's own random numbers. `size`: roughly how far across. `top`: how high it stands.
+ */
+export type Structure = 'monolith' | 'drum' | 'gate' | 'slab' | 'cooling' | 'stack' | 'viaduct'
+
+export function megastructure(d: Decor, kind: Structure, x: number, z: number, size: number, top: number, k: Skin, r: (n: number) => number) {
+  const v = (px: number, py: number, pz: number) => new THREE.Vector3(px, py, pz)
+  const slits = (x0: number, x1: number, zf: number, y0: number, y1: number, facing: number) => {
+    // Rows of slit windows on a face at z = zf (facing ±z), a few lit.
+    for (let y = y0; y < y1 - 2; y += 4.4) for (let sx = x0 + 1.5; sx < x1 - 1; sx += 2.4) {
+      const n = Math.round(sx * 7 + y * 13)
+      if (r(n) < 0.5) continue
+      d.span(r(n + 1) < 0.2 ? k.slit : 'dark', sx - 0.17, sx + 0.17, y, y + 1.5, zf + facing * 0.03, zf - facing * 0.06)
+    }
+  }
+  if (kind === 'monolith') {
+    // A battered tower: tiers that step in as they rise, a deep band between them, a head that oversails.
+    const tiers = 3 + Math.floor(r(1) * 3), w = size, dpt = size * (0.6 + r(2) * 0.4)
+    let y0 = -90
+    for (let t = 0; t < tiers; t++) {
+      const s = 1 - t * 0.09, y1 = t === tiers - 1 ? top : -20 + (top + 20) * (t + 1) / tiers
+      d.span(k.wall, x - w * s / 2, x + w * s / 2, y0, y1, z - dpt * s / 2, z + dpt * s / 2)
+      d.span('dark', x - w * s / 2 + 0.4, x + w * s / 2 - 0.4, y1 - 1.2, y1, z - dpt * s / 2 + 0.4, z + dpt * s / 2 - 0.4)
+      if (t > 0) for (const f of [-1, 1]) slits(x - w * s / 2, x + w * s / 2, z + f * dpt * s / 2, y0 + 3, y1 - 2, f)
+      y0 = y1
+    }
+    const s = 1 - (tiers - 1) * 0.09
+    d.span(k.wall, x - w * s / 2 - 1.5, x + w * s / 2 + 1.5, top, top + 3.5, z - dpt * s / 2 - 1.5, z + dpt * s / 2 + 1.5)
+    if (r(3) < 0.6) d.post('steel', x + w * 0.2, top + 3.5, top + 14 + r(4) * 12, z, 0.15)
+  } else if (kind === 'drum') {
+    // A round tower: a tapering shaft, ring beams, a wider drum for a head.
+    const rad = size / 2
+    d.drum(k.wall, x, -90, top - 9, z, rad, 0.86)
+    for (let y = -10; y < top - 14; y += 14) d.drum(k.cast, x, y, y + 1.2, z, rad * (0.99 - (y + 90) / (top + 81) * 0.13) + 0.5)
+    d.drum(k.wall, x, top - 9, top, z, rad * 1.18)
+    d.drum('dark', x, top - 9.6, top - 9, z, rad * 0.9)
+    d.drum(k.slit, x, top - 5.2, top - 4.6, z, rad * 1.185)
+  } else if (kind === 'gate') {
+    // Two piers and a tower between them, tied together by struts that branch up and in.
+    const gap = size * 0.9, pw = size * 0.22
+    for (const s of [-1, 1]) {
+      d.span(k.wall, x + s * gap - pw, x + s * gap + pw, -90, top, z - pw * 1.4, z + pw * 1.4)
+      for (const h of [0.35, 0.55, 0.75]) d.rod(k.wall, v(x + s * (gap - pw), top * h, z), v(x + s * pw * 0.9, top * (h + 0.22), z), pw * 0.32)
+    }
+    d.span(k.wall, x - pw * 1.2, x + pw * 1.2, -90, top * 1.12, z - pw * 1.6, z + pw * 1.6)
+    for (const f of [-1, 1]) slits(x - pw * 1.2, x + pw * 1.2, z + f * pw * 1.6, 4, top, f)
+    d.span(k.lamp, x - pw * 0.7, x + pw * 0.7, 0.2, 4.2, z + pw * 1.6, z + pw * 1.62)
+  } else if (kind === 'slab') {
+    // A long slab block: fins the whole height, floors of deep-set windows between them.
+    const w = size * 1.6, dpt = Math.max(8, size * 0.45)
+    d.span(k.wall, x - w / 2, x + w / 2, -90, top, z - dpt / 2, z + dpt / 2)
+    for (let fx = x - w / 2; fx <= x + w / 2 + 0.1; fx += 4.8) for (const f of [-1, 1]) d.span(k.wall, fx - 0.35, fx + 0.35, -60, top + 1.5, z + f * dpt / 2, z + f * (dpt / 2 + 0.9))
+    for (let y = -30; y < top - 3; y += 4.4) for (const f of [-1, 1]) for (let fx = x - w / 2 + 0.6; fx < x + w / 2 - 4; fx += 4.8) {
+      const n = Math.round(fx * 5 + y * 3 + f)
+      d.span(r(n) < 0.16 ? k.slit : 'dark', fx, fx + 3.6, y + 0.9, y + 2.9, z + f * (dpt / 2 + 0.02), z + f * (dpt / 2 - 0.1))
+    }
+    d.span(k.cast, x - w / 2 - 0.6, x + w / 2 + 0.6, top, top + 1.6, z - dpt / 2 - 1.2, z + dpt / 2 + 1.2)
+  } else if (kind === 'cooling') {
+    // A cooling tower: a wide waisted shell.
+    const rad = size / 2, waist = top * 0.62
+    d.drum(k.wall, x, -90, waist, z, rad, 0.62)
+    d.drum(k.wall, x, waist, top, z, rad * 0.62, 1.14)
+    d.drum(k.cast, x, top - 1.2, top, z, rad * 0.62 * 1.14 + 0.4)
+  } else if (kind === 'stack') {
+    // A chimney stack with a lit ring, and a tank or two at its foot.
+    const rad = Math.max(1.6, size * 0.12)
+    d.drum(k.wall, x, -90, top, z, rad, 0.7)
+    d.drum(k.mark, x, top - 7, top - 6.2, z, rad * 0.72 + 0.12)
+    d.drum(k.mark, x, top * 0.55, top * 0.55 + 0.6, z, rad * 0.83 + 0.12)
+    for (let i = 0; i < 2; i++) { const a = r(5 + i) * 6.28, tr = size * 0.22; d.drum(k.panel, x + Math.cos(a) * size * 0.4, -90, 6 + r(7 + i) * 14, z + Math.sin(a) * size * 0.4, tr); }
+  } else {
+    // A viaduct: a deck striding across on round piers.
+    const len = size * 4, turn = r(1) * Math.PI, dx = Math.cos(turn), dz = Math.sin(turn)
+    for (let s = -2; s <= 2; s++) {
+      const px = x + dx * len * s / 4, pz = z + dz * len * s / 4
+      d.drum(k.wall, px, -90, top - 2.5, pz, 2.6, 0.8)
+      d.drum(k.wall, px, top - 2.5, top - 1.2, pz, 4.4)
+    }
+    d.rod(k.wall, v(x - dx * len / 2, top, z - dz * len / 2), v(x + dx * len / 2, top, z + dz * len / 2), 2.6)
+    d.rod(k.edge, v(x - dx * len / 2, top + 2.65, z - dz * len / 2), v(x + dx * len / 2, top + 2.65, z + dz * len / 2), 0.08)
+  }
+}

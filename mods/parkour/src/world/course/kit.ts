@@ -8,8 +8,8 @@ import type { Decor } from '../endless/decor'
  * Everything you can touch goes in the builder (collision and drawing); everything you only see goes in decor.
  */
 /** Which materials a place is made of: Section 01's pale concrete, a rain-soaked roof, a frozen plant, a ruin. */
-export type Skin = { floor: string; panel: string; cast: string; run: string; edge: string; lamp: string; mark: string }
-export const CONCRETE: Skin = { floor: 'courseFloor', panel: 'coursePanel', cast: 'courseCast', run: 'runwall', edge: 'lightStrip', lamp: 'lampWarm', mark: 'lightRed' }
+export type Skin = { floor: string; panel: string; cast: string; run: string; edge: string; lamp: string; mark: string; wall: string; slit: string; pool: string }
+export const CONCRETE: Skin = { floor: 'courseFloor', panel: 'coursePanel', cast: 'courseCast', run: 'runwall', edge: 'lightStrip', lamp: 'lampWarm', mark: 'lightRed', wall: 'formPale', slit: 'slitWarm', pool: 'poolWarm' }
 
 export class Kit {
   constructor(readonly b: WorldBuilder, readonly decor: Decor, public skin: Skin = CONCRETE) {}
@@ -149,5 +149,64 @@ export class Kit {
     this.decor.span(this.skin.edge, x - w / 2 - 0.02, x - w / 2, y - 0.2, y - 0.12, z0, z1)
     this.decor.span(this.skin.edge, x + w / 2, x + w / 2 + 0.02, y - 0.2, y - 0.12, z0, z1)
     for (let z = Math.max(z0, z1) - 6; z > Math.min(z0, z1); z -= 12) this.decor.span(this.skin.cast, x - 0.3, x + 0.3, y - 60, y - 0.5, z - 0.3, z + 0.3)
+  }
+
+  /**
+   * A great concrete wall along z beside the way: its face at `face`, standing out towards `side` (+1: +x), from
+   * z0 to z1, `h` high above `y`. Solid. On its face: fins, a coping, rows of window slits (a few lit), pipe runs
+   * with drops, and lamps that pool light on the wall and the floor.
+   */
+  megaWall(face: number, side: number, z0: number, z1: number, y: number, h: number, seed = 1) {
+    const r = (n: number) => { const v = Math.sin((seed * 31 + n) * 91.7) * 43758.5; return v - Math.floor(v) }
+    const hi = Math.max(z0, z1), lo = Math.min(z0, z1), far = face + side * 3.2, k = this.skin
+    this.b.span(face, far, y - 6, y + 9, z0, z1, { mat: k.wall, surface: 'concrete' })
+    this.b.span(face, far, y + 9, y + h, z0, z1, { mat: k.wall, surface: 'concrete', coarse: true })
+    this.b.span(face, far, y - 90, y - 6, z0, z1, { mat: k.wall, surface: 'concrete', coarse: true })
+    const out = (d: number) => face - side * d
+    // A coping along the top and a plinth along the foot.
+    this.decor.span(k.cast, out(0.35), far + side * 0.2, y + h, y + h + 0.7, hi + 0.2, lo - 0.2)
+    this.decor.span(k.cast, out(0.22), face, y, y + 0.5, hi, lo)
+    // Fins up the face.
+    for (let z = hi - 2.4; z > lo + 1; z -= 7.2) this.decor.span(k.wall, out(0.55), face, y + 0.5, y + h * (0.7 + r(z) * 0.3), z - 0.35, z + 0.35)
+    // Window slits in rows: narrow, deep-set, a few of them lit.
+    for (let row = 0; row < Math.floor((h - 5) / 4.4); row++) {
+      const wy = y + 5.2 + row * 4.4
+      for (let z = hi - 4.2; z > lo + 2; z -= 2.4) {
+        if (r(z * 3 + row) < 0.45) continue
+        this.decor.span(r(z * 7 + row * 13) < 0.22 ? k.slit : 'dark', out(0.03), face + side * 0.05, wy, wy + 1.5, z - 0.17, z + 0.17)
+      }
+    }
+    // Pipes along the wall on brackets, with a drop here and there.
+    const py = y + 3.5 + r(1) * 1.2
+    for (const [dy, rad] of [[0, 0.11], [0.32, 0.07]] as const) this.decor.rod('pipe', new THREE.Vector3(out(0.2 + rad), py + dy, hi - 0.5), new THREE.Vector3(out(0.2 + rad), py + dy, lo + 0.5), rad)
+    for (let z = hi - 3; z > lo + 2; z -= 5.5) {
+      this.decor.box('steel', out(0.15), py + 0.1, z, 0.3, 0.5, 0.08)
+      if (r(z + 5) < 0.3) this.decor.rod('pipe', new THREE.Vector3(out(0.31), py, z + 0.6), new THREE.Vector3(out(0.31), y + 0.5, z + 0.6), 0.11)
+    }
+    // Lamps: a hooded fitting on the wall, light pooling down the wall and out over the floor.
+    for (let z = hi - 5; z > lo + 3; z -= 11) {
+      this.decor.span('dark', out(0.38), face, y + 2.95, y + 3.1, z - 0.5, z + 0.5)
+      this.decor.span(k.lamp, out(0.3), out(0.06), y + 2.86, y + 2.95, z - 0.4, z + 0.4)
+      this.decor.decal(k.pool, out(0.04), y + 1.6, z, 4.6, 3.4, side > 0 ? 'x-' : 'x+')
+      this.decor.decal(k.pool, out(1.9), y + 0.03, z, 5.5, 6.5, 'up')
+    }
+  }
+
+  /** A beam across the way from x0 to x1 at z, its underside `clear` above y, with haunches at both ends. */
+  beamAcross(x0: number, x1: number, z: number, y: number, clear = 6.6, depth = 1.1) {
+    this.decor.span(this.skin.wall, x0, x1, y + clear, y + clear + 1.3, z - depth / 2, z + depth / 2)
+    for (const [x, s] of [[x0, 1], [x1, -1]] as const) this.decor.span(this.skin.wall, x, x + s * 1.2, y + clear - 0.9, y + clear, z - depth / 2, z + depth / 2)
+  }
+
+  /** Cables slung across the way, sagging in the middle. */
+  cables(x0: number, x1: number, z: number, y: number, n = 3) {
+    for (let i = 0; i < n; i++) {
+      const sag = 0.7 + i * 0.35, zz = z + i * 0.25, yy = y + i * 0.3, mid = (x0 + x1) / 2
+      let from = new THREE.Vector3(x0, yy, zz)
+      for (let k = 1; k <= 6; k++) {
+        const t = k / 6, x = x0 + (x1 - x0) * t, to = new THREE.Vector3(x, yy - sag * (1 - ((x - mid) / ((x1 - x0) / 2)) ** 2), zz)
+        this.decor.rod('cable', from, to, 0.025); from = to
+      }
+    }
   }
 }

@@ -219,6 +219,75 @@ function towerAtNight(seed: number, warmth: number) {
   return { map: texture(colour, 24, 48), emissiveMap: texture(glow, 24, 48), roughnessMap: texture(rough, 24, 48, false) }
 }
 
+/**
+ * Cast concrete as it comes off the formwork, 9.6 m square: a scan underneath, the joints between the 2.4 by
+ * 1.2 m shutter panels, four tie holes to a panel, pour lines, and the dark streaks rain leaves down from the
+ * joints. With a bump map of the joints and holes, so a low light picks them out.
+ */
+function formwork(tone: string, seed: number, scan: string, streaks = 1) {
+  const S = 1024, m = S / 9.6, r = random(seed)
+  const draw = (g: CanvasRenderingContext2D, image: HTMLImageElement | null) => {
+    g.fillStyle = tone; g.fillRect(0, 0, S, S)
+    if (image) {
+      for (let y = 0; y < S; y += 3.2 * m) for (let x = 0; x < S; x += 3.2 * m) g.drawImage(image, x, y, 3.2 * m + 1, 3.2 * m + 1)
+      g.globalCompositeOperation = 'multiply'; g.fillStyle = tone; g.fillRect(0, 0, S, S); g.globalCompositeOperation = 'source-over'
+    }
+    // Each panel a touch lighter or darker than its neighbours (different pours, different boards).
+    for (let py = 0; py < 8; py++) for (let px = 0; px < 4; px++) {
+      const v = r() - 0.5
+      g.fillStyle = v > 0 ? `rgba(255,255,255,${v * 0.1})` : `rgba(0,0,0,${-v * 0.14})`
+      g.fillRect(((px + (py % 2) * 0.5) % 4) * 2.4 * m, py * 1.2 * m, 2.4 * m, 1.2 * m)
+    }
+    // Streaks down from the joints.
+    for (let i = 0; i < 70 * streaks; i++) {
+      const x = r() * S, y = Math.floor(r() * 8) * 1.2 * m, h = (0.4 + r() * 2.2) * m, w = 2 + r() * 9
+      const fade = g.createLinearGradient(0, y, 0, y + h)
+      fade.addColorStop(0, `rgba(22,20,18,${0.1 + r() * 0.2})`); fade.addColorStop(1, 'rgba(22,20,18,0)')
+      g.fillStyle = fade; g.fillRect(x, y, w, h)
+    }
+    // Joints (a dark line with a light lip) and tie holes.
+    for (let py = 0; py <= 8; py++) {
+      const y = py * 1.2 * m
+      g.fillStyle = 'rgba(15,13,12,0.55)'; g.fillRect(0, y - 1.5, S, 3)
+      g.fillStyle = 'rgba(255,255,255,0.10)'; g.fillRect(0, y + 1.5, S, 1.5)
+      for (let px = 0; px <= 4; px++) { const x = ((px + (py % 2) * 0.5) % 4) * 2.4 * m; g.fillStyle = 'rgba(15,13,12,0.5)'; g.fillRect(x - 1.2, y, 2.4, 1.2 * m) }
+    }
+    for (let py = 0; py < 8; py++) for (let px = 0; px < 8; px++) for (const dy of [0.3, 0.9]) {
+      const x = (px * 1.2 + 0.6 + (py % 2) * 1.2) * m % S, y = (py * 1.2 + dy) * m
+      g.fillStyle = 'rgba(12,10,9,0.7)'; g.beginPath(); g.arc(x, y, 0.045 * m, 0, 7); g.fill()
+      g.fillStyle = 'rgba(255,255,255,0.12)'; g.beginPath(); g.arc(x, y + 0.02 * m, 0.045 * m, 0.2, 2.9); g.fill()
+    }
+  }
+  const colour = canvas(S, S, g => draw(g, null))
+  const map = texture(colour, 9.6, 9.6)
+  const image = new Image()
+  image.onload = () => { draw(colour.getContext('2d')!, image); map.needsUpdate = true }
+  image.src = scan
+  const bump = canvas(S, S, g => {
+    g.fillStyle = '#808080'; g.fillRect(0, 0, S, S)
+    g.fillStyle = '#202020'
+    for (let py = 0; py <= 8; py++) {
+      const y = py * 1.2 * m
+      g.fillRect(0, y - 2, S, 4)
+      for (let px = 0; px <= 4; px++) g.fillRect(((px + (py % 2) * 0.5) % 4) * 2.4 * m - 1.5, y, 3, 1.2 * m)
+    }
+    for (let py = 0; py < 8; py++) for (let px = 0; px < 8; px++) for (const dy of [0.3, 0.9]) { g.beginPath(); g.arc((px * 1.2 + 0.6 + (py % 2) * 1.2) * m % S, (py * 1.2 + dy) * m, 0.05 * m, 0, 7); g.fill() }
+  })
+  return { map, bumpMap: texture(bump, 9.6, 9.6, false), bumpScale: 1.6 }
+}
+
+/** A pool of light on a floor or wall: bright in the middle, gone at the edge. Added to what is under it. */
+function pool(r: number, g: number, b: number) {
+  const c = canvas(128, 128, ctx => {
+    const fade = ctx.createRadialGradient(64, 64, 2, 64, 64, 64)
+    fade.addColorStop(0, 'rgba(255,255,255,0.8)'); fade.addColorStop(0.4, 'rgba(255,255,255,0.28)'); fade.addColorStop(1, 'rgba(255,255,255,0)')
+    ctx.fillStyle = fade; ctx.fillRect(0, 0, 128, 128)
+  })
+  const t = new THREE.CanvasTexture(c)
+  t.colorSpace = THREE.SRGBColorSpace
+  return new THREE.MeshBasicMaterial({ map: t, color: new THREE.Color(r, g, b), transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 })
+}
+
 /** Hazard paint: yellow and black diagonal bands, a metre apart. */
 function hazard() {
   const c = canvas(256, 256, g => {
@@ -295,6 +364,21 @@ export function makeMaterials(renderer: THREE.WebGLRenderer): Materials {
   m.set('coursePanel', std({ ...tiles, color: 0xe2e6da, envMapIntensity: 0.7 }))
   m.set('courseCast', std({ ...cast, color: 0xe6e8e0, envMapIntensity: 0.7 }))
   m.set('lampWarm', glow(6, 4.2, 2.4))
+
+  // Cast concrete off the formwork, for the great walls and towers of each place, and pools of lamplight.
+  const castScan = `${base}textures/acg_cast/color.jpg`, boardScan = `${base}textures/acg_board/color.jpg`
+  m.set('formPale', std({ ...formwork('#d9dad2', 11, castScan), roughness: 0.92, envMapIntensity: 0.7 }))
+  m.set('formGrey', std({ ...formwork('#a9aca8', 13, boardScan, 1.4), roughness: 0.95, envMapIntensity: 0.6 }))
+  m.set('formNight', std({ ...formwork('#59606c', 17, castScan, 1.3), roughness: 0.7, envMapIntensity: 1.1 }))
+  m.set('formCold', std({ ...formwork('#c3ccd6', 19, castScan, 0.8), roughness: 0.9, envMapIntensity: 0.8 }))
+  m.set('formStorm', std({ ...formwork('#7b7e7c', 23, boardScan, 1.8), roughness: 0.85, envMapIntensity: 0.8 }))
+  m.set('formWarm', std({ ...formwork('#cdbda4', 29, boardScan, 1.2), roughness: 0.95, envMapIntensity: 0.6 }))
+  m.set('poolWarm', pool(1.2, 0.8, 0.42))
+  m.set('poolCool', pool(0.45, 0.8, 1.2))
+  m.set('poolPink', pool(0.36, 0.08, 0.24))
+  m.set('poolGold', pool(0.62, 0.44, 0.16))
+  m.set('slitWarm', glow(2.1, 1.4, 0.65))
+  m.set('slitCool', glow(0.9, 1.5, 2.1))
 
   // The other places the run goes through.
   const snow = scan('snow_02', 3, renderer), rock = scan('rock_face', 7, renderer), stone = scan('medieval_blocks_02', 3, renderer)

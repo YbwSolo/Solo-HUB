@@ -280,3 +280,19 @@ bridges on single piers, small lit window slits, corridors with wall lamps, pipe
 - The Monolith Gate's blocky fog towers; Whiteout's and The Eye's backgrounds; the flat magenta climb walls.
 - Tattoos (the arms' UVs are the whole-character Mixamo atlas: find the arm islands first); more knife models.
 - Optional side routes with bonus diamonds; more places; multiplayer ghosts through the hub's relay.
+
+## Built, not generated: 0.3.0 (13 December 2026)
+
+- `formwork()` (materials): cast concrete with shutter-panel joints, tie holes, pour tones and rain streaks, and a
+  bump map; one tint a place (`formPale/Grey/Night/Cold/Storm/Warm`). `pool()`: additive pools of lamplight laid
+  as decals (`Decor.decal`), so a canyon can have twenty lamps for no lights at all.
+- `Kit.megaWall`: a solid great wall beside the way with fins, coping, rows of slits (some lit), pipes and lamps;
+  `beamAcross`, `cables`. `Path.roof({ walls: 'left' | 'right' | 'both' })` makes a roof a canyon;
+  `Path.corridor` runs through the inside of a block (ribbed ceiling, lamps, pipes, the mass over it).
+- `course/scenery.ts` `megastructure()`: monolith, drum, gate, slab, cooling, stack, viaduct; `Path.megastructures`
+  scatters them clear of the line, low near it and tall further off. The Monolith Gate's fog boxes are gone.
+- Each new place has a walled first roof, a canyon, and a corridor. The run is about 2.7 km; the bot takes 230 s.
+
+Next: tattoos (find the arm islands in the Mixamo atlas); optional side routes with bonus diamonds; more CC0
+models on the roofs and in the corridors; Golden Hour's floor is too orange; a sixth place; ghosts of friends'
+runs through the hub's relay.

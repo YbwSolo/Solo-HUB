@@ -1,7 +1,8 @@
 import * as THREE from 'three'
 import { WorldBuilder } from '../builder'
 import { Decor, type Prop } from '../endless/decor'
-import { Kit } from './kit'
+import { CONCRETE, Kit } from './kit'
+import { megastructure, type Structure } from './scenery'
 
 /**
  * Section 01, "The Monolith Gate": one handmade run through a brutalist city floating over a sea of cloud. It is
@@ -128,16 +129,19 @@ export function buildMonolithGate(): Course {
   decor.span('lampWarm', -69.5, -66.5, top + 0.1, top + 3.4, -235.98, -235.9)
   lights.push({ at: v(-68, top + 2, -233), colour: 0xffc080, power: 14 })
 
-  // ---- Monuments in the fog, never in the way: pillars, slabs, drums and a few far towers.
+  // ---- The city of monoliths round the course: battered towers, drums, gates of piers and struts, slabs and
+  // viaducts, never on or over the line.
   const r = (n: number) => { const s = Math.sin(n * 127.1) * 43758.5; return s - Math.floor(s) }
-  for (let i = 0; i < 70; i++) {
-    const along = -r(i) * 300, side = r(i + 100) < 0.5 ? -1 : 1, off = 24 + r(i + 200) * 120
-    const x = (along < -115 ? -40 : 0) + side * off, z = along + 30
-    const h = 20 + r(i + 300) * 110, w = 4 + r(i + 400) * 16
-    // Never on or over the route.
-    if (route.some(p => Math.hypot(p.at.x - x, p.at.z - z) < w / 2 + 14)) continue
-    if (r(i + 500) < 0.25) decor.post('courseCast', x, -90, h, z, w * 0.6)
-    else decor.span(r(i + 600) < 0.5 ? 'coursePanel' : 'courseCast', x - w / 2, x + w / 2, -90, h, z - w / 3, z + w / 3)
+  const kinds: Structure[] = ['monolith', 'drum', 'gate', 'monolith', 'slab', 'viaduct', 'drum']
+  for (let i = 0; i < 110; i++) {
+    const p = route[Math.floor(r(i) * (route.length - 1))].at, side = r(i + 100) < 0.5 ? -1 : 1, off = 30 + r(i + 200) * 190, a = r(i + 50) * Math.PI * 2
+    const x = p.x + Math.cos(a) * off * side, z = p.z + Math.sin(a) * off
+    const kind = kinds[i % kinds.length], size = 12 + r(i + 400) * 18
+    const half = kind === 'viaduct' ? size * 2.2 : kind === 'slab' ? size * 0.9 : size / 2 + 2
+    if (route.some(q => Math.hypot(q.at.x - x, q.at.z - z) < half + 16)) continue
+    const near = Math.min(...route.map(q => Math.hypot(q.at.x - x, q.at.z - z)))
+    const top = (near < 70 ? 10 + r(i + 300) * 30 : 35 + r(i + 300) * 120) * (kind === 'viaduct' ? 0.4 : 1)
+    megastructure(decor, kind, x, z, size, top, CONCRETE, n => r(i * 13 + n))
   }
 
   const checkpoints: Checkpoint[] = [

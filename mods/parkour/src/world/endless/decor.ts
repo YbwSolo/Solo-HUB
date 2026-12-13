@@ -9,6 +9,7 @@ import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
 // All non-indexed, so any of them can be merged together under one material.
 const unit = new THREE.BoxGeometry(1, 1, 1).toNonIndexed(), tube = new THREE.CylinderGeometry(0.5, 0.5, 1, 10).toNonIndexed(), ball = new THREE.IcosahedronGeometry(0.5, 1)
 const placed = new THREE.Object3D()
+const drums = new Map<number, THREE.BufferGeometry>()
 
 /** A 3D model placed in the world (see look/props.ts): its name, where its base sits, its turn and size. */
 export type Prop = { name: string; x: number; y: number; z: number; turn: number; scale: number }
@@ -65,6 +66,31 @@ export class Decor {
   }
   post(key: string, x: number, y0: number, y1: number, z: number, r: number) {
     this.put(key, tube, new THREE.Vector3(x, (y0 + y1) / 2, z), new THREE.Vector3(r * 2, y1 - y0, r * 2))
+  }
+  /** A round tower or tank: 28 sides, `taper` its top radius as a share of its foot's. */
+  drum(key: string, x: number, y0: number, y1: number, z: number, r: number, taper = 1) {
+    const k = Math.round(taper * 100)
+    let g = drums.get(k)
+    if (!g) { g = new THREE.CylinderGeometry(0.5 * taper, 0.5, 1, 28).toNonIndexed(); drums.set(k, g) }
+    this.put(key, g, new THREE.Vector3(x, (y0 + y1) / 2, z), new THREE.Vector3(r * 2, y1 - y0, r * 2))
+  }
+  /**
+   * A flat picture laid on a surface, its texture once across (a pool of light, a sign): `w` by `h`, centred on
+   * (x, y, z), facing `face` ('up', or along x or z).
+   */
+  decal(key: string, x: number, y: number, z: number, w: number, h: number, face: 'up' | 'x+' | 'x-' | 'z+' | 'z-') {
+    const a = w / 2, b = h / 2
+    const corner = (u: number, v: number) => face === 'up' ? [x + u * a, y, z - v * b] : face[0] === 'x' ? [x, y + v * b, z + (face === 'x+' ? -u : u) * a] : [x + (face === 'z+' ? u : -u) * a, y + v * b, z]
+    const n = face === 'up' ? [0, 1, 0] : face === 'x+' ? [1, 0, 0] : face === 'x-' ? [-1, 0, 0] : face === 'z+' ? [0, 0, 1] : [0, 0, -1]
+    const q = [[-1, -1], [1, -1], [1, 1], [-1, -1], [1, 1], [-1, 1]]
+    const g = new THREE.BufferGeometry()
+    g.setAttribute('position', new THREE.Float32BufferAttribute(q.flatMap(([u, v]) => corner(u, v)), 3))
+    g.setAttribute('normal', new THREE.Float32BufferAttribute(q.flatMap(() => n), 3))
+    g.setAttribute('uv', new THREE.Float32BufferAttribute(q.flatMap(([u, v]) => [(u + 1) / 2, (v + 1) / 2]), 2))
+    if (this.frame) g.applyMatrix4(this.frame)
+    const list = this.parts.get(key) ?? []
+    this.parts.set(key, list)
+    list.push(g)
   }
   blob(key: string, x: number, y: number, z: number, sx: number, sy: number, sz: number) {
     this.put(key, ball, new THREE.Vector3(x, y, z), new THREE.Vector3(sx, sy, sz))

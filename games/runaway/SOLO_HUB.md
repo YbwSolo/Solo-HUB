@@ -17,3 +17,8 @@ cut into clips by `fps/arms.json`); textures from Poly Haven and ambientCG and p
   camos from Shay's own textures, on the handles or the blade too, and six skin tones; a minimap (the place from
   above, turned to the way you face, with the course's line, diamonds, checkpoints and the rift); switches for
   the minimap, speed, crosshair and arms; the cloud sea no longer shows an edge.
+- 0.3.0: the places look built. Cast concrete with shutter joints and tie holes; stretches of the run are canyons
+  between great walls (fins, slit windows, pipe runs, wall lamps pooling light, beams and cables overhead) and
+  corridors through the inside of a block; every place stands in a city of megastructures (battered towers,
+  drums with lit rings, gates of piers and struts, slab blocks, cooling towers, stacks, viaducts) in place of
+  plain boxes; the night city's climb walls are concrete with neon marks.
