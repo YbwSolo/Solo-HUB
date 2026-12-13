@@ -1,0 +1,14 @@
+{
+  "fps": 24,
+  "clips": {
+    "draw": [632, 660],
+    "idle": [660, 724],
+    "attack": [724, 766],
+    "attack2": [766, 792],
+    "inspect": [184, 312]
+  },
+  "materials": {
+    "Textura": { "roughness": 0.72, "metalness": 0 },
+    "Balisong_Tex": { "roughness": 0.38, "metalness": 0.55 }
+  }
+}

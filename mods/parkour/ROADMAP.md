@@ -238,3 +238,7 @@ the graphics… different types of terrains, rain, snow, sunny, hurricane… alm
   slide dip, wall lean) and plays its `draw` clip on spawn and at every rift. The file is not in the repo or the
   public build (`.gitignore`, `artifact-build.mjs`): the one Shay exported from Blender is CS2's knife and arms.
   The game runs without arms when the file is missing; his own arms and knife can drop in under that name.
+- The arms now shipped are "FPS Butterfly Knife" by BURNER (@Alexander_Ovelar, Sketchfab, CC BY 4.0; credit in
+  `public/fps/CREDITS.txt` and on the pause card). Converted to glTF, textures down to 1024. Its one 33 s
+  timeline is cut into draw, idle, attack, attack2 and inspect by `public/fps/arms.json`. Click slashes (the two
+  attacks take turns), F flips the knife.

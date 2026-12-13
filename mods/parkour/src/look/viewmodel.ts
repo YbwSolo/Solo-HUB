@@ -1,6 +1,7 @@
 import * as THREE from 'three'
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js'
 import type { Mover } from '../movement/mover'
+import { assetUrl } from './asset'
 
 type Cuts = { fps?: number; clips?: Record<string, [number, number]>; materials?: Record<string, Partial<THREE.MeshStandardMaterial>> }
 
@@ -43,7 +44,7 @@ export class Viewmodel {
     this.key.position.set(0.6, 1, 0.4)
     this.camera.add(this.key)
     this.root.rotation.y = Math.PI
-    new GLTFLoader().load(url, gltf => {
+    assetUrl(url).then(where => new GLTFLoader().load(where, gltf => {
       this.root.add(gltf.scene)
       gltf.scene.traverse(o => {
         const mesh = o as THREE.SkinnedMesh
@@ -64,7 +65,7 @@ export class Viewmodel {
         this.loaded = true
         this.draw()
       })
-    }, undefined, () => { /* no arms: fine */ })
+    }, undefined, () => { /* no arms: fine */ }))
   }
 
   /** Play a clip once; after it, the idle loop (or its last pose, if there is no idle). */
