@@ -1,4 +1,5 @@
 import { FACTORY, type Finish } from '../look/viewmodel'
+import { DEFAULT_VOLUMES, type Volumes } from '../audio/sound'
 
 /** What the player has chosen, kept on this computer: the knife's camo and finish, their skin, what is on the screen. */
 export type Prefs = {
@@ -16,11 +17,13 @@ export type Prefs = {
   speed: boolean
   arms: boolean
   crosshair: boolean
+  /** How loud: everything, effects, the weather and places, the music. 0 to 1 each. */
+  volumes: Volumes
 }
-export const DEFAULT_PREFS: Prefs = { camo: '', wrap: 'handles', finish: { ...FACTORY }, finishKey: 'factory', skin: 0, tattoo: '', minimap: true, speed: true, arms: true, crosshair: true }
+export const DEFAULT_PREFS: Prefs = { camo: '', wrap: 'handles', finish: { ...FACTORY }, finishKey: 'factory', skin: 0, tattoo: '', minimap: true, speed: true, arms: true, crosshair: true, volumes: { ...DEFAULT_VOLUMES } }
 const KEY = 'runaway-prefs'
 export function loadPrefs(): Prefs {
-  try { const kept = JSON.parse(localStorage.getItem(KEY) ?? '{}'); return { ...DEFAULT_PREFS, ...kept, finish: { ...FACTORY, ...(kept.finish ?? {}) } } } catch { return { ...DEFAULT_PREFS, finish: { ...FACTORY } } }
+  try { const kept = JSON.parse(localStorage.getItem(KEY) ?? '{}'); return { ...DEFAULT_PREFS, ...kept, finish: { ...FACTORY, ...(kept.finish ?? {}) }, volumes: { ...DEFAULT_VOLUMES, ...(kept.volumes ?? {}) } } } catch { return { ...DEFAULT_PREFS, finish: { ...FACTORY }, volumes: { ...DEFAULT_VOLUMES } } }
 }
 export function savePrefs(prefs: Prefs) { try { localStorage.setItem(KEY, JSON.stringify(prefs)) } catch { /* not kept */ } }
 

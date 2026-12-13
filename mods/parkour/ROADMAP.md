@@ -426,6 +426,19 @@ jump, for height and momentum.
 - course-checks: every place's bot run stays under 30 m/s (a higher top means it caught a secret by accident).
 - Place pictures: `/tmp/tools`-style shots cropped to 520 x 325 in `public/menu/places/<key>.jpg`.
 
+## Sound, medals: 0.13.0 (13 December 2026, night)
+
+- `src/audio/sound.ts`: every sound is made from oscillators and filtered noise (no files, nothing to license).
+  One-shots (`moves(events)` for what the mover did, `diamond`, `checkpoint`, `rift`, `finish`, `hit`, `swish`,
+  `flips`, `thunder`, `menu`), loops that follow a `Frame` each frame (`update`: wind, slide, surf, rail, zip,
+  rain, fire, hum, footsteps by distance, the pad's chords), and `Volumes` in the prefs. It starts on the first
+  key or click. `build(ctx)` takes an offline context too: `/tmp/tools/pk-s.mjs`-style checks render every
+  sound and measure it (no clicks, no stuck tails, peaks under 0.6). NOT YET HEARD BY ANYONE: it was balanced
+  by measurement only. Shay's ears decide what stays.
+- `Viewmodel.onPlay` tells the sound which knife clip started; `Weather.struck` tells it lightning struck.
+- `src/game/medals.ts`: `PAR` per place (the checks' runner's time; course-checks fails if a layout moves it
+  more than 8%), `medalFor`, `nextMedal`. `best.legs` keeps your best time through each place.
+
 Next, in this order:
 
 1. Shay's and his friend's notes from playing (13 December 2026, evening), in hand:

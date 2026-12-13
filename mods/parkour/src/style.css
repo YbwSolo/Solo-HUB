@@ -324,3 +324,16 @@ input[type="color"] { width: 34px; height: 24px; padding: 0; border: 1px solid r
 @media (max-width: 900px) { #menu { grid-template-columns: 1fr; overflow: auto; padding: 18px; } .stats, .hero { display: none; } }
 body:not(.gym) .gym-only, body.gym .city-only { display: none; }
 body:not(.course) .course-only, body.course .endless-only, body.gym .endless-only { display: none; }
+
+/* Medals: a diamond in the medal's colour, wherever a time is shown. */
+.medal { color: var(--m, #fff); text-decoration: none; font-style: normal; text-shadow: 0 0 10px color-mix(in srgb, var(--m, #fff) 70%, transparent); }
+.stats b .medal { font-size: 0.7em; vertical-align: 0.12em; }
+#pv-best .medal { letter-spacing: 0.16em; }
+#pv-best span { color: var(--dim); }
+#places button em.medal { position: absolute; right: 6px; top: 4px; font-size: 13px; }
+#res-medal { display: flex; align-items: center; gap: 14px; margin: 2px 0 14px; padding: 10px 16px; background: linear-gradient(90deg, color-mix(in srgb, var(--m) 22%, transparent), transparent 70%), var(--plate); border-left: 3px solid var(--m); clip-path: var(--cut-s); }
+#res-medal[hidden] { display: none; }
+#res-medal i { font: normal 34px/1 var(--display); color: var(--m); text-shadow: 0 0 18px var(--m); animation: medal-in 0.7s cubic-bezier(0.2, 1.6, 0.4, 1) both; }
+#res-medal b { font: italic 800 28px/1 var(--display); text-transform: uppercase; color: var(--m); }
+#res-medal span { margin-left: auto; font: 600 13px/1.2 var(--display); letter-spacing: 0.16em; text-transform: uppercase; color: var(--dim); font-variant-numeric: tabular-nums; }
+@keyframes medal-in { from { scale: 2.6; rotate: -40deg; opacity: 0; } }

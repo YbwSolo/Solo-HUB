@@ -10,12 +10,15 @@ import { TATTOOS } from '../look/tattoos'
  * What is behind it depends on where you are (`mode`): the cover picture before a run, the game itself (still,
  * and dimmed) once you are in one, your own hands in the loadout, the arms on their stand in the tattoo studio.
  */
-export type PlaceCard = { key: string; name: string; weather: string; colour: number; reached: boolean; best?: number }
+type MedalMark = { name: string; colour: number }
+export type PlaceCard = { key: string; name: string; weather: string; colour: number; reached: boolean; leg?: number; medal?: MedalMark | null; next?: (MedalMark & { time: number }) | null }
 export type Results = {
   kicker: string; time: string; line: string; cells: [string, string][]
+  /** The medal the whole run earned, and what the next one up takes. */
+  medal?: MedalMark | null; next?: string | null
   /** One line to paste to a friend. */
   share: string
-  splits: { name: string; colour: number; time: string; delta: string; better: boolean | null }[]
+  splits: { name: string; colour: number; medal?: MedalMark | null; time: string; delta: string; better: boolean | null }[]
 }
 export type MenuHost = {
   prefs: Prefs
@@ -104,6 +107,16 @@ export class Menu {
       toggles.append(row)
     }
     toggle('minimap', 'Minimap'); toggle('speed', 'Speed and flow'); toggle('crosshair', 'Crosshair'); toggle('arms', 'Arms and knife')
+    // How loud.
+    const volumes = $('#volumes')
+    for (const [key, label] of [['master', 'Everything'], ['sfx', 'Effects'], ['air', 'Weather and places'], ['music', 'Music']] as const) {
+      const row = document.createElement('label')
+      const input = Object.assign(document.createElement('input'), { type: 'range', min: '0', max: '100', step: '1', value: String(Math.round(prefs.volumes[key] * 100)) })
+      const value = Object.assign(document.createElement('span'), { textContent: input.value })
+      input.addEventListener('input', () => { prefs.volumes[key] = Number(input.value) / 100; value.textContent = input.value; savePrefs(prefs); host.onPrefs() })
+      row.append(Object.assign(document.createElement('b'), { textContent: label }), input, value)
+      volumes.append(row)
+    }
     syncRanges()
   }
 
@@ -270,7 +283,7 @@ export class Menu {
     $('#pv-num').textContent = String(i + 1).padStart(2, '0')
     $('#pv-name').textContent = p.reached ? p.name : 'Not reached yet'
     $('#pv-weather').textContent = p.reached ? p.weather : 'Run through the rift before it'
-    $('#pv-best').textContent = p.best ? `in by ${this.placeTime(p.best)}` : ''
+    $('#pv-best').innerHTML = !p.reached ? '' : `${p.leg ? `Best ${this.placeTime(p.leg)}${p.medal ? ` <u class="medal" style="--m: ${hex(p.medal.colour)}">◆ ${p.medal.name}</u>` : ''}` : 'No time yet'}${p.next ? ` <span>· ${p.next.name} at ${this.placeTime(p.next.time)}</span>` : ''}`
     const go = $<HTMLButtonElement>('#pv-go')
     go.disabled = !p.reached; go.textContent = i === 0 ? 'Start the run' : 'Run from here'
     $('#places').querySelectorAll('button').forEach((b, k) => b.classList.toggle('on', k === i))
@@ -285,7 +298,7 @@ export class Menu {
       const b = document.createElement('button')
       b.style.setProperty('--c', hex(p.colour))
       b.classList.toggle('locked', !p.reached)
-      b.innerHTML = `<i style="background-image: url(${this.host.base}menu/places/${p.key}.jpg)"></i><u>${String(i + 1).padStart(2, '0')}</u>`
+      b.innerHTML = `<i style="background-image: url(${this.host.base}menu/places/${p.key}.jpg)"></i><u>${String(i + 1).padStart(2, '0')}</u>${p.medal ? `<em class="medal" style="--m: ${hex(p.medal.colour)}">◆</em>` : ''}`
       b.title = p.reached ? p.name : 'Not reached yet'
       b.addEventListener('click', () => this.pick(i))
       b.addEventListener('dblclick', () => { if (p.reached) { this.show('home'); this.host.onPlace(i) } })
@@ -326,14 +339,18 @@ export class Menu {
 
   /** Your ten best runs. */
   setRuns(runs: { when: string; time: string; diamonds: string }[]) {
-    $('#runs').innerHTML = runs.length ? runs.map((r, i) => `<div class="${i === 0 ? 'first' : ''}"><i>${String(i + 1).padStart(2, '0')}</i><b>${r.time}</b><span>◆ ${r.diamonds}</span><em>${r.when}</em></div>`).join('') : '<p class="how">No finished runs yet. Run all six places from the first and your time goes here.</p>'
+    $('#runs').innerHTML = runs.length ? runs.map((r, i) => `<div class="${i === 0 ? 'first' : ''}"><i>${String(i + 1).padStart(2, '0')}</i><b>${r.time}</b><span>◆ ${r.diamonds}</span><em>${r.when}</em></div>`).join('') : '<p class="how">No finished runs yet. Run all seven places from the first and your time goes here.</p>'
   }
 
   /** A run is over: its time, what was collected, each place's split against the best. */
   showResults(r: Results) {
     $('#res-kicker').textContent = r.kicker; $('#res-time').textContent = r.time; $('#res-line').textContent = r.line
+    const medal = $('#res-medal')
+    medal.hidden = !r.medal && !r.next
+    medal.style.setProperty('--m', r.medal ? hex(r.medal.colour) : '#5a6070')
+    medal.innerHTML = `<i>◆</i><b>${r.medal ? r.medal.name : 'No medal yet'}</b><span>${r.next ?? ''}</span>`
     $('#res-cells').innerHTML = r.cells.map(([label, value]) => `<div><small>${label}</small><b>${value}</b></div>`).join('')
-    $('#res-splits').innerHTML = r.splits.map((s, i) => `<div style="--c: ${hex(s.colour)}"><i>${String(i + 1).padStart(2, '0')}</i><b>${s.name}</b><span>${s.time}</span><em class="${s.better === null ? '' : s.better ? 'up' : 'down'}">${s.delta}</em></div>`).join('')
+    $('#res-splits').innerHTML = r.splits.map((s, i) => `<div style="--c: ${hex(s.colour)}"><i>${String(i + 1).padStart(2, '0')}</i><b>${s.name}${s.medal ? ` <u class="medal" style="--m: ${hex(s.medal.colour)}" title="${s.medal.name}">◆</u>` : ''}</b><span>${s.time}</span><em class="${s.better === null ? '' : s.better ? 'up' : 'down'}">${s.delta}</em></div>`).join('')
     const share = $<HTMLButtonElement>('#res-share')
     share.textContent = 'Copy to send to a friend'
     share.onclick = () => { void navigator.clipboard?.writeText(r.share).then(() => { share.textContent = 'Copied' }, () => { share.textContent = r.share }) }

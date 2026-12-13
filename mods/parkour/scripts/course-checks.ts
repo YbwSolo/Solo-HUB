@@ -2,6 +2,7 @@
 // its rift without a fall, in good time, picking up diamonds on the way. Run: tsx scripts/course-checks.ts
 // [--trace <place>] [--only <place>]
 import assert from 'node:assert/strict'
+import { PAR } from '../src/game/medals'
 import * as THREE from 'three'
 import { CollisionWorld } from '../src/world/collision'
 import { buildDeep, buildEmber, buildEye, buildGolden, buildMonolith, buildNeon, buildWhiteout } from '../src/world/course/places'
@@ -52,6 +53,9 @@ for (const [name, build] of places) {
     check(len / 34 < 8, `${name}: secret line ${n + 1} is quick`)
   }
   total += r.time
+  // The medals are set against the runner's time: a layout that changes it needs its par changed (game/medals.ts).
+  const par = PAR[places.findIndex(p => p[0] === name)]
+  check(Math.abs(r.time - par) < par * 0.08, `${name}: its par (${par} s) is the runner's time (${r.time.toFixed(1)} s)`)
   console.log(`  ${name}: ${r.time.toFixed(1)} s, ${r.diamonds}/${course.diamonds.length} diamonds, top ${r.top.toFixed(1)} m/s, ${course.route.length} points`)
 }
 // A bonus line: run at the marked wall, jump, look up on it, and it carries you onto the deck and its diamonds.

@@ -75,3 +75,9 @@ cut into clips by `fps/arms.json`); textures from Poly Haven and ambientCG and p
   through, lane marks and joints painted on the roofs. A far ring of huge buildings behind each place. A full
   flow bar now carries you faster (past 16 m/s on its own). The Places page is a carousel with a picture of
   each place. Old best times are cleared (the run is longer).
+- 0.13.0: Sound. The game makes all of it itself (no sound files): footsteps that change with the ground,
+  landings, wall-runs, slides, the wind rising with your speed, rails and zip lines, vents, boosts, rifts, the
+  knife, takedowns, a heartbeat in slow time, thunder, rain, the foundry's fire, the menu, and a quiet pad of
+  music. Diamonds ring a note higher each one you chain. Four volumes in Settings. Medals: bronze, silver, gold
+  and diamond for each place and for the whole run, set against a clean run's time (diamond needs the secret
+  lines); shown on the result, the Places page and your best time.

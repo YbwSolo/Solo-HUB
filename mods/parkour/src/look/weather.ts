@@ -121,6 +121,8 @@ export class Weather {
     this.bolt.geometry.dispose()
     this.bolt.geometry = new THREE.BufferGeometry().setFromPoints(points)
     this.bolt.visible = true; this.boltFor = 0.22
-    this.flashLeft = 0.35
+    this.flashLeft = 0.35; this.struck = true
   }
+  /** Lightning has just struck (whoever hears it sets this back). */
+  struck = false
 }

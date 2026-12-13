@@ -97,6 +97,8 @@ export class Viewmodel {
     }, undefined, () => { /* no arms: fine */ }))
   }
 
+  /** Told each time a clip starts (its name, how long it runs): the sound follows the knife. */
+  onPlay: ((name: string, seconds: number) => void) | null = null
   /** Play a clip once; after it, the idle loop (or its last pose, if there is no idle). */
   play(name: string, fade = 0.08) {
     const clip = this.clips.get(name)
@@ -106,6 +108,7 @@ export class Viewmodel {
     action.timeScale = this.speeds[name] ?? 1
     this.crossTo(action, fade)
     this.busy = true
+    this.onPlay?.(name, clip.duration / (this.speeds[name] ?? 1))
     return true
   }
 
