@@ -65,6 +65,7 @@ function layMonolith() {
 export function buildMonolith(): Place {
   const p = layMonolith()
   if (!p.secret(2, 5, -1) || !p.secret(7, 9, 1)) throw new Error('Monolith: a secret line would climb')
+  p.masts()
   const finish = p.end(40)
   // The gate: two monumental piers joined by beams branching up and in to a tower behind, the way through between.
   const x = (finish.x0 + finish.x1) / 2, y = finish.y, z = finish.z
@@ -112,6 +113,7 @@ export function buildNeon(): Place {
   // The secret lines (found with scripts/secret-scout.ts: scout again if the pieces above change).
   if (!p.secret(7, 9, -1)) throw new Error('Neon: a secret line would climb')
   if (!p.secret(8, 11, 1)) throw new Error('Neon: a secret line would climb')
+  p.masts()
   const finish = p.end()
   frame(p, finish, 'nightCast', 'neonPink')
   lamps(p, [0xff2aa0, 0x2ad8ff, 0x9a5aff, 0xffb070], 22, 26)
@@ -151,6 +153,7 @@ export function buildWhiteout(): Place {
   // The secret lines (found with scripts/secret-scout.ts: scout again if the pieces above change).
   if (!p.secret(0, 2, -1)) throw new Error('Whiteout: a secret line would climb')
   if (!p.secret(10, 13, -1)) throw new Error('Whiteout: a secret line would climb')
+  p.masts()
   const finish = p.end()
   frame(p, finish, 'coldCast', 'iceStrip')
   lamps(p, [0xa8dcff, 0xe8f4ff], 50, 10)
@@ -187,6 +190,7 @@ export function buildEye(): Place {
   // The secret lines (found with scripts/secret-scout.ts: scout again if the pieces above change).
   if (!p.secret(2, 4, -1)) throw new Error('Eye: a secret line would climb')
   if (!p.secret(9, 12, -1)) throw new Error('Eye: a secret line would climb')
+  p.masts()
   const finish = p.end()
   frame(p, finish, 'stormCast', 'warnStrip')
   lamps(p, [0xffb040, 0xff7a20], 30, 16)
@@ -227,6 +231,7 @@ export function buildDeep(): Place {
   // The secret lines (found with scripts/secret-scout.ts: scout again if the pieces above change).
   if (!p.secret(2, 4, -1)) throw new Error('Deep: a secret line would climb')
   if (!p.secret(12, 14, -1)) throw new Error('Deep: a secret line would climb')
+  p.masts()
   const finish = p.end()
   frame(p, finish, 'formDeep', 'lampWarm')
   lamps(p, [0xffb060, 0xffc890], 30, 18)
@@ -262,6 +267,7 @@ export function buildHarbour(): Place {
   const p = layHarbour()
   // The secret lines (found with scripts/secret-scout.ts: scout again if the pieces above change).
   if (!p.secret(5, 8, 1) || !p.secret(9, 12, -1)) throw new Error('Harbour: a secret line would climb')
+  p.masts()
   const finish = p.end()
   frame(p, finish, 'harbourSteel', 'craneMark')
   lamps(p, [0xffd0a0, 0xffe0c0], 44, 10)
@@ -298,6 +304,7 @@ function layEmber() {
 export function buildEmber(): Place {
   const p = layEmber()
   if (!p.secret(1, 4, 1) || !p.secret(10, 12, 1, 3.4)) throw new Error('Ember: a secret line would climb')
+  p.masts()
   const finish = p.end()
   frame(p, finish, 'emberCast', 'emberStrip')
   lamps(p, [0xff8a3a, 0xffb060], 28, 18)
@@ -335,6 +342,7 @@ export function buildGolden(): Place {
   // The secret lines (found with scripts/secret-scout.ts: scout again if the pieces above change).
   if (!p.secret(6, 8, -1)) throw new Error('Golden: a secret line would climb')
   if (!p.secret(12, 14, 1)) throw new Error('Golden: a secret line would climb')
+  p.masts()
   const finish = p.end(40)
   frame(p, finish, 'ruinWall', 'gold')
   lamps(p, [0xffc070, 0xffa050], 50, 10)

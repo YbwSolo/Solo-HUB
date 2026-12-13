@@ -481,6 +481,15 @@ jump, for height and momentum.
 - Results: `seconds` (the time counts up), `bar` (towards the next medal). `KeyT`: `stage.respawn`.
   `MenuHost.now()`: the Resume button says where the run stands.
 
+## Second look pass: 0.18.0 (13 December 2026, night)
+
+Looked at every place again from its checkpoints. The Eye was the muddiest (rust floor, olive board walls).
+- The Eye: `stormDeck` is flat dark steel with the plate's normal map; `formStorm` is grey cast formwork.
+- Golden Hour: `ruinStone` lifted (a colour above 1).
+- `Path.masts()`: masts with an arm, a light and a wire down the open sides of roofs 34 m and longer, clear of
+  the secret lines; called in every builder after its secrets. Drawn only.
+- Whiteout, The Deep and Emberfall were left as they are: they read well.
+
 Next, in this order:
 
 1. Shay's and his friend's notes from playing (13 December 2026, evening), in hand:

@@ -84,7 +84,7 @@ export class Path {
   readonly guards: { at: THREE.Vector3; yaw: number }[] = []
   readonly secrets: Secret[] = []
   /** Every roof laid, for secret lines to start from and land on. */
-  readonly roofs: { x: number; y: number; z0: number; z1: number; w: number; frame: THREE.Matrix4 }[] = []
+  readonly roofs: { x: number; y: number; z0: number; z1: number; w: number; frame: THREE.Matrix4; open?: [boolean, boolean] }[] = []
   /** Points scenery must keep clear of besides the line itself (the secret lines). */
   private keepClear: THREE.Vector3[] = []
   x = 0; y = 0; z = 0; w = 10
@@ -163,7 +163,7 @@ export class Path {
     if (gap > 0 && jump) { this.go(this.x + dx * 0.25, this.y, this.z + 0.7, 'jump'); this.gem(this.x + dx * 0.5, Math.max(this.y, y) + 1.6, this.z - gap / 2) }
     if (gap > 0 && hoop) this.hoop(this.x + dx * 0.5, Math.max(this.y, y) + 1.5, this.z - gap / 2)
     this.k.block(x - w / 2, x + w / 2, z0, z1, y, mat)
-    this.roofs.push({ x, y, z0, z1, w, frame: this.frame.clone() })
+    this.roofs.push({ x, y, z0, z1, w, frame: this.frame.clone(), open: [walls !== 'left' && walls !== 'both' && bonus !== 'left', walls !== 'right' && walls !== 'both' && bonus !== 'right'] })
     this.paint(x, y, z0, z1, w)
     if (arch) this.arch(x, y, (z0 + z1) / 2, w)
     this.go(x, y, z0 - 2.5)
@@ -642,6 +642,36 @@ export class Path {
       megastructure(this.decor, kind, x, z, size, top, k, r, signs)
       return size
     }, { near, far, seed })
+  }
+
+  /**
+   * Masts down the open sides of the long roofs: a slim post every fourteen metres with an arm over the edge and
+   * a light under it, a wire from each to the next. They stand off the roof, in step with the way you run, so
+   * they stream past at speed. Call after the secret lines are laid (they keep clear of them).
+   */
+  masts(every = 14) {
+    const k = this.k.skin, keep = this.decor.frame
+    for (const r of this.roofs) {
+      if (!r.open || r.z0 - r.z1 < 34 || r.w > 13) continue
+      this.decor.frame = r.frame
+      for (const s of [-1, 1]) {
+        if (!r.open[s < 0 ? 0 : 1]) continue
+        const x = r.x + s * (r.w / 2 + 3.3), top = r.y + 8.6
+        let last: THREE.Vector3 | null = null
+        for (let z = r.z0 - 7; z > r.z1 + 5; z -= every) {
+          const at = v(x, r.y, z).applyMatrix4(r.frame)
+          if (this.keepClear.some(q => Math.hypot(q.x - at.x, q.z - at.z) < 10)) { last = null; continue }
+          this.decor.span(k.cast, x - 0.2, x + 0.2, r.y - 90, top, z - 0.2, z + 0.2)
+          this.decor.span(k.cast, x - 0.34, x + 0.34, r.y - 1.4, r.y - 1, z - 0.34, z + 0.34)
+          this.decor.rod(k.cast, v(x, top - 0.3, z), v(x - s * 2.2, top + 0.5, z), 0.09)
+          this.decor.span(k.edge, x - s * 2.3, x - s * 1.5, top + 0.36, top + 0.42, z - 0.07, z + 0.07)
+          const tip = v(x, top, z)
+          if (last) this.decor.rod('cable', last, tip, 0.025)
+          last = tip
+        }
+      }
+    }
+    this.decor.frame = keep
   }
 
   /** The end: a last roof with the way through to somewhere else in the middle of it. */

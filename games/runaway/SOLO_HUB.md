@@ -98,3 +98,6 @@ cut into clips by `fps/arms.json`); textures from Poly Haven and ambientCG and p
   all-time totals (time played, distance, top speed, runs, rifts, diamonds, takedowns, swings, metres on walls,
   double jumps, falls). A result counts its time up and shows a bar towards the next medal. T takes you back to
   the last checkpoint with the clock still running. Resume says where the run stands. No layout changed.
+- 0.18.0: A second pass over the look, no layout changed. The Eye is steel and storm-grey now (a dark wet
+  steel deck, grey cast walls) instead of rust and olive. Golden Hour's ground is lighter. Masts with lights and
+  wires run down the open sides of the long roofs in every place, in step with the way you run.

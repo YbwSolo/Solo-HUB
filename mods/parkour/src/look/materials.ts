@@ -374,7 +374,7 @@ export function makeMaterials(renderer: THREE.WebGLRenderer): Materials {
   m.set('formEmber', std({ ...formwork('#7d6a60', 37, boardScan, 1.8), roughness: 0.8, envMapIntensity: 0.9 }))
   m.set('laneMark', new THREE.MeshBasicMaterial({ color: new THREE.Color(0.82, 0.82, 0.78) }))
   m.set('shaft', new THREE.MeshBasicMaterial({ color: new THREE.Color(1, 0.9, 0.72), transparent: true, opacity: 0.022, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide, fog: false }))
-  m.set('formStorm', std({ ...formwork('#7b7e7c', 23, boardScan, 1.8), roughness: 0.85, envMapIntensity: 0.8 }))
+  m.set('formStorm', std({ ...formwork('#b0bac4', 23, castScan, 1.8), roughness: 0.8, envMapIntensity: 0.9 }))
   m.set('formWarm', std({ ...formwork('#cdbda4', 29, boardScan, 1.2), roughness: 0.95, envMapIntensity: 0.6 }))
   m.set('formDeep', std({ ...formwork('#b4c1cd', 31, castScan, 1.5), roughness: 0.8, envMapIntensity: 0.9 }))
   m.set('deepFloor', std({ ...scan('acg_tiles', 3.2, renderer), color: 0xaebbc6, roughness: 0.82, envMapIntensity: 0.9 }))
@@ -420,7 +420,7 @@ export function makeMaterials(renderer: THREE.WebGLRenderer): Materials {
   m.set('lampCold', glow(2.6, 3.6, 4.4))
   m.set('rock', std({ ...rock, color: 0x9aa0a8, roughness: 1 }))
   // The Eye: rusted plant in the storm, hazard paint, sodium lamps.
-  m.set('stormDeck', std({ ...rust, color: 0xa09488, metalness: 0.45, roughness: 0.7 }))
+  m.set('stormDeck', std({ normalMap: plate.normalMap, roughnessMap: plate.roughnessMap, color: 0x56626d, metalness: 0.55, roughness: 0.5, envMapIntensity: 1.3 }))
   m.set('rustPanel', std({ ...iron, color: 0x8c7d70, metalness: 0.5, roughness: 0.65 }))
   m.set('stormCast', std({ ...cast, color: 0x7a7d82 }))
   m.set('runHazard', std({ ...hazard(), roughness: 0.5, metalness: 0.2 }))
@@ -444,7 +444,7 @@ export function makeMaterials(renderer: THREE.WebGLRenderer): Materials {
   m.set('craneMark', glow(4, 2.6, 0.45))
   m.set('poolDawn', pool(0.6, 0.42, 0.28))
   // Golden Hour: old stone, moss, gold light.
-  m.set('ruinStone', std({ ...scan('concrete_floor_02', 3.5, renderer), color: 0xcfc4b0, roughness: 0.95, envMapIntensity: 0.6 }))
+  m.set('ruinStone', std({ ...scan('concrete_floor_02', 3.5, renderer), color: new THREE.Color(1.5, 1.38, 1.16), roughness: 0.95, envMapIntensity: 0.6 }))
   m.set('rockWarm', std({ ...rock, color: 0xd8c2a4, roughness: 1 }))
   m.set('ruinWall', std({ ...stone, color: 0x9c958b }))
   m.set('cypress', std({ color: 0x2f4a26, roughness: 1, emissive: 0x060c03, emissiveIntensity: 0.5 }))
