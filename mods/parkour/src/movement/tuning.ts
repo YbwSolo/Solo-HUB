@@ -67,6 +67,8 @@ export const WALL = {
   runSpeed: 8.8,
   /** Faster along it than you met it, by this much. */
   entryBoost: 0.9,
+  /** Walls stop adding speed above this (what you bring in above it, you keep). */
+  fast: 22,
   /** How quickly the run swings round onto the wall (a rate, not a snap), and how far off the wall you hold. */
   ease: 14, gap: 0.08,
   /** Upward kick on starting a run, and the light gravity while on the wall. */
@@ -128,7 +130,7 @@ export const LAND = {
  */
 export const FLOW = {
   max: 5.6,
-  gain: { hurdle: 0.14, vault: 0.16, wallrun: 0.12, walljump: 0.14, longjump: 0.05, slide: 0.06, dive: 0.12, mantle: 0.06, surf: 0.1, launch: 0.06, boost: 0.2, zip: 0.08, rush: 1 } as Record<string, number>,
+  gain: { hurdle: 0.14, vault: 0.16, wallrun: 0.12, walljump: 0.14, longjump: 0.05, slide: 0.06, dive: 0.12, mantle: 0.06, surf: 0.1, launch: 0.06, boost: 0.2, zip: 0.08, rush: 1, hoop: 0.12 } as Record<string, number>,
   /** Flow gained each second on a surf ramp. */
   surfing: 0.3,
   /** Seconds after the last gain before it drains; draining slowly while you keep running, fast when slow. */
@@ -156,13 +158,13 @@ export const SURF = {
 }
 
 /** Zip lines: the least speed on one, the most, how much of gravity down the line becomes speed, how far under it you hang. */
-export const ZIP = { min: 9, max: 22, pull: 0.55, hang: 2.05, jumpUp: 5.5, again: 0.6 }
+export const ZIP = { min: 9, max: 22, pull: 0.55, hang: 2.05, jumpUp: 5.5, again: 0.6, express: 34 }
 
 /** A vent's updraft: straight up at this speed, keeping most of the run. */
 export const LAUNCH = { keep: 1 }
 
 /** A boost strip: this much faster along its way (at least `least`, at most `cap`), and no drag on it for a moment. */
-export const BOOST = { add: 5.5, least: 15, cap: 24, glide: 1.6 }
+export const BOOST = { add: 5.5, least: 15, cap: 24, glide: 1.6, hoop: 2.2 }
 
 /**
  * Rush: diamonds charge it; set off, for `time` seconds your top speed is `top` higher, you get there at `accel`

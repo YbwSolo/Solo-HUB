@@ -56,9 +56,12 @@ export function megastructure(d: Decor, kind: Structure, x: number, z: number, s
     const w = size * 1.6, dpt = Math.max(8, size * 0.45)
     d.span(k.wall, x - w / 2, x + w / 2, -90, top, z - dpt / 2, z + dpt / 2)
     for (let fx = x - w / 2; fx <= x + w / 2 + 0.1; fx += 4.8) for (const f of [-1, 1]) d.span(k.wall, fx - 0.35, fx + 0.35, -60, top + 1.5, z + f * dpt / 2, z + f * (dpt / 2 + 0.9))
-    for (let y = -30; y < top - 3; y += 4.4) for (const f of [-1, 1]) for (let fx = x - w / 2 + 0.6; fx < x + w / 2 - 4; fx += 4.8) {
+    // Between the fins: a deep shadowed band at each floor and a narrow slot or two, very few of them lit
+    // (a wall of lit panes reads as an office block; this is a works).
+    for (let y = -30; y < top - 3; y += 6.6) for (const f of [-1, 1]) for (let fx = x - w / 2 + 0.6; fx < x + w / 2 - 4; fx += 4.8) {
       const n = Math.round(fx * 5 + y * 3 + f)
-      d.span(r(n) < 0.16 ? k.slit : 'dark', fx, fx + 3.6, y + 0.9, y + 2.9, z + f * (dpt / 2 + 0.02), z + f * (dpt / 2 - 0.1))
+      d.span('dark', fx, fx + 3.6, y, y + 0.5, z + f * (dpt / 2 + 0.02), z + f * (dpt / 2 - 0.1))
+      if (r(n) < 0.3) d.span(r(n + 1) < 0.22 ? k.slit : 'dark', fx + 1.5, fx + 1.9, y + 1.6, y + 4.4, z + f * (dpt / 2 + 0.02), z + f * (dpt / 2 - 0.1))
     }
     d.span(k.cast, x - w / 2 - 0.6, x + w / 2 + 0.6, top, top + 1.6, z - dpt / 2 - 1.2, z + dpt / 2 + 1.2)
   } else if (kind === 'cooling') {

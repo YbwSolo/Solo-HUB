@@ -14,7 +14,7 @@ import { megastructure, type Structure } from './scenery'
  * `route` is the line the checks' bot runs (and the line a good run takes): where to go, and what to do there.
  */
 
-export type RouteAct = 'jump' | 'slide' | 'stand' | 'wall' | 'walljump' | 'wallup'
+export type RouteAct = 'jump' | 'slide' | 'stand' | 'wall' | 'walljump' | 'wallup' | 'surf'
 export type RoutePoint = { at: THREE.Vector3; act?: RouteAct; side?: number }
 export type Checkpoint = { at: THREE.Vector3; yaw: number; name: string }
 

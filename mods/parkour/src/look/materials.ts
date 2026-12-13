@@ -374,7 +374,7 @@ export function makeMaterials(renderer: THREE.WebGLRenderer): Materials {
   m.set('formStorm', std({ ...formwork('#7b7e7c', 23, boardScan, 1.8), roughness: 0.85, envMapIntensity: 0.8 }))
   m.set('formWarm', std({ ...formwork('#cdbda4', 29, boardScan, 1.2), roughness: 0.95, envMapIntensity: 0.6 }))
   m.set('formDeep', std({ ...formwork('#b4c1cd', 31, castScan, 1.5), roughness: 0.8, envMapIntensity: 0.9 }))
-  m.set('deepFloor', std({ ...scan('concrete_floor_02', 3.5, renderer), color: 0xb9c6d0, roughness: 0.8, envMapIntensity: 0.9 }))
+  m.set('deepFloor', std({ ...scan('acg_tiles', 3.2, renderer), color: 0xaebbc6, roughness: 0.82, envMapIntensity: 0.9 }))
   m.set('poolAmber', pool(0.5, 0.33, 0.15))
   // A boost strip: chevrons of light on the floor, running the way they push you (its picture is slid along by the game).
   {

@@ -17,8 +17,23 @@ export type Thing = 'pipes' | 'beam' | 'crates' | 'fence' | 'ac' | 'kerb' | 'duc
 export type Boost = { at: THREE.Vector3; half: number; wide: number; yaw: number }
 /** An updraft across a roof: `half` deep each side of `at` along its heading (`yaw`), `wide` each side across. */
 export type Vent = { at: THREE.Vector3; half: number; wide: number; up: number; yaw: number }
-/** A zip line from `a` (high) to `b` (lower): catch it in the air and ride it down. */
-export type Zip = { a: THREE.Vector3; b: THREE.Vector3 }
+/** A zip line from `a` (high) to `b` (lower): catch it in the air and ride it down. `express`: a secret one, much faster. */
+export type Zip = { a: THREE.Vector3; b: THREE.Vector3; express?: boolean }
+/** A frame in the air over a gap: through it (within `r` of its middle) and you go a little faster. */
+export type Hoop = { at: THREE.Vector3; r: number }
+/** A secret line: a perch off the way with an express zip from it to a roof far ahead. */
+export type Secret = { perch: THREE.Vector3; zip: Zip; lands: THREE.Vector3 }
+
+/** The height of the course near (x, z): the lowest of its line within `reach`, or of its nearest point. */
+export function floorNear(route: { at: THREE.Vector3 }[], feet: THREE.Vector3, reach = 40) {
+  let low = Infinity, near = Infinity, nearY = 0
+  for (const p of route) {
+    const d = Math.hypot(p.at.x - feet.x, p.at.z - feet.z)
+    if (d < reach && p.at.y < low) low = p.at.y
+    if (d < near) { near = d; nearY = p.at.y }
+  }
+  return low === Infinity ? nearY : low
+}
 
 /** Is (x, y, z) inside the vent's grate (and standing on it)? */
 export function onVent(v: Vent | Boost, feet: THREE.Vector3) {
@@ -53,6 +68,12 @@ export class Path {
   readonly vents: Vent[] = []
   readonly zips: Zip[] = []
   readonly boosts: Boost[] = []
+  readonly hoops: Hoop[] = []
+  readonly secrets: Secret[] = []
+  /** Every roof laid, for secret lines to start from and land on. */
+  readonly roofs: { x: number; y: number; z0: number; z1: number; w: number; frame: THREE.Matrix4 }[] = []
+  /** Points scenery must keep clear of besides the line itself (the secret lines). */
+  private keepClear: THREE.Vector3[] = []
   x = 0; y = 0; z = 0; w = 10
   /** The way the course is heading (0: -z), and where the current leg's own frame sits in the world. */
   yaw = 0
@@ -123,16 +144,109 @@ export class Path {
    * A roof: `gap` beyond the edge you are on (0: carries straight on), moved `dx` sideways and `dy` up or down,
    * `len` long and `w` wide, with `things` spaced along it.
    */
-  roof({ gap = 0, dx = 0, dy = 0, len = 30, w = 10, things = [] as Thing[], jump = true, mat, walls = 'none', wallH = 22, bonus }: { bonus?: 'left' | 'right'; gap?: number; dx?: number; dy?: number; len?: number; w?: number; things?: Thing[]; jump?: boolean; mat?: string; walls?: 'none' | 'left' | 'right' | 'both'; wallH?: number } = {}) {
+  roof({ gap = 0, dx = 0, dy = 0, len = 30, w = 10, things = [] as Thing[], jump = true, mat, walls = 'none', wallH = 22, bonus, hoop = false }: { hoop?: boolean; bonus?: 'left' | 'right'; gap?: number; dx?: number; dy?: number; len?: number; w?: number; things?: Thing[]; jump?: boolean; mat?: string; walls?: 'none' | 'left' | 'right' | 'both'; wallH?: number } = {}) {
     const x = this.x + dx, y = this.y + dy, z0 = this.z - gap, z1 = z0 - len
     if (gap > 0 && jump) { this.go(this.x + dx * 0.25, this.y, this.z + 0.7, 'jump'); this.gem(this.x + dx * 0.5, Math.max(this.y, y) + 1.6, this.z - gap / 2) }
+    if (gap > 0 && hoop) this.hoop(this.x + dx * 0.5, Math.max(this.y, y) + 1.5, this.z - gap / 2)
     this.k.block(x - w / 2, x + w / 2, z0, z1, y, mat)
+    this.roofs.push({ x, y, z0, z1, w, frame: this.frame.clone() })
     this.go(x, y, z0 - 2.5)
     this.landed.set(x, y, z0 - 3)
     things.forEach((kind, i) => this.thing(kind, x, w, y, z0 - len * (i + 1) / (things.length + 1)))
     this.dress(x, y, z0, z1, w, things.length, walls, wallH, bonus)
     this.x = x; this.y = y; this.z = z1; this.w = w
     return this
+  }
+
+  /** A frame standing in the air, to jump through. */
+  private hoop(x: number, y: number, z: number) {
+    const k = this.k.skin, a = 1.9, t = 0.22
+    for (const s of [-1, 1]) {
+      this.decor.span(k.cast, x + s * a, x + s * (a + t), y - a, y + a + t, z - 0.3, z + 0.3)
+      this.decor.span(k.edge, x + s * (a - 0.05), x + s * a, y - a, y + a, z - 0.06, z + 0.06)
+    }
+    this.decor.span(k.cast, x - a - t, x + a + t, y + a, y + a + t, z - 0.3, z + 0.3)
+    this.decor.span(k.edge, x - a, x + a, y + a - 0.05, y + a, z - 0.06, z + 0.06)
+    // It hangs from a mast on a pier beside the gap.
+    this.decor.span(k.cast, x + a + t, x + a + 1.6, y + a - 0.2, y + a + t, z - 0.2, z + 0.2)
+    this.decor.span(k.wall, x + a + 1.2, x + a + 2.2, y - 90, y + a + 1.2, z - 0.5, z + 0.5)
+    this.hoops.push({ at: this.world(x, y, z), r: 1.9 })
+  }
+
+  /**
+   * A surf ramp: off the edge onto the steep face of a long ramp falling away ahead (its face towards `side`);
+   * hold into it and ride, faster and faster, off its end onto a roof. Only on a leg heading the way the course
+   * starts (the mover takes a ramp's line to run that way).
+   */
+  surf(side: number, len = 42, then: Parameters<Path['roof']>[0] = {}) {
+    if (Math.abs(this.yaw) > 1e-6) throw new Error('a surf ramp goes on a leg heading the way the course starts')
+    const x = this.x, y = this.y, z0 = this.z - 1, z1 = z0 - len, top = y + 1.2, fall = len * 0.13, ridge = x - side * 1.5, k = this.k.skin
+    this.b.surfRamp(ridge, side, z0, z1, top, top - fall, 7.5, 1.05, { mat: k.run, surface: 'concrete' })
+    this.b.span(ridge - side * 2.4, ridge, top - fall - 90, top - fall - 7.5, z0, z1, { mat: k.wall, surface: 'concrete', coarse: true })
+    this.decor.rod(k.edge, v(ridge, top + 1.73, z0), v(ridge, top - fall + 1.73, z1), 0.06)
+    this.decor.rod(k.mark, v(ridge + side * 4.2, top - 7.4, z0), v(ridge + side * 4.2, top - fall - 7.4, z1), 0.05)
+    // The line to ride, lit along the face, and a gate over the way onto it.
+    this.decor.rod(k.edge, v(ridge + side * 1.52, top - 2.55, z0), v(ridge + side * 1.52, top - fall - 2.55, z1), 0.04)
+    for (const s of [-1, 1]) this.decor.span(k.cast, x + s * 2.6 - 0.2, x + s * 2.6 + 0.2, y, y + 4.6, this.z - 0.1, this.z - 0.5)
+    this.decor.span(k.cast, x - 2.8, x + 2.8, y + 4.2, y + 4.8, this.z - 0.1, this.z - 0.5)
+    this.decor.span(k.edge, x - 2.4, x + 2.4, y + 4.1, y + 4.2, this.z - 0.06, this.z - 0.12)
+    this.go(x, y, this.z + 0.7, 'jump'); this.go(x, top - 2.6, z0 - 0.5, 'surf', -side)
+    for (let i = 1; i < 5; i++) this.gem(x, top - fall * i / 5 - 1.7, z0 - len * i / 5)
+    this.go(x, top - fall - 2.6, z1 + 1)
+    // The roof it throws you onto: a little under the line you ride.
+    this.y = top - fall - 4.1; this.z = z1 + 0.2
+    return this.roof({ len: 30, ...then, gap: 0.01, jump: false })
+  }
+
+  /**
+   * Walls facing each other over a drop, staggered: run the first, kick across to the next, and the next, and off
+   * the last onto a roof.
+   */
+  chain(side: number, walls: number, { stage = 12, then = {} as Parameters<Path['roof']>[0] } = {}) {
+    const cx = this.x, y = this.y, edge = this.z
+    let s = side
+    this.go(cx + s * 0.8, y, edge + 7, 'wall', s); this.go(cx + s * 0.8, y, edge + 0.7, 'jump')
+    for (let i = 0; i < walls; i++) {
+      const start = edge - i * stage
+      this.k.runWallZ(cx + s * 1.8, s, start + (i === 0 ? 8 : 4), start - stage - 6, y, 8)
+      this.gem(cx + s * 0.9, y + 2.4, start - stage * 0.5)
+      if (i < walls - 1) this.go(cx + s * 0.8, y, start - stage + 1.5, 'walljump', -s)
+      s = -s
+    }
+    this.x = cx; this.z = edge - walls * stage - 3
+    return this.roof({ len: 26, ...then, gap: 0.01, dy: 0.8, jump: false })
+  }
+
+  /**
+   * A secret line: on the side (`side`) of roof number `from` (in `roofs`) two blocks to climb, and from the top
+   * of them an express zip to roof number `to`, landing `across` from its middle. False (and nothing built) if
+   * the line would climb. Call before the scenery, which keeps clear of it.
+   */
+  secret(from: number, to: number, side: number, across = 0) {
+    const f = this.roofs.at(from)!, t = this.roofs.at(to)!
+    const px = f.x + side * (f.w / 2 - 1.2), pz = (f.z0 + f.z1) / 2, top = f.y + 2.4
+    const perch = v(px, top, pz).applyMatrix4(f.frame), lands = v(t.x + across, t.y, t.z0 - Math.min(8, (t.z0 - t.z1) / 2)).applyMatrix4(t.frame)
+    const out = lands.clone().sub(perch).setY(0).normalize()
+    const a = perch.clone().addScaledVector(out, 1.7).setY(top + 3.3), b = lands.clone().setY(lands.y + 3.2)
+    if (b.y > a.y - 1) return false
+    const was = this.frame
+    this.b.setFrame(f.frame); this.decor.frame = f.frame
+    this.b.span(px - 0.9, px + 0.9, f.y, top, pz - 0.9, pz + 0.9, { mat: this.k.skin.cast, surface: 'concrete' })
+    this.b.span(px - 0.8, px + 0.8, f.y, f.y + 1.2, pz + 0.9, pz + 2.5, { mat: this.k.skin.cast, surface: 'concrete' })
+    this.decor.span(this.k.skin.mark, px - 0.9, px + 0.9, top - 0.08, top - 0.02, pz - 0.92, pz - 0.9)
+    this.decor.frame = null
+    this.decor.post('steel', perch.x - out.z * 0.7, top, top + 3.6, perch.z + out.x * 0.7, 0.09)
+    this.decor.rod('steel', new THREE.Vector3(perch.x - out.z * 0.7, top + 3.3, perch.z + out.x * 0.7), a, 0.05)
+    this.decor.post('steel', lands.x - out.z * 0.7, lands.y, lands.y + 3.5, lands.z + out.x * 0.7, 0.09)
+    this.decor.rod('steel', new THREE.Vector3(lands.x - out.z * 0.7, lands.y + 3.2, lands.z + out.x * 0.7), b, 0.05)
+    this.decor.rod('cable', a, b, 0.03)
+    this.b.setFrame(was); this.decor.frame = was
+    const zip = { a, b, express: true }
+    this.zips.push(zip)
+    this.secrets.push({ perch, zip, lands })
+    this.diamonds.push({ at: perch.clone().setY(top + 1.2), rare: true, bonus: true })
+    for (let d = 0, n = a.distanceTo(b); d < n; d += 8) this.keepClear.push(a.clone().lerp(b, d / n))
+    return true
   }
 
   /** Slabs on pillars over the drop: each [gap, dx, dy, length, width]. */
@@ -411,11 +525,11 @@ export class Path {
   }
 
   /** True if (x, z) with half-size `half` keeps clear of the line. */
-  clear(x: number, z: number, half: number, margin = 12) { return !this.route.some(p => Math.hypot(p.at.x - x, p.at.z - z) < half + margin) }
+  clear(x: number, z: number, half: number, margin = 12) { return !this.route.some(p => Math.hypot(p.at.x - x, p.at.z - z) < half + margin) && !this.keepClear.some(p => Math.hypot(p.x - x, p.z - z) < half + 7) }
 
-  finish(finish: Course['finish']): Course & { vents: Vent[]; zips: Zip[]; boosts: Boost[] } {
+  finish(finish: Course['finish']): Course & { vents: Vent[]; zips: Zip[]; boosts: Boost[]; hoops: Hoop[]; secrets: Secret[] } {
     this.b.setFrame(null); this.decor.frame = null
-    return { zips: this.zips, boosts: this.boosts,
+    return { zips: this.zips, boosts: this.boosts, hoops: this.hoops, secrets: this.secrets,
       geometry: this.b.finish(), decor: this.decor.finish(), props: this.decor.props, diamonds: this.diamonds,
       checkpoints: this.checkpoints, route: this.route, lights: this.lights, finish, vents: this.vents,
     }

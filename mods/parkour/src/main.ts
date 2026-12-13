@@ -20,7 +20,7 @@ import { Viewmodel } from './look/viewmodel'
 import { PLACES, blend } from './look/worlds'
 import { buildMonolithGate, type Checkpoint, type Course } from './world/course/monolith'
 import { BUILDERS } from './world/course/places'
-import { nearZip, onVent, type Boost, type Vent, type Zip } from './world/course/path'
+import { floorNear, nearZip, onVent, type Boost, type Hoop, type Vent, type Zip } from './world/course/path'
 import { Menu, syncRanges, type PlaceCard, type Results } from './ui/menu'
 import { Studio } from './ui/studio'
 import { Minimap } from './ui/minimap'
@@ -201,7 +201,7 @@ function courseStage(): Stage {
   const weather = new Weather(scene)
   const props = new Props()
   const diamonds = new Diamonds(scene)
-  const courses: (Course & { vents?: Vent[]; zips?: Zip[]; boosts?: Boost[] })[] = [buildMonolithGate(), ...BUILDERS.map(build => build())]
+  const courses: (Course & { vents?: Vent[]; zips?: Zip[]; boosts?: Boost[]; hoops?: Hoop[] })[] = [buildMonolithGate(), ...BUILDERS.map(build => build())]
   const places = courses.map((course, i) => {
     const group = new THREE.Group()
     const keys = course.geometry.userData.materials as string[]
@@ -217,11 +217,11 @@ function courseStage(): Stage {
     props.place(course.props, group)
     // The way on: a rift into the next place, or (in the last) back home, which ends the run.
     const f = course.finish, next = PLACES[(i + 1) % PLACES.length]
-    const rift = new Rift(i === courses.length - 1 ? 0xffffff : next.rift)
+    const rift = new Rift(i === courses.length - 1 ? 0xffd9a0 : next.rift, { top: next.start.skyTop, horizon: next.start.skyHorizon, fog: next.start.fog })
     rift.root.position.set((f.x0 + f.x1) / 2, f.y + 6.6, f.z)
     group.add(rift.root)
     const z0 = course.checkpoints[0].at.z
-    return { course, group, rift, world: new CollisionWorld(course.geometry), vents: course.vents ?? [], zips: course.zips ?? [], boosts: course.boosts ?? [], z0 }
+    return { course, group, rift, world: new CollisionWorld(course.geometry), vents: course.vents ?? [], zips: course.zips ?? [], boosts: course.boosts ?? [], hoops: (course.hoops ?? []).map(h => ({ ...h, last: -9 })), z0 }
   })
   const KEY = 'parkour-run'
   const best = (() => { try { return JSON.parse(localStorage.getItem(KEY) ?? '{}') as { time?: number; diamonds?: number; splits?: number[]; reached?: number } } catch { return {} } })()
@@ -345,7 +345,8 @@ function courseStage(): Stage {
       for (const v of p.vents) if (onVent(v, feet)) mover.launch(v.up)
       for (const b of p.boosts) if (onVent(b, feet)) mover.boost(heading.set(-Math.sin(b.yaw), 0, -Math.cos(b.yaw)))
       if (boostPad?.map) boostPad.map.offset.y = -(clock * 1.6) % 1
-      if (mover.state === 'air') { const z = nearZip(p.zips, feet); if (z) mover.zip(z.zip.a, z.zip.b, z.t) }
+      if (mover.state === 'air') { const z = nearZip(p.zips, feet); if (z && mover.zip(z.zip.a, z.zip.b, z.t, z.zip.express) && z.zip.express) say('Secret line', 'Express', '', 1400) }
+      for (const h of p.hoops) if (clock - h.last > 1.5 && h.at.distanceTo(body) < h.r) { h.last = clock; mover.hoop(); popRight() }
       for (let i = gems.length - 1; i >= 0; i--) {
         const g = gems[i]
         diamonds.animate(g, clock, dt)
@@ -356,8 +357,8 @@ function courseStage(): Stage {
         checkpoint = c
         say('Checkpoint', c.name, started ? formatTime(time, true) : '', 1800)
       }
-      // A fall: well below the last checkpoint and still going down.
-      if (feet.y < checkpoint.at.y - 14 && mover.vel.y < 0) { toCheckpoint(checkpoint); mover.flow = 0 }
+      // A fall: well below the course hereabouts and still going down.
+      if (mover.vel.y < 0 && mover.state === 'air' && feet.y < floorNear(p.course.route, feet) - 10) { toCheckpoint(checkpoint); mover.flow = 0 }
       const f = p.course.finish
       if (!finished && feet.z < f.z && feet.x > f.x0 && feet.x < f.x1 && feet.y > f.y - 1) {
         splits.push(time)

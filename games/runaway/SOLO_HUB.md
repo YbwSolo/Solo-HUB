@@ -45,3 +45,10 @@ cut into clips by `fps/arms.json`); textures from Poly Haven and ambientCG and p
   only a small look up, climbs as steeply at speed as it does slowly, and carries you over the roof's edge at
   its top. The big steps up are gone (a vent throws you up instead). Boost strips on the floor. Rush: diamonds
   charge it, E sets it off. A line to copy your result to a friend.
+- 0.9.0: the five built places laid out again for flow: a surf ramp in each (jump onto its face, hold towards
+  it), chains of wall-runs on alternating sides, frames over gaps to jump through for speed, long slopes, longer
+  slabs you can take at any speed, fewer hurdles. Two secret lines in each: blocks to climb at a roof's side and
+  an express cable from the top to a roof far ahead. Walls stop adding speed above 22 m/s. A fall is judged
+  from the course near you, not the last checkpoint. Every place now stands among great concrete works in haze
+  (no office towers, no rock blobs, no ruined houses); the run walls are plain concrete. New rifts: a torn edge,
+  the next place seen through it, sparks drawn in.

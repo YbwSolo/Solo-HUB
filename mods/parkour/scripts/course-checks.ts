@@ -8,7 +8,7 @@ import { buildMonolithGate } from '../src/world/course/monolith'
 import { buildDeep, buildEye, buildGolden, buildNeon, buildWhiteout } from '../src/world/course/places'
 import { ride } from './course-bot'
 import { Mover } from '../src/movement/mover'
-import { Path } from '../src/world/course/path'
+import { Path, nearZip, type Secret, type Zip } from '../src/world/course/path'
 import { CONCRETE } from '../src/world/course/kit'
 
 const arg = (name: string) => process.argv.includes(name) ? process.argv[process.argv.indexOf(name) + 1] : ''
@@ -31,6 +31,24 @@ for (const [name, build] of places) {
   for (let i = 1; i < course.checkpoints.length; i++) {
     const from = ride(course, world, { from: i })
     check(from.finished && from.falls === 0, `${name}: runs on from "${course.checkpoints[i].name}"`, from.log)
+  }
+  // The secret lines: clear all the way (cable, body, feet), and from the perch a run and a jump rides to the roof.
+  for (const [n, s] of ((course as { secrets?: Secret[] }).secrets ?? []).entries()) {
+    const { a, b } = s.zip, len = a.distanceTo(b), dir = b.clone().sub(a).normalize()
+    for (const [down, t0, t1] of [[0, 0, 1], [1, 0.01, 0.99], [2.05, 0.02, 0.985]] as const)
+      check(!world.raycast(a.clone().addScaledVector(dir, len * t0).setY(a.y + (b.y - a.y) * t0 - down), dir, len * (t1 - t0)), `${name}: secret line ${n + 1} is clear ${down} m under its cable`)
+    const mover = new Mover(world, s.perch.clone().setY(s.perch.y + 0.05)), yaw = Math.atan2(-(s.lands.x - s.perch.x), -(s.lands.z - s.perch.z))
+    let rode = false, fell = false, landed = false, t = 0
+    for (; t < 14 && !landed; t += 1 / 120) {
+      const out = Math.hypot(mover.feet.x - s.perch.x, mover.feet.z - s.perch.z)
+      mover.step(1 / 120, { forward: rode && mover.state !== 'zip' ? 0 : 1, right: 0, jump: !rode && out > 0.4 && out < 1.4, slide: false, sprint: true, yaw, pitch: 0 })
+      if (mover.state === 'air') { const z = nearZip((course as { zips?: Zip[] }).zips ?? [], mover.feet); if (z) mover.zip(z.zip.a, z.zip.b, z.t, z.zip.express) }
+      if (mover.state === 'zip') rode = true
+      for (const e of mover.drain()) if (e.type === 'respawn') fell = true
+      landed = rode && mover.state === 'ground'
+    }
+    check(rode && landed && !fell && Math.abs(mover.feet.y - s.lands.y) < 0.6 && Math.hypot(mover.feet.x - s.lands.x, mover.feet.z - s.lands.z) < 16, `${name}: secret line ${n + 1} rides from its perch to the roof (rode ${rode}, landed ${landed}, fell ${fell}, at ${mover.feet.toArray().map(v => v.toFixed(1))} for ${s.lands.toArray().map(v => v.toFixed(1))})`)
+    check(len / 34 < 8, `${name}: secret line ${n + 1} is quick`)
   }
   total += r.time
   console.log(`  ${name}: ${r.time.toFixed(1)} s, ${r.diamonds}/${course.diamonds.length} diamonds, top ${r.top.toFixed(1)} m/s, ${course.route.length} points`)

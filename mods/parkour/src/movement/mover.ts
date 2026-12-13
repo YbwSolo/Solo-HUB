@@ -9,7 +9,7 @@ export const NO_INPUT: Input = { forward: 0, right: 0, jump: false, slide: false
 
 export type MoveState = 'ground' | 'air' | 'slide' | 'wallrun' | 'wallclimb' | 'vault' | 'mantle' | 'hang' | 'surf' | 'zip'
 export type MoveEvent = {
-  type: 'jump' | 'longjump' | 'land' | 'hardland' | 'slide' | 'dive' | 'slideEnd' | 'wallrun' | 'wallrunEnd' | 'walljump' | 'wallclimb' | 'vault' | 'mantle' | 'hang' | 'step' | 'respawn' | 'bitten' | 'splash' | 'surf' | 'surfEnd' | 'hurdle' | 'launch' | 'zip' | 'zipEnd' | 'boost' | 'rush'
+  type: 'jump' | 'longjump' | 'land' | 'hardland' | 'slide' | 'dive' | 'slideEnd' | 'wallrun' | 'wallrunEnd' | 'walljump' | 'wallclimb' | 'vault' | 'mantle' | 'hang' | 'step' | 'respawn' | 'bitten' | 'splash' | 'surf' | 'surfEnd' | 'hurdle' | 'launch' | 'zip' | 'zipEnd' | 'boost' | 'rush' | 'hoop'
   /** How hard (landings: the speed you hit at); which side (wall-runs: +1 wall on the right). */
   strength?: number; side?: number; surface?: Surface
 }
@@ -92,13 +92,13 @@ export class Mover {
   }
 
   /** On a zip line from a to b, `t` of the way along. */
-  private zipLine: { a: THREE.Vector3; b: THREE.Vector3; t: number; speed: number } | null = null
+  private zipLine: { a: THREE.Vector3; b: THREE.Vector3; t: number; speed: number; express?: boolean } | null = null
   private zipLeft = -Infinity
   /** Catch a zip line (if you are in the air and have not just let go of one). */
-  zip(a: THREE.Vector3, b: THREE.Vector3, t: number) {
+  zip(a: THREE.Vector3, b: THREE.Vector3, t: number, express = false) {
     if (this.state !== 'air' || this.clock - this.zipLeft < ZIP.again) return false
     const dir = b.clone().sub(a).normalize()
-    this.zipLine = { a: a.clone(), b: b.clone(), t, speed: Math.min(ZIP.max, Math.max(ZIP.min, this.vel.dot(dir))) }
+    this.zipLine = { a: a.clone(), b: b.clone(), t, speed: express ? ZIP.express : Math.min(ZIP.max, Math.max(ZIP.min, this.vel.dot(dir))), express }
     this.height = BODY.stand
     this.events.push({ type: 'zip' })
     this.setState('zip')
@@ -107,7 +107,9 @@ export class Mover {
 
   private onZip(dt: number) {
     const z = this.zipLine!, d = z.b.clone().sub(z.a), len = d.length(), dir = d.clone().divideScalar(len)
-    z.speed = Math.min(ZIP.max, z.speed + Math.max(0, -dir.y) * JUMP.gravityDown * ZIP.pull * dt)
+    // An express line holds its speed, and eases off as it comes in.
+    if (z.express && z.t > 0.86) z.speed = Math.max(18, z.speed - 70 * dt)
+    if (!z.express) z.speed = Math.min(ZIP.max, z.speed + Math.max(0, -dir.y) * JUMP.gravityDown * ZIP.pull * dt)
     z.t += z.speed * dt / len
     const leave = z.t >= 1 || this.jumpBuffer > 0
     z.t = Math.min(1, z.t)
@@ -194,6 +196,15 @@ export class Mover {
     this.glide = BOOST.glide
     this.events.push({ type: 'boost', strength: speed })
     return true
+  }
+
+  /** Through a hoop in the air: a little faster the way you are going, and it carries. */
+  hoop() {
+    const h = v1.set(this.vel.x, 0, this.vel.z), s = h.length()
+    if (s < 1) return
+    h.setLength(Math.min(Math.max(s, BOOST.cap), s + BOOST.hoop)); this.vel.x = h.x; this.vel.z = h.z
+    this.glide = Math.max(this.glide, 1)
+    this.events.push({ type: 'hoop' })
   }
 
   /** Set off a rush: a kick the way you are going, then a higher top speed for a few seconds. */
@@ -579,7 +590,8 @@ export class Mover {
     // And a kick along it: catching a wall is how you go faster.
     const along = new THREE.Vector3().crossVectors(UP, this.wallNormal).normalize()
     if (along.dot(this.vel) < 0) along.negate()
-    const run = Math.max(WALL.runSpeed, v1.set(this.vel.x, 0, this.vel.z).dot(along)) + WALL.entryBoost
+    const met = v1.set(this.vel.x, 0, this.vel.z).dot(along)
+    const run = Math.max(met, Math.min(WALL.fast, Math.max(WALL.runSpeed, met) + WALL.entryBoost))
     this.vel.x = along.x * run; this.vel.z = along.z * run
     this.events.push({ type: 'wallrun', side })
     this.setState('wallrun')
@@ -631,7 +643,7 @@ export class Mover {
     this.wallGrace = 0
     const n = normal.clone().setY(0).normalize()
     const h = v1.set(this.vel.x, 0, this.vel.z)
-    const keep = along ? along.clone().multiplyScalar(Math.max(this.speed, WALL.minSpeed) * WALL.jumpAlong) : h.clone().sub(n.clone().multiplyScalar(h.dot(n))).multiplyScalar(0.6)
+    const keep = along ? along.clone().multiplyScalar(Math.max(Math.abs(along.x * this.vel.x + along.z * this.vel.z), WALL.minSpeed) * WALL.jumpAlong) : h.clone().sub(n.clone().multiplyScalar(h.dot(n))).multiplyScalar(0.6)
     const out = keep.addScaledVector(n, WALL.jumpOut)
     // Aim: turn the jump towards where you look, as long as that is away from the wall.
     const { forward } = this.dirs()

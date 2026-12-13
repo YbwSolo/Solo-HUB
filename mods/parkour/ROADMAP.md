@@ -359,18 +359,29 @@ floor is too orange; a sixth place; Shay's own tattoo art as sheets; ghosts of f
 - Rush (`Mover.rushNow`, `RUSH`): diamonds charge it (0.1, rose 0.2, bonus 0.34), E or Q sets it off.
 - Neon Downpour and The Eye's start are much lighter; more lamps along every dark place.
 
+## Laid out for flow, and the look of the works: 0.9.0 (13 December 2026)
+
+- New pieces in `Path`: `surf(side, len)` (only on a leg heading the way the course starts: the mover takes a
+  ramp's line to run along z), `chain(side, walls)`, `roof({ hoop: true })` (a frame over the gap;
+  `Mover.hoop`), `secret(from, to, side)` (two blocks and an express zip between roofs by their number in
+  `Path.roofs`; `scripts/secret-scout.ts` lists the lines that are clear and fall all the way: run it again
+  whenever a place's pieces change, since the roof numbers move). `LAYOUTS` in places.ts are the places as laid,
+  before their end and scenery.
+- Slabs are 12 m long: at 25 m/s a jump carries 12 m, at a plain sprint 5, and both must land.
+- The bot (`course-bot.ts`) rides surf ramps (act `'surf'`), goes through hoops, and drops a jump whose gap it
+  has already flown over. The checks ride every secret line from its perch and test that it is clear.
+- `floorNear` (path.ts): a fall is being 10 m under the lowest of the course within 40 m.
+- `WALL.fast` 22: walls add no speed above it; a wall jump keeps the speed along the wall, not the whole of it.
+- Scenery is megastructures everywhere (`Path.megastructures`); the slab kind has slots, not panes. Skins'
+  `run` walls are formwork. `deepFloor` is tiles. `look/rift.ts` is new (`Beyond`: the next place's sky).
+- The menu's place pictures were taken again.
+
 Next, in this order:
 
 1. Shay's and his friend's notes from playing (13 December 2026, evening), in hand:
    - DONE in 0.8.0: the big steps are out; rifts are instant; night is lit; first pass on momentum, rising
      wall-runs, boost strips, a use for diamonds (rush). Still to do from this list, in this order:
-     (a) the places rebuilt for flow with new pieces: banked surf ramps (the mover has a `surf` state: see
-         SURF in tuning.ts and how the endless city builds its ramps), chains of wall-runs on alternating sides,
-         hoops and windows to jump through, long downhill runs, more zip lines and vents, speed gates;
-         two or three secret shortcuts a place (a hidden zip from a perch to a roof far ahead is the simplest
-         to make and to check: its line must be clear and end over a roof);
-     (b) every place given the look of his reference pictures (megastructures in haze: no towers of lit
-         windows, no neon city), better rifts, the menu's place pictures taken again;
+     (a) DONE in 0.9.0. (b) DONE in 0.9.0 (The Monolith Gate, handwritten, still has its red marker blocks).
      (c) the timer made bigger with a live gap to your best at each checkpoint; a table of your best runs;
      (d) more knife moves (the pack's timeline has frames 0-184 and 556-632 not yet cut into clips: look at
          them with /tmp/tools/glbmotion.mjs);
