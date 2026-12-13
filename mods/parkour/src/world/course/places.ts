@@ -16,6 +16,7 @@ const NEON: Skin = { floor: 'wetRoof', panel: 'formNight', cast: 'nightCast', ru
 const FROST: Skin = { floor: 'snowDeck', panel: 'formCold', cast: 'coldCast', run: 'formCold', edge: 'iceStrip', lamp: 'lampCold', mark: 'iceStrip', wall: 'formCold', slit: 'slitCool', pool: 'poolCool' }
 const STORM: Skin = { floor: 'stormDeck', panel: 'formStorm', cast: 'stormCast', run: 'formStorm', edge: 'warnStrip', lamp: 'lampSodium', mark: 'warnStrip', wall: 'formStorm', slit: 'slitWarm', pool: 'poolDim' }
 const DEEP: Skin = { floor: 'deepFloor', panel: 'formDeep', cast: 'formDeep', run: 'formDeep', edge: 'iceStrip', lamp: 'lampWarm', mark: 'lampWarm', wall: 'formDeep', slit: 'slitWarm', pool: 'poolAmber' }
+const EMBER: Skin = { floor: 'emberFloor', panel: 'formEmber', cast: 'emberCast', run: 'formEmber', edge: 'emberStrip', lamp: 'lampSodium', mark: 'emberStrip', wall: 'formEmber', slit: 'slitWarm', pool: 'poolEmber' }
 const RUIN: Skin = { floor: 'ruinStone', panel: 'formWarm', cast: 'ruinCast', run: 'runMoss', edge: 'gold', lamp: 'gold', mark: 'gold', wall: 'formWarm', slit: 'slitWarm', pool: 'poolGold' }
 
 /** The rift's frame at the end: two piers and a lintel round the way through. */
@@ -50,7 +51,7 @@ function layMonolith() {
   p.surf(-1, 38, { len: 32, w: 12, things: ['boost'] })
   p.checkpoint('The ramp')
   p.turn(0.6)
-  p.zip(28, 5, { len: 28, w: 12 })
+  p.zip(28, 5, { len: 28, w: 12, arch: true })
   p.corridor(22, { things: ['beam'], over: 18 })
   p.roof({ len: 20, w: 12 })
   p.checkpoint('The line')
@@ -78,6 +79,7 @@ export function buildMonolith(): Place {
   p.decor.span('courseCast', x - 13, x + 13, y + 14, y + 16.5, z + 2.2, z - 10)
   lamps(p, [0xffc080, 0xffe0b0], 45, 10)
   p.megastructures(120, ['monolith', 'drum', 'gate', 'monolith', 'slab', 'viaduct', 'drum'], { near: 30, far: 220, seed: 7 })
+  p.megastructures(36, ['monolith', 'slab', 'drum', 'gate'], { near: 250, far: 620, seed: 8, low: 30, scale: 2.6 })
   return p.finish(finish)
 }
 
@@ -90,7 +92,7 @@ function layNeon() {
   p.surf(1, 44, { len: 34, things: ['boost', 'guard'] }).checkpoint('The wet roofs')
   p.turn(0.55)
   p.chain(-1, 3, { then: { len: 28 } })
-  p.zip(30, 5, { len: 26 })
+  p.zip(30, 5, { len: 26, arch: true })
   p.checkpoint('Under the towers')
   p.corridor(30, { things: ['beam'], over: 22 })
   p.turn(-1.0)
@@ -129,7 +131,7 @@ function layWhiteout() {
   p.turn(-0.6)
   p.launch(19, { dy: 6.6, len: 46 })
   p.checkpoint('Up the plant')
-  p.rail(30, { len: 26 })
+  p.rail(30, { len: 26, arch: true })
   p.zip(34, 7, { len: 26, things: ['boost'] })
   p.turn(0.9)
   p.chain(1, 3, { then: { len: 32, things: ['guard'] } })
@@ -155,6 +157,7 @@ export function buildWhiteout(): Place {
   lamps(p, [0xa8dcff, 0xe8f4ff], 50, 10)
   // The plant in the snow: cooling towers, stacks, drums and slabs fading into the white.
   p.megastructures(120, ['cooling', 'drum', 'stack', 'monolith', 'viaduct', 'slab', 'drum', 'gate'], { near: 28, far: 240, seed: 4, low: 6 })
+  p.megastructures(30, ['cooling', 'monolith', 'stack', 'slab'], { near: 260, far: 640, seed: 41, low: 30, scale: 2.6 })
   return p.finish(finish)
 }
 
@@ -169,7 +172,7 @@ function layEye() {
   p.slabs([[4, 1.2, -0.5, 12, 5], [4, -1, 0, 12, 5], [4, 1, 0.5, 12, 5]])
   p.roof({ gap: 4, dy: -1, len: 32, things: ['boost'], walls: 'both', wallH: 26 }).checkpoint('In the wind')
   p.chain(1, 4, { then: { len: 34, things: ['boost', 'guard'] } })
-  p.zip(32, 7, { len: 26 })
+  p.zip(32, 7, { len: 26, arch: true })
   p.turn(-1.2)
   p.roof({ gap: 5, dx: -2, dy: -1.5, len: 42, hoop: true, things: ['boost', 'barrier'], bonus: 'right' }).checkpoint('Foot of the eye')
   p.spire(-1, 5, { rise: 4.4, then: { len: 32, things: ['guard'] } })
@@ -191,6 +194,7 @@ export function buildEye(): Place {
   lamps(p, [0xffb040, 0xff7a20], 30, 16)
   // The plant: stacks with lit rings, cooling towers, tanks, gantries and blocks, and viaducts striding off.
   p.megastructures(120, ['stack', 'cooling', 'monolith', 'gate', 'drum', 'viaduct', 'slab', 'stack'], { near: 26, far: 230, seed: 5, low: 6 })
+  p.megastructures(28, ['stack', 'cooling', 'monolith', 'gate'], { near: 250, far: 520, seed: 51, low: 30, scale: 2.4 })
   return p.finish(finish)
 }
 
@@ -233,6 +237,42 @@ export function buildDeep(): Place {
   return p.finish(finish)
 }
 
+// ---- Emberfall: the foundry of the works, over the pour. Rails to grind down, a surf ramp, the pour hall with
+// its columns and shafts of light, walls over the fire, a spire, two more rails under a great arch.
+function layEmber() {
+  const p = new Path(EMBER)
+  p.roof({ len: 42, things: ['boost'], walls: 'left', wallH: 28 })
+  p.grind(34, 5, { len: 32, things: ['guard'] })
+  p.checkpoint('The first rail')
+  p.surf(1, 44, { len: 32, things: ['boost'] })
+  p.turn(-0.6)
+  p.hall(48, { things: ['guard'] })
+  p.checkpoint('The pour hall')
+  p.roof({ gap: 5, dy: -1, len: 28, hoop: true })
+  p.chain(-1, 3, { then: { len: 30 } })
+  p.turn(1.0)
+  p.spire(1, 4, { rise: 4.4, then: { len: 34, things: ['boost', 'guard'] } })
+  p.checkpoint('Over the fire')
+  p.grind(40, 8, { len: 28 })
+  p.grind(36, 6, { len: 32, arch: true })
+  p.turn(-0.4)
+  p.zip(32, 6, { len: 28, things: ['boost'] })
+  p.launch(15, { len: 46 })
+  p.roof({ gap: 5, dy: -1, len: 38, hoop: true, bonus: 'right' })
+  return p
+}
+export function buildEmber(): Place {
+  const p = layEmber()
+  if (!p.secret(1, 4, 1) || !p.secret(10, 12, 1, 3.4)) throw new Error('Ember: a secret line would climb')
+  const finish = p.end()
+  frame(p, finish, 'emberCast', 'emberStrip')
+  lamps(p, [0xff8a3a, 0xffb060], 28, 18)
+  // The foundry: stacks with rings of fire, cooling towers, drums and gates, close and tall; further out, giants.
+  p.megastructures(130, ['stack', 'monolith', 'cooling', 'gate', 'drum', 'stack', 'slab', 'viaduct'], { near: 26, far: 220, seed: 31, low: 10 })
+  p.megastructures(30, ['monolith', 'stack', 'slab', 'cooling'], { near: 240, far: 520, seed: 32, low: 40, scale: 2.4 })
+  return p.finish(finish)
+}
+
 // ---- Golden Hour: overgrown ruins at sunset. Kerbs and fences, steps of slabs, a mossy wall, a climb, a
 // spire of old walls, a vent, the last rift: the end of the run.
 function layGolden() {
@@ -247,9 +287,9 @@ function layGolden() {
   p.checkpoint('The old walls')
   p.spire(1, 3, { rise: 4.4, then: { len: 32, things: ['guard'] } })
   p.turn(0.9)
-  p.zip(34, 7, { len: 28, things: ['boost'] })
+  p.zip(34, 7, { len: 28, things: ['boost'], arch: true })
   p.slope(44, 12, { len: 26 }).checkpoint('The long light')
-  p.corridor(24, { things: ['beam'], over: 10 })
+  p.hall(44, { over: 12 })
   p.turn(-0.4)
   p.launch(15, { len: 46 })
   p.surf(1, 46, { len: 34, things: ['boost', 'guard'] })
@@ -260,7 +300,7 @@ export function buildGolden(): Place {
   const p = layGolden()
   // The secret lines (found with scripts/secret-scout.ts: scout again if the pieces above change).
   if (!p.secret(6, 8, -1)) throw new Error('Golden: a secret line would climb')
-  if (!p.secret(11, 13, 1)) throw new Error('Golden: a secret line would climb')
+  if (!p.secret(12, 14, 1)) throw new Error('Golden: a secret line would climb')
   const finish = p.end(40)
   frame(p, finish, 'ruinWall', 'gold')
   lamps(p, [0xffc070, 0xffa050], 50, 10)
@@ -291,10 +331,11 @@ export function buildGolden(): Place {
     return 6
   }, { near: 22, far: 190, seed: 6 })
   p.megastructures(90, ['monolith', 'viaduct', 'gate', 'drum', 'slab', 'monolith'], { near: 30, far: 240, seed: 16, low: 4 })
+  p.megastructures(30, ['monolith', 'drum', 'gate', 'slab'], { near: 260, far: 600, seed: 17, low: 30, scale: 2.6 })
   return p.finish(finish)
 }
 
 /** Each place's pieces as laid, before its end and scenery (for the checks and the secret-line scout). */
-export const LAYOUTS = { monolith: layMonolith, neon: layNeon, whiteout: layWhiteout, eye: layEye, deep: layDeep, golden: layGolden }
+export const LAYOUTS = { monolith: layMonolith, neon: layNeon, whiteout: layWhiteout, eye: layEye, deep: layDeep, ember: layEmber, golden: layGolden }
 /** Every place of the run, in order. */
-export const BUILDERS = [buildMonolith, buildNeon, buildWhiteout, buildEye, buildDeep, buildGolden]
+export const BUILDERS = [buildMonolith, buildNeon, buildWhiteout, buildEye, buildDeep, buildEmber, buildGolden]

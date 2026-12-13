@@ -4,7 +4,7 @@
 import assert from 'node:assert/strict'
 import * as THREE from 'three'
 import { CollisionWorld } from '../src/world/collision'
-import { buildDeep, buildEye, buildGolden, buildMonolith, buildNeon, buildWhiteout } from '../src/world/course/places'
+import { buildDeep, buildEmber, buildEye, buildGolden, buildMonolith, buildNeon, buildWhiteout } from '../src/world/course/places'
 import { ride } from './course-bot'
 import { Mover } from '../src/movement/mover'
 import { GUARD, Guards } from '../src/game/guards'
@@ -16,7 +16,7 @@ const trace = arg('--trace'), only = arg('--only')
 let passed = 0, total = 0
 const check = (ok: unknown, what: string, log?: string[]) => { if (!ok) { if (log) console.log(log.slice(-60).join('\n')); assert.fail(what) } passed++ }
 
-const places = [['monolith', buildMonolith], ['neon', buildNeon], ['whiteout', buildWhiteout], ['eye', buildEye], ['deep', buildDeep], ['golden', buildGolden]] as const
+const places = [['monolith', buildMonolith], ['neon', buildNeon], ['whiteout', buildWhiteout], ['eye', buildEye], ['deep', buildDeep], ['ember', buildEmber], ['golden', buildGolden]] as const
 for (const [name, build] of places) {
   if (only && only !== name) continue
   const course = build(), world = new CollisionWorld(course.geometry)
@@ -24,6 +24,7 @@ for (const [name, build] of places) {
   if (trace === name) console.log(r.log.join('\n'))
   check(r.falls === 0, `${name}: the route runs without a fall`, r.log)
   check(r.finished, `${name}: and reaches the rift (${r.log.at(-1)})`, r.log)
+  check(r.top < 30, `${name}: the line never catches a secret cable by accident (top ${r.top.toFixed(1)} m/s)`)
   check(r.time < 75, `${name}: in good time (${r.time.toFixed(1)} s)`)
   check(r.diamonds >= course.diamonds.filter(d => !d.bonus).length * 0.6, `${name}: picking up diamonds on the way (${r.diamonds} of ${course.diamonds.length})`)
   check(course.checkpoints.every(c => world.raycast(c.at.clone().setY(c.at.y + 1), new THREE.Vector3(0, -1, 0), 1.5)), `${name}: every checkpoint stands on something`)
@@ -42,7 +43,7 @@ for (const [name, build] of places) {
     for (; t < 14 && !landed; t += 1 / 120) {
       const out = Math.hypot(mover.feet.x - s.perch.x, mover.feet.z - s.perch.z)
       mover.step(1 / 120, { forward: rode && mover.state !== 'zip' ? 0 : 1, right: 0, jump: !rode && out > 0.4 && out < 1.4, slide: false, sprint: true, yaw, pitch: 0 })
-      if (mover.state === 'air') { const z = nearZip((course as { zips?: Zip[] }).zips ?? [], mover.feet); if (z) mover.zip(z.zip.a, z.zip.b, z.t, z.zip.express) }
+      if (mover.state === 'air') { const z = nearZip((course as { zips?: Zip[] }).zips ?? [], mover.feet); if (z) mover.zip(z.zip.a, z.zip.b, z.t, z.zip.express, z.zip.grind ? 0 : undefined) }
       if (mover.state === 'zip') rode = true
       for (const e of mover.drain()) if (e.type === 'respawn') fell = true
       landed = rode && mover.state === 'ground'

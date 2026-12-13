@@ -409,6 +409,23 @@ left out).
 - The cover is `public/menu/cover.jpg` (Shay's art; the hub card `games/runaway/thumb.svg` has it inside).
   `#cover` and `#snow` in index.html; the accent colour is `--pink` (now red) in style.css.
 
+## Emberfall, rails, halls, the double jump: 0.12.0 (13 December 2026, night)
+
+Shay, going to sleep: work through the night without waiting, make it feel finished by morning; really
+satisfying sounds, nothing annoying (NEXT: 0.13.0, the game has no sound yet); and his friend asks for a double
+jump, for height and momentum.
+
+- Seventh place `ember` (worlds.ts, EMBER skin and `layEmber` in places.ts), sixth in the run. `LAYOUT` 12.
+- `Path.grind(len, drop)` (a rail: a zip with `grind`, ridden standing), `Path.hall(len, {things, over})`
+  (columns, light shafts; `over` puts a secret roof line above), `arch` on a roof, `paint()` (lane dashes,
+  joints), `megastructures(..., {scale})` for the far ring.
+- Double jump: `JUMP.air/double/doubleAdd/doubleBoost` in tuning.ts, in `onAir` after the wall kick-off (a
+  wall in reach still wins); `airJumps` resets on leaving the air. Event `doublejump`. The bot does not use
+  it, so every line is still makeable without it.
+- `FLOW.max` 7 with `RUN.overDrag` 1.3 (the endless check fails with a lower drag).
+- course-checks: every place's bot run stays under 30 m/s (a higher top means it caught a secret by accident).
+- Place pictures: `/tmp/tools`-style shots cropped to 520 x 325 in `public/menu/places/<key>.jpg`.
+
 Next, in this order:
 
 1. Shay's and his friend's notes from playing (13 December 2026, evening), in hand:

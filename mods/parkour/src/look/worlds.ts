@@ -71,6 +71,14 @@ export const PLACES: Place[] = [
       fog: 0x8198a8, fogNear: 12, fogFar: 210, seaLow: 0x42566a, seaHigh: 0x8aa2b2, seaY: -70, exposure: 0.9, env: 1, bloom: 0.45, motes: 0.4 }),
   },
   {
+    key: 'ember', name: 'Emberfall', weather: 'Ash and embers over the pour', rift: 0xff7a2a,
+    // Lit from below: the pour glows under everything, and the sky over it is black with smoke.
+    start: look({ skyTop: 0x0d0808, skyHorizon: 0x4a1c10, glow: 0xff7a30, sunBearing: 20, sunHeight: 16, sun: 0xff8a4a, sunPower: 1.6, hemiSky: 0xb88468, hemiGround: 0x8a4420, hemiPower: 2.7,
+      fog: 0x3a1a12, fogNear: 14, fogFar: 260, seaLow: 0x5a1404, seaHigh: 0xff7a1e, seaY: -48, exposure: 1.1, env: 1.1, bloom: 0.7, debris: 0.3, motes: 1, wind: [1.5, -0.5] }),
+    end: look({ skyTop: 0x120a0a, skyHorizon: 0x6a2a14, glow: 0xff9040, sunBearing: 20, sunHeight: 16, sun: 0xff9a5a, sunPower: 2.0, hemiSky: 0xc4927a, hemiGround: 0x96502a, hemiPower: 2.8,
+      fog: 0x48221a, fogNear: 18, fogFar: 330, seaLow: 0x6a1a06, seaHigh: 0xffa040, seaY: -48, exposure: 1.08, env: 1.1, bloom: 0.7, debris: 0.2, motes: 1, wind: [1, -0.3] }),
+  },
+  {
     key: 'golden', name: 'Golden Hour', weather: 'Sunset over the ruins', rift: 0xffb84a,
     start: look({ skyTop: 0x3d5f8c, skyHorizon: 0xf0b878, glow: 0xffb060, sunBearing: -5, sunHeight: 9, sun: 0xffb070, sunPower: 3.2, hemiSky: 0xf0d0b0, hemiGround: 0x6a5040, hemiPower: 1.9,
       fog: 0xd9a77a, fogNear: 40, fogFar: 560, seaLow: 0x9a6a5a, seaHigh: 0xffd6a8, seaY: -46, exposure: 0.92, env: 1.1, bloom: 0.5, motes: 1, wind: [0.5, 0] }),

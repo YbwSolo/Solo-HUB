@@ -45,6 +45,7 @@ export function syncRanges(root: ParentNode = document) {
 
 export class Menu {
   private tab = 'home'
+  private placeWired = false
   /** How far the hands in the loadout have been turned by dragging (radians). */
   readonly turn = { x: 0, y: 0 }
   private overlay = $('#overlay')
@@ -250,18 +251,64 @@ export class Menu {
     for (const t of TATTOOS) ink(t.key, t.name, t.draw)
   }
 
-  /** The places, each a card you can start from if it has been reached. */
+  private placeAt = -1
+  private placeList: PlaceCard[] = []
+  private placeTime: (s: number) => string = String
+  /** Show place `i` in the big picture (the two layers take turns, so one fades into the next). */
+  private pick(i: number) {
+    const places = this.placeList, n = places.length
+    if (!n) return
+    i = (i + n) % n
+    const p = places[i], view = $('#place-view'), layers = view.querySelectorAll<HTMLElement>(':scope > i')
+    if (i !== this.placeAt) {
+      const front = view.classList.toggle('flip') ? layers[1] : layers[0]
+      front.style.backgroundImage = `url(${this.host.base}menu/places/${p.key}.jpg)`
+      front.style.animation = 'none'; void front.offsetWidth; front.style.animation = ''
+    }
+    this.placeAt = i
+    view.style.setProperty('--c', hex(p.colour)); view.classList.toggle('locked', !p.reached)
+    $('#pv-num').textContent = String(i + 1).padStart(2, '0')
+    $('#pv-name').textContent = p.reached ? p.name : 'Not reached yet'
+    $('#pv-weather').textContent = p.reached ? p.weather : 'Run through the rift before it'
+    $('#pv-best').textContent = p.best ? `in by ${this.placeTime(p.best)}` : ''
+    const go = $<HTMLButtonElement>('#pv-go')
+    go.disabled = !p.reached; go.textContent = i === 0 ? 'Start the run' : 'Run from here'
+    $('#places').querySelectorAll('button').forEach((b, k) => b.classList.toggle('on', k === i))
+  }
+
+  /** The places: one shown large, to flick through (the arrows, the keys, the wheel), the rest in a strip under it. */
   setPlaces(places: PlaceCard[], time: (s: number) => string) {
+    this.placeList = places; this.placeTime = time
     const box = $('#places')
     box.textContent = ''
     places.forEach((p, i) => {
       const b = document.createElement('button')
       b.style.setProperty('--c', hex(p.colour))
-      b.disabled = !p.reached
-      b.innerHTML = `<i style="background-image: url(${this.host.base}menu/places/${p.key}.jpg)"></i><u>${String(i + 1).padStart(2, '0')}</u><em>${p.best ? `in by ${time(p.best)}` : ''}</em><span><b>${p.reached ? p.name : 'Not reached yet'}</b><small>${p.reached ? p.weather : 'Run through the rift before it'}</small></span><s>${p.reached ? 'Run from here ›' : ''}</s>`
-      b.addEventListener('click', () => { this.show('home'); this.host.onPlace(i) })
+      b.classList.toggle('locked', !p.reached)
+      b.innerHTML = `<i style="background-image: url(${this.host.base}menu/places/${p.key}.jpg)"></i><u>${String(i + 1).padStart(2, '0')}</u>`
+      b.title = p.reached ? p.name : 'Not reached yet'
+      b.addEventListener('click', () => this.pick(i))
+      b.addEventListener('dblclick', () => { if (p.reached) { this.show('home'); this.host.onPlace(i) } })
       box.append(b)
     })
+    if (!this.placeWired) {
+      this.placeWired = true
+      const view = $('#place-view')
+      view.querySelector('.prev')!.addEventListener('click', () => this.pick(this.placeAt - 1))
+      view.querySelector('.next')!.addEventListener('click', () => this.pick(this.placeAt + 1))
+      $('#pv-go').addEventListener('click', () => { const i = this.placeAt; this.show('home'); this.host.onPlace(i) })
+      let wheelAt = 0
+      view.addEventListener('wheel', e => { e.preventDefault(); const now = performance.now(); if (now - wheelAt > 260) { wheelAt = now; this.pick(this.placeAt + (e.deltaY > 0 ? 1 : -1)) } }, { passive: false })
+      addEventListener('keydown', e => {
+        if (this.overlay.hidden || this.tab !== 'places' || this.host.studioOpen()) return
+        if (e.code === 'ArrowRight') this.pick(this.placeAt + 1)
+        if (e.code === 'ArrowLeft') this.pick(this.placeAt - 1)
+        if (e.code === 'Enter' && document.activeElement === document.body && this.placeList[this.placeAt]?.reached) $('#pv-go').click()
+      })
+    }
+    // Open on the furthest place reached.
+    const furthest = places.reduce((best, p, i) => p.reached ? i : best, 0)
+    this.pick(this.placeAt < 0 ? furthest : this.placeAt)
     // On the front page: straight back to the furthest place reached.
     const far = [...places].reverse().find(p => p.reached), at = far ? places.indexOf(far) : 0, resume = $<HTMLButtonElement>('#resume')
     resume.hidden = !far || at === 0

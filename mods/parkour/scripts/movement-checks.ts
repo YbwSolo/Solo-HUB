@@ -185,4 +185,12 @@ const hurdleJump = (m: Mover) => ({ forward: 1, jump: HURDLES.some(z => m.feet.z
   check(r.mover.feet.z < -66 && r.mover.feet.y > -7.6 && !has(r, 'respawn'), `off the end onto the roof below (z ${r.mover.feet.z.toFixed(1)}, y ${r.mover.feet.y.toFixed(1)})`, r)
 }
 
+// ---- The double jump: a second jump in the air goes higher than one, once; a third press does nothing.
+{
+  const peak = (presses: number[]) => { let top = -Infinity, n = 0; const r = run('double', 'Start', 2.4, (t, m) => { top = Math.max(top, m.feet.y); const press = presses.some(p => t >= p && t < p + 0.05); if (press) n++; return { forward: 0, jump: press } }, undefined, false); return { top, r } }
+  const one = peak([0.3]), two = peak([0.3, 0.65]), three = peak([0.3, 0.65, 0.9])
+  check(has(two.r, 'doublejump') && two.top > one.top + 0.9, `a second jump in the air goes higher (${one.top.toFixed(2)} then ${two.top.toFixed(2)})`, two.r)
+  check(three.r.events.filter(e => e.type === 'doublejump').length === 1 && Math.abs(three.top - two.top) < 0.05, 'and only once before you land', three.r)
+}
+
 console.log(`movement checks: ok (${passed})`)

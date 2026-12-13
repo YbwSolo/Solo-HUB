@@ -229,7 +229,7 @@ function courseStage(): Stage {
   })
   const KEY = 'parkour-run'
   /** The places as they are laid now: a best time from an older layout is not one to race. */
-  const LAYOUT = 11
+  const LAYOUT = 12
   type Best = { time?: number; diamonds?: number; splits?: number[]; reached?: number; marks?: Record<string, number>; layout?: number }
   const best = (() => { try { return JSON.parse(localStorage.getItem(KEY) ?? '{}') as Best } catch { return {} as Best } })()
   if (best.layout !== LAYOUT) { delete best.time; delete best.splits; delete best.marks; best.layout = LAYOUT }
@@ -417,7 +417,7 @@ function courseStage(): Stage {
       for (const v of p.vents) if (onVent(v, feet)) mover.launch(v.up)
       for (const b of p.boosts) if (onVent(b, feet)) mover.boost(heading.set(-Math.sin(b.yaw), 0, -Math.cos(b.yaw)))
       if (boostPad?.map) boostPad.map.offset.y = -(clock * 1.6) % 1
-      if (mover.state === 'air') { const z = nearZip(p.zips, feet); if (z && mover.zip(z.zip.a, z.zip.b, z.t, z.zip.express) && z.zip.express) say('Secret line', 'Express', '', 1400) }
+      if (mover.state === 'air') { const z = nearZip(p.zips, feet); if (z && mover.zip(z.zip.a, z.zip.b, z.t, z.zip.express, z.zip.grind ? 0 : undefined) && z.zip.express) say('Secret line', 'Express', '', 1400) }
       for (const h of p.hoops) if (clock - h.last > 1.5 && h.at.distanceTo(body) < h.r) { h.last = clock; mover.hoop(); popRight() }
       for (let i = gems.length - 1; i >= 0; i--) {
         const g = gems[i]
@@ -464,7 +464,7 @@ function courseStage(): Stage {
           }
           if (!practice) best.diamonds = Math.max(best.diamonds ?? 0, got)
           keep_()
-          say(practice ? 'Practice run' : record ? 'New best' : 'Through all six', formatTime(time, true), `◆ ${got} of ${total}${best.time ? ` · best ${formatTime(best.time, true)}` : ''} · R to run it again`, 9000)
+          say(practice ? 'Practice run' : record ? 'New best' : 'Through all seven', formatTime(time, true), `◆ ${got} of ${total}${best.time ? ` · best ${formatTime(best.time, true)}` : ''} · R to run it again`, 9000)
           enter(0, true)
         }
       }
@@ -657,7 +657,7 @@ let roomEnv: THREE.Texture | null = null
 const room = () => roomEnv ??= (() => { const p = new THREE.PMREMGenerator(renderer), t = p.fromScene(new RoomEnvironment(), 0.03).texture; p.dispose(); return t })()
 function drawFrame() {
   stage.follow(view.camera.position)
-  hud.state.textContent = mover.state
+  hud.state.textContent = mover.grinding ? 'grind' : mover.state
   hud.speed.textContent = mover.speed.toFixed(1)
   furthest = Math.max(furthest, stage.metres(mover.feet))
   const own = stage.hud?.()

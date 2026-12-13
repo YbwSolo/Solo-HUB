@@ -9,7 +9,7 @@ export const NO_INPUT: Input = { forward: 0, right: 0, jump: false, slide: false
 
 export type MoveState = 'ground' | 'air' | 'slide' | 'wallrun' | 'wallclimb' | 'vault' | 'mantle' | 'hang' | 'surf' | 'zip'
 export type MoveEvent = {
-  type: 'jump' | 'longjump' | 'land' | 'hardland' | 'slide' | 'dive' | 'slideEnd' | 'wallrun' | 'wallrunEnd' | 'walljump' | 'wallclimb' | 'vault' | 'mantle' | 'hang' | 'step' | 'respawn' | 'bitten' | 'splash' | 'surf' | 'surfEnd' | 'hurdle' | 'launch' | 'zip' | 'zipEnd' | 'boost' | 'rush' | 'hoop' | 'takedown' | 'shove'
+  type: 'jump' | 'longjump' | 'land' | 'hardland' | 'slide' | 'dive' | 'slideEnd' | 'wallrun' | 'wallrunEnd' | 'walljump' | 'wallclimb' | 'vault' | 'mantle' | 'hang' | 'step' | 'respawn' | 'bitten' | 'splash' | 'surf' | 'surfEnd' | 'hurdle' | 'launch' | 'zip' | 'zipEnd' | 'boost' | 'rush' | 'hoop' | 'takedown' | 'shove' | 'doublejump'
   /** How hard (landings: the speed you hit at); which side (wall-runs: +1 wall on the right). */
   strength?: number; side?: number; surface?: Surface
 }
@@ -92,13 +92,15 @@ export class Mover {
   }
 
   /** On a zip line from a to b, `t` of the way along. */
-  private zipLine: { a: THREE.Vector3; b: THREE.Vector3; t: number; speed: number; express?: boolean } | null = null
+  private zipLine: { a: THREE.Vector3; b: THREE.Vector3; t: number; speed: number; express?: boolean; hang: number } | null = null
+  /** On a rail, on your feet (a zip line you stand on). */
+  get grinding() { return this.state === 'zip' && !!this.zipLine && this.zipLine.hang < 0.5 }
   private zipLeft = -Infinity
   /** Catch a zip line (if you are in the air and have not just let go of one). */
-  zip(a: THREE.Vector3, b: THREE.Vector3, t: number, express = false) {
+  zip(a: THREE.Vector3, b: THREE.Vector3, t: number, express = false, hang = ZIP.hang) {
     if (this.state !== 'air' || this.clock - this.zipLeft < ZIP.again) return false
     const dir = b.clone().sub(a).normalize()
-    this.zipLine = { a: a.clone(), b: b.clone(), t, speed: express ? ZIP.express : Math.min(ZIP.max, Math.max(ZIP.min, this.vel.dot(dir))), express }
+    this.zipLine = { a: a.clone(), b: b.clone(), t, speed: express ? ZIP.express : Math.min(ZIP.max, Math.max(hang < 0.5 ? ZIP.grind : ZIP.min, this.vel.dot(dir))), express, hang }
     this.height = BODY.stand
     this.events.push({ type: 'zip' })
     this.setState('zip')
@@ -113,7 +115,7 @@ export class Mover {
     z.t += z.speed * dt / len
     const leave = z.t >= 1 || this.jumpBuffer > 0
     z.t = Math.min(1, z.t)
-    this.feet.copy(z.a).addScaledVector(d, z.t).setY(z.a.y + d.y * z.t - ZIP.hang)
+    this.feet.copy(z.a).addScaledVector(d, z.t).setY(z.a.y + d.y * z.t - z.hang)
     this.vel.copy(dir).multiplyScalar(z.speed)
     if (leave) {
       if (this.jumpBuffer > 0) { this.vel.y = Math.max(this.vel.y, ZIP.jumpUp); this.jumpBuffer = 0 }
@@ -377,7 +379,9 @@ export class Mover {
     return true
   }
 
-  private setState(state: MoveState) { if (state !== this.state) { if (this.state === 'air') this.launched = false; this.state = state; this.timer = 0 } }
+  private setState(state: MoveState) { if (state !== this.state) { if (this.state === 'air') this.launched = false; if (state !== 'air') this.airJumps = 0; this.state = state; this.timer = 0 } }
+  /** Jumps made in the air since you last stood, ran a wall, rode or hung on something. */
+  private airJumps = 0
   /** Thrown up by a vent: the climb is not cut short by letting go of jump. */
   private launched = false
 
@@ -485,6 +489,19 @@ export class Mover {
       for (const dir of [heading, rightOf(heading), rightOf(heading).negate(), heading.clone().negate()]) {
         const hit = this.wall(dir, 0.5)
         if (hit && (this.clock - this.lastWallAt > 0.2 || hit.normal.dot(this.lastWall) < 0.7)) { this.wallJump(hit.normal); this.move(dt); return }
+      }
+      // Nothing to kick off: a second jump in the air, once, for height and a little more speed the way you steer.
+      if (this.airJumps < JUMP.air) {
+        this.airJumps++
+        this.jumpBuffer = 0
+        this.vel.y = Math.max(this.vel.y + JUMP.doubleAdd, JUMP.double)
+        const h = v1.set(this.vel.x, 0, this.vel.z), s = h.length(), to = wish.lengthSq() > 0.01 ? wish.clone().normalize() : heading
+        // It can turn you: up to a third of your speed goes the way you are steering.
+        h.lerp(to.multiplyScalar(s), 0.35).setLength(s + JUMP.doubleBoost)
+        this.vel.x = h.x; this.vel.z = h.z
+        // It rises its whole height whether or not the key is held.
+        this.launched = true
+        this.events.push({ type: 'doublejump', strength: s })
       }
     }
     const before = this.vel.clone()

@@ -57,7 +57,7 @@ export function ride(course: Course & { vents?: Vent[]; zips?: Zip[]; boosts?: B
     mover.step(STEP, input)
     for (const vent of course.vents ?? []) if (onVent(vent, mover.feet)) mover.launch(vent.up)
     for (const b of course.boosts ?? []) if (onVent(b, mover.feet)) mover.boost(new THREE.Vector3(-Math.sin(b.yaw), 0, -Math.cos(b.yaw)))
-    if (mover.state === 'air') { const z = nearZip(course.zips ?? [], mover.feet); if (z) mover.zip(z.zip.a, z.zip.b, z.t, z.zip.express) }
+    if (mover.state === 'air') { const z = nearZip(course.zips ?? [], mover.feet); if (z) mover.zip(z.zip.a, z.zip.b, z.t, z.zip.express, z.zip.grind ? 0 : undefined) }
     for (const h of course.hoops ?? []) if (t - (hooped.get(h) ?? -9) > 1.5 && h.at.distanceTo(mover.feet.clone().setY(mover.feet.y + 0.9)) < h.r) { hooped.set(h, t); mover.hoop() }
     for (const e of mover.drain()) if (e.type === 'respawn') falls++
     if (mover.state === 'wallrun') peak = Math.max(peak, mover.feet.y)

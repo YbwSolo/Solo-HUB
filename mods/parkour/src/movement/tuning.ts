@@ -35,6 +35,8 @@ export const JUMP = {
   fallMax: 34,
   /** Jump a moment after running off an edge, or press it a moment before landing: both count. */
   coyote: 0.16, buffer: 0.18,
+  /** Jumps in the air (one: the double jump), how fast it sends you up at least, what it adds to a rise, and the speed it adds. */
+  air: 1, double: 7.2, doubleAdd: 3, doubleBoost: 0.8,
 }
 
 export const AIR = {
@@ -129,8 +131,8 @@ export const LAND = {
  * sprint by up to `max`; it holds while you keep moving and drains when you stop or crash a landing.
  */
 export const FLOW = {
-  max: 5.6,
-  gain: { hurdle: 0.14, vault: 0.16, wallrun: 0.12, walljump: 0.14, longjump: 0.05, slide: 0.06, dive: 0.12, mantle: 0.06, surf: 0.1, launch: 0.06, boost: 0.2, zip: 0.08, rush: 1, hoop: 0.12 } as Record<string, number>,
+  max: 7,
+  gain: { hurdle: 0.14, vault: 0.16, wallrun: 0.12, walljump: 0.14, longjump: 0.05, slide: 0.06, dive: 0.12, mantle: 0.06, surf: 0.1, launch: 0.06, boost: 0.2, zip: 0.08, rush: 1, hoop: 0.12, doublejump: 0.05 } as Record<string, number>,
   /** Flow gained each second on a surf ramp. */
   surfing: 0.3,
   /** Seconds after the last gain before it drains; draining slowly while you keep running, fast when slow. */
@@ -158,7 +160,7 @@ export const SURF = {
 }
 
 /** Zip lines: the least speed on one, the most, how much of gravity down the line becomes speed, how far under it you hang. */
-export const ZIP = { min: 9, max: 22, pull: 0.55, hang: 2.05, jumpUp: 5.5, again: 0.6, express: 34 }
+export const ZIP = { min: 9, max: 22, pull: 0.55, hang: 2.05, jumpUp: 5.5, again: 0.6, express: 34, grind: 13 }
 
 /** A vent's updraft: straight up at this speed, keeping most of the run. */
 export const LAUNCH = { keep: 1 }

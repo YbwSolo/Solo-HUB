@@ -69,3 +69,9 @@ cut into clips by `fps/arms.json`); textures from Poly Haven and ambientCG and p
   art is the menu's background and the hub card; the menu is built round it (the art framed beside the menu,
   snow over it, a lean with the pointer, red accents, what is new on the front page, arrow keys and numbers to
   move through it).
+- 0.12.0: A seventh place, Emberfall (a foundry at night: ember rain, rails to grind down, a hall of columns,
+  wall chains, a spire), between The Deep and Golden Hour. Double jump: jump again in the air, once, for height,
+  a turn and a little more speed. New pieces: grind rails, halls with a secret line over the top, arches to run
+  through, lane marks and joints painted on the roofs. A far ring of huge buildings behind each place. A full
+  flow bar now carries you faster (past 16 m/s on its own). The Places page is a carousel with a picture of
+  each place. Old best times are cleared (the run is longer).

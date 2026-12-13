@@ -18,7 +18,7 @@ export type Boost = { at: THREE.Vector3; half: number; wide: number; yaw: number
 /** An updraft across a roof: `half` deep each side of `at` along its heading (`yaw`), `wide` each side across. */
 export type Vent = { at: THREE.Vector3; half: number; wide: number; up: number; yaw: number }
 /** A zip line from `a` (high) to `b` (lower): catch it in the air and ride it down. `express`: a secret one, much faster. */
-export type Zip = { a: THREE.Vector3; b: THREE.Vector3; express?: boolean }
+export type Zip = { a: THREE.Vector3; b: THREE.Vector3; express?: boolean; grind?: boolean }
 /** A frame in the air over a gap: through it (within `r` of its middle) and you go a little faster. */
 export type Hoop = { at: THREE.Vector3; r: number }
 /** A secret line: a perch off the way with an express zip from it to a roof far ahead. */
@@ -46,11 +46,13 @@ export function onVent(v: Vent | Boost, feet: THREE.Vector3) {
 export function nearZip(zips: Zip[], feet: THREE.Vector3) {
   const hands = feet.clone().setY(feet.y + 2.05)
   for (const z of zips) {
+    // A rail is caught with the feet, a cable with the hands.
+    const at = z.grind ? feet : hands
     const d = z.b.clone().sub(z.a), len2 = d.lengthSq()
-    const t = Math.max(0, Math.min(1, hands.clone().sub(z.a).dot(d) / len2))
+    const t = Math.max(0, Math.min(1, at.clone().sub(z.a).dot(d) / len2))
     if (t > 0.85) continue
     const near = z.a.clone().addScaledVector(d, t)
-    if (near.distanceTo(hands) < 1.15) return { zip: z, t }
+    if (near.distanceTo(at) < (z.grind ? 0.95 : 1.15)) return { zip: z, t }
   }
   return null
 }
@@ -147,17 +149,118 @@ export class Path {
    * A roof: `gap` beyond the edge you are on (0: carries straight on), moved `dx` sideways and `dy` up or down,
    * `len` long and `w` wide, with `things` spaced along it.
    */
-  roof({ gap = 0, dx = 0, dy = 0, len = 30, w = 10, things = [] as Thing[], jump = true, mat, walls = 'none', wallH = 22, bonus, hoop = false }: { hoop?: boolean; bonus?: 'left' | 'right'; gap?: number; dx?: number; dy?: number; len?: number; w?: number; things?: Thing[]; jump?: boolean; mat?: string; walls?: 'none' | 'left' | 'right' | 'both'; wallH?: number } = {}) {
+  roof({ gap = 0, dx = 0, dy = 0, len = 30, w = 10, things = [] as Thing[], jump = true, mat, walls = 'none', wallH = 22, bonus, hoop = false, arch = false }: { arch?: boolean; hoop?: boolean; bonus?: 'left' | 'right'; gap?: number; dx?: number; dy?: number; len?: number; w?: number; things?: Thing[]; jump?: boolean; mat?: string; walls?: 'none' | 'left' | 'right' | 'both'; wallH?: number } = {}) {
     const x = this.x + dx, y = this.y + dy, z0 = this.z - gap, z1 = z0 - len
     if (gap > 0 && jump) { this.go(this.x + dx * 0.25, this.y, this.z + 0.7, 'jump'); this.gem(this.x + dx * 0.5, Math.max(this.y, y) + 1.6, this.z - gap / 2) }
     if (gap > 0 && hoop) this.hoop(this.x + dx * 0.5, Math.max(this.y, y) + 1.5, this.z - gap / 2)
     this.k.block(x - w / 2, x + w / 2, z0, z1, y, mat)
     this.roofs.push({ x, y, z0, z1, w, frame: this.frame.clone() })
+    this.paint(x, y, z0, z1, w)
+    if (arch) this.arch(x, y, (z0 + z1) / 2, w)
     this.go(x, y, z0 - 2.5)
     this.landed.set(x, y, z0 - 3)
     things.forEach((kind, i) => this.thing(kind, x, w, y, z0 - len * (i + 1) / (things.length + 1)))
     this.dress(x, y, z0, z1, w, things.length, walls, wallH, bonus)
     this.x = x; this.y = y; this.z = z1; this.w = w
+    return this
+  }
+
+  /** What is painted and cut into a roof's floor: a broken line down the middle to follow at speed, joints across it. */
+  private paint(x: number, y: number, z0: number, z1: number, w: number) {
+    if (z0 - z1 < 16 || w < 8) return
+    for (let z = z0 - 3; z > z1 + 4; z -= 7) this.decor.span('laneMark', x - 0.06, x + 0.06, y + 0.012, y + 0.028, z, z - 2.4)
+    for (let z = z0 - 6; z > z1 + 3; z -= 6) this.decor.span('dark', x - w / 2 + 0.35, x + w / 2 - 0.35, y + 0.004, y + 0.014, z - 0.03, z + 0.03)
+    // A drain channel down one side, a grating in it here and there.
+    const dx = x + (this.rnd() < 0.5 ? -1 : 1) * (w / 2 - 1.7)
+    this.decor.span('dark', dx - 0.12, dx + 0.12, y + 0.004, y + 0.016, z0 - 1.5, z1 + 1.5)
+    for (let z = z0 - 5; z > z1 + 4; z -= 11) this.decor.span('grate', dx - 0.22, dx + 0.22, y + 0.016, y + 0.03, z - 0.5, z + 0.5)
+  }
+
+  /** A great arch over the way: piers standing outside the roof, a curved beam between their heads, light under it. */
+  private arch(x: number, y: number, z: number, w: number) {
+    const k = this.k.skin, half = w / 2 + 2.4, spring = y + 10, rise = 8
+    for (const s of [-1, 1]) {
+      this.decor.span(k.wall, x + s * half - 1.3, x + s * half + 1.3, y - 90, spring, z - 1.6, z + 1.6)
+      this.decor.span(k.cast, x + s * half - 1.5, x + s * half + 1.5, spring, spring + 0.8, z - 1.8, z + 1.8)
+      this.decor.span(k.slit, x + s * (half - 1.32), x + s * (half - 1.26), y + 1.5, spring - 1, z - 0.12, z + 0.12)
+    }
+    const at = (t: number) => v(x - half + 2 * half * t, spring + 0.4 + Math.sin(Math.PI * t) * rise, z)
+    for (let i = 0; i < 10; i++) {
+      this.decor.rod(k.wall, at(i / 10), at((i + 1) / 10), 1.15)
+      this.decor.rod(k.edge, at(i / 10).setY(at(i / 10).y - 1.2), at((i + 1) / 10).setY(at((i + 1) / 10).y - 1.2), 0.05)
+    }
+    // Hangers from the arch down to a beam over the roof.
+    for (const t of [0.3, 0.5, 0.7]) this.decor.rod('steel', at(t).setY(at(t).y - 1.1), v(at(t).x, y + 7.2, z), 0.05)
+    this.decor.span(k.cast, x - w / 2 - 0.4, x + w / 2 + 0.4, y + 6.8, y + 7.2, z - 0.4, z + 0.4)
+    this.decor.span(k.lamp, x - w / 2 + 1, x + w / 2 - 1, y + 6.72, y + 6.8, z - 0.1, z + 0.1)
+    this.lamp(x, y + 5.5, z, 0xffc890, 16)
+  }
+
+  /**
+   * A rail to grind: from just past the edge you are on, `len` on and `drop` down, to a roof. Jump onto it and
+   * you ride it on your feet, faster the steeper it falls; jump to leave it.
+   */
+  grind(len: number, drop: number, then: Parameters<Path['roof']>[0] = {}) {
+    const k = this.k.skin, x = this.x, y = this.y, z = this.z
+    const a = this.world(x, y + 0.15, z - 1.6), b = this.world(x, y - drop + 0.35, z - len + 0.4)
+    this.decor.rod('steel', v(x, y + 0.07, z - 1.6), v(x, y - drop + 0.27, z - len + 0.4), 0.09)
+    for (const s of [-1, 1]) this.decor.rod(k.edge, v(x + s * 0.11, y + 0.1, z - 1.6), v(x + s * 0.11, y - drop + 0.3, z - len + 0.4), 0.025)
+    // Its stanchions: a post and a yoke under it every so far, down into the haze.
+    for (let d = 3; d < len - 3; d += 8) {
+      const t = (d - 1.6) / (len - 2), py = y + 0.07 - (drop - 0.2) * t
+      this.decor.span(k.cast, x - 0.5, x + 0.5, py - 0.45, py - 0.12, z - d - 0.12, z - d + 0.12)
+      this.decor.span(k.wall, x - 0.22, x + 0.22, py - 90, py - 0.45, z - d - 0.22, z - d + 0.22)
+    }
+    this.zips.push({ a, b, grind: true })
+    this.go(x, y, z + 0.7, 'jump')
+    for (let d = 6; d < len - 3; d += 7) this.gem(x, y + 1.2 - drop * d / len, z - d)
+    return this.roof({ len: 28, ...then, gap: len, dy: -drop, jump: false })
+  }
+
+  /**
+   * A great hall to run through: a wide floor between two rows of columns, a roof far overhead with slots that
+   * let shafts of light down onto the floor, walls with deep slits, the mass of the works above it all.
+   */
+  hall(len = 48, { things = [] as Thing[], over = 26 } = {}) {
+    const x = this.x, y = this.y, z0 = this.z, z1 = z0 - len, k = this.k.skin, h = 13, half = 9.5, col = 5.6
+    this.k.block(x - half, x + half, z0, z1, y)
+    this.roofs.push({ x, y, z0, z1, w: 10, frame: this.frame.clone() })
+    this.paint(x, y, z0, z1, 10)
+    // Walls, and the roof in strips so the slots stay open to the sky.
+    for (const s of [-1, 1]) {
+      this.b.span(x + s * half, x + s * (half + 2.5), y, y + h + 2, z0, z1, { mat: k.wall, surface: 'concrete' })
+      for (let z = z0 - 8; z > z1 + 4; z -= 8) { this.decor.span('dark', x + s * (half - 0.05), x + s * (half + 0.05), y + 4.6, y + 10, z - 0.45, z + 0.45); this.decor.span(k.slit, x + s * (half - 0.07), x + s * (half + 0.05), y + 5.2, y + 7.6, z - 0.1, z + 0.1) }
+      this.decor.span(k.cast, x + s * (half - 0.25), x + s * half, y, y + 0.6, z0, z1)
+      this.decor.span(k.wall, x + s * 1.7, x + s * (half + 2.5), y + h, y + h + 2, z0, z1)
+      for (const [dy, rad] of [[0, 0.14], [0.4, 0.08]] as const) this.decor.rod('pipe', v(x + s * (half - 0.3), y + 3.4 + dy, z0 - 0.4), v(x + s * (half - 0.3), y + 3.4 + dy, z1 + 0.4), rad)
+    }
+    this.decor.span(k.wall, x - half - 2.5, x + half + 2.5, y + h + 2, y + h + 2 + over, z0 + 1, z0 - 3)
+    this.decor.span(k.wall, x - half - 2.5, x + half + 2.5, y + h + 2, y + h + 2 + over, z1 + 3, z1 - 1)
+    for (const s of [-1, 1]) this.decor.span(k.wall, x + s * 4, x + s * (half + 2.5), y + h + 2, y + h + 2 + over, z0 - 3, z1 + 3)
+    let n = 0
+    for (let z = z0 - 4; z > z1 + 3; z -= 8, n++) {
+      // A pair of columns with a beam across their heads, and between this pair and the next a shaft of light.
+      for (const s of [-1, 1]) {
+        this.b.span(x + s * col - 0.65, x + s * col + 0.65, y, y + h, z - 0.65, z + 0.65, { mat: k.cast, surface: 'concrete' })
+        this.decor.span(k.cast, x + s * col - 0.95, x + s * col + 0.95, y + h - 1.4, y + h, z - 0.95, z + 0.95)
+        this.decor.span(k.cast, x + s * col - 0.85, x + s * col + 0.85, y, y + 0.5, z - 0.85, z + 0.85)
+      }
+      this.decor.span(k.cast, x - half, x + half, y + h - 0.9, y + h, z - 0.45, z + 0.45)
+      if (z - 4 > z1 + 3) {
+        this.decor.span('shaft', x - 1.3, x + 1.3, y + 0.05, y + h + 2, z - 6.4, z - 1.6)
+        this.decor.span('shaft', x - 0.7, x + 0.7, y + 0.05, y + h + 2, z - 5.4, z - 2.6)
+        this.decor.decal(k.pool, x, y + 0.035, z - 4, 5, 7, 'up')
+        if (n % 2 === 0) this.lamp(x, y + 3, z - 4, 0xffd9a8, 12)
+      }
+    }
+    // The mouths: open the full width, a deep lintel over each.
+    for (const z of [z0, z1]) this.decor.span(k.cast, x - half - 2.5, x + half + 2.5, y + h - 2, y + h + 2, z - 0.6, z + 0.6)
+    this.go(x, y, z0 - 2)
+    this.landed.set(x, y, z0 - 3)
+    things.forEach((kind, i) => this.thing(kind, x, 10, y, z0 - len * (i + 1) / (things.length + 1)))
+    for (let z = z0 - 5; z > z1 + 3; z -= 9) this.gem(x, y + 1.2, z)
+    this.x = x; this.z = z1; this.w = 10
+    this.go(x, y, z1 + 1)
     return this
   }
 
@@ -495,13 +598,13 @@ export class Path {
   }
 
   /** Great structures standing round the course: `kinds` in turn, low near the line, tall further off. */
-  megastructures(count: number, kinds: Structure[], { near = 30, far = 230, seed = 1, low = 0 } = {}) {
+  megastructures(count: number, kinds: Structure[], { near = 30, far = 230, seed = 1, low = 0, scale = 1 } = {}) {
     const k = this.k.skin
     this.scenery(count, (x, z, n, r) => {
       const d = Math.min(...this.route.map(q => Math.hypot(q.at.x - x, q.at.z - z)))
-      const kind = kinds[n % kinds.length], size = kind === 'cooling' ? 34 + r(1) * 22 : kind === 'stack' ? 16 + r(1) * 14 : 12 + r(1) * 16
+      const kind = kinds[n % kinds.length], size = (kind === 'cooling' ? 34 + r(1) * 22 : kind === 'stack' ? 16 + r(1) * 14 : 12 + r(1) * 16) * scale
       if (!this.clear(x, z, kind === 'viaduct' ? size * 2.2 : kind === 'slab' ? size * 0.9 : size / 2 + 2, 14)) return 0
-      const top = low + (d < 70 ? 8 + r(2) * 26 : 30 + r(2) * 110) * (kind === 'viaduct' ? 0.4 : kind === 'cooling' ? 0.8 : 1)
+      const top = low + (d < 70 ? 8 + r(2) * 26 : 30 + r(2) * 110) * (kind === 'viaduct' ? 0.4 : kind === 'cooling' ? 0.8 : 1) * scale
       megastructure(this.decor, kind, x, z, size, top, k, r)
       return size
     }, { near, far, seed })
