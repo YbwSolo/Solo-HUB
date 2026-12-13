@@ -12,6 +12,8 @@ import { makeMaterials } from './look/materials'
 import { Skyline } from './look/skyline'
 import { Props } from './look/props'
 import { Diamonds, type Gem } from './look/diamonds'
+import { CourseLook } from './look/courseLook'
+import { buildMonolithGate, type Checkpoint } from './world/course/monolith'
 import { Run, DISTRICT_NAMES, formatTime, type RunEvent } from './game/run'
 import { ParkourCamera, DEFAULT_SETTINGS, saveSettings, type CameraSettings } from './camera/camera'
 import { Controls } from './input/input'
@@ -26,13 +28,16 @@ import './style.css'
 /** The simulation's step: 120 a second, whatever the screen's frame rate. */
 const STEP = 1 / 120
 /** `?gym` opens the movement greybox instead of the city. */
-const GYM = new URLSearchParams(location.search).has('gym')
+const PARAMS = new URLSearchParams(location.search)
+const GYM = PARAMS.has('gym')
+/** Section 01 is the game for now; `?mode=endless` opens the endless city (a preview). */
+const COURSE = !GYM && PARAMS.get('mode') !== 'endless'
 
 const renderer = new THREE.WebGLRenderer({ antialias: false, powerPreference: 'high-performance' })
 renderer.setPixelRatio(Math.min(devicePixelRatio, 1.5))
 renderer.setSize(innerWidth, innerHeight)
 renderer.toneMapping = THREE.ACESFilmicToneMapping
-renderer.toneMappingExposure = GYM ? 0.9 : 0.62
+renderer.toneMappingExposure = GYM ? 0.9 : COURSE ? 0.95 : 0.62
 renderer.shadowMap.enabled = true
 renderer.shadowMap.type = THREE.PCFSoftShadowMap
 document.querySelector('#game')!.append(renderer.domElement)
@@ -72,7 +77,7 @@ const applyQuality = () => { ao.enabled = quality === 'high'; renderer.setPixelR
 applyQuality()
 
 /** One world or the other: what the body runs in, what is drawn, where the sharks are, where the light goes. */
-type Stage = { space: Space; start: THREE.Vector3; startYaw: number; sharks: () => Sharks[]; follow(at: THREE.Vector3): void; update(at: THREE.Vector3): void; metres(at: THREE.Vector3): number; tick(dt: number): RunEvent[] }
+type Stage = { course?: boolean; respawn?: () => boolean; restart?: () => void; hud?: () => { top: string; right: string }; space: Space; start: THREE.Vector3; startYaw: number; sharks: () => Sharks[]; follow(at: THREE.Vector3): void; update(at: THREE.Vector3): void; metres(at: THREE.Vector3): number; tick(dt: number): RunEvent[] }
 
 function cityStage(): Stage & { endless: Endless; goMetres(m: number): void } {
   const materials = makeMaterials(renderer)
@@ -166,6 +171,82 @@ function cityStage(): Stage & { endless: Endless; goMetres(m: number): void } {
   }
 }
 
+/**
+ * Section 01: the handmade course. A timer from the start line to the gate, checkpoints along the way (a fall
+ * puts you back at the last one, facing on), diamonds to collect, your best time and best haul kept.
+ */
+function courseStage(): Stage {
+  const course = buildMonolithGate()
+  const materials = makeMaterials(renderer)
+  const look = new CourseLook(scene, renderer, course.lights)
+  const props = new Props()
+  const diamonds = new Diamonds(scene)
+  const group = new THREE.Group()
+  const keys = course.geometry.userData.materials as string[]
+  const solid = new THREE.Mesh(course.geometry, keys.map(k => materials.get(k) ?? materials.get('grey')!))
+  solid.castShadow = solid.receiveShadow = true
+  group.add(solid)
+  for (const [key, g] of course.decor) {
+    const mesh = new THREE.Mesh(g, materials.get(key) ?? materials.get('grey')!)
+    mesh.castShadow = !key.startsWith('light') && !key.startsWith('lamp') && key !== 'chevron'
+    mesh.receiveShadow = true
+    group.add(mesh)
+  }
+  props.place(course.props, group)
+  scene.add(group)
+  const KEY = 'parkour-section-01'
+  const best = (() => { try { return JSON.parse(localStorage.getItem(KEY) ?? '{}') as { time?: number; diamonds?: number } } catch { return {} } })()
+  let gems: Gem[] = [], checkpoint: Checkpoint = course.checkpoints[0], started = false, finished = false, time = 0, got = 0, clock = 0
+  const placeGems = () => {
+    for (const g of gems) scene.remove(g.root)
+    gems = course.diamonds.map(d => { const g = diamonds.make(d.at, d.rare); scene.add(g.root); return g })
+  }
+  placeGems()
+  const toCheckpoint = (c: Checkpoint) => { mover.teleport(c.at.clone()); view.yaw = c.yaw; view.pitch = 0 }
+  ;(window as unknown as { __course: unknown }).__course = { course, toCheckpoint }
+  return {
+    course: true,
+    space: new CollisionWorld(course.geometry), start: course.checkpoints[0].at.clone(), startYaw: course.checkpoints[0].yaw, sharks: () => [],
+    follow: at => look.follow(at, clock),
+    update: () => {},
+    metres: () => 0,
+    respawn() { toCheckpoint(checkpoint); return true },
+    restart() { checkpoint = course.checkpoints[0]; started = false; finished = false; time = 0; got = 0; placeGems(); toCheckpoint(checkpoint) },
+    hud: () => ({
+      top: finished ? formatTime(time, true) : started ? formatTime(time, true) : best.time ? `Best ${formatTime(best.time, true)}` : 'Section 01',
+      right: `<em>◆</em> ${got} / ${course.diamonds.length}<span>${best.diamonds ? `best ${best.diamonds}` : ''}</span>`,
+    }),
+    tick(dt) {
+      clock += dt
+      diamonds.update(dt)
+      const feet = mover.feet, body = feet.clone().setY(feet.y + 0.9)
+      if (!started && feet.z < course.checkpoints[0].at.z - 2) started = true
+      if (started && !finished) time += dt
+      for (let i = gems.length - 1; i >= 0; i--) {
+        const g = gems[i]
+        diamonds.animate(g, clock, dt)
+        if (g.root.position.distanceTo(body) < 1.5) { diamonds.burst(g); scene.remove(g.root); gems.splice(i, 1); got++; mover.flow = Math.min(1, mover.flow + 0.05); popRight() }
+      }
+      for (const c of course.checkpoints) if (c !== checkpoint && course.checkpoints.indexOf(c) > course.checkpoints.indexOf(checkpoint) && c.at.distanceTo(feet) < 4) {
+        checkpoint = c
+        say('Checkpoint', c.name, started ? formatTime(time, true) : '', 1800)
+      }
+      // A fall: well below the last checkpoint and still going down.
+      if (feet.y < checkpoint.at.y - 14 && mover.vel.y < 0) { toCheckpoint(checkpoint); mover.flow = 0 }
+      const f = course.finish
+      if (!finished && feet.z < f.z && feet.x > f.x0 && feet.x < f.x1 && feet.y > f.y - 1) {
+        finished = true
+        const record = !best.time || time < best.time
+        if (record) best.time = time
+        best.diamonds = Math.max(best.diamonds ?? 0, got)
+        try { localStorage.setItem(KEY, JSON.stringify(best)) } catch { /* not kept */ }
+        say(record ? 'New best' : 'The Monolith Gate', formatTime(time, true), `◆ ${got} of ${course.diamonds.length} · best ${formatTime(best.time!, true)} · R to run it again`, 8000)
+      }
+      return []
+    },
+  }
+}
+
 function gymStage(): Stage {
   const sky = new Sky()
   sky.scale.setScalar(4000)
@@ -205,8 +286,8 @@ function gymStage(): Stage {
 }
 
 const run = new Run()
-const city = GYM ? null : cityStage()
-const stage: Stage = city ?? gymStage()
+const city = GYM || COURSE ? null : cityStage()
+const stage: Stage = COURSE ? courseStage() : city ?? gymStage()
 
 // ---- Play.
 const mover = new Mover(stage.space, stage.start.clone())
@@ -218,7 +299,7 @@ const goTo = (index: number) => {
   if (!spot || !GYM) return
   mover.teleport(spot.at.clone().setY(spot.at.y + 0.05)); view.yaw = spot.yaw; view.pitch = 0
 }
-const restart = () => { if (GYM) goTo(0); else { mover.teleport(stage.start.clone()); view.yaw = stage.startYaw; view.pitch = 0; city!.endless.update(12) } }
+const restart = () => { if (stage.restart) stage.restart(); else if (GYM) goTo(0); else { mover.teleport(stage.start.clone()); view.yaw = stage.startYaw; view.pitch = 0; city!.endless.update(12) } }
 controls.onKey = code => {
   if (GYM) {
     const digit = /^Digit([0-9])$/.exec(code)
@@ -272,6 +353,12 @@ const hud = {
   banner: document.querySelector<HTMLElement>('#banner')!, records: document.querySelector<HTMLElement>('#records')!,
 }
 let bannerUntil = 0
+/** A message across the top: a small line, a big one, a line under. */
+function say(small: string, big: string, under: string, ms: number) {
+  hud.banner.innerHTML = `<small>${small}</small><b>${big}</b><span>${under}</span>`
+  hud.banner.classList.add('on'); bannerUntil = performance.now() + ms
+}
+function popRight() { hud.sparks.classList.remove('pop'); void hud.sparks.offsetWidth; hud.sparks.classList.add('pop') }
 /** What the run says back: a spark's worth, a beacon's split against your best. */
 function announce(events: RunEvent[]) {
   for (const e of events) {
@@ -297,8 +384,9 @@ function drawFrame() {
   hud.state.textContent = mover.state
   hud.speed.textContent = `${mover.speed.toFixed(1)} m/s`
   furthest = Math.max(furthest, stage.metres(mover.feet))
-  hud.distance.textContent = GYM ? '' : furthest < 1000 ? `${Math.floor(furthest)} m` : `${(furthest / 1000).toFixed(2)} km`
-  hud.sparks.innerHTML = GYM ? '' : `<em>◆</em> ${run.sparks}<span>${run.glow}</span>`
+  const own = stage.hud?.()
+  hud.distance.textContent = own ? own.top : GYM ? '' : furthest < 1000 ? `${Math.floor(furthest)} m` : `${(furthest / 1000).toFixed(2)} km`
+  hud.sparks.innerHTML = own ? own.right : GYM ? '' : `<em>◆</em> ${run.sparks}<span>${run.glow}</span>`
   hud.flow.style.width = `${Math.round(mover.flow * 100)}%`
   if (bannerUntil && performance.now() > bannerUntil) { hud.banner.classList.remove('on'); bannerUntil = 0 }
   if (!controls.locked) showRecords()
@@ -344,6 +432,7 @@ addEventListener('resize', () => {
 // ---- The pause card: what the keys do, the camera settings, and (in the gym) the test lanes.
 {
   document.body.classList.toggle('gym', GYM)
+  document.body.classList.toggle('course', COURSE)
   const lanes = document.querySelector('#lanes')!
   if (GYM) SPOTS.forEach((spot, i) => {
     const button = Object.assign(document.createElement('button'), { textContent: `${'1234567890-='[i] ?? ''} · ${spot.name}` })

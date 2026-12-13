@@ -16,10 +16,12 @@
   <div id="crosshair"></div>
   <div id="overlay">
     <div class="card">
-      <h1 class="city-only">Endless Parkour</h1>
+      <h1 class="course-only">Section 01 · The Monolith Gate</h1>
+      <h1 class="endless-only">Endless Parkour</h1>
       <h1 class="gym-only">Movement gym</h1>
-      <p class="lead city-only">One endless city at sunset. Run it as far as you can: light the beacon at the start of every district, collect the diamonds (the rose ones are worth more), and chain your moves to build flow and speed. Click to run.</p>
-      <p id="records" class="city-only"></p>
+      <p class="lead course-only">One handmade run through a concrete city over the clouds: slabs over the drop, a long jump, a wall-run across a chasm, a lamplit tunnel, a ramp launch, a wall-to-wall chimney, a climb and the gate. Beat your time, collect every diamond. Fall and you are back at the last checkpoint. Click to run.</p>
+      <p class="lead endless-only">One endless city at sunset. Run it as far as you can: light the beacon at the start of every district, collect the diamonds (the rose ones are worth more), and chain your moves to build flow and speed. Click to run.</p>
+      <p id="records" class="endless-only"></p>
       <p class="lead gym-only">A greybox to feel and tune the movement on. Click to run.</p>
       <p class="keys"><b>W A S D</b> run · <b>Shift</b> sprint · <b>Mouse</b> look · <b>Space</b> jump · <b>C</b> or <b>right mouse</b> slide · <span class="gym-only"><b>1–0, -, =</b> the lanes · </span><b>R</b> back to the start · <b>Esc</b> this card</p>
       <p class="how city-only">Jump over the low stuff, slide under the high stuff, and run the walls. Wall-runs, wall jumps, clean jumps over obstacles, slide-hops and surfing all build <b>flow</b> (the bar under your speed), and flow raises your top speed. On a surf ramp, hold towards the ramp to keep your line; let go to slip down it. Big walls: run at them and jump.</p>
@@ -30,7 +32,7 @@
       <div id="settings"></div>
       <button id="reset" class="quiet">Reset camera settings</button>
       <label class="graphics city-only"><b>Graphics</b> <select id="graphics"><option value="high">High (ambient occlusion)</option><option value="fast">Fast</option></select></label>
-      <p class="switch"><a class="city-only" href="?gym">Movement gym</a><a class="gym-only" href="?">Back to the city</a></p>
+      <p class="switch"><a class="endless-only" href="?">Section 01</a><a class="course-only" href="?mode=endless">Endless city (preview)</a><a class="city-only" href="?gym">Movement gym</a><a class="gym-only" href="?">Back to Section 01</a></p>
     </div>
   </div>
   <script type="module" src="/src/main.ts"></script>

@@ -45,3 +45,6 @@ body.gym #hud-flow { display: none; }
 
 .graphics { display: flex; align-items: center; gap: 10px; margin-top: 12px; font-size: 13px; }
 .graphics select { background: #1b1d22; color: #f3eee8; border: 1px solid #3a3d44; border-radius: 6px; padding: 4px 8px; font: inherit; }
+
+body:not(.course) .course-only, body.course .endless-only, body.gym .endless-only { display: none; }
+.switch a + a { margin-left: 14px; }

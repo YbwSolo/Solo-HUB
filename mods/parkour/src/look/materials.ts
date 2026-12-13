@@ -230,6 +230,13 @@ export function makeMaterials(renderer: THREE.WebGLRenderer): Materials {
   m.set('pipe', std({ color: 0x8e6e4e, metalness: 0.7, roughness: 0.45 }))
   m.set('runwall', std({ ...ribbed, color: 0xd04a38, emissive: 0x4a0d09 }))
 
+  // Section 01: cool grey concrete, panelled and cast, with warm lamps.
+  const tiles = scan('acg_tiles', 4, renderer)
+  m.set('courseFloor', std({ ...scan('acg_tiles', 3, renderer), color: 0xe4e6dc, roughness: 1, envMapIntensity: 0.6 }))
+  m.set('coursePanel', std({ ...tiles, color: 0xe2e6da, envMapIntensity: 0.7 }))
+  m.set('courseCast', std({ ...cast, color: 0xe6e8e0, envMapIntensity: 0.7 }))
+  m.set('lampWarm', glow(6, 4.2, 2.4))
+
   // The districts' own surfaces.
   m.set('roofLight', std({ ...roof, color: 0xffffff, roughness: 1, envMapIntensity: 0.6 }))
   m.set('roofDark', std({ ...roof, color: 0xb9b0a8, roughness: 1, envMapIntensity: 0.6 }))

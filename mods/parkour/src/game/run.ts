@@ -68,4 +68,4 @@ export class Run {
   }
 }
 
-export const formatTime = (s: number) => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}`
+export const formatTime = (s: number, tenths = false) => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}${tenths ? `.${Math.floor((s % 1) * 10)}` : ''}`

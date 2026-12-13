@@ -13,6 +13,23 @@ const placed = new THREE.Object3D()
 /** A 3D model placed in the world (see look/props.ts): its name, where its base sits, its turn and size. */
 export type Prop = { name: string; x: number; y: number; z: number; turn: number; scale: number }
 
+/**
+ * Texture coordinates in metres, projected from whichever axis each face looks along, so a texture keeps its scale
+ * on a pillar a hundred metres tall just as on a kerb (the solid world's builder does the same).
+ */
+function worldUv(g: THREE.BufferGeometry) {
+  const p = g.getAttribute('position'), n = g.getAttribute('normal'), uv = g.getAttribute('uv')
+  if (!p || !n || !uv) return g
+  for (let i = 0; i < p.count; i++) {
+    const ax = Math.abs(n.getX(i)), ay = Math.abs(n.getY(i)), az = Math.abs(n.getZ(i))
+    if (ay >= ax && ay >= az) uv.setXY(i, p.getX(i), p.getZ(i))
+    else if (ax >= az) uv.setXY(i, p.getZ(i), p.getY(i))
+    else uv.setXY(i, p.getX(i), p.getY(i))
+  }
+  uv.needsUpdate = true
+  return g
+}
+
 export class Decor {
   private parts = new Map<string, THREE.BufferGeometry[]>()
   readonly props: Prop[] = []
@@ -25,7 +42,7 @@ export class Decor {
     placed.updateMatrix()
     const list = this.parts.get(key) ?? []
     this.parts.set(key, list)
-    list.push(geometry.clone().applyMatrix4(placed.matrix))
+    list.push(worldUv(geometry.clone().applyMatrix4(placed.matrix)))
   }
   box(key: string, x: number, y: number, z: number, w: number, h: number, d: number) {
     this.put(key, unit, new THREE.Vector3(x, y, z), new THREE.Vector3(w, h, d))

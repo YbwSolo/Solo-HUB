@@ -186,3 +186,29 @@ the vault system (jump over things, slide under them).
   speed blur. A Graphics setting (High with ambient occlusion, or Fast).
 - Districts: The Monoliths (sand brutalism), Glass Heights, Rustyards.
 - Checks: 38 movement (no vaults, clean hurdles, the lift over a clipped top), 24 endless on 5 seeds.
+
+### Section 01 first (13 December 2026)
+
+Shay's correction: this is a forward-moving parkour runner, not open world. The level geometry is the attraction:
+suspended platforms, narrow walkways, big gaps, walls built for wall-running, wall-jumps, ramps, pillars, tunnels,
+slides, climbs, at different heights, turning sideways and vertically. Handcrafted sections joined by a generator
+that guarantees every route is playable. Six environments (brutalist city, industrial complex, floating
+architecture, urban rooftops, overgrown structures, mountain facility) and weather (rain, storms, fog, snow,
+sunset, sunrise, night, overcast) that change while you run. Before any of that: one fully playable section,
+movement and level design perfected together, worth playing again and again.
+- Section 01, "The Monolith Gate" (`src/world/course/monolith.ts`, built from `course/kit.ts`): the start roof
+  with pipes to jump; four slabs on pillars stepping over the drop; a long jump down onto a great slab; a slide
+  under a beam; a wall-run across a chasm; a turn west into a lamplit tunnel (slide in under its mouth); a ramp
+  launch over a gap onto a narrow roof; a turn south into a wall-to-wall chimney; three walls up a tower; a
+  walkway curving over the clouds on one pillar; the gate. About 300 m, 27 diamonds (3 rose), 6 checkpoints.
+- It is the default mode now: a timer from the start line to the gate, checkpoints (a fall puts you back at the
+  last one, facing on), best time and best diamonds kept, R to run it again. `?mode=endless` keeps the endless
+  city as a preview; `?gym` the movement gym.
+- The look (`look/courseLook.ts`): an overcast gradient sky, a drifting sea of cloud far below, teal-grey fog the
+  concrete sinks into, soft warm light, warm lamps in the tunnel and at the gate. Pale panelled and cast concrete
+  (ambientCG). Decor now has world-scale texture coordinates, so a 100 m pillar is not one stretched texture.
+- `scripts/course-checks.ts`: a bot runs the route with the real movement (slab hops, long jump, slide,
+  wall-run, tunnel, ramp launch, chimney wall-run and wall jump, three wall climbs) to the gate without a fall:
+  28.5 s, 22 of 27 diamonds on its line.
+- Next: Shay plays it; tune spacing, timing and feel from what he says; then Section 02 in another environment,
+  then sections with designed entrances and exits that the generator joins, then weather.
