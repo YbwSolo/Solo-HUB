@@ -1,53 +1,185 @@
-import { SKINS, savePrefs, type Prefs } from '../game/prefs'
+import { FINISHES, SKINS, savePrefs, type Prefs } from '../game/prefs'
+import type { Finish } from '../look/viewmodel'
 import { TATTOOS } from '../look/tattoos'
 
 /**
  * The menu: what you see before a run and when you press Esc. Play, the places you have reached, the loadout
- * (the knife's camo, your skin), settings, and how to play. It only wires up what is in index.html; the game
- * tells it what to show and hears what was chosen.
+ * (the knife's camo and finish, your arms), settings, how to play, and the result of a run. It only wires up
+ * what is in index.html; the game tells it what to show and hears what was chosen.
+ *
+ * What is behind it depends on where you are (`mode`): the cover picture before a run, the game itself (still,
+ * and dimmed) once you are in one, your own hands in the loadout, the arms on their stand in the tattoo studio.
  */
-export type PlaceCard = { name: string; weather: string; colour: number; reached: boolean; best?: number }
+export type PlaceCard = { key: string; name: string; weather: string; colour: number; reached: boolean; best?: number }
+export type Results = {
+  kicker: string; time: string; line: string; cells: [string, string][]
+  splits: { name: string; colour: number; time: string; delta: string; better: boolean | null }[]
+}
 export type MenuHost = {
   prefs: Prefs
   camos: { key: string; name: string }[]
   base: string
+  version: string
   onPlay(): void
   onPlace(index: number): void
   onPrefs(): void
+  onAgain(): void
+  /** Play one of the knife's moves in the loadout. */
+  onMove(name: string): void
+  /** Open the tattoo studio; false if the arms are not in yet. */
+  onStudio(): boolean
+  /** A run is under way (so the menu is a pause, over the game). */
+  running(): boolean
+  studioOpen(): boolean
 }
 
 const $ = <T extends HTMLElement>(q: string) => document.querySelector<T>(q)!
 const hex = (c: number) => `#${c.toString(16).padStart(6, '0')}`
 
-export class Menu {
-  constructor(private host: MenuHost) {
-    $('#overlay').style.setProperty('--cover', `url(${new URL(`${host.base}menu/cover.jpg`, location.href).href})`)
-    // Tabs.
-    const tabs = [...document.querySelectorAll<HTMLButtonElement>('#menu nav [data-tab]')]
-    const show = (name: string) => {
-      document.querySelectorAll('.tab').forEach(t => t.classList.toggle('on', t.id === `tab-${name}`))
-      tabs.forEach(b => b.classList.toggle('on', b.dataset.tab === name))
-    }
-    tabs.forEach(b => b.addEventListener('click', () => show(b.classList.contains('on') ? 'home' : b.dataset.tab!)))
-    $('#menu [data-act="play"]').addEventListener('click', () => { show('home'); host.onPlay() })
+/** Fill a slider's track up to its thumb. */
+export function syncRanges(root: ParentNode = document) {
+  root.querySelectorAll<HTMLInputElement>('input[type="range"]').forEach(i => i.style.setProperty('--p', `${(Number(i.value) - Number(i.min)) / (Number(i.max) - Number(i.min)) * 100}%`))
+}
 
-    // Loadout: camos and skin.
-    const prefs = host.prefs, camos = $('#camos')
-    const pick = (key: string) => { prefs.camo = key; savePrefs(prefs); host.onPrefs(); camos.querySelectorAll('button').forEach(b => b.classList.toggle('on', b.dataset.key === key)) }
-    const add = (key: string, name: string) => {
+export class Menu {
+  private tab = 'home'
+  /** How far the hands in the loadout have been turned by dragging (radians). */
+  readonly turn = { x: 0, y: 0 }
+  private overlay = $('#overlay')
+
+  constructor(private host: MenuHost) {
+    this.overlay.style.setProperty('--cover', `url(${new URL(`${host.base}menu/cover.jpg`, location.href).href})`)
+    $('#ver').textContent = `v${host.version}`
+    document.addEventListener('input', e => { const t = e.target as HTMLInputElement; if (t.type === 'range') syncRanges(t.parentElement!) })
+
+    // Tabs.
+    document.querySelectorAll<HTMLButtonElement>('#menu [data-tab]').forEach(b => b.addEventListener('click', () => this.show(b.closest('.rail') && b.classList.contains('on') ? 'home' : b.dataset.tab!)))
+    $('#menu [data-act="play"]').addEventListener('click', () => { this.show('home'); host.onPlay() })
+    $('#menu [data-act="again"]').addEventListener('click', () => { this.show('home'); host.onAgain() })
+    document.querySelectorAll<HTMLButtonElement>('#menu [data-act="studio"]').forEach(b => b.addEventListener('click', () => { host.onStudio() }))
+    document.querySelectorAll<HTMLButtonElement>('.show-acts [data-move]').forEach(b => b.addEventListener('click', () => host.onMove(b.dataset.move!)))
+
+    // The hands in the loadout turn when you drag the empty part of the screen.
+    let from: { x: number; y: number } | null = null
+    const menu = $('#menu')
+    menu.addEventListener('pointerdown', e => { if (this.tab === 'loadout' && (e.target === menu || (e.target as HTMLElement).classList.contains('stage'))) { from = { x: e.clientX, y: e.clientY }; menu.setPointerCapture(e.pointerId) } })
+    menu.addEventListener('pointermove', e => {
+      if (!from) return
+      this.turn.x = Math.max(-0.9, Math.min(0.9, this.turn.x + (e.clientX - from.x) * 0.005)); this.turn.y = Math.max(-0.5, Math.min(0.5, this.turn.y + (e.clientY - from.y) * 0.005))
+      from = { x: e.clientX, y: e.clientY }
+    })
+    const drop = () => { from = null }
+    menu.addEventListener('pointerup', drop); menu.addEventListener('pointercancel', drop)
+    menu.addEventListener('dblclick', e => { if (e.target === menu) { this.turn.x = 0; this.turn.y = 0 } })
+
+    this.loadout()
+
+    // Screen toggles.
+    const prefs = host.prefs, toggles = $('#toggles')
+    const toggle = (key: 'minimap' | 'speed' | 'crosshair' | 'arms', label: string) => {
+      const row = Object.assign(document.createElement('label'), { className: 'switch-row' })
+      const input = Object.assign(document.createElement('input'), { type: 'checkbox', checked: prefs[key] })
+      input.addEventListener('change', () => { prefs[key] = input.checked; savePrefs(prefs); host.onPrefs() })
+      row.append(input, document.createElement('i'), label)
+      toggles.append(row)
+    }
+    toggle('minimap', 'Minimap'); toggle('speed', 'Speed and flow'); toggle('crosshair', 'Crosshair'); toggle('arms', 'Arms and knife')
+    syncRanges()
+  }
+
+  show(name: string) {
+    this.tab = name
+    document.querySelectorAll('.tab').forEach(t => t.classList.toggle('on', t.id === `tab-${name}`))
+    document.querySelectorAll<HTMLButtonElement>('.rail [data-tab]').forEach(b => b.classList.toggle('on', b.dataset.tab === name))
+    syncRanges()
+  }
+
+  /** What is behind the menu just now. */
+  mode(): 'cover' | 'pause' | 'show' | 'studio' {
+    const mode = this.host.studioOpen() ? 'studio' : this.tab === 'loadout' ? 'show' : this.host.running() ? 'pause' : 'cover'
+    if (this.overlay.dataset.mode !== mode) {
+      this.overlay.dataset.mode = mode
+      for (const m of ['cover', 'pause', 'show', 'studio']) this.overlay.classList.toggle(m, m === mode)
+      const running = this.host.running()
+      $('#play-label').textContent = running ? 'Resume' : 'Play'
+      $('#play-sub').textContent = running ? 'Back to the run' : 'Start the run'
+    }
+    return mode
+  }
+
+  private loadout() {
+    const host = this.host, prefs = host.prefs
+    const tabs = [...document.querySelectorAll<HTMLButtonElement>('#lo-tabs button')]
+    tabs.forEach(b => b.addEventListener('click', () => {
+      tabs.forEach(x => x.classList.toggle('on', x === b))
+      document.querySelectorAll('.lo').forEach(p => p.classList.toggle('on', p.id === `lo-${b.dataset.lo}`))
+      syncRanges()
+    }))
+
+    // Camos.
+    const camos = $('#camos')
+    const markCamo = () => camos.querySelectorAll('button').forEach(b => b.classList.toggle('on', b.dataset.key === prefs.camo))
+    const add = (key: string, name: string, look?: string) => {
       const b = document.createElement('button')
       b.dataset.key = key; b.title = name
-      if (key) b.style.backgroundImage = `url(${host.base}camos/${key}.jpg)`
+      if (look) b.style.background = look; else if (key) b.style.backgroundImage = `url(${host.base}camos/${key}.jpg)`
       b.innerHTML = `<span>${name}</span>`
-      b.classList.toggle('on', prefs.camo === key)
-      b.addEventListener('click', () => pick(key))
+      b.addEventListener('click', () => { prefs.camo = key; savePrefs(prefs); host.onPrefs(); markCamo() })
       camos.append(b)
     }
-    add('', 'Factory red')
+    add('', 'Factory red', 'linear-gradient(135deg, #d8262e, #7a0f18)')
+    add('steel', 'Bare steel', 'linear-gradient(135deg, #e6e8ec, #8b9098 55%, #c9ccd2)')
     for (const c of host.camos) add(c.key, c.name)
+    markCamo()
     const wrap = $<HTMLInputElement>('#wrap')
     wrap.checked = prefs.wrap === 'full'
     wrap.addEventListener('change', () => { prefs.wrap = wrap.checked ? 'full' : 'handles'; savePrefs(prefs); host.onPrefs() })
+
+    // Finish: the ready-made ones, then every dial.
+    const finishes = $('#finishes')
+    const dials: [keyof Finish & ('metal' | 'polish' | 'coat' | 'pearl' | 'glowPower'), string, number, string][] = [
+      ['metal', 'Metal', 1, '#finish-sliders'], ['polish', 'Polish', 1, '#finish-sliders'], ['coat', 'Clear coat', 1, '#finish-sliders'], ['pearl', 'Pearl sheen', 1, '#finish-sliders'], ['glowPower', 'Strength', 3, '#glow-sliders'],
+    ]
+    const inputs = new Map<string, HTMLInputElement>()
+    const tint = $<HTMLInputElement>('#fin-tint'), glow = $<HTMLInputElement>('#fin-glow'), pulse = $<HTMLInputElement>('#fin-pulse')
+    const fill = () => {
+      const f = prefs.finish
+      for (const [key] of dials) { const i = inputs.get(key)!; i.value = String(f[key]); (i.nextElementSibling as HTMLElement).textContent = `${Math.round(f[key] / Number(i.max) * 100)}%` }
+      tint.value = hex(f.tint); glow.value = hex(f.glow); pulse.checked = f.pulse
+      document.querySelectorAll<HTMLElement>('#fin-on button').forEach(b => b.classList.toggle('on', b.dataset.on === f.glowOn))
+      finishes.querySelectorAll('button').forEach(b => b.classList.toggle('on', b.dataset.key === prefs.finishKey))
+      syncRanges($('#lo-finish'))
+    }
+    const changed = (key = '') => { prefs.finishKey = key; savePrefs(prefs); host.onPrefs(); fill(); markCamo() }
+    for (const f of FINISHES) {
+      const b = document.createElement('button'), t = f.finish
+      b.dataset.key = f.key; b.title = f.name
+      // A swatch that hints at the finish: its tint, a streak of light as bright as it is polished, its glow.
+      const base = f.camo === 'steel' ? t.tint : mix(0xd8262e, t.tint), shine = Math.round(t.polish * t.metal * 90 + t.polish * 20)
+      const sheen = t.pearl > 0 ? 'linear-gradient(120deg, rgba(255,120,220,.5), rgba(120,230,255,.5), rgba(180,255,160,.4))' : 'none'
+      b.innerHTML = `<i style="background: ${sheen}, linear-gradient(125deg, ${hex(mix(base, 0x808080))} 0%, ${hex(base)} 38%, rgba(255,255,255,${shine / 100}) 50%, ${hex(base)} 60%, ${hex(mix(base, 0x505050))} 100%); box-shadow: inset 0 0 ${t.glowPower * 14}px ${hex(t.glow)}"></i><span>${f.name}</span>`
+      b.addEventListener('click', () => {
+        prefs.finish = { ...f.finish }
+        if (f.camo) prefs.camo = f.camo; else if (prefs.camo === 'steel' && f.key === 'factory') prefs.camo = ''
+        changed(f.key)
+      })
+      finishes.append(b)
+    }
+    for (const [key, label, max, into] of dials) {
+      const row = document.createElement('label')
+      const input = Object.assign(document.createElement('input'), { type: 'range', min: '0', max: String(max), step: '0.01' })
+      input.addEventListener('input', () => { prefs.finish[key] = Number(input.value); changed() })
+      inputs.set(key, input)
+      row.append(Object.assign(document.createElement('b'), { textContent: label }), input, document.createElement('span'))
+      $(into).append(row)
+    }
+    tint.addEventListener('input', () => { prefs.finish.tint = parseInt(tint.value.slice(1), 16); changed() })
+    glow.addEventListener('input', () => { prefs.finish.glow = parseInt(glow.value.slice(1), 16); if (prefs.finish.glowPower <= 0) prefs.finish.glowPower = 1.5; changed() })
+    pulse.addEventListener('change', () => { prefs.finish.pulse = pulse.checked; changed() })
+    document.querySelectorAll<HTMLElement>('#fin-on button').forEach(b => b.addEventListener('click', () => { prefs.finish.glowOn = b.dataset.on as Finish['glowOn']; changed() }))
+    fill()
+
+    // Arms: skin, and the ready-made sleeves (each shown as its sheet, ink on skin).
     const skins = $('#skins')
     SKINS.forEach((s, i) => {
       const b = document.createElement('button')
@@ -56,16 +188,14 @@ export class Menu {
       b.addEventListener('click', () => { prefs.skin = i; savePrefs(prefs); host.onPrefs(); skins.querySelectorAll('button').forEach((x, k) => x.classList.toggle('on', k === i)) })
       skins.append(b)
     })
-
-    // Tattoos: each shown as its sheet, ink on skin.
     const tats = $('#tattoos')
     const ink = (key: string, name: string, draw?: (g: CanvasRenderingContext2D, W: number, H: number) => void) => {
       const b = document.createElement('button')
       b.title = name
-      const c = document.createElement('canvas'); c.width = 128; c.height = 170
+      const c = document.createElement('canvas'); c.width = 128; c.height = 150
       const g = c.getContext('2d')!
-      g.fillStyle = '#d9a886'; g.fillRect(0, 0, 128, 170)
-      if (draw) { const sheet = document.createElement('canvas'); sheet.width = 512; sheet.height = 1024; draw(sheet.getContext('2d')!, 512, 1024); g.globalAlpha = 0.9; g.drawImage(sheet, 0, 0, 512, 680, 0, 0, 128, 170) }
+      g.fillStyle = '#d9a886'; g.fillRect(0, 0, 128, 150)
+      if (draw) { const sheet = document.createElement('canvas'); sheet.width = 512; sheet.height = 1024; draw(sheet.getContext('2d')!, 512, 1024); g.globalAlpha = 0.9; g.drawImage(sheet, 0, 80, 512, 600, 0, 0, 128, 150) }
       b.append(c, Object.assign(document.createElement('span'), { textContent: name }))
       b.classList.toggle('on', prefs.tattoo === key)
       b.addEventListener('click', () => { prefs.tattoo = key; savePrefs(prefs); host.onPrefs(); tats.querySelectorAll('button').forEach(x => x.classList.toggle('on', x === b)) })
@@ -73,20 +203,9 @@ export class Menu {
     }
     ink('', 'None')
     for (const t of TATTOOS) ink(t.key, t.name, t.draw)
-
-    // Screen toggles.
-    const toggles = $('#toggles')
-    const toggle = (key: 'minimap' | 'speed' | 'crosshair' | 'arms', label: string) => {
-      const row = document.createElement('label')
-      const input = Object.assign(document.createElement('input'), { type: 'checkbox', checked: prefs[key] })
-      input.addEventListener('change', () => { prefs[key] = input.checked; savePrefs(prefs); host.onPrefs() })
-      row.append(Object.assign(document.createElement('b'), { textContent: label }), input)
-      toggles.append(row)
-    }
-    toggle('minimap', 'Minimap'); toggle('speed', 'Speed and flow'); toggle('crosshair', 'Crosshair'); toggle('arms', 'Arms and knife')
   }
 
-  /** The places, each a button if it has been reached. */
+  /** The places, each a card you can start from if it has been reached. */
   setPlaces(places: PlaceCard[], time: (s: number) => string) {
     const box = $('#places')
     box.textContent = ''
@@ -94,19 +213,35 @@ export class Menu {
       const b = document.createElement('button')
       b.style.setProperty('--c', hex(p.colour))
       b.disabled = !p.reached
-      b.innerHTML = `<i>${String(i + 1).padStart(2, '0')}</i><span><b>${p.reached ? p.name : 'Not reached yet'}</b><small>${p.reached ? p.weather : 'Run through the rift before it'}</small></span><em>${p.best ? `in by ${time(p.best)}` : ''}</em>`
-      b.addEventListener('click', () => this.host.onPlace(i))
+      b.innerHTML = `<i style="background-image: url(${this.host.base}menu/places/${p.key}.jpg)"></i><u>${String(i + 1).padStart(2, '0')}</u><em>${p.best ? `in by ${time(p.best)}` : ''}</em><span><b>${p.reached ? p.name : 'Not reached yet'}</b><small>${p.reached ? p.weather : 'Run through the rift before it'}</small></span><s>${p.reached ? 'Run from here ›' : ''}</s>`
+      b.addEventListener('click', () => { this.show('home'); this.host.onPlace(i) })
       box.append(b)
     })
+    // On the front page: straight back to the furthest place reached.
+    const far = [...places].reverse().find(p => p.reached), at = far ? places.indexOf(far) : 0, resume = $<HTMLButtonElement>('#resume')
+    resume.hidden = !far || at === 0
+    if (far && at > 0) {
+      resume.style.setProperty('--c', hex(far.colour))
+      resume.innerHTML = `<i style="background-image: url(${this.host.base}menu/places/${far.key}.jpg)"></i><span><small>Furthest reached · practice</small><b>${String(at + 1).padStart(2, '0')} · ${far.name}</b><em>${far.weather}</em></span>`
+      resume.onclick = () => this.host.onPlace(at)
+    }
   }
 
-  /** The best run so far, on the front page. */
+  /** The best run so far, across the top. */
   setBests(cells: [string, string][]) {
     $('#bests').innerHTML = cells.map(([label, value]) => `<div><small>${label}</small><b>${value}</b></div>`).join('')
   }
+
+  /** A run is over: its time, what was collected, each place's split against the best. */
+  showResults(r: Results) {
+    $('#res-kicker').textContent = r.kicker; $('#res-time').textContent = r.time; $('#res-line').textContent = r.line
+    $('#res-cells').innerHTML = r.cells.map(([label, value]) => `<div><small>${label}</small><b>${value}</b></div>`).join('')
+    $('#res-splits').innerHTML = r.splits.map((s, i) => `<div style="--c: ${hex(s.colour)}"><i>${String(i + 1).padStart(2, '0')}</i><b>${s.name}</b><span>${s.time}</span><em class="${s.better === null ? '' : s.better ? 'up' : 'down'}">${s.delta}</em></div>`).join('')
+    this.show('results')
+  }
 }
 
-/** A swatch for a skin tone: a base skin colour times the tint. */
+/** One colour times another (a swatch for a skin tone or a tinted finish). */
 function mix(base: number, tint: number) {
   const ch = (s: number) => Math.round(((base >> s) & 255) * ((tint >> s) & 255) / 255)
   return (ch(16) << 16) | (ch(8) << 8) | ch(0)

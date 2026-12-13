@@ -1,5 +1,6 @@
 import * as THREE from 'three'
 import { Sky } from 'three/addons/objects/Sky.js'
+import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js'
 import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js'
 import { RenderPass } from 'three/addons/postprocessing/RenderPass.js'
 import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js'
@@ -20,7 +21,8 @@ import { PLACES, blend } from './look/worlds'
 import { buildMonolithGate, type Checkpoint, type Course } from './world/course/monolith'
 import { BUILDERS } from './world/course/places'
 import { nearZip, onVent, type Vent, type Zip } from './world/course/path'
-import { Menu, type PlaceCard } from './ui/menu'
+import { Menu, syncRanges, type PlaceCard, type Results } from './ui/menu'
+import { Studio } from './ui/studio'
 import { Minimap } from './ui/minimap'
 import { SKINS, loadPrefs } from './game/prefs'
 import { TATTOOS } from './look/tattoos'
@@ -60,7 +62,8 @@ view.camera.far = 6000; view.camera.updateProjectionMatrix()
 // lights, lit windows), then tone mapping.
 const target = new THREE.WebGLRenderTarget(innerWidth, innerHeight, { type: THREE.HalfFloatType, samples: 4 })
 const composer = new EffectComposer(renderer, target)
-composer.addPass(new RenderPass(scene, view.camera))
+const worldPass = new RenderPass(scene, view.camera)
+composer.addPass(worldPass)
 // Ambient occlusion: the soft dark in every corner, under every lip and between every fin. (Graphics: Fast
 // turns it off.)
 const ao = new GTAOPass(scene, view.camera, innerWidth, innerHeight)
@@ -93,7 +96,7 @@ const applyQuality = () => { ao.enabled = quality === 'high'; renderer.setPixelR
 applyQuality()
 
 /** One world or the other: what the body runs in, what is drawn, where the sharks are, where the light goes. */
-type Stage = { course?: boolean; begin?: () => void; startAt?: (index: number) => void; places?: () => PlaceCard[]; bests?: () => [string, string][]; respawn?: () => boolean; restart?: () => void; hud?: () => { top: string; right: string }; space: Space; start: THREE.Vector3; startYaw: number; sharks: () => Sharks[]; follow(at: THREE.Vector3): void; update(at: THREE.Vector3): void; metres(at: THREE.Vector3): number; tick(dt: number): RunEvent[] }
+type Stage = { course?: boolean; begin?: () => void; startAt?: (index: number) => void; places?: () => PlaceCard[]; bests?: () => [string, string][]; respawn?: () => boolean; restart?: () => void; running?: () => boolean; over?: () => boolean; hud?: () => { top: string; sub?: string; progress?: number; right: string }; space: Space; start: THREE.Vector3; startYaw: number; sharks: () => Sharks[]; follow(at: THREE.Vector3): void; update(at: THREE.Vector3): void; metres(at: THREE.Vector3): number; tick(dt: number): RunEvent[] }
 
 function cityStage(): Stage & { endless: Endless; goMetres(m: number): void } {
   const materials = makeMaterials(renderer)
@@ -277,15 +280,19 @@ function courseStage(): Stage {
       }
     },
     startAt(i) { started = i === 0 ? false : true; practice = i > 0; finished = false; time = 0; got = 0; bonusGot = 0; splits.length = 0; mover.vel.set(0, 0, 0); mover.flow = 0; enter(i) },
-    places: () => PLACES.map((p, i) => ({ name: p.name, weather: p.weather, colour: i === 0 ? 0xffd9a0 : p.rift, reached: i <= (best.reached ?? 0), best: i > 0 ? best.splits?.[i - 1] : undefined })),
+    places: () => PLACES.map((p, i) => ({ key: p.key, name: p.name, weather: p.weather, colour: i === 0 ? 0xffd9a0 : p.rift, reached: i <= (best.reached ?? 0), best: i > 0 ? best.splits?.[i - 1] : undefined })),
     bests: () => [['Best time', best.time ? formatTime(best.time, true) : '–'], ['Diamonds', best.diamonds ? `${best.diamonds} / ${total}` : `– / ${total}`], ['Places reached', `${(best.reached ?? 0) + 1} / ${places.length}`]],
     update: () => {},
     metres: () => 0,
     respawn() { toCheckpoint(checkpoint); return true },
     restart() { started = false; practice = false; finished = false; time = 0; got = 0; bonusGot = 0; splits.length = 0; mover.vel.set(0, 0, 0); mover.flow = 0; enter(0) },
+    running: () => started && !finished,
+    over: () => finished,
     hud: () => ({
-      top: (practice ? 'Practice · ' : '') + (started || finished ? formatTime(time, true) : best.time ? `Best ${formatTime(best.time, true)}` : PLACES[index].name),
-      right: `<em>◆</em> ${got} / ${total}<span>bonus ${bonusGot} / ${bonusTotal} · place ${index + 1} / ${places.length}</span>`,
+      sub: `${practice ? 'Practice · ' : ''}${String(index + 1).padStart(2, '0')} · ${PLACES[index].name}`,
+      top: started || finished ? formatTime(time, true) : best.time ? `Best ${formatTime(best.time, true)}` : 'Ready',
+      progress,
+      right: `<em>◆</em> ${got}<small> / ${total}</small><span>bonus ${bonusGot} / ${bonusTotal}</span>`,
     }),
     tick(dt) {
       clock += dt
@@ -325,7 +332,18 @@ function courseStage(): Stage {
           say(`${String(index + 1).padStart(2, '0')} · ${pl.weather}`, pl.name, `${formatTime(time, true)}${was ? ` · best ${formatTime(was, true)}` : ''}`, 4200)
         } else {
           finished = true
-          const record = !practice && (!best.time || time < best.time)
+          const record = !practice && (!best.time || time < best.time), was = best.splits ? [...best.splits] : null, wasTime = best.time
+          // Each place's own time, against the same place in the best run.
+          const legs = splits.map((t, i) => {
+            const leg = t - (i ? splits[i - 1] : 0), old = was && was.length === splits.length ? was[i] - (i ? was[i - 1] : 0) : null
+            return { name: PLACES[i].name, colour: i === 0 ? 0xffd9a0 : PLACES[i].rift, time: formatTime(leg, true), delta: practice || old === null ? '' : `${leg <= old ? '−' : '+'}${Math.abs(leg - old).toFixed(1)} s`, better: practice || old === null ? null : leg <= old }
+          })
+          onResults({
+            kicker: practice ? 'Practice run' : record ? (wasTime ? 'New best' : 'First run in the book') : 'Run complete', time: formatTime(time, true),
+            line: practice ? 'Started part-way: it does not count for your best.' : record && wasTime ? `${(wasTime - time).toFixed(1)} s off your best.` : wasTime ? `Your best is ${formatTime(wasTime, true)}.` : 'That is the time to beat.',
+            cells: [['Diamonds', `${got} / ${total}`], ['Bonus', `${bonusGot} / ${bonusTotal}`], ['Best', formatTime(record ? time : wasTime ?? time, true)]],
+            splits: practice ? [] : legs,
+          })
           if (record) { best.time = time; best.splits = [...splits] }
           if (!practice) best.diamonds = Math.max(best.diamonds ?? 0, got)
           keep_()
@@ -378,9 +396,12 @@ function gymStage(): Stage {
 
 /** The player's choices: the knife's camo, their skin, what is on the screen. */
 const prefs = loadPrefs()
+/** Set once the menu is up: a run has ended. */
+let onResults: (r: Results) => void = () => {}
 function applyPrefs() {
   arms.setSkin(SKINS[prefs.skin]?.tint ?? 0xffffff)
-  arms.setCamo(prefs.camo ? `${import.meta.env.BASE_URL}camos/${prefs.camo}.jpg` : null, prefs.wrap === 'full')
+  arms.setCamo(prefs.camo === 'steel' ? 'steel' : prefs.camo ? `${import.meta.env.BASE_URL}camos/${prefs.camo}.jpg` : null, prefs.wrap === 'full')
+  arms.setFinish(prefs.finish)
   arms.shown = prefs.arms
   arms.setTattoo(TATTOOS.find(t => t.key === prefs.tattoo) ?? null)
   document.body.classList.toggle('no-minimap', !prefs.minimap)
@@ -494,30 +515,69 @@ addEventListener('beforeunload', () => run.save())
 const previous = new THREE.Vector3(), shown = new THREE.Vector3()
 let carried: MoveEvent[] = [], accumulator = 0, last = performance.now(), furthest = 0
 
-let frameDt = 0
+let frameDt = 0, realDt = 0, headWas = ''
+const STILL = { x: 0, y: 0 }
+/** The menu is up: the game waits. */
+const paused = () => !controls.locked && !scripted && !manual
+let menu: Menu | null = null, studio: Studio | null = null
+// Behind your hands in the loadout and the arms in the studio: a dark room with a little light in it.
+const backdrop = new THREE.Scene(), backdropCamera = new THREE.PerspectiveCamera(50, 1, 0.1, 10)
+{
+  const c = Object.assign(document.createElement('canvas'), { width: 512, height: 512 }), g = c.getContext('2d')!
+  g.fillStyle = '#08080d'; g.fillRect(0, 0, 512, 512)
+  const glow = (x: number, y: number, r: number, colour: string) => { const gr = g.createRadialGradient(x, y, 0, x, y, r); gr.addColorStop(0, colour); gr.addColorStop(1, 'rgba(0,0,0,0)'); g.fillStyle = gr; g.fillRect(0, 0, 512, 512) }
+  glow(330, 300, 300, 'rgba(70, 40, 90, 0.75)'); glow(410, 190, 190, 'rgba(255, 42, 160, 0.2)'); glow(250, 400, 220, 'rgba(42, 216, 255, 0.14)')
+  const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace
+  backdrop.background = t
+}
+// And what shines in polished steel there: a room with a few bright panels, made the first time it is needed.
+let roomEnv: THREE.Texture | null = null
+const room = () => roomEnv ??= (() => { const p = new THREE.PMREMGenerator(renderer), t = p.fromScene(new RoomEnvironment(), 0.03).texture; p.dispose(); return t })()
 function drawFrame() {
   stage.follow(view.camera.position)
   hud.state.textContent = mover.state
-  hud.speed.textContent = `${mover.speed.toFixed(1)} m/s`
+  hud.speed.textContent = mover.speed.toFixed(1)
   furthest = Math.max(furthest, stage.metres(mover.feet))
   const own = stage.hud?.()
-  hud.distance.textContent = own ? own.top : GYM ? '' : furthest < 1000 ? `${Math.floor(furthest)} m` : `${(furthest / 1000).toFixed(2)} km`
+  const top = own ? own.top : GYM ? '' : furthest < 1000 ? `${Math.floor(furthest)} m` : `${(furthest / 1000).toFixed(2)} km`
+  const head = top ? `<small>${own?.sub ?? 'Distance'}</small><b>${top}</b><i style="--p: ${Math.round((own?.progress ?? 0) * 100)}%"></i>` : ''
+  if (head !== headWas) { hud.distance.innerHTML = head; headWas = head }
   hud.sparks.innerHTML = own ? own.right : GYM ? '' : `<em>◆</em> ${run.sparks}<span>${run.glow}</span>`
   hud.flow.style.width = `${Math.round(mover.flow * 100)}%`
   if (bannerUntil && performance.now() > bannerUntil) { hud.banner.classList.remove('on'); bannerUntil = 0 }
   if (!controls.locked) showRecords()
-  hud.overlay.hidden = controls.locked || !!scripted || manual
-  grade.uniforms.speed.value = Math.max(0, Math.min(1, (mover.speed - 9) / 12))
+  const open = paused()
+  hud.overlay.hidden = !open
+  document.body.classList.toggle('menu-open', open)
+  // What is drawn: the game, or (behind the menu) nothing at all, the game held still, your hands, or the studio.
+  const mode = open ? menu?.mode() ?? 'cover' : 'game'
+  grade.uniforms.speed.value = mode === 'game' ? Math.max(0, Math.min(1, (mover.speed - 9) / 12)) : 0
   grade.uniforms.time.value = (grade.uniforms.time.value + 0.37) % 100
   arms.followFov(view.settings.fov)
-  arms.update(frameDt, mover, view.yaw, view.pitch, scene.environment)
-  if (GYM) renderer.render(scene, view.camera); else composer.render()
+  const stand = mode === 'show' || mode === 'studio'
+  worldPass.scene = stand ? backdrop : scene; worldPass.camera = stand ? backdropCamera : view.camera
+  ao.enabled = quality === 'high' && !stand
+  const onStand = mode === 'studio' && studio && !studio.hands
+  armsPass.scene = onStand ? studio!.scene : arms.scene; armsPass.camera = onStand ? studio!.camera : arms.camera
+  if (mode === 'show' || (mode === 'studio' && !onStand)) {
+    // Your hands, shown off: clear of the menu's panel, or in the middle of the studio.
+    arms.showAt(mode === 'show' ? { of: [0.7, 0.72], at: [0.74, 0.56], scale: 1.05 } : { of: [0.5, 0.7], at: [0.5 + 160 / innerWidth, 0.56], scale: 0.8 }, innerWidth, innerHeight)
+    arms.present(realDt, room(), mode === 'show' && menu ? menu.turn : STILL)
+  } else {
+    arms.showAt(null)
+    if (mode === 'game') arms.update(frameDt, mover, view.yaw, view.pitch, scene.environment)
+  }
+  if (onStand) studio!.update(realDt, room())
+  if (mode === 'cover') return
+  if (GYM && !stand) renderer.render(scene, view.camera); else composer.render()
 }
 
 function frame(now: number) {
   const dt = Math.min(0.1, (now - last) / 1000)
   last = now
+  realDt = dt
   if (manual) { requestAnimationFrame(frame); return }
+  if (paused()) { accumulator = 0; frameDt = 0; drawFrame(); requestAnimationFrame(frame); return }
   accumulator += dt
   const keys = controls.state(), input = { ...keys, ...(scripted ?? {}), yaw: view.yaw, pitch: view.pitch }
   while (accumulator >= STEP) {
@@ -547,6 +607,7 @@ addEventListener('resize', () => {
   bloom.resolution.set(innerWidth / 2, innerHeight / 2)
   view.camera.aspect = innerWidth / innerHeight; view.camera.updateProjectionMatrix()
   arms.resize(innerWidth / innerHeight)
+  studio?.resize(innerWidth, innerHeight)
 })
 
 // ---- The pause card: what the keys do, the camera settings, and (in the gym) the test lanes.
@@ -572,21 +633,38 @@ addEventListener('resize', () => {
     row.append(Object.assign(document.createElement('b'), { textContent: label }), input, value)
     box.append(row)
   }
+  syncRanges(box)
   document.querySelector('#reset')!.addEventListener('click', () => {
     view.settings = { ...DEFAULT_SETTINGS }; saveSettings(view.settings)
     box.querySelectorAll('input').forEach((input, i) => { input.value = String(view.settings[sliders[i][0]]); (input.nextElementSibling as HTMLElement).textContent = input.value })
+    syncRanges(box)
   })
-  const graphics = document.querySelector<HTMLSelectElement>('#graphics')
-  if (graphics) {
-    graphics.value = quality
-    graphics.addEventListener('change', () => { quality = graphics.value; try { localStorage.setItem(QUALITY_KEY, quality) } catch { /* not kept */ } applyQuality() })
-  }
-  // The menu: play, places, loadout, settings.
+  const graphics = [...document.querySelectorAll<HTMLButtonElement>('#graphics button')]
+  const markGraphics = () => graphics.forEach(b => b.classList.toggle('on', b.dataset.q === quality))
+  graphics.forEach(b => b.addEventListener('click', () => { quality = b.dataset.q!; try { localStorage.setItem(QUALITY_KEY, quality) } catch { /* not kept */ } applyQuality(); markGraphics() }))
+  markGraphics()
+  // The menu: play, places, loadout, the tattoo studio, settings.
   const lock = () => renderer.domElement.requestPointerLock?.()
+  const openStudio = () => {
+    if (!arms.paint || !arms.skinMaterial) return false
+    studio ??= new Studio(arms.paint, arms.skinMaterial, { onClose: () => {} })
+    studio.resize(innerWidth, innerHeight)
+    studio.show()
+    return true
+  }
   fetch(`${import.meta.env.BASE_URL}camos/camos.json`).then(r => r.ok ? r.json() : []).catch(() => []).then((camos: { key: string; name: string }[]) => {
-    const menu = new Menu({ prefs, camos, base: import.meta.env.BASE_URL, onPlay: lock, onPlace: i => { stage.startAt?.(i); lock() }, onPrefs: applyPrefs })
-    const refresh = () => { if (stage.places) menu.setPlaces(stage.places(), s => formatTime(s, true)); if (stage.bests) menu.setBests(stage.bests()) }
+    const m = new Menu({
+      prefs, camos, base: import.meta.env.BASE_URL, version: __VERSION__,
+      onPlay: () => { if (stage.over?.()) restart(); lock() }, onPlace: i => { stage.startAt?.(i); lock() }, onPrefs: applyPrefs, onAgain: () => { restart(); lock() },
+      onMove: name => { if (name === 'attack') arms.attack(); else if (name === 'draw') arms.draw(); else arms.inspect() },
+      onStudio: openStudio, running: () => stage.running?.() ?? furthest > 5, studioOpen: () => !!studio?.open,
+    })
+    menu = m
+    const refresh = () => { if (stage.places) m.setPlaces(stage.places(), s => formatTime(s, true)); if (stage.bests) m.setBests(stage.bests()) }
     refresh()
     document.addEventListener('pointerlockchange', () => { if (!document.pointerLockElement) refresh() })
+    // A run ends: out of the game and onto its result.
+    onResults = r => { m.showResults(r); refresh(); if (document.pointerLockElement) document.exitPointerLock() }
   })
+  ;(window as unknown as { __menu: unknown }).__menu = { open: openStudio, get studio() { return studio }, get menu() { return menu } }
 }

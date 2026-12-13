@@ -1,5 +1,6 @@
 // Runaway from the hub: its card opens it in its own window, it loads with no errors or missing files, the run
-// starts in the first place, the arms and knife load, and a scripted run moves the runner on.
+// starts in the first place, the arms and knife load, a scripted run moves the runner on, the arms can be
+// drawn on, the tattoo studio opens and a finish goes onto the knife.
 import assert from "node:assert/strict";
 import fs from "node:fs";
 import os from "node:os";
@@ -38,6 +39,22 @@ try {
   await win.evaluate(() => window.__parkour.advance(() => ({ forward: 1, sprint: true }), 2));
   const after = await win.evaluate(() => window.__parkour.mover.feet.z);
   assert.ok(before - after > 10, `the runner runs (${(before - after).toFixed(1)} m in 2 s)`);
+  // The skin can be drawn on: a dab of the brush over the right forearm leaves ink, and wiping it clears it.
+  const inked = await win.evaluate(() => {
+    const p = window.__parkour.arms.paint, at = p.focus.right.clone();
+    p.beginStroke();
+    for (const n of [[0, 1, 0], [0, -1, 0], [0, 0, 1], [0, 0, -1]]) p.stamp(at, { x: n[0], y: n[1], z: n[2] }, { colour: [20, 30, 40], radius: p.forearm * 0.4, opacity: 1, hardness: 0.8, erase: false, glow: false });
+    p.endStroke();
+    const was = p.painted;
+    p.clearPaint();
+    return [was, p.painted];
+  });
+  assert.deepEqual(inked, [true, false], "the brush inks the arm and the ink can be cleared");
+  // The tattoo studio opens on the arms, and a finish goes onto the knife.
+  assert.equal(await win.evaluate(() => window.__menu.open()), true, "the studio opens");
+  assert.equal(await win.evaluate(() => { const s = window.__menu.studio; const open = s.open; s.close(); return open && !s.open; }), true, "and closes");
+  await win.evaluate(() => window.__parkour.arms.setFinish({ metal: 1, polish: 1, tint: 0xffffff, coat: 0, pearl: 1, glow: 0x2ad8ff, glowPower: 2, glowOn: "inlay", pulse: true }));
+  await win.evaluate(() => window.__parkour.advance(() => ({ forward: 1 }), 0.2));
   await win.screenshot({ path: "test/shots/runaway-window.png" });
   // As with the other window games, a request the page itself let go of (ERR_ABORTED) is not a missing file.
   const real = problems.filter((p) => !/ERR_ABORTED/.test(p));

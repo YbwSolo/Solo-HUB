@@ -325,6 +325,48 @@ floor is too orange; a sixth place; Shay's own tattoo art as sheets; ghosts of f
   from high up, no weather. `Path.bridge(len, bend)` is a walkway curving on one pier. Materials `formDeep`,
   `deepFloor`, `poolAmber`.
 
-Next: a tattoo studio (paint on the arms, import pictures and place them), a knife finish editor (chrome, glow,
-colour), a UI pass on every screen; his feedback from playing; ghosts of friends' runs through the hub's relay
-(needs the relay's co-op protocol: read `relay/server.mjs` first, change nothing there).
+## Studio, finishes, a new face: 0.7.0 (13 December 2026)
+
+- `look/skinpaint.ts` (`SkinPaint`): the arms' skin at 2048, with every texel's place on the arm in the rest pose
+  (position, normal) in a grid. A brush is a ball in space (`stamp`), so strokes cross the picture's seams; a
+  stroke builds to its opacity, not past it; undo and redo; glowing ink goes to the skin's emissive map; images
+  (`Sticker`) are projected onto the arm and can be moved, sized, turned, used as ink or in colour. Layers: skin,
+  ready-made sleeve, paint, images. Kept in localStorage `runaway-ink` (two PNGs and the images).
+- `ui/studio.ts` (`Studio`): the arms on a stand (the rest pose, a BVH for aiming), orbit and zoom, the dock in
+  index.html (`#studio`). The game draws its scene through the arms' pass while it is open.
+- The knife is a `MeshPhysicalMaterial`; `Viewmodel.setFinish(Finish)` (metal, polish, tint, clear coat, pearl,
+  glow colour and strength, where it glows: handles, inlay, blade, all; pulse). `FINISHES` in `game/prefs.ts`.
+  `'steel'` as a camo strips the handles to bare metal.
+- The menu (`ui/menu.ts`, index.html, style.css): a rail of numbered plates, the best run across the top, places
+  as cards with pictures (`public/menu/places/<key>.jpg`, taken with `/tmp/tools/pk-thumbs.mjs`; retake them when
+  a place changes), the loadout with your hands live beside it (`Viewmodel.showAt` / `present`), a result card
+  with each place's split. What is behind the menu is its `mode()`: the cover, the game held still and blurred,
+  the hands, the studio. The game is paused while the menu is up (`paused()` in main.ts).
+- Type: Barlow and Barlow Condensed (OFL), inlined into the stylesheet from `src/fonts`.
+
+Next, in this order:
+
+1. Shay's and his friend's notes from playing (13 December 2026, evening), in hand:
+   - The big steps up (`Path.climb`) kill momentum: take them out or make them something you keep speed over.
+   - Much more that builds and keeps speed: more zip lines and bounce pads, and new things of that kind (boost
+     strips, speed gates, long downhill runs). You should be able to hold your speed through a whole place.
+   - More wall-running, more jumping through things (gaps, windows, hoops), more ramps down, and real surfing
+     like CS surf maps (banked ramps you ride along).
+   - Wall-runs and jumps must feel seamless and reactive: look again at how a wall-run starts and ends, the
+     jump off it, and coyote time.
+   - Going through a rift hitches badly: it must be instant (build and warm every place before it is needed:
+     shaders compiled, the sky's environment baked, the minimap drawn).
+   - A timer you cannot miss, and "fastest to finish wins": times to compare between friends.
+   - The diamonds need a purpose (spend them: camos, finishes, inks; or time off the clock).
+   - More knife animations.
+   - Night places are far too black: you must be able to see everywhere.
+   - He does not like the city look ("too AI"): every place should look like the reference pictures he sent
+     (brutalist megastructures in haze, as The Deep and The Monolith Gate try to), more real, with better rifts.
+   - (Later the same evening) The tall wall-runs you run up (the spires) are too hard to make and bleed speed:
+     running up a wall must keep good momentum and be forgiving.
+   - Secret shortcuts: hidden lines and jumps that people who learn a place can take to go far faster.
+   - Guards to take out, as in Mirror's Edge, but never hard enough to break your flow: a button that slows
+     time and locks onto the nearest one with a good animation, and takedowns with the knife that hit hard and
+     look good (his friend said "brutal, like Mortal Kombat"). Guards are invented people in invented kit.
+2. Ghosts of friends' runs through the hub's relay (needs the relay's co-op protocol: read `relay/server.mjs`
+   first, change nothing there).

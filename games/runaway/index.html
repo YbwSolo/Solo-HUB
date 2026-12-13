@@ -5,12 +5,12 @@
   <meta name="viewport" content="width=device-width, initial-scale=1" />
   <title>Runaway</title>
   <meta name="claude:search" content="Runaway: first-person wall-running and parkour through six places joined by rifts: run the walls, kick from wall to wall across chasms, jump hurdles, slide under ducts, surf steep ramps and climb terraces in one endless run that starts easy and slowly gets harder. Collect diamonds, build flow and speed, light a beacon in every district. Also a movement gym for tuning." />
-  <script type="module" crossorigin src="./assets/index-ByjHAV5y.js"></script>
-  <link rel="stylesheet" crossorigin href="./assets/index-DDYsPtQM.css">
+  <script type="module" crossorigin src="./assets/index-BaInBy3b.js"></script>
+  <link rel="stylesheet" crossorigin href="./assets/index-BSXsM5Uk.css">
 </head>
 <body>
   <div id="game"></div>
-  <div id="hud"><b id="hud-speed">0.0 m/s</b><span id="hud-state">air</span></div>
+  <div id="hud"><div class="spd"><b id="hud-speed">0.0</b><small>m/s</small></div><span id="hud-state">air</span></div>
   <div id="hud-distance"></div>
   <div id="hud-sparks"></div>
   <div id="hud-flow"><i></i></div>
@@ -18,56 +18,141 @@
   <div id="flash"></div>
   <div id="crosshair"></div>
   <div id="overlay">
+    <div class="fx"></div>
     <div id="menu">
-      <nav>
-        <div class="logo"><b>RUNAWAY</b><span class="course-only">Six places, one run</span><span class="endless-only">Endless city (preview)</span><span class="gym-only">Movement gym</span></div>
-        <button class="play" data-act="play">Play</button>
-        <button data-tab="places" class="course-only">Places</button>
-        <button data-tab="loadout">Loadout</button>
-        <button data-tab="settings">Settings</button>
-        <button data-tab="how">How to play</button>
+      <header class="topbar">
+        <div class="logo"><b data-text="RUNAWAY">RUNAWAY</b><span class="course-only">Six places · one run</span><span class="endless-only">Endless city · preview</span><span class="gym-only">Movement gym</span></div>
+        <div id="bests" class="stats course-only"></div>
+      </header>
+      <nav class="rail">
+        <button class="play" data-act="play"><b id="play-label">Play</b><small id="play-sub">Start the run</small></button>
+        <button data-tab="places" class="course-only"><b>Places</b><small>Pick where to start</small></button>
+        <button data-tab="loadout"><b>Loadout</b><small>Knife, finish, arms</small></button>
+        <button data-act="studio"><b>Tattoo studio</b><small>Draw on your arms</small></button>
+        <button data-tab="settings"><b>Settings</b><small>Camera, screen, graphics</small></button>
+        <button data-tab="how"><b>How to play</b><small>Keys and moves</small></button>
         <p id="records" class="endless-only"></p>
-        <p class="switch"><a class="endless-only" href="?">The run</a><a class="course-only" href="?mode=endless">Endless city (preview)</a><a class="city-only" href="?gym">Movement gym</a><a class="gym-only" href="?">Back to the run</a></p>
       </nav>
-      <section id="tab-home" class="tab on">
-        <div class="hero">
-          <h1 class="course-only">Run. Don't look back.</h1>
-          <p class="lead course-only">From a concrete city over the clouds, through a rift into a city at night in the rain, a mountain plant in a whiteout, a hurricane and the calm in its eye, the inside of the great works in blue fog, and old ruins at sunset. Beat your time, collect the diamonds.</p>
-          <p class="lead endless-only">One endless city at sunset. Run it as far as you can: light the beacon at the start of every district, collect the diamonds and chain your moves to build flow and speed.</p>
-          <p class="lead gym-only">A greybox to feel and tune the movement on.</p>
-          <div id="bests" class="course-only"></div>
-          <h2 class="gym-only">Lanes</h2>
-          <div id="lanes" class="gym-only"></div>
-        </div>
-      </section>
-      <section id="tab-places" class="tab"><h2>Places</h2><p class="how">Start a run from any place you have reached. Only a run from the first place counts for your best time.</p><div id="places"></div></section>
-      <section id="tab-loadout" class="tab">
-        <h2>Knife camo</h2>
-        <div class="row"><label class="check"><input type="checkbox" id="wrap" /> On the blade too</label></div>
-        <div id="camos"></div>
-        <h2>Tattoos</h2>
-        <div id="tattoos"></div>
-        <h2>Skin</h2>
-        <div id="skins"></div>
-      </section>
-      <section id="tab-settings" class="tab">
-        <h2>Camera</h2>
-        <div id="settings"></div>
-        <button id="reset" class="quiet">Reset camera settings</button>
-        <h2>Screen</h2>
-        <div id="toggles"></div>
-        <label class="graphics city-only"><b>Graphics</b> <select id="graphics"><option value="high">High (ambient occlusion)</option><option value="fast">Fast</option></select></label>
-      </section>
-      <section id="tab-how" class="tab">
-        <h2>Keys</h2>
-        <p class="keys"><b>W A S D</b> run · <b>Shift</b> sprint · <b>Mouse</b> look · <b>Space</b> jump · <b>C</b> or <b>right mouse</b> slide · <b>Click</b> slash · <b>F</b> flip the knife · <span class="gym-only"><b>1–0, -, =</b> the lanes · </span><b>R</b> back to the start · <b>Esc</b> this menu</p>
-        <h2>Moves</h2>
-        <p class="how course-only">Jump the low stuff, slide under the high stuff, run the walls. <b>Look up on a wall and you run up it</b>: the spires are walls facing each other, so climb one, jump to the next and climb that. Jump at a <b>zip line</b>'s cable and you ride it; jump again to let go. Grates in the floor throw you up. Slide down the slopes. Chain moves to build <b>flow</b>, the bar under your speed, which raises your top speed.</p>
-        <p class="how endless-only">Jump over the low stuff, slide under the high stuff, and run the walls. Wall-runs, wall jumps, clean jumps over obstacles, slide-hops and surfing all build <b>flow</b> (the bar under your speed), and flow raises your top speed. On a surf ramp, hold towards the ramp to keep your line; let go to slip down it. Big walls: run at them and jump.</p>
-        <p class="how gym-only">Run at a wall beside you with W held and you run along it. Jump into a wall you are facing and you run up it. Sprint for the long gaps and the wall-runs. Hold slide as you land to dive into a slide. Jump at a ledge to climb it, or catch it if it is high. Low things you jump over; high ones you slide under.</p>
-        <h2>Credits</h2>
-        <p class="how">Arms and knife: "FPS Butterfly Knife" by BURNER (Alexander_Ovelar on Sketchfab), CC BY 4.0. Textures and models: Poly Haven and ambientCG (CC0). Camos and cover art: Shay.</p>
-      </section>
+      <main class="stage">
+        <section id="tab-home" class="tab on">
+          <div class="hero">
+            <p class="kicker course-only">First-person parkour</p>
+            <h1 class="course-only">Run.<br><em>Don't look back.</em></h1>
+            <p class="lead course-only">From a concrete city over the clouds, through a rift into a city at night in the rain, a mountain plant in a whiteout, a hurricane and the calm in its eye, the inside of the great works in blue fog, and old ruins at sunset. Beat your time, collect the diamonds.</p>
+            <h1 class="endless-only">Endless<br><em>city.</em></h1>
+            <p class="lead endless-only">One endless city at sunset. Run it as far as you can: light the beacon at the start of every district, collect the diamonds and chain your moves to build flow and speed.</p>
+            <h1 class="gym-only">Movement<br><em>gym.</em></h1>
+            <p class="lead gym-only">A greybox to feel and tune the movement on.</p>
+            <button id="resume" class="next course-only" hidden></button>
+            <h2 class="gym-only">Lanes</h2>
+            <div id="lanes" class="gym-only"></div>
+          </div>
+        </section>
+        <section id="tab-places" class="tab panel"><header><h2>Places</h2><p>Start a run from any place you have reached. Only a run from the first place counts for your best time.</p></header><div id="places"></div></section>
+        <section id="tab-loadout" class="tab panel">
+          <header><h2>Loadout</h2><p>Drag the hands to turn them.</p></header>
+          <div class="seg wide" id="lo-tabs"><button data-lo="knife" class="on">Knife</button><button data-lo="finish">Finish</button><button data-lo="arms">Arms</button></div>
+          <div class="lo on" id="lo-knife">
+            <div class="between"><h3>Camo</h3><label class="switch-row"><input type="checkbox" id="wrap" /><i></i> On the blade too</label></div>
+            <div id="camos"></div>
+          </div>
+          <div class="lo" id="lo-finish">
+            <h3>Ready-made</h3>
+            <div id="finishes"></div>
+            <h3>Tune it</h3>
+            <div id="finish-sliders" class="sliders"></div>
+            <div class="between"><h3>Glow</h3><label class="switch-row"><input type="checkbox" id="fin-pulse" /><i></i> Pulse</label></div>
+            <div class="sliders" id="glow-sliders"></div>
+            <div class="row gap"><label class="colour">Tint <input type="color" id="fin-tint" /></label><label class="colour">Glow colour <input type="color" id="fin-glow" /></label>
+              <div class="seg" id="fin-on"><button data-on="paint">Handles</button><button data-on="inlay">Inlay</button><button data-on="blade">Blade</button><button data-on="all">All</button></div></div>
+          </div>
+          <div class="lo" id="lo-arms">
+            <button class="feature" data-act="studio"><b>Open the tattoo studio</b><small>Paint straight onto your arms, or bring in your own images and place them.</small></button>
+            <h3>Ready-made sleeves</h3>
+            <div id="tattoos"></div>
+            <h3>Skin</h3>
+            <div id="skins"></div>
+          </div>
+        </section>
+        <section id="tab-settings" class="tab panel">
+          <header><h2>Settings</h2></header>
+          <h3>Camera</h3>
+          <div id="settings" class="sliders"></div>
+          <button id="reset" class="quiet">Reset camera settings</button>
+          <h3>Screen</h3>
+          <div id="toggles"></div>
+          <h3 class="city-only">Graphics</h3>
+          <div class="seg city-only" id="graphics"><button data-q="high">High · ambient occlusion</button><button data-q="fast">Fast</button></div>
+        </section>
+        <section id="tab-how" class="tab panel">
+          <header><h2>How to play</h2></header>
+          <h3>Keys</h3>
+          <div class="keys"><span><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> run</span><span><kbd>Shift</kbd> sprint</span><span><kbd>Space</kbd> jump</span><span><kbd>C</kbd> / <kbd>RMB</kbd> slide</span><span><kbd>LMB</kbd> slash</span><span><kbd>F</kbd> flip the knife</span><span class="gym-only"><kbd>1</kbd>–<kbd>=</kbd> lanes</span><span><kbd>R</kbd> back to the start</span><span><kbd>Esc</kbd> this menu</span></div>
+          <h3>Moves</h3>
+          <p class="how course-only">Jump the low stuff, slide under the high stuff, run the walls. <b>Look up on a wall and you run up it</b>: the spires are walls facing each other, so climb one, jump to the next and climb that. Jump at a <b>zip line</b>'s cable and you ride it; jump again to let go. Grates in the floor throw you up. Slide down the slopes. Chain moves to build <b>flow</b>, the bar under your speed, which raises your top speed.</p>
+          <p class="how endless-only">Jump over the low stuff, slide under the high stuff, and run the walls. Wall-runs, wall jumps, clean jumps over obstacles, slide-hops and surfing all build <b>flow</b> (the bar under your speed), and flow raises your top speed. On a surf ramp, hold towards the ramp to keep your line; let go to slip down it. Big walls: run at them and jump.</p>
+          <p class="how gym-only">Run at a wall beside you with W held and you run along it. Jump into a wall you are facing and you run up it. Sprint for the long gaps and the wall-runs. Hold slide as you land to dive into a slide. Jump at a ledge to climb it, or catch it if it is high. Low things you jump over; high ones you slide under.</p>
+          <h3>Credits</h3>
+          <p class="how">Arms and knife: "FPS Butterfly Knife" by BURNER (Alexander_Ovelar on Sketchfab), CC BY 4.0. Textures and models: Poly Haven and ambientCG (CC0). Type: Barlow (SIL Open Font License). Camos and cover art: Shay.</p>
+        </section>
+        <section id="tab-results" class="tab panel">
+          <header><p class="kicker" id="res-kicker">Run complete</p><h2 id="res-time">0:00.0</h2><p id="res-line"></p></header>
+          <div id="res-cells" class="stats"></div>
+          <h3>Splits</h3>
+          <div id="res-splits"></div>
+          <div class="row gap"><button class="go" data-act="again">Run it again</button><button data-tab="home">Menu</button></div>
+        </section>
+      </main>
+      <div class="show-acts"><button data-move="inspect">Flip it</button><button data-move="attack">Slash</button><button data-move="draw">Draw</button></div>
+      <footer class="hints">
+        <span><kbd>Esc</kbd> menu</span><span><kbd>R</kbd> restart</span><span class="ver" id="ver"></span><span class="grow"></span>
+        <a class="endless-only" href="?">The run</a><a class="course-only" href="?mode=endless">Endless city (preview)</a><a class="city-only" href="?gym">Movement gym</a><a class="gym-only" href="?">Back to the run</a>
+      </footer>
+    </div>
+    <div id="studio" hidden data-tool="brush">
+      <div id="st-view"></div>
+      <header class="st-top">
+        <div class="st-title"><b>Tattoo studio</b><span>Paint on the arm. Drag off it to turn it, scroll to zoom.</span></div>
+        <div class="seg" id="st-arm"><button data-arm="left">Left arm</button><button data-arm="right">Right arm</button></div>
+        <span class="grow"></span>
+        <button id="st-undo" title="Ctrl+Z">Undo</button><button id="st-redo" title="Ctrl+Shift+Z">Redo</button><button id="st-clear">Clear paint</button>
+        <button id="st-hands">See it in your hands</button>
+        <button id="st-done" class="go">Done</button>
+      </header>
+      <aside class="st-dock">
+        <div class="seg wide" id="st-tool"><button data-tool="brush" title="B">Brush</button><button data-tool="erase" title="E">Eraser</button><button data-tool="image" title="I">Image</button></div>
+        <section class="st-paint">
+          <h3>Ink</h3>
+          <div id="st-inks"></div>
+          <label class="colour">Any colour <input type="color" id="st-colour" /></label>
+          <div class="sliders">
+            <label><b>Size</b><input type="range" id="st-size" min="1" max="100" step="1" /><span id="st-size-v"></span></label>
+            <label><b>Strength</b><input type="range" id="st-opacity" min="5" max="100" step="1" /><span id="st-opacity-v"></span></label>
+            <label><b>Soft edge</b><input type="range" id="st-soft" min="0" max="100" step="1" /><span id="st-soft-v"></span></label>
+          </div>
+          <label class="switch-row"><input type="checkbox" id="st-glow" /><i></i> Glowing ink</label>
+          <label class="switch-row"><input type="checkbox" id="st-mirror" /><i></i> Mirror onto the other arm</label>
+        </section>
+        <section class="st-image">
+          <button id="st-import" class="feature"><b>Bring in an image</b><small>PNG, JPG or WebP. You can also drop one here or paste it.</small></button>
+          <input type="file" id="st-file" accept="image/*" hidden />
+          <p class="how" id="st-empty">Pick an image, then click on the arm to put it there. Drag it to move it.</p>
+          <div id="st-stickers"></div>
+          <div id="st-ictl" hidden>
+            <div class="sliders">
+              <label><b>Size</b><input type="range" id="st-isize" min="8" max="140" step="1" /><span></span></label>
+              <label><b>Turn</b><input type="range" id="st-irot" min="-180" max="180" step="1" /><span></span></label>
+              <label><b>Strength</b><input type="range" id="st-ialpha" min="10" max="100" step="1" /><span></span></label>
+            </div>
+            <label class="switch-row"><input type="checkbox" id="st-iink" /><i></i> As ink (drops the white)</label>
+            <label class="switch-row"><input type="checkbox" id="st-iglow" /><i></i> Glowing</label>
+            <div class="row gap"><button id="st-itint">Use my ink colour</button><button id="st-idel" class="danger">Remove</button></div>
+          </div>
+        </section>
+        <p class="how st-seen">In a run you mostly see your hands, wrists and the half of each forearm nearest them: that is where ink shows best.</p>
+        <p class="st-keys"><kbd>B</kbd> brush <kbd>E</kbd> eraser <kbd>I</kbd> image <kbd>[</kbd><kbd>]</kbd> size <kbd>Ctrl</kbd><kbd>Z</kbd> undo</p>
+      </aside>
+      <div id="st-note"></div>
     </div>
   </div>
 </body>

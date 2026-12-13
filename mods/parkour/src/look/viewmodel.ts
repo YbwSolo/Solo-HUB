@@ -3,6 +3,25 @@ import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js'
 import type { Mover } from '../movement/mover'
 import { assetUrl } from './asset'
 import type { Tattoo } from './tattoos'
+import { SkinPaint } from './skinpaint'
+
+/** How the knife is finished. */
+export type Finish = {
+  /** 0 (painted) to 1 (bare metal). */
+  metal: number
+  /** 0 (matt) to 1 (a mirror). */
+  polish: number
+  tint: number
+  /** A clear lacquer over it, 0 to 1. */
+  coat: number
+  /** A pearl sheen that shifts colour with the angle, 0 to 1. */
+  pearl: number
+  glow: number
+  glowPower: number
+  glowOn: 'paint' | 'inlay' | 'blade' | 'all'
+  pulse: boolean
+}
+export const FACTORY: Finish = { metal: 0.55, polish: 0.62, tint: 0xffffff, coat: 0, pearl: 0, glow: 0xff2aa0, glowPower: 0, glowOn: 'paint', pulse: false }
 
 type Cuts = { fps?: number; clips?: Record<string, [number, number]>; materials?: Record<string, Partial<THREE.MeshStandardMaterial>> }
 
@@ -72,6 +91,7 @@ export class Viewmodel {
         this.adopt(gltf.scene)
         this.loaded = true
         this.draw()
+        this.onReady()
       })
     }, undefined, () => { /* no arms: fine */ }))
   }
@@ -126,46 +146,46 @@ export class Viewmodel {
 
   resize(aspect: number) { this.camera.aspect = aspect; this.camera.updateProjectionMatrix() }
 
-  private knife: THREE.MeshStandardMaterial | null = null
+  private knife: THREE.MeshPhysicalMaterial | null = null
   private skin: THREE.MeshStandardMaterial | null = null
   private knifeOwn: HTMLCanvasElement | null = null
+  /** Where the knife is painted (its handles) and where it is bare steel: one byte a texel of its picture. */
+  private maskPaint: Uint8Array | null = null
+  private maskSteel: Uint8Array | null = null
+  private knifeGlow: THREE.CanvasTexture | null = null
   private wantCamo: { url: string; full: boolean } | null = null
   private wantSkin = 0xffffff
+  private finish: Finish = { ...FACTORY }
+  private clock = 0
 
   /** The arms' skin: their own colour times this. */
   setSkin(tint: number) { this.wantSkin = tint; this.skin?.color.setHex(tint) }
 
   /**
-   * Dress the knife in a camo (a tiling picture), or `null` for its own paint. The camo goes where the knife is
-   * painted (its red handles), keeping the paint's own light and shade; `full` puts it on the steel as well.
+   * Dress the knife in a camo (a tiling picture), `'steel'` for bare metal handles, or `null` for its own paint.
+   * The camo goes where the knife is painted (its red handles), keeping the paint's own light and shade; `full`
+   * puts it on the steel as well.
    */
   setCamo(url: string | null, full = false) {
     this.wantCamo = url ? { url, full } : null
-    const mat = this.knife, own = this.knifeOwn
-    if (!mat || !own) return
+    const mat = this.knife, own = this.knifeOwn, mp = this.maskPaint, ms = this.maskSteel
+    if (!mat || !own || !mp || !ms) return
     const put = (c: HTMLCanvasElement) => {
       const t = new THREE.CanvasTexture(c)
       t.flipY = false; t.colorSpace = THREE.SRGBColorSpace; t.wrapS = t.wrapT = THREE.RepeatWrapping; t.anisotropy = 8
       mat.map?.dispose(); mat.map = t; mat.needsUpdate = true
+      this.glowMap(c)
     }
     if (!url) { put(own); return }
-    const img = new Image()
-    img.onload = () => {
-      if (this.wantCamo?.url !== url) return
-      const W = own.width, H = own.height
+    const W = own.width, H = own.height
+    const wrap = (pattern: CanvasPattern | string) => {
       const out = document.createElement('canvas'); out.width = W; out.height = H
-      const g = out.getContext('2d')!
-      // The camo, tiled a little under half the sheet across.
-      const tile = document.createElement('canvas'); tile.width = tile.height = Math.round(W * 0.42)
-      tile.getContext('2d')!.drawImage(img, 0, 0, tile.width, tile.height)
-      g.fillStyle = g.createPattern(tile, 'repeat')!; g.fillRect(0, 0, W, H)
+      const g = out.getContext('2d', { willReadFrequently: true })!
+      g.fillStyle = pattern; g.fillRect(0, 0, W, H)
       const camo = g.getImageData(0, 0, W, H), base = own.getContext('2d')!.getImageData(0, 0, W, H)
       const c = camo.data, b = base.data
-      for (let i = 0; i < b.length; i += 4) {
-        const r = b[i], gr = b[i + 1], bl = b[i + 2]
-        // Paint: clearly red. Steel (for a full wrap): light grey. Everything else (the dark backing, pins) stays.
-        const paint = Math.max(0, Math.min(1, (r - Math.max(gr, bl) * 1.35 - 20) / 50))
-        const steel = full ? Math.max(0, Math.min(1, (Math.min(r, gr, bl) - 110) / 50)) * (1 - paint) : 0
+      for (let i = 0, t = 0; i < b.length; i += 4, t++) {
+        const r = b[i], paint = mp[t] / 255, steel = full ? ms[t] / 255 * (1 - paint) : 0
         const k = paint + steel, shade = paint > 0 ? 0.45 + r / 255 * 0.75 : 0.35 + r / 255 * 0.8
         c[i] = b[i] + (Math.min(255, c[i] * shade) - b[i]) * k
         c[i + 1] = b[i + 1] + (Math.min(255, c[i + 1] * shade) - b[i + 1]) * k
@@ -175,130 +195,106 @@ export class Viewmodel {
       g.putImageData(camo, 0, 0)
       put(out)
     }
+    if (url === 'steel') { wrap('#b9bcc2'); return }
+    const img = new Image()
+    img.onload = () => {
+      if (this.wantCamo?.url !== url) return
+      // The camo, tiled a little under half the sheet across.
+      const tile = document.createElement('canvas'); tile.width = tile.height = Math.round(W * 0.42)
+      tile.getContext('2d')!.drawImage(img, 0, 0, tile.width, tile.height)
+      wrap(tile.getContext('2d')!.createPattern(tile, 'repeat')!)
+    }
     img.src = url
   }
 
-  private arms: THREE.SkinnedMesh | null = null
-  private skinOwn: HTMLCanvasElement | null = null
-  private sleeve: { u: Float32Array; v: Float32Array; size: number } | null = null
-  private wantTattoo: Tattoo | null = null
-
-  /**
-   * For every texel of the arms' skin: where on a forearm it is. `u`: how far round the arm (0 to 1), `v`: how
-   * far down it (0 at the elbow, 1 at the wrist, on to the back of the hand); -1 where the texel is not on an arm.
-   * Worked out once from the mesh: each triangle is drawn into the texture's space carrying its place on the arm.
-   */
-  private bakeSleeve() {
-    const mesh = this.arms!, size = 1024
-    const u = new Float32Array(size * size).fill(-1), v = new Float32Array(size * size).fill(-1)
-    const pos = mesh.geometry.getAttribute('position'), uv = mesh.geometry.getAttribute('uv'), skinIndex = mesh.geometry.getAttribute('skinIndex'), index = mesh.geometry.getIndex()
-    const bones = mesh.skeleton.bones, inverses = mesh.skeleton.boneInverses
-    const at = (name: string) => { const i = bones.findIndex(b => b.name === name); return i < 0 ? null : new THREE.Vector3().setFromMatrixPosition(inverses[i].clone().invert()) }
-    const sides = (['Left', 'Right'] as const).map(side => {
-      const elbow = at(`mixamorig${side}ForeArm`), wrist = at(`mixamorig${side}Hand`)
-      if (!elbow || !wrist) return null
-      const axis = wrist.clone().sub(elbow), len = axis.length()
-      axis.divideScalar(len)
-      const n = new THREE.Vector3(0, 1, 0).cross(axis)
-      if (n.lengthSq() < 1e-4) n.set(1, 0, 0).cross(axis)
-      n.normalize()
-      return { side, elbow, axis, len, n, b: axis.clone().cross(n) }
-    })
-    if (!sides[0] || !sides[1]) return null
-    const p = new THREE.Vector3(), q = new THREE.Vector3()
-    const where = (i: number) => {
-      const bone = bones[skinIndex.getX(i)]?.name ?? ''
-      const s = bone.includes('Right') ? sides[1]! : sides[0]!
-      p.fromBufferAttribute(pos, i).applyMatrix4(mesh.bindMatrix)
-      q.copy(p).sub(s.elbow)
-      const along = q.dot(s.axis)
-      q.addScaledVector(s.axis, -along)
-      return { u: Math.atan2(q.dot(s.b), q.dot(s.n)) / (Math.PI * 2) + 0.5, v: along / s.len, right: s.side === 'Right' }
-    }
-    const count = index ? index.count : pos.count
-    for (let t = 0; t < count; t += 3) {
-      const ia = index ? index.getX(t) : t, ib = index ? index.getX(t + 1) : t + 1, ic = index ? index.getX(t + 2) : t + 2
-      const A = where(ia), B = where(ib), C = where(ic)
-      if (Math.max(A.v, B.v, C.v) < -0.35 || Math.min(A.v, B.v, C.v) > 1.6) continue
-      // Unwrap a triangle that straddles the seam round the back of the arm.
-      const top = Math.max(A.u, B.u, C.u)
-      for (const w of [A, B, C]) if (top - w.u > 0.5) w.u += 1
-      const ax = uv.getX(ia) * size, ay = uv.getY(ia) * size, bx = uv.getX(ib) * size, by = uv.getY(ib) * size, cx = uv.getX(ic) * size, cy = uv.getY(ic) * size
-      const area = (bx - ax) * (cy - ay) - (cx - ax) * (by - ay)
-      if (Math.abs(area) < 1e-6) continue
-      const x0 = Math.max(0, Math.floor(Math.min(ax, bx, cx)) - 1), x1 = Math.min(size - 1, Math.ceil(Math.max(ax, bx, cx)) + 1)
-      const y0 = Math.max(0, Math.floor(Math.min(ay, by, cy)) - 1), y1 = Math.min(size - 1, Math.ceil(Math.max(ay, by, cy)) + 1)
-      for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++) {
-        const px = x + 0.5, py = y + 0.5
-        const wa = ((bx - px) * (cy - py) - (cx - px) * (by - py)) / area, wb = ((cx - px) * (ay - py) - (ax - px) * (cy - py)) / area, wc = 1 - wa - wb
-        // A texel just outside the triangle still takes its value (a one-texel skirt hides the seams).
-        if (wa < -0.35 || wb < -0.35 || wc < -0.35) continue
-        const inside = wa >= 0 && wb >= 0 && wc >= 0, k = y * size + x
-        if (!inside && u[k] >= 0) continue
-        let uu = (wa * A.u + wb * B.u + wc * C.u) % 1
-        if (uu < 0) uu += 1
-        // The right arm's sheet is mirrored, so a design reads the same way on both.
-        u[k] = A.right ? 1 - uu : uu
-        v[k] = wa * A.v + wb * B.v + wc * C.v
-      }
-    }
-    return { u, v, size }
-  }
-
-  /** Ink the arms with a sleeve, or `null` for bare skin. */
-  setTattoo(tattoo: Tattoo | null) {
-    this.wantTattoo = tattoo
-    const mat = this.skin, own = this.skinOwn
-    if (!mat || !own || !this.arms) return
-    const put = (c: HTMLCanvasElement) => {
-      const t = new THREE.CanvasTexture(c)
-      t.flipY = false; t.colorSpace = THREE.SRGBColorSpace; t.wrapS = t.wrapT = THREE.RepeatWrapping; t.anisotropy = 8
-      mat.map?.dispose(); mat.map = t; mat.needsUpdate = true
-    }
-    if (!tattoo) { put(own); return }
-    this.sleeve ??= this.bakeSleeve()
-    const sleeve = this.sleeve
-    if (!sleeve) { put(own); return }
-    // The design, drawn on its sheet: 512 round the arm by 1024 down it.
-    const SW = 512, SH = 1024, sheet = document.createElement('canvas')
-    sheet.width = SW; sheet.height = SH
-    const sg = sheet.getContext('2d', { willReadFrequently: true })!
-    tattoo.draw(sg, SW, SH)
-    const inkData = sg.getImageData(0, 0, SW, SH).data
-    const W = own.width, H = own.height, out = document.createElement('canvas')
-    out.width = W; out.height = H
-    const g = out.getContext('2d')!
-    g.drawImage(own, 0, 0)
-    const img = g.getImageData(0, 0, W, H), d = img.data, scale = sleeve.size / W
-    for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
-      // The glTF's texture has its first row at the top; the mesh's v runs the same way (flipY is off).
-      const k = Math.min(sleeve.size - 1, Math.floor(y * scale)) * sleeve.size + Math.min(sleeve.size - 1, Math.floor(x * scale))
-      const su = sleeve.u[k], sv = sleeve.v[k]
-      if (su < 0 || sv < 0.25 || sv > 1.5) continue
-      // The sheet's forearm (its top two thirds) goes on the part of the forearm you can see: the wrist end.
-      const down = sv < 1 ? (sv - 0.25) / 0.75 * 0.66 : 0.66 + (sv - 1) / 0.5 * 0.34
-      const tx = Math.min(SW - 1, Math.floor(su * SW)), ty = Math.min(SH - 1, Math.floor(down * SH))
-      const a = inkData[(ty * SW + tx) * 4 + 3] / 255
-      if (a < 0.02) continue
-      // Ink under skin: dark blue-black, never quite opaque, a little of the skin's own shade showing through.
-      const i = (y * W + x) * 4, keep = 1 - a * 0.86
-      d[i] = d[i] * keep + 22 * a * 0.86; d[i + 1] = d[i + 1] * keep + 30 * a * 0.86; d[i + 2] = d[i + 2] * keep + 38 * a * 0.86
+  /** The knife's emissive map: its own picture's light and shade, where the finish says it glows. */
+  private glowMap(map: HTMLCanvasElement | null = null) {
+    const mat = this.knife, mp = this.maskPaint, ms = this.maskSteel
+    if (!mat || !mp || !ms) return
+    const f = this.finish
+    if (f.glowPower <= 0) { mat.emissiveIntensity = 0; return }
+    const src = map ?? (mat.map?.image as HTMLCanvasElement | undefined)
+    if (!src) return
+    const W = src.width, H = src.height, c = document.createElement('canvas')
+    c.width = W; c.height = H
+    const g = c.getContext('2d', { willReadFrequently: true })!
+    g.drawImage(src, 0, 0)
+    const img = g.getImageData(0, 0, W, H), d = img.data
+    for (let i = 0, t = 0; i < d.length; i += 4, t++) {
+      // Lit from within: the picture's own colours where it glows (the grooves and holes of the inlay are dark
+      // in the picture, so they are given a light of their own).
+      const inlay = Math.max(0, 255 - mp[t] - ms[t]) / 255
+      const m = f.glowOn === 'all' ? 1 : f.glowOn === 'blade' ? ms[t] / 255 : f.glowOn === 'inlay' ? inlay : mp[t] / 255
+      const lift = f.glowOn === 'inlay' ? 150 : f.glowOn === 'all' ? 60 * inlay : 0
+      d[i] = Math.min(255, d[i] + lift) * m; d[i + 1] = Math.min(255, d[i + 1] + lift) * m; d[i + 2] = Math.min(255, d[i + 2] + lift) * m
     }
     g.putImageData(img, 0, 0)
-    put(out)
+    const t = new THREE.CanvasTexture(c)
+    t.flipY = false; t.colorSpace = THREE.SRGBColorSpace; t.wrapS = t.wrapT = THREE.RepeatWrapping
+    this.knifeGlow?.dispose(); this.knifeGlow = t
+    mat.emissiveMap = t; mat.emissive.setHex(f.glow); mat.emissiveIntensity = f.glowPower; mat.needsUpdate = true
+  }
+
+  /** How the knife is finished: how like metal, how polished, its tint, a clear coat, a pearl sheen, a glow. */
+  setFinish(finish: Finish) {
+    const was = this.finish
+    this.finish = { ...finish }
+    const mat = this.knife
+    if (!mat) return
+    mat.metalness = finish.metal
+    mat.roughness = 0.96 - finish.polish * 0.93
+    mat.color.setHex(finish.tint)
+    const coated = mat.clearcoat > 0, pearly = mat.iridescence > 0
+    mat.clearcoat = finish.coat; mat.clearcoatRoughness = 0.06
+    mat.iridescence = finish.pearl; mat.iridescenceIOR = 1.7; mat.iridescenceThicknessRange = [180, 620]
+    mat.envMapIntensity = 1 + finish.polish * 0.6
+    if (coated !== finish.coat > 0 || pearly !== finish.pearl > 0) mat.needsUpdate = true
+    mat.emissive.setHex(finish.glow)
+    if (!mat.emissiveMap || was.glowOn !== finish.glowOn || (was.glowPower <= 0) !== (finish.glowPower <= 0)) this.glowMap()
+    else mat.emissiveIntensity = finish.glowPower
+  }
+
+  private arms: THREE.SkinnedMesh | null = null
+  private wantTattoo: Tattoo | null = null
+  /** The skin as something to draw on (once the arms are in). */
+  paint: SkinPaint | null = null
+  /** The arms' skin material, for the studio to show the same skin. */
+  get skinMaterial() { return this.skin }
+  /** Called once the model and its skin are ready. */
+  onReady: () => void = () => {}
+
+  /** Ink the arms with a ready-made sleeve, or `null` for none. What the player drew stays on top. */
+  setTattoo(tattoo: Tattoo | null) {
+    this.wantTattoo = tattoo
+    this.paint?.setSleeve(tattoo)
   }
 
   /** Find the knife's and the arms' materials once the model is in, and keep the knife's own paint. */
   private adopt(root: THREE.Object3D) {
     root.traverse(o => {
-      const mats = (o as THREE.Mesh).material
+      const mesh = o as THREE.Mesh
+      const mats = mesh.material
       for (const m of (Array.isArray(mats) ? mats : mats ? [mats] : []) as THREE.MeshStandardMaterial[]) {
         if (m.name === 'Balisong_Tex' && m.map && !this.knife) {
-          this.knife = m
+          // A physical material: the finish can add a clear coat and a pearl sheen.
+          const phys = new THREE.MeshPhysicalMaterial({ name: m.name, map: m.map, normalMap: m.normalMap, roughness: m.roughness, metalness: m.metalness })
+          if (m.normalMap) phys.normalScale.copy(m.normalScale)
+          mesh.material = phys
+          this.knife = phys
           const img = m.map.image as CanvasImageSource & { width: number; height: number }
           const c = document.createElement('canvas'); c.width = img.width; c.height = img.height
-          c.getContext('2d', { willReadFrequently: true })!.drawImage(img, 0, 0)
+          const g = c.getContext('2d', { willReadFrequently: true })!
+          g.drawImage(img, 0, 0)
           this.knifeOwn = c
+          const d = g.getImageData(0, 0, c.width, c.height).data
+          this.maskPaint = new Uint8Array(c.width * c.height); this.maskSteel = new Uint8Array(c.width * c.height)
+          for (let i = 0, t = 0; i < d.length; i += 4, t++) {
+            const r = d[i], gr = d[i + 1], bl = d[i + 2]
+            // Paint: clearly red. Steel: light grey. Everything else (the dark backing, pins) is neither.
+            const paint = Math.max(0, Math.min(1, (r - Math.max(gr, bl) * 1.35 - 20) / 50))
+            this.maskPaint[t] = paint * 255
+            this.maskSteel[t] = Math.max(0, Math.min(1, (Math.min(r, gr, bl) - 110) / 50)) * (1 - paint) * 255
+          }
         }
         if (m.name === 'Textura' && m.map && !this.skin) {
           this.skin = m
@@ -306,13 +302,49 @@ export class Viewmodel {
           const img = m.map.image as CanvasImageSource & { width: number; height: number }
           const c = document.createElement('canvas'); c.width = img.width; c.height = img.height
           c.getContext('2d', { willReadFrequently: true })!.drawImage(img, 0, 0)
-          this.skinOwn = c
+          if (this.arms) {
+            this.paint = new SkinPaint(this.arms, c)
+            m.map.dispose(); m.map = this.paint.texture
+            m.emissiveMap = this.paint.glowTexture; m.emissive.setHex(0xffffff); m.emissiveIntensity = 1.7
+            m.needsUpdate = true
+          }
         }
       }
     })
     if (this.wantTattoo) this.setTattoo(this.wantTattoo)
     this.skin?.color.setHex(this.wantSkin)
-    if (this.wantCamo) this.setCamo(this.wantCamo.url, this.wantCamo.full)
+    this.setCamo(this.wantCamo?.url ?? null, this.wantCamo?.full)
+    this.setFinish(this.finish)
+  }
+
+  /**
+   * Show the arms off instead of playing: the point `of` of the game's view (0 to 1 across and down; the knife
+   * hand is about 0.72, 0.78) goes to `at` on the screen, drawn `scale` times the size. `null`: the game's view.
+   */
+  showAt(show: { of: [number, number]; at: [number, number]; scale: number } | null, width = 1, height = 1) {
+    if (!show) { if (this.camera.view?.enabled) this.camera.clearViewOffset(); return }
+    const { of, at, scale } = show
+    this.camera.setViewOffset(width, height, (of[0] - at[0] / scale) * width, (of[1] - at[1] / scale) * height, width / scale, height / scale)
+  }
+
+  /** In the showroom: the moves play, the arms hang still and turn a little with `turn` (radians, yaw and pitch). */
+  present(dt: number, environment: THREE.Texture | null, turn: { x: number; y: number }) {
+    this.scene.environment = environment
+    // A dark room: less light on the skin than out under a sky, so nothing burns out.
+    this.scene.environmentIntensity = 0.6; this.hemi.intensity = 0.7; this.key.intensity = 1.3
+    if (!this.loaded) return
+    this.mixer!.update(dt)
+    this.clock += dt
+    this.pulse()
+    const k = Math.min(1, dt * 8)
+    this.low += (0 - this.low) * k; this.roll += (0 - this.roll) * k
+    this.sway.position.set(this.offset.x, this.offset.y + Math.sin(this.clock * 1.3) * 0.002, this.offset.z)
+    this.sway.rotation.set(turn.y, turn.x, 0)
+  }
+
+  private pulse() {
+    const mat = this.knife, f = this.finish
+    if (mat && f.glowPower > 0) mat.emissiveIntensity = f.glowPower * (f.pulse ? 0.55 + 0.45 * Math.sin(this.clock * 3.2) : 1)
   }
 
   /** A wider view sets the arms further off, as other games do: their own field of view follows yours. */
@@ -324,8 +356,11 @@ export class Viewmodel {
   /** Sway with looking, bob with running, dip in a slide, lean on a wall. */
   update(dt: number, mover: Mover, yaw: number, pitch: number, environment: THREE.Texture | null) {
     this.scene.environment = environment
+    this.scene.environmentIntensity = 1; this.hemi.intensity = 1.6; this.key.intensity = 2.2
     if (!this.loaded) return
     this.mixer!.update(dt)
+    this.clock += dt
+    this.pulse()
     const dyaw = Math.atan2(Math.sin(yaw - this.lastYaw), Math.cos(yaw - this.lastYaw)), dpitch = pitch - this.lastPitch
     this.lastYaw = yaw; this.lastPitch = pitch
     const k = Math.min(1, dt * 10)

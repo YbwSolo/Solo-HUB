@@ -1,9 +1,14 @@
-/** What the player has chosen, kept on this computer: the knife's camo, their skin, what is on the screen. */
+import { FACTORY, type Finish } from '../look/viewmodel'
+
+/** What the player has chosen, kept on this computer: the knife's camo and finish, their skin, what is on the screen. */
 export type Prefs = {
-  /** A camo's key (public/camos/camos.json), or '' for the knife as it comes. */
+  /** A camo's key (public/camos/camos.json), 'steel' for bare metal handles, or '' for the knife as it comes. */
   camo: string
   /** Where the camo goes: the handles only, or the blade too. */
   wrap: 'handles' | 'full'
+  /** The knife's finish, and which ready-made one it started as ('' once changed by hand). */
+  finish: Finish
+  finishKey: string
   skin: number
   /** A tattoo's key (look/tattoos.ts), or '' for bare arms. */
   tattoo: string
@@ -12,10 +17,10 @@ export type Prefs = {
   arms: boolean
   crosshair: boolean
 }
-export const DEFAULT_PREFS: Prefs = { camo: '', wrap: 'handles', skin: 0, tattoo: '', minimap: true, speed: true, arms: true, crosshair: true }
+export const DEFAULT_PREFS: Prefs = { camo: '', wrap: 'handles', finish: { ...FACTORY }, finishKey: 'factory', skin: 0, tattoo: '', minimap: true, speed: true, arms: true, crosshair: true }
 const KEY = 'runaway-prefs'
 export function loadPrefs(): Prefs {
-  try { return { ...DEFAULT_PREFS, ...JSON.parse(localStorage.getItem(KEY) ?? '{}') } } catch { return { ...DEFAULT_PREFS } }
+  try { const kept = JSON.parse(localStorage.getItem(KEY) ?? '{}'); return { ...DEFAULT_PREFS, ...kept, finish: { ...FACTORY, ...(kept.finish ?? {}) } } } catch { return { ...DEFAULT_PREFS, finish: { ...FACTORY } } }
 }
 export function savePrefs(prefs: Prefs) { try { localStorage.setItem(KEY, JSON.stringify(prefs)) } catch { /* not kept */ } }
 
@@ -23,4 +28,22 @@ export function savePrefs(prefs: Prefs) { try { localStorage.setItem(KEY, JSON.s
 export const SKINS: { name: string; tint: number }[] = [
   { name: 'Light', tint: 0xffffff }, { name: 'Warm', tint: 0xf0cdb0 }, { name: 'Tan', tint: 0xd6a67e },
   { name: 'Brown', tint: 0xa87550 }, { name: 'Deep', tint: 0x74503a }, { name: 'Dark', tint: 0x4f3628 },
+]
+
+/** Ready-made finishes for the knife. `camo` (if given) is put on with it: 'steel' strips the handles to bare metal. */
+export const FINISHES: { key: string; name: string; camo?: string; finish: Finish }[] = [
+  { key: 'factory', name: 'Factory', finish: { ...FACTORY } },
+  { key: 'satin', name: 'Satin', finish: { ...FACTORY, metal: 0.35, polish: 0.4 } },
+  { key: 'stealth', name: 'Stealth', finish: { ...FACTORY, metal: 0.1, polish: 0.12, tint: 0x30333a } },
+  { key: 'chrome', name: 'Chrome', camo: 'steel', finish: { ...FACTORY, metal: 1, polish: 1, tint: 0xffffff } },
+  { key: 'black-chrome', name: 'Black chrome', camo: 'steel', finish: { ...FACTORY, metal: 1, polish: 0.96, tint: 0x4a4d57 } },
+  { key: 'gold', name: 'Gold', camo: 'steel', finish: { ...FACTORY, metal: 1, polish: 0.94, tint: 0xffc35a } },
+  { key: 'rose-gold', name: 'Rose gold', camo: 'steel', finish: { ...FACTORY, metal: 1, polish: 0.93, tint: 0xffa890 } },
+  { key: 'candy', name: 'Candy coat', finish: { ...FACTORY, metal: 0.7, polish: 0.75, coat: 1 } },
+  { key: 'pearl', name: 'Pearl', camo: 'steel', finish: { ...FACTORY, metal: 0.25, polish: 0.8, coat: 1, pearl: 1, tint: 0xf4f0ff } },
+  { key: 'oil', name: 'Oil slick', camo: 'steel', finish: { ...FACTORY, metal: 1, polish: 0.9, pearl: 1, tint: 0x6a6f80 } },
+  { key: 'neon', name: 'Neon pulse', finish: { ...FACTORY, metal: 0.4, polish: 0.7, glow: 0xff2aa0, glowPower: 2.4, glowOn: 'inlay', pulse: true } },
+  { key: 'toxic', name: 'Toxic', finish: { ...FACTORY, metal: 0.3, polish: 0.5, tint: 0xd8ffd0, glow: 0x4dff6a, glowPower: 1.1 } },
+  { key: 'ember', name: 'Ember', finish: { ...FACTORY, metal: 0.2, polish: 0.3, tint: 0x55504c, glow: 0xff6a1a, glowPower: 2.6, glowOn: 'inlay', pulse: true } },
+  { key: 'ice', name: 'Ice', camo: 'steel', finish: { ...FACTORY, metal: 0.8, polish: 0.9, pearl: 0.6, tint: 0xdff4ff, glow: 0x39d5ff, glowPower: 1.4, glowOn: 'blade' } },
 ]

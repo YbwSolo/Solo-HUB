@@ -1,0 +1,335 @@
+import * as THREE from 'three'
+import { MeshBVH, acceleratedRaycast } from 'three-mesh-bvh'
+import { SkinPaint, type Brush, type Sticker } from '../look/skinpaint'
+
+/**
+ * The tattoo studio: your arms on a stand, to draw on. The brush paints where you point, on the arm itself;
+ * pictures you bring in are thrown onto the arm where you click and can be moved, sized and turned after. Drag
+ * off the arm (or with the right button) to turn it, scroll to come closer. The page's elements are in
+ * index.html (#studio); the game draws this scene in place of its own while the studio is open.
+ */
+const INKS: [string, number][] = [
+  ['Black', 0x161e26], ['Blue-black', 0x1d2c4a], ['Graphite', 0x5a606a], ['White', 0xf4f1ea], ['Blood', 0xb3122a], ['Red', 0xff3b30],
+  ['Orange', 0xff8a1f], ['Gold', 0xffc93c], ['Green', 0x2fbf5b], ['Teal', 0x16b8a6], ['Cyan', 0x2ad8ff], ['Blue', 0x2f6bff],
+  ['Violet', 0x8a4dff], ['Pink', 0xff2aa0],
+]
+const $ = <T extends HTMLElement>(q: string) => document.querySelector<T>(q)!
+const rgb = (c: number): [number, number, number] => [(c >> 16) & 255, (c >> 8) & 255, c & 255]
+type Tool = 'brush' | 'erase' | 'image'
+
+export class Studio {
+  readonly scene = new THREE.Scene()
+  readonly camera = new THREE.PerspectiveCamera(34, 1, 0.02, 60)
+  /** Showing the arms as they are in the game instead of on the stand. */
+  hands = false
+  private mesh: THREE.Mesh
+  private ring: THREE.Mesh
+  private ray = new THREE.Raycaster()
+  private target = new THREE.Vector3()
+  private goal = new THREE.Vector3()
+  private theta = 0.5
+  private phi = 0.95
+  private dist = 2.5
+  private arm: 'left' | 'right' = 'right'
+  private tool: Tool = 'brush'
+  private colour = INKS[0][1]
+  private size = 22
+  private opacity = 0.9
+  private soft = 0.35
+  private glow = false
+  private mirror = false
+  private selected: Sticker | null = null
+  private placing: Sticker | null = null
+  private drag: 'paint' | 'orbit' | 'pan' | 'move' | null = null
+  private last = new THREE.Vector2()
+  private sticking = false
+  private stickAgain = false
+  private width = 1
+  private height = 1
+  private el = $('#studio')
+  private view = $('#st-view')
+
+  constructor(private paint: SkinPaint, material: THREE.Material, private host: { onClose(): void }) {
+    paint.geometry.boundsTree = new MeshBVH(paint.geometry)
+    this.mesh = new THREE.Mesh(paint.geometry, material)
+    this.mesh.raycast = acceleratedRaycast
+    this.mesh.scale.setScalar(1 / paint.forearm)
+    this.mesh.frustumCulled = false
+    this.scene.add(this.mesh)
+    this.ray.firstHitOnly = true
+    this.scene.add(new THREE.HemisphereLight(0xffffff, 0x54505c, 0.55))
+    const head = new THREE.DirectionalLight(0xffffff, 0.9)
+    head.position.set(0.4, 0.8, 1)
+    this.camera.add(head)
+    this.scene.add(this.camera)
+    // The brush, shown on the skin: a ring lying where it will paint.
+    this.ring = new THREE.Mesh(new THREE.RingGeometry(0.94, 1, 48), new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.9, depthTest: false, side: THREE.DoubleSide }))
+    this.ring.renderOrder = 10; this.ring.visible = false
+    this.scene.add(this.ring)
+    this.focus(this.arm, true)
+    this.wire()
+  }
+
+  get open() { return !this.el.hidden }
+
+  show() {
+    this.el.hidden = false; this.hands = false
+    this.focus(this.arm, true)
+    this.refresh()
+  }
+
+  close() {
+    if (this.placing) { this.placing = null; void this.restick() }
+    this.endDrag()
+    this.el.hidden = true; this.hands = false
+    this.host.onClose()
+  }
+
+  resize(width: number, height: number) {
+    this.width = width; this.height = height
+    this.camera.aspect = width / height
+    // The dock takes the left of the screen: the arm sits in the middle of what is left.
+    const dock = Math.min(340, width * 0.3)
+    this.camera.setViewOffset(width, height, -dock / 2, 0, width, height)
+    this.camera.updateProjectionMatrix()
+  }
+
+  /** Each frame while open. */
+  update(dt: number, environment: THREE.Texture | null) {
+    this.scene.environment = environment; this.scene.environmentIntensity = 0.45
+    this.target.lerp(this.goal, Math.min(1, dt * 8))
+    const sp = Math.sin(this.phi)
+    this.camera.position.set(this.target.x + this.dist * sp * Math.sin(this.theta), this.target.y + this.dist * Math.cos(this.phi), this.target.z + this.dist * sp * Math.cos(this.theta))
+    this.camera.lookAt(this.target)
+    this.paint.flush()
+  }
+
+  private focus(arm: 'left' | 'right', now = false) {
+    this.arm = arm
+    this.goal.copy(this.paint.focus[arm]).multiplyScalar(1 / this.paint.forearm)
+    if (now) { this.target.copy(this.goal); this.theta = arm === 'left' ? 0.45 : -0.45; this.phi = 0.9; this.dist = 2.5 }
+    document.querySelectorAll<HTMLElement>('#st-arm button').forEach(b => b.classList.toggle('on', b.dataset.arm === arm))
+  }
+
+  private get radius() { return this.paint.forearm * (0.004 + Math.pow(this.size / 100, 1.6) * 0.13) }
+
+  private brush(): Brush {
+    return { colour: rgb(this.colour), radius: this.radius, opacity: this.opacity, hardness: 1 - this.soft, erase: this.tool === 'erase', glow: this.glow }
+  }
+
+  /** What is under a point of the screen: where on the arm (in its rest pose) and which way the skin faces. */
+  private hit(x: number, y: number) {
+    this.ray.setFromCamera(new THREE.Vector2(x / this.width * 2 - 1, 1 - y / this.height * 2), this.camera)
+    const h = this.ray.intersectObject(this.mesh, false)[0]
+    if (!h || !h.face) return null
+    return { world: h.point, p: this.mesh.worldToLocal(h.point.clone()), n: h.face.normal.clone().normalize() }
+  }
+
+  private dab(x: number, y: number) {
+    const h = this.hit(x, y)
+    if (!h) return
+    const brush = this.brush()
+    this.paint.stamp(h.p, h.n, brush)
+    if (this.mirror) { const m = this.paint.mirror(h.p, h.n); this.paint.stamp(m.p, m.n, brush) }
+  }
+
+  private async restick() {
+    if (this.sticking) { this.stickAgain = true; return }
+    this.sticking = true
+    do { this.stickAgain = false; await this.paint.restick(this.placing) } while (this.stickAgain)
+    this.sticking = false
+  }
+
+  private aim(s: Sticker, h: { p: THREE.Vector3; n: THREE.Vector3 }) {
+    s.p = h.p.toArray(); s.n = h.n.toArray()
+    // Its top is up on the screen as you see it now.
+    s.t = new THREE.Vector3(0, 1, 0).applyQuaternion(this.camera.quaternion).toArray()
+  }
+
+  private endDrag() {
+    if (this.drag === 'paint') this.paint.endStroke()
+    if (this.drag === 'move') this.paint.commitStickers()
+    this.drag = null
+  }
+
+  private wire() {
+    const v = this.view
+    v.addEventListener('contextmenu', e => e.preventDefault())
+    v.addEventListener('pointerdown', e => {
+      if (this.hands) return
+      v.setPointerCapture(e.pointerId)
+      this.last.set(e.clientX, e.clientY)
+      if (e.button === 1 || (e.button === 0 && e.shiftKey)) { this.drag = 'pan'; return }
+      if (e.button === 2) { this.drag = 'orbit'; return }
+      const h = this.hit(e.clientX, e.clientY)
+      if (!h) { this.drag = 'orbit'; return }
+      if (this.tool === 'image') {
+        if (this.placing) {
+          const s = this.placing
+          this.aim(s, h)
+          this.placing = null
+          this.paint.stickers.push(s); this.selected = s
+          void this.restick().then(() => this.paint.commitStickers())
+          this.refresh()
+        } else if (this.selected) { this.aim(this.selected, h); void this.restick(); this.drag = 'move' } else this.drag = 'orbit'
+        return
+      }
+      this.paint.beginStroke()
+      this.drag = 'paint'
+      this.dab(e.clientX, e.clientY)
+    })
+    v.addEventListener('pointermove', e => {
+      if (this.hands) return
+      const dx = e.clientX - this.last.x, dy = e.clientY - this.last.y
+      if (this.drag === 'orbit') { this.theta -= dx * 0.008; this.phi = THREE.MathUtils.clamp(this.phi - dy * 0.008, 0.12, Math.PI - 0.12) }
+      else if (this.drag === 'pan') {
+        const right = new THREE.Vector3(1, 0, 0).applyQuaternion(this.camera.quaternion), up = new THREE.Vector3(0, 1, 0).applyQuaternion(this.camera.quaternion), k = this.dist * 0.0012
+        this.goal.addScaledVector(right, -dx * k).addScaledVector(up, dy * k); this.target.copy(this.goal)
+      } else if (this.drag === 'paint') {
+        // Dabs every few pixels along the way the pointer came, each aimed afresh: the stroke follows the arm round.
+        const steps = Math.max(1, Math.ceil(Math.hypot(dx, dy) / 3))
+        for (let i = 1; i <= steps; i++) this.dab(this.last.x + dx * i / steps, this.last.y + dy * i / steps)
+      }
+      const h = this.drag === 'orbit' || this.drag === 'pan' ? null : this.hit(e.clientX, e.clientY)
+      if (h && this.drag === 'move' && this.selected) { const t = this.selected.t; this.aim(this.selected, h); this.selected.t = t; void this.restick() }
+      if (h && this.placing) { this.aim(this.placing, h); void this.restick() }
+      this.ring.visible = !!h && this.tool !== 'image'
+      if (h) {
+        this.ring.position.copy(h.world).addScaledVector(h.n, 0.004)
+        this.ring.quaternion.setFromUnitVectors(new THREE.Vector3(0, 0, 1), h.n)
+        this.ring.scale.setScalar(this.radius / this.paint.forearm)
+        ;(this.ring.material as THREE.MeshBasicMaterial).color.setHex(this.tool === 'erase' ? 0xffffff : this.colour)
+      }
+      v.style.cursor = this.drag === 'orbit' || this.drag === 'pan' ? 'grabbing' : h ? (this.tool === 'image' ? (this.placing ? 'copy' : 'move') : 'crosshair') : 'grab'
+      this.last.set(e.clientX, e.clientY)
+    })
+    const up = () => this.endDrag()
+    v.addEventListener('pointerup', up); v.addEventListener('pointercancel', up)
+    v.addEventListener('pointerleave', () => { this.ring.visible = false })
+    v.addEventListener('wheel', e => { e.preventDefault(); this.dist = THREE.MathUtils.clamp(this.dist * Math.exp(e.deltaY * 0.0012), 0.55, 6) }, { passive: false })
+
+    addEventListener('keydown', e => {
+      if (!this.open || (e.target as HTMLElement).tagName === 'INPUT' && (e.target as HTMLInputElement).type === 'text') return
+      if ((e.ctrlKey || e.metaKey) && e.code === 'KeyZ') { e.preventDefault(); if (e.shiftKey) this.paint.redo(); else this.paint.undo(); this.refresh(); return }
+      if ((e.ctrlKey || e.metaKey) && e.code === 'KeyY') { e.preventDefault(); this.paint.redo(); this.refresh(); return }
+      if (e.code === 'KeyB') this.setTool('brush')
+      if (e.code === 'KeyE') this.setTool('erase')
+      if (e.code === 'KeyI') this.setTool('image')
+      if (e.code === 'BracketLeft') this.setSize(this.size - 4)
+      if (e.code === 'BracketRight') this.setSize(this.size + 4)
+      if (e.code === 'Delete' && this.selected) this.remove(this.selected)
+      if (e.code === 'Escape') { e.preventDefault(); if (this.placing) { this.placing = null; void this.restick(); this.refresh() } else this.close() }
+    })
+
+    // The dock.
+    document.querySelectorAll<HTMLElement>('#st-tool button').forEach(b => b.addEventListener('click', () => this.setTool(b.dataset.tool as Tool)))
+    document.querySelectorAll<HTMLElement>('#st-arm button').forEach(b => b.addEventListener('click', () => this.focus(b.dataset.arm as 'left' | 'right', true)))
+    const inks = $('#st-inks')
+    for (const [name, c] of INKS) {
+      const b = document.createElement('button')
+      b.title = name; b.style.background = `#${c.toString(16).padStart(6, '0')}`; b.dataset.c = String(c)
+      b.addEventListener('click', () => this.setColour(c))
+      inks.append(b)
+    }
+    const custom = $<HTMLInputElement>('#st-colour')
+    custom.addEventListener('input', () => this.setColour(parseInt(custom.value.slice(1), 16)))
+    const slider = (id: string, get: () => number, set: (v: number) => void) => {
+      const input = $<HTMLInputElement>(id)
+      input.value = String(get())
+      input.addEventListener('input', () => { set(Number(input.value)); this.refresh() })
+    }
+    slider('#st-size', () => this.size, v => { this.size = v })
+    slider('#st-opacity', () => this.opacity * 100, v => { this.opacity = v / 100 })
+    slider('#st-soft', () => this.soft * 100, v => { this.soft = v / 100 })
+    const check = (id: string, get: () => boolean, set: (v: boolean) => void) => {
+      const input = $<HTMLInputElement>(id)
+      input.checked = get()
+      input.addEventListener('change', () => { set(input.checked); this.refresh() })
+    }
+    check('#st-glow', () => this.glow, v => { this.glow = v })
+    check('#st-mirror', () => this.mirror, v => { this.mirror = v })
+    $('#st-undo').addEventListener('click', () => { this.paint.undo(); this.refresh() })
+    $('#st-redo').addEventListener('click', () => { this.paint.redo(); this.refresh() })
+    $('#st-clear').addEventListener('click', () => { this.paint.clearPaint(); this.refresh() })
+    $('#st-done').addEventListener('click', () => this.close())
+    $('#st-hands').addEventListener('click', () => { this.hands = !this.hands; this.ring.visible = false; this.refresh() })
+
+    // Images.
+    const file = $<HTMLInputElement>('#st-file')
+    $('#st-import').addEventListener('click', () => file.click())
+    file.addEventListener('change', async () => {
+      const f = file.files?.[0]
+      file.value = ''
+      if (f) await this.bring(f)
+    })
+    // A picture dropped on the window, or pasted, comes in the same way.
+    this.el.addEventListener('dragover', e => e.preventDefault())
+    this.el.addEventListener('drop', e => { e.preventDefault(); const f = [...(e.dataTransfer?.files ?? [])].find(x => x.type.startsWith('image/')); if (f) void this.bring(f) })
+    addEventListener('paste', e => { if (!this.open) return; const f = [...(e.clipboardData?.files ?? [])].find(x => x.type.startsWith('image/')); if (f) void this.bring(f) })
+    const mine = (set: (s: Sticker, v: number) => void) => (v: number) => { if (this.selected) { set(this.selected, v); void this.restick().then(() => this.paint.commitStickers()) } }
+    slider('#st-isize', () => 45, mine((s, v) => { s.size = v / 100 }))
+    slider('#st-irot', () => 0, mine((s, v) => { s.rot = v * Math.PI / 180 }))
+    slider('#st-ialpha', () => 90, mine((s, v) => { s.alpha = v / 100 }))
+    const flag = (id: string, set: (s: Sticker, v: boolean) => void) => $<HTMLInputElement>(id).addEventListener('change', e => { if (this.selected) { set(this.selected, (e.target as HTMLInputElement).checked); void this.restick().then(() => this.paint.commitStickers()) } })
+    flag('#st-iink', (s, v) => { s.ink = v }); flag('#st-iglow', (s, v) => { s.glow = v })
+    $('#st-itint').addEventListener('click', () => { if (this.selected) { this.selected.tint = rgb(this.colour); this.selected.ink = true; void this.restick().then(() => this.paint.commitStickers()); this.refresh() } })
+    $('#st-idel').addEventListener('click', () => { if (this.selected) this.remove(this.selected) })
+  }
+
+  /** A picture comes in: it rides the pointer until it is clicked onto the arm. */
+  private async bring(file: Blob) {
+    let src: string
+    try { src = await SkinPaint.prepare(file) } catch { this.say('That file is not a picture this can read.'); return }
+    if (this.paint.stickers.length >= 16) { this.say('Sixteen images is the most: remove one first.'); return }
+    const cut = await this.paint.hasAlpha(src)
+    this.placing = { id: `s${Date.now().toString(36)}`, src, p: [0, 0, 0], n: [0, 1, 0], t: [0, 0, -1], size: 0.45, rot: 0, alpha: 0.9, ink: !cut, tint: rgb(INKS[0][1]), glow: false }
+    this.setTool('image')
+    this.say('Click on the arm to put it there.')
+  }
+
+  private remove(s: Sticker) {
+    this.paint.stickers = this.paint.stickers.filter(x => x !== s)
+    if (this.selected === s) this.selected = null
+    void this.restick().then(() => this.paint.commitStickers())
+    this.refresh()
+  }
+
+  private say(text: string) { const n = $('#st-note'); n.textContent = text; n.classList.add('on'); clearTimeout(this.noteTimer); this.noteTimer = window.setTimeout(() => n.classList.remove('on'), 3200) }
+  private noteTimer = 0
+
+  private setTool(tool: Tool) { this.tool = tool; this.ring.visible = false; this.refresh() }
+  private setSize(v: number) { this.size = THREE.MathUtils.clamp(v, 1, 100); $<HTMLInputElement>('#st-size').value = String(this.size); this.refresh() }
+  private setColour(c: number) { this.colour = c; if (this.tool === 'erase') this.tool = 'brush'; this.refresh() }
+
+  /** Bring the dock in line with what is chosen. */
+  private refresh() {
+    document.querySelectorAll<HTMLElement>('#st-tool button').forEach(b => b.classList.toggle('on', b.dataset.tool === this.tool))
+    this.el.dataset.tool = this.tool
+    this.el.classList.toggle('hands', this.hands)
+    $('#st-hands').textContent = this.hands ? 'Back to painting' : 'See it in your hands'
+    document.querySelectorAll<HTMLElement>('#st-inks button').forEach(b => b.classList.toggle('on', Number(b.dataset.c) === this.colour))
+    $<HTMLInputElement>('#st-colour').value = `#${this.colour.toString(16).padStart(6, '0')}`
+    $('#st-size-v').textContent = `${Math.round(this.radius / this.paint.forearm * 250 * 2)} mm`
+    $('#st-opacity-v').textContent = `${Math.round(this.opacity * 100)}%`
+    $('#st-soft-v').textContent = `${Math.round(this.soft * 100)}%`
+    ;($('#st-undo') as HTMLButtonElement).disabled = !this.paint.canUndo
+    ;($('#st-redo') as HTMLButtonElement).disabled = !this.paint.canRedo
+    const list = $('#st-stickers')
+    list.textContent = ''
+    for (const s of this.paint.stickers) {
+      const b = document.createElement('button')
+      b.style.backgroundImage = `url(${s.src})`
+      b.classList.toggle('on', s === this.selected)
+      b.addEventListener('click', () => { this.selected = s; this.setTool('image') })
+      list.append(b)
+    }
+    if (this.placing) { const b = document.createElement('button'); b.style.backgroundImage = `url(${this.placing.src})`; b.classList.add('placing'); list.append(b) }
+    const s = this.selected
+    $('#st-ictl').hidden = !s
+    $('#st-empty').hidden = this.paint.stickers.length > 0 || !!this.placing
+    if (s) {
+      $<HTMLInputElement>('#st-isize').value = String(Math.round(s.size * 100)); $<HTMLInputElement>('#st-irot').value = String(Math.round(s.rot * 180 / Math.PI)); $<HTMLInputElement>('#st-ialpha').value = String(Math.round(s.alpha * 100))
+      $<HTMLInputElement>('#st-iink').checked = s.ink; $<HTMLInputElement>('#st-iglow').checked = s.glow
+    }
+  }
+}

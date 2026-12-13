@@ -33,3 +33,9 @@ cut into clips by `fps/arms.json`); textures from Poly Haven and ambientCG and p
 - 0.6.0: a sixth place, The Deep: the inside of the great works in still blue fog. Canyons between walls that
   go up out of sight, a bridge curving over the void on one pier, a climb up a shaft, a zip line, a bonus line.
   The top of the screen names the place you are in.
+- 0.7.0: a tattoo studio (paint straight onto the arms with a brush that follows the skin, glowing ink, a
+  mirror onto the other arm, undo; bring in your own images, place them, size and turn them); a finish for the
+  knife (metal, polish, clear coat, pearl, tint, a glow that can pulse, fourteen ready-made ones from chrome to
+  neon); every screen redrawn (menu, places with pictures, loadout with your hands live beside it, settings, a
+  result card with each place's split, the screen while you run). The game waits while the menu is up. Type:
+  Barlow (SIL Open Font License, `menu/OFL-Barlow.txt`). What you draw is kept on your own computer.
