@@ -20,6 +20,8 @@
   <div id="flash"></div>
   <div id="crosshair"></div>
   <div id="overlay">
+    <div id="cover"></div>
+    <canvas id="snow"></canvas>
     <div class="fx"></div>
     <div id="menu">
       <header class="topbar">
@@ -39,14 +41,21 @@
       <main class="stage">
         <section id="tab-home" class="tab on">
           <div class="hero">
-            <p class="kicker course-only">First-person parkour</p>
-            <h1 class="course-only">Run.<br><em>Don't look back.</em></h1>
-            <p class="lead course-only">From a concrete city over the clouds, through a rift into a city at night in the rain, a mountain plant in a whiteout, a hurricane and the calm in its eye, the inside of the great works in blue fog, and old ruins at sunset. Beat your time, collect the diamonds.</p>
+            <div class="home-row course-only">
+              <div class="news">
+                <p class="kicker">New in <span id="news-ver"></span></p>
+                <ul>
+                  <li><b>The first place is rebuilt.</b> No more steps up the tower: a wall, a surf ramp, a zip line and a vent, all with room to spare.</li>
+                  <li><b>Clear roofs.</b> Nothing at the sides sticks out into your way any more, and the things you had to stop and jump are gone.</li>
+                  <li><b>38 more camos</b> for the knife, in Loadout.</li>
+                </ul>
+              </div>
+              <button id="resume" class="next" hidden></button>
+            </div>
             <h1 class="endless-only">Endless<br><em>city.</em></h1>
             <p class="lead endless-only">One endless city at sunset. Run it as far as you can: light the beacon at the start of every district, collect the diamonds and chain your moves to build flow and speed.</p>
             <h1 class="gym-only">Movement<br><em>gym.</em></h1>
             <p class="lead gym-only">A greybox to feel and tune the movement on.</p>
-            <button id="resume" class="next course-only" hidden></button>
             <h2 class="gym-only">Lanes</h2>
             <div id="lanes" class="gym-only"></div>
           </div>

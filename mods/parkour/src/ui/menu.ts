@@ -52,6 +52,23 @@ export class Menu {
   constructor(private host: MenuHost) {
     this.overlay.style.setProperty('--cover', `url(${new URL(`${host.base}menu/cover.jpg`, location.href).href})`)
     $('#ver').textContent = `v${host.version}`
+    const newsVer = document.querySelector('#news-ver'); if (newsVer) newsVer.textContent = host.version
+    $('#cover').style.backgroundImage = 'var(--cover)'
+    // The cover leans a little with the pointer.
+    this.overlay.addEventListener('pointermove', e => {
+      const c = $('#cover')
+      c.style.setProperty('--mx', `${((0.5 - e.clientX / innerWidth) * 16).toFixed(1)}px`); c.style.setProperty('--my', `${((0.5 - e.clientY / innerHeight) * 10).toFixed(1)}px`)
+    })
+    this.snow()
+    // The keys: up and down along the menu, Enter to choose, a number for the entry with that number.
+    addEventListener('keydown', e => {
+      if (this.overlay.hidden || host.studioOpen() || (e.target as HTMLElement).tagName === 'INPUT') return
+      const rail = [...document.querySelectorAll<HTMLButtonElement>('.rail button')].filter(b => b.offsetParent !== null)
+      const at = rail.indexOf(document.activeElement as HTMLButtonElement)
+      if (e.code === 'ArrowDown' || e.code === 'ArrowUp') { e.preventDefault(); rail[(at + (e.code === 'ArrowDown' ? 1 : rail.length - 1) + (at < 0 && e.code === 'ArrowUp' ? 1 : 0)) % rail.length]?.focus() }
+      const digit = /^Digit([1-9])$/.exec(e.code)
+      if (digit && !e.ctrlKey && !e.altKey && !e.metaKey && document.body.classList.contains('course')) rail[Number(digit[1]) - 1]?.click()
+    })
     document.addEventListener('input', e => { const t = e.target as HTMLInputElement; if (t.type === 'range') syncRanges(t.parentElement!) })
 
     // Tabs.
@@ -87,6 +104,32 @@ export class Menu {
     }
     toggle('minimap', 'Minimap'); toggle('speed', 'Speed and flow'); toggle('crosshair', 'Crosshair'); toggle('arms', 'Arms and knife')
     syncRanges()
+  }
+
+  /** Snow over the cover: drawn only while the front page is up. */
+  private snow() {
+    const canvas = $<HTMLCanvasElement>('#snow'), g = canvas.getContext('2d')!
+    const flakes = Array.from({ length: 150 }, () => ({ x: Math.random(), y: Math.random(), r: 0.6 + Math.random() ** 2 * 3.2, v: 0.03 + Math.random() * 0.07, sway: Math.random() * 6.28 }))
+    let last = performance.now()
+    const draw = (now: number) => {
+      requestAnimationFrame(draw)
+      const dt = Math.min(0.05, (now - last) / 1000); last = now
+      if (this.overlay.hidden || !this.overlay.classList.contains('cover')) return
+      if (canvas.width !== innerWidth || canvas.height !== innerHeight) { canvas.width = innerWidth; canvas.height = innerHeight }
+      g.clearRect(0, 0, canvas.width, canvas.height)
+      const art = $('#cover').offsetHeight
+      for (const f of flakes) {
+        f.y += f.v * (0.6 + f.r * 0.35) * dt; f.sway += dt * 0.8; f.x += (Math.sin(f.sway) * 0.006 - 0.012) * dt * f.r
+        if (f.y > 1.03) { f.y = -0.03; f.x = Math.random() }
+        if (f.x < -0.03) f.x = 1.03
+        // Only over the art (it starts beside the menu), fainter the smaller the flake.
+        const x = 330 + f.x * (canvas.width - 330), y = f.y * art
+        g.globalAlpha = (0.25 + f.r * 0.17) * Math.min(1, (1 - f.y) * 5) * Math.min(1, f.x * 6)
+        g.fillStyle = '#fff'; g.beginPath(); g.arc(x, y, f.r, 0, 6.3); g.fill()
+      }
+      g.globalAlpha = 1
+    }
+    requestAnimationFrame(draw)
   }
 
   show(name: string) {

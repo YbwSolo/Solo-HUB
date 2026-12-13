@@ -372,47 +372,56 @@ export class Path {
     if (w >= 8 && things < 4) this.clutter(x, z0 - 4, z1 + 4, w, walled(-1) || bonus === 'left', walled(1) || bonus === 'right')
   }
 
-  /** Rooftop things by the low walls, both sides, between z0 and z1 (z0 > z1): plant, tanks, a stair hut. */
+  /**
+   * Rooftop things, both sides, between z0 and z1 (z0 > z1). Nothing of it is in your way: the small things sit
+   * tight against the low wall (the roof's middle seven metres are always clear), and the big ones (a water
+   * tank, a stair hut, an aerial) stand outside the roof on brackets of their own.
+   */
   private clutter(x: number, z0: number, z1: number, w: number, skipLeft = false, skipRight = false) {
     const y = this.y
-    for (let z = z0; z > z1; z -= 3.5 + this.rnd() * 4) for (const s of [-1, 1]) {
-      if (this.rnd() < 0.35 || (s < 0 ? skipLeft : skipRight)) continue
-      const px = x + s * (w / 2 - 1.3), k = this.rnd()
-      if (k < 0.3) { this.decor.prop('exterior_aircon_unit', px, y, z, s > 0 ? -Math.PI / 2 : Math.PI / 2, 0.9); this.b.span(px - 0.55, px + 0.55, y, y + 0.9, z - 0.5, z + 0.5, { mat: 'none' }) }
-      else if (k < 0.45) { this.decor.prop('portable_generator', px, y, z, this.rnd() * 6.28); this.b.span(px - 0.5, px + 0.5, y, y + 0.7, z - 0.5, z + 0.5, { mat: 'none' }) }
-      else if (k < 0.52) for (let i = 0; i < 3; i++) this.decor.prop(this.rnd() < 0.5 ? 'Barrel_01' : 'plastic_crate_01', px + (this.rnd() - 0.5) * 0.6, y, z + (i - 1) * 0.75, this.rnd() * 6.28, 0.9)
-      else if (k < 0.6) {
-        // Builders' leftovers: cement bags stacked, a gas bottle, a tyre, a crate, a rubbish bag.
-        for (let i = 0; i < 3; i++) this.decor.prop('cement_bag', px, y + i * 0.17, z + (this.rnd() - 0.5) * 0.1, this.rnd() * 0.5)
-        this.decor.prop('propane_tank', px + s * 0.1, y, z - 0.9, this.rnd() * 6.28)
-        this.decor.prop(this.rnd() < 0.5 ? 'trashbag' : 'wooden_crate_02', px - s * 0.2, y, z + 1.1, this.rnd() * 6.28)
+    for (let z = z0; z > z1; z -= 6 + this.rnd() * 7) for (const s of [-1, 1]) {
+      if (this.rnd() < 0.45 || (s < 0 ? skipLeft : skipRight)) continue
+      const px = x + s * (w / 2 - 0.9), out = x + s * (w / 2 + 1.5), k = this.rnd()
+      const bracket = (half: number) => {
+        this.decor.span(this.k.skin.cast, out - half, out + half, y - 0.5, y, z - half, z + half)
+        this.decor.span(this.k.skin.cast, out - 0.4, out + 0.4, y - 4, y - 0.5, z - 0.4, z + 0.4)
       }
-      else if (k < 0.72) {
-        // A water tank on legs.
-        const tx = x + s * (w / 2 - 1.6)
-        for (const [a, b] of [[-0.8, -0.8], [0.8, -0.8], [-0.8, 0.8], [0.8, 0.8]]) this.decor.post('steel', tx + a, y, y + 1.6, z + b, 0.07)
-        this.decor.post('tank', tx, y + 1.6, y + 3.6, z, 1.05); this.decor.post(this.k.skin.cast, tx, y + 3.6, y + 3.8, z, 1.1)
-        this.b.span(tx - 1.1, tx + 1.1, y, y + 3.8, z - 1.1, z + 1.1, { mat: 'none' })
-      } else if (k < 0.82) {
-        // An aerial and a dish.
-        this.decor.post('steel', px, y, y + 4 + this.rnd() * 3, z, 0.05)
-        this.decor.rod('steel', new THREE.Vector3(px - 0.6, y + 3, z), new THREE.Vector3(px + 0.6, y + 3, z), 0.03)
-        this.decor.blob('metal', px, y + 0.6, z + 0.8, 0.9, 0.9, 0.25)
-      } else if (k < 0.87) {
-        // A lamp post by the low wall, light pooling at its foot; a utility box beside it.
-        this.decor.prop('street_lamp_01', px + s * 0.5, y, z, s > 0 ? Math.PI / 2 : -Math.PI / 2)
-        this.decor.decal(this.k.skin.pool, px - s * 0.6, y + 0.03, z, 6, 6, 'up')
-        this.decor.prop('utility_box_01', px + s * 0.45, y, z - 1.2, s > 0 ? -Math.PI / 2 : Math.PI / 2)
+      if (k < 0.24) { this.decor.prop('exterior_aircon_unit', px, y, z, s > 0 ? -Math.PI / 2 : Math.PI / 2, 0.8); this.b.span(px - 0.4, px + 0.4, y, y + 0.8, z - 0.5, z + 0.5, { mat: 'none' }) }
+      else if (k < 0.34) { this.decor.prop('portable_generator', px, y, z, this.rnd() * 6.28, 0.9); this.b.span(px - 0.4, px + 0.4, y, y + 0.65, z - 0.45, z + 0.45, { mat: 'none' }) }
+      else if (k < 0.42) for (let i = 0; i < 2; i++) this.decor.prop(this.rnd() < 0.5 ? 'Barrel_01' : 'plastic_crate_01', px + s * 0.1, y, z + (i - 0.5) * 0.8, this.rnd() * 6.28, 0.85)
+      else if (k < 0.5) {
+        // Builders' leftovers: cement bags stacked, a gas bottle.
+        for (let i = 0; i < 3; i++) this.decor.prop('cement_bag', px + s * 0.15, y + i * 0.17, z + (this.rnd() - 0.5) * 0.1, Math.PI / 2 + this.rnd() * 0.3)
+        this.decor.prop('propane_tank', px + s * 0.2, y, z - 0.9, this.rnd() * 6.28)
+      }
+      else if (k < 0.66) {
+        // A water tank on legs, out on its bracket.
+        bracket(1.4)
+        for (const [a, b] of [[-0.8, -0.8], [0.8, -0.8], [-0.8, 0.8], [0.8, 0.8]]) this.decor.post('steel', out + a, y, y + 1.6, z + b, 0.07)
+        this.decor.post('tank', out, y + 1.6, y + 3.6, z, 1.05); this.decor.post(this.k.skin.cast, out, y + 3.6, y + 3.8, z, 1.1)
+      } else if (k < 0.78) {
+        // An aerial and a dish, on the wall itself.
+        const ax = x + s * (w / 2 - 0.15)
+        this.decor.post('steel', ax, y + 0.9, y + 5 + this.rnd() * 3, z, 0.05)
+        this.decor.rod('steel', new THREE.Vector3(ax - 0.6, y + 3.8, z), new THREE.Vector3(ax + 0.6, y + 3.8, z), 0.03)
+        this.decor.blob('metal', ax, y + 1.5, z + 0.8, 0.7, 0.7, 0.2)
+      } else if (k < 0.86) {
+        // A lamp on the wall, light pooling on the roof under it.
+        const lx = x + s * (w / 2 - 0.15)
+        this.decor.post('steel', lx, y + 0.9, y + 4.2, z, 0.06)
+        this.decor.rod('steel', new THREE.Vector3(lx, y + 4.2, z), new THREE.Vector3(lx - s * 1.1, y + 4.2, z), 0.05)
+        this.decor.span(this.k.skin.lamp, lx - s * 1.35, lx - s * 0.85, y + 4.08, y + 4.16, z - 0.14, z + 0.14)
+        this.decor.decal(this.k.skin.pool, lx - s * 1.6, y + 0.03, z, 6, 6, 'up')
       } else if (k < 0.92) {
-        // A skylight.
-        this.b.span(px - 0.7, px + 0.7, y, y + 0.35, z - 1.2, z + 1.2, { mat: this.k.skin.cast, surface: 'concrete' })
-        this.decor.span('glassRoof', px - 0.6, px + 0.6, y + 0.35, y + 0.6, z - 1.1, z + 1.1)
+        // A skylight, flush enough to run over.
+        this.decor.span(this.k.skin.cast, px - 0.7, px + 0.7, y, y + 0.06, z - 1.2, z + 1.2)
+        this.decor.span('glassRoof', px - 0.6, px + 0.6, y + 0.06, y + 0.1, z - 1.1, z + 1.1)
       } else {
-        // A stair hut with a door and a lamp.
-        const hx = x + s * (w / 2 - 1.5)
-        this.b.span(hx - 1.2, hx + 1.2, y, y + 2.6, z - 1.6, z + 1.6, { mat: this.k.skin.panel, surface: 'concrete' })
-        this.decor.span('dark', hx - s * 1.21, hx - s * 1.25, y, y + 2.1, z - 0.5, z + 0.5)
-        this.decor.span(this.k.skin.lamp, hx - s * 1.22, hx - s * 1.28, y + 2.25, y + 2.35, z - 0.25, z + 0.25)
+        // A stair hut with a door and a lamp, out on its bracket.
+        bracket(1.7)
+        this.decor.span(this.k.skin.panel, out - 1.3, out + 1.3, y, y + 2.6, z - 1.6, z + 1.6)
+        this.decor.span('dark', out - s * 1.31, out - s * 1.35, y, y + 2.1, z - 0.5, z + 0.5)
+        this.decor.span(this.k.skin.lamp, out - s * 1.32, out - s * 1.38, y + 2.25, y + 2.35, z - 0.25, z + 0.25)
       }
     }
   }

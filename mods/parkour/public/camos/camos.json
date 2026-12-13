@@ -146,5 +146,157 @@
  {
   "key": "blood-moon",
   "name": "Blood Moon"
+ },
+ {
+  "key": "astral-sigil",
+  "name": "Astral Sigil"
+ },
+ {
+  "key": "biohazard",
+  "name": "Biohazard"
+ },
+ {
+  "key": "blacksite",
+  "name": "Blacksite"
+ },
+ {
+  "key": "blood-oni",
+  "name": "Blood Oni"
+ },
+ {
+  "key": "chromatic-fang",
+  "name": "Chromatic Fang"
+ },
+ {
+  "key": "crimson-velocity",
+  "name": "Crimson Velocity"
+ },
+ {
+  "key": "cryo-fracture",
+  "name": "Cryo Fracture"
+ },
+ {
+  "key": "cryo-shatter",
+  "name": "Cryo Shatter"
+ },
+ {
+  "key": "molten-gold",
+  "name": "Molten Gold"
+ },
+ {
+  "key": "hellspawn",
+  "name": "Hellspawn"
+ },
+ {
+  "key": "midas-core",
+  "name": "Midas Core"
+ },
+ {
+  "key": "neon-current",
+  "name": "Neon Current"
+ },
+ {
+  "key": "neon-reaper",
+  "name": "Neon Reaper"
+ },
+ {
+  "key": "night-omen",
+  "name": "Night Omen"
+ },
+ {
+  "key": "prism-shatter",
+  "name": "Prism Shatter"
+ },
+ {
+  "key": "red-crimson",
+  "name": "Red Crimson"
+ },
+ {
+  "key": "spectral-tide",
+  "name": "Spectral Tide"
+ },
+ {
+  "key": "system-breach",
+  "name": "System Breach"
+ },
+ {
+  "key": "venom-coil",
+  "name": "Venom Coil"
+ },
+ {
+  "key": "vortex-blue-purple",
+  "name": "Vortex Blue Purple"
+ },
+ {
+  "key": "vortex-blue-red",
+  "name": "Vortex Blue Red"
+ },
+ {
+  "key": "vortex-blue",
+  "name": "Vortex Blue"
+ },
+ {
+  "key": "vortex-chrome",
+  "name": "Vortex Chrome"
+ },
+ {
+  "key": "vortex-galaxy",
+  "name": "Vortex Galaxy"
+ },
+ {
+  "key": "vortex-green",
+  "name": "Vortex Green"
+ },
+ {
+  "key": "vortex-hell",
+  "name": "Vortex Hell"
+ },
+ {
+  "key": "vortex-tide",
+  "name": "Vortex Tide"
+ },
+ {
+  "key": "iced-out",
+  "name": "Iced Out"
+ },
+ {
+  "key": "blue-ice",
+  "name": "Blue Ice"
+ },
+ {
+  "key": "emerald-ice",
+  "name": "Emerald Ice"
+ },
+ {
+  "key": "pink-ice",
+  "name": "Pink Ice"
+ },
+ {
+  "key": "ruby-ice",
+  "name": "Ruby Ice"
+ },
+ {
+  "key": "rainbow-ice",
+  "name": "Rainbow Ice"
+ },
+ {
+  "key": "black-ice",
+  "name": "Black Ice"
+ },
+ {
+  "key": "glitter",
+  "name": "Glitter"
+ },
+ {
+  "key": "diamond-mesh",
+  "name": "Diamond Mesh"
+ },
+ {
+  "key": "baguettes",
+  "name": "Baguettes"
+ },
+ {
+  "key": "white-sparkle",
+  "name": "White Sparkle"
  }
 ]

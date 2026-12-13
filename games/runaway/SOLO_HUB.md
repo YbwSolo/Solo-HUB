@@ -60,3 +60,12 @@ cut into clips by `fps/arms.json`); textures from Poly Haven and ambientCG and p
   when one is in front of you to go through him, or hold Q to slow time and lock onto one further off, then
   click to dash to him. They are figures built from simple solids, not a downloaded model. Q no longer sets off
   rush (E does).
+- 0.11.0: The Monolith Gate is laid out again like the other places (no steps up a tower, no small slabs, no
+  tunnel to slide into): a strip, a framed gap, a wall, a surf ramp, a zip line, a short corridor, a vent, the
+  curving walkway and the gate; two secret lines. Roofs are clear: small things sit tight against the low wall,
+  tanks, stair huts and aerials stand outside the roof on brackets, lamps are on the wall. The things you had to
+  stop and jump are gone from every place (one beam to slide under, in a corridor, is left in each). Roofs after
+  a vent are long enough to land on at any speed. 38 more camos from Shay's folders (75 in all). Shay's new cover
+  art is the menu's background and the hub card; the menu is built round it (the art framed beside the menu,
+  snow over it, a lean with the pointer, red accents, what is new on the front page, arrow keys and numbers to
+  move through it).

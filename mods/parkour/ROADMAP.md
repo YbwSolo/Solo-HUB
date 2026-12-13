@@ -392,13 +392,37 @@ floor is too orange; a sixth place; Shay's own tattoo art as sheets; ghosts of f
   `strike()` is the click. The run's clock is not slowed. The checks' bot ignores guards; the checks strike one
   and run into one.
 
+## Clear roofs, the first place rebuilt, the new cover: 0.11.0 (13 December 2026)
+
+Shay, after playing 0.10.0: "much better"; now the maps and their quality above all; too much placed around
+that breaks momentum; the stairs in the first place annoy; keep making more levels and upgrading the maps; keep
+the menu getting more advanced and interactive; keep the game smooth, with ideas of our own. He keeps Blender
+open for anything that needs making there, and gave two more texture folders (read only): `...\A-SolosWeapon\
+DDS textures\DDS textures` and `...\A-SolosWeapon\@solo.designs Textures` (weapon camos and jewellery
+textures; the flat atlases, the ChatGPT-named images, named people's textures and the GTA casino floor were
+left out).
+
+- `buildMonolith` in places.ts replaces the handwritten Section 01 (monolith.ts now holds only the types).
+  `BUILDERS` is every place in order. `LAYOUT` 11.
+- `Path.clutter`: nothing inside the roof's middle seven metres; big things outside on brackets.
+- Vent roofs are 46 m long (at 26 m/s a vent carries you 33 to 38 m).
+- The cover is `public/menu/cover.jpg` (Shay's art; the hub card `games/runaway/thumb.svg` has it inside).
+  `#cover` and `#snow` in index.html; the accent colour is `--pink` (now red) in style.css.
+
 Next, in this order:
 
 1. Shay's and his friend's notes from playing (13 December 2026, evening), in hand:
    - DONE in 0.8.0: the big steps are out; rifts are instant; night is lit; first pass on momentum, rising
      wall-runs, boost strips, a use for diamonds (rush). Still to do from this list, in this order:
      (a) DONE in 0.9.0. (b) DONE in 0.9.0 (The Monolith Gate, handwritten, still has its red marker blocks).
-     (c), (d), (e) DONE in 0.10.0. What is left needs Shay: what he and his friend make of it all when they
+     (c), (d), (e) DONE in 0.10.0.
+   From 0.11.0 on, by Shay's word, the work is: more levels (a seventh place and on: each with its own look,
+   weather and one new kind of piece), higher quality in the ones there are (bigger set pieces, better
+   materials, more to look at near the line that is never in the way), more momentum, a richer menu, new
+   features of our own. Ideas not yet built: a ghost of your own best run to race; speed gates that score a
+   place; a daily seed of the endless city; places that move (lifts, cranes swinging a beam you run along,
+   doors that close); rails to grind; a slow-motion replay of the run's best moment at the results.
+   Also still open, and needing Shay: what he and his friend make of it all when they
      play (speeds, the surf ramps, the guards, the secret lines); better guard models and takedown animations
      if he has or finds ones he may pass on (the knife pack has two attack moves, and the guards are built from
      simple solids); his own tattoo art; whether he wants friends' ghosts through the hub's relay.

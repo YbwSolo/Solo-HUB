@@ -18,7 +18,7 @@ import { Weather } from './look/weather'
 import { Rift } from './look/rift'
 import { Viewmodel } from './look/viewmodel'
 import { PLACES, blend } from './look/worlds'
-import { buildMonolithGate, type Checkpoint, type Course } from './world/course/monolith'
+import type { Checkpoint, Course } from './world/course/monolith'
 import { BUILDERS } from './world/course/places'
 import { floorNear, nearZip, onVent, type Boost, type Hoop, type Vent, type Zip } from './world/course/path'
 import { GUARD, Guards, type Guard } from './game/guards'
@@ -205,7 +205,7 @@ function courseStage(): Stage {
   const weather = new Weather(scene)
   const props = new Props()
   const diamonds = new Diamonds(scene)
-  const courses: (Course & { vents?: Vent[]; zips?: Zip[]; boosts?: Boost[]; hoops?: Hoop[]; guards?: { at: THREE.Vector3; yaw: number }[] })[] = [buildMonolithGate(), ...BUILDERS.map(build => build())]
+  const courses: (Course & { vents?: Vent[]; zips?: Zip[]; boosts?: Boost[]; hoops?: Hoop[]; guards?: { at: THREE.Vector3; yaw: number }[] })[] = BUILDERS.map(build => build())
   const places = courses.map((course, i) => {
     const group = new THREE.Group()
     const keys = course.geometry.userData.materials as string[]
@@ -229,7 +229,7 @@ function courseStage(): Stage {
   })
   const KEY = 'parkour-run'
   /** The places as they are laid now: a best time from an older layout is not one to race. */
-  const LAYOUT = 9
+  const LAYOUT = 11
   type Best = { time?: number; diamonds?: number; splits?: number[]; reached?: number; marks?: Record<string, number>; layout?: number }
   const best = (() => { try { return JSON.parse(localStorage.getItem(KEY) ?? '{}') as Best } catch { return {} as Best } })()
   if (best.layout !== LAYOUT) { delete best.time; delete best.splits; delete best.marks; best.layout = LAYOUT }
