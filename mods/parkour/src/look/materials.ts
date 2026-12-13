@@ -360,14 +360,14 @@ export function makeMaterials(renderer: THREE.WebGLRenderer): Materials {
 
   // Section 01: cool grey concrete, panelled and cast, with warm lamps.
   const tiles = scan('acg_tiles', 4, renderer)
-  m.set('courseFloor', std({ ...scan('acg_tiles', 3, renderer), color: 0xe4e6dc, roughness: 1, envMapIntensity: 0.6 }))
-  m.set('coursePanel', std({ ...tiles, color: 0xe2e6da, envMapIntensity: 0.7 }))
-  m.set('courseCast', std({ ...cast, color: 0xe6e8e0, envMapIntensity: 0.7 }))
+  m.set('courseFloor', std({ ...scan('acg_tiles', 3, renderer), color: 0xe6ebf6, roughness: 1, envMapIntensity: 0.6 }))
+  m.set('coursePanel', std({ ...tiles, color: 0xe4eaf6, envMapIntensity: 0.7 }))
+  m.set('courseCast', std({ ...cast, color: 0xe8ecf4, envMapIntensity: 0.7 }))
   m.set('lampWarm', glow(6, 4.2, 2.4))
 
   // Cast concrete off the formwork, for the great walls and towers of each place, and pools of lamplight.
   const castScan = `${base}textures/acg_cast/color.jpg`, boardScan = `${base}textures/acg_board/color.jpg`
-  m.set('formPale', std({ ...formwork('#d9dad2', 11, castScan), roughness: 0.92, envMapIntensity: 0.7 }))
+  m.set('formPale', std({ ...formwork('#dcdfe6', 11, castScan), roughness: 0.92, envMapIntensity: 0.7 }))
   m.set('formGrey', std({ ...formwork('#a9aca8', 13, boardScan, 1.4), roughness: 0.95, envMapIntensity: 0.6 }))
   m.set('formNight', std({ ...formwork('#8590a4', 17, castScan, 1.3), roughness: 0.65, envMapIntensity: 1.2 }))
   m.set('formCold', std({ ...formwork('#c3ccd6', 19, castScan, 0.8), roughness: 0.9, envMapIntensity: 0.8 }))

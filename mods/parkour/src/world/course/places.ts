@@ -102,8 +102,7 @@ function layNeon() {
   p.slope(40, 11, { len: 26 })
   p.roof({ gap: 5, dy: -2, len: 28, hoop: true, walls: 'right', wallH: 24 })
   p.turn(0.45)
-  p.slabs([[4, -1, 0.3, 12, 5], [4, 1.2, 0, 12, 5], [4, -0.6, -0.5, 12, 5]])
-  p.roof({ gap: 4, dy: -1.2, len: 40, things: ['boost', 'guard'], bonus: 'right' }).checkpoint('The vents')
+  p.swing(22, { things: ['boost', 'guard'], bonus: 'right' }).checkpoint('The vents')
   p.launch(15, { len: 46 })
   p.rail(24, { len: 30 })
   return p
@@ -118,7 +117,7 @@ export function buildNeon(): Place {
   lamps(p, [0xff2aa0, 0x2ad8ff, 0x9a5aff, 0xffb070], 22, 26)
   // The works at night: great concrete masses in the rain and haze, a slot lit here and there, a ring of
   // light on a stack, a line of it along a viaduct.
-  p.megastructures(150, ['monolith', 'slab', 'drum', 'gate', 'stack', 'viaduct', 'monolith', 'cooling'], { near: 26, far: 230, seed: 12, low: 8 })
+  p.megastructures(150, ['monolith', 'slab', 'drum', 'gate', 'stack', 'viaduct', 'monolith', 'cooling'], { near: 26, far: 230, seed: 12, low: 8, signs: 0.75 })
   return p.finish(finish)
 }
 
@@ -144,8 +143,7 @@ function layWhiteout() {
   p.slope(44, 12, { len: 26, things: ['boost'] })
   p.turn(-0.3)
   p.roof({ gap: 5, dy: -1, len: 24, hoop: true })
-  p.slabs([[4, 1, -0.5, 12, 5], [4, -1.2, -0.8, 12, 5], [4, 0.5, 0.4, 12, 5]])
-  p.roof({ gap: 4, dy: -1, len: 40, things: ['guard'], bonus: 'left' })
+  p.swing(22, { things: ['guard'], bonus: 'left' })
   return p
 }
 export function buildWhiteout(): Place {
@@ -170,8 +168,7 @@ function layEye() {
   p.roof({ gap: 5, dy: -0.5, len: 22, hoop: true })
   p.surf(1, 44, { len: 28 })
   p.turn(0.7)
-  p.slabs([[4, 1.2, -0.5, 12, 5], [4, -1, 0, 12, 5], [4, 1, 0.5, 12, 5]])
-  p.roof({ gap: 4, dy: -1, len: 32, things: ['boost'], walls: 'both', wallH: 26 }).checkpoint('In the wind')
+  p.swing(22, { things: ['boost'], walls: 'both', wallH: 26 }).checkpoint('In the wind')
   p.chain(1, 4, { then: { len: 34, things: ['boost', 'guard'] } })
   p.zip(32, 7, { len: 26, arch: true })
   p.turn(-1.2)

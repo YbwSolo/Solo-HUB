@@ -461,6 +461,17 @@ jump, for height and momentum.
   scanned colour, which is what makes it read clean and white). Fifth of eight. `LAYOUT` 13, `PAR` has 8.
   With the sun low everything stood in the long shadows of the giants behind: it is at 33 degrees or more.
 
+## Swings in the older places, painted decks: 0.16.0 (13 December 2026, night)
+
+- Neon, Whiteout and The Eye: `p.swing(22, ...)` where `p.slabs([...])` and the roof after it were. Their
+  secret lines still hold (scouted). `PAR` 41.5, 43.5, 47.5. `LAYOUT` 14. Golden Hour keeps its slabs.
+- Camera: `arc` (the view pitches with the swing), a dip on catching the line, a nod on letting go.
+- `look/signs.ts`: `deckSign` paints each place's number and name on the deck at its start (a mesh in the
+  place's group, not collision). Dark paint on the pale places, lit paint in Neon and Emberfall.
+- `megastructure(..., signs)`: bars of light on towers (`megastructures(..., { signs })`), on in Neon.
+- movement-checks: the swing, jumped and run off the edge.
+- Not done: a live ahead/behind readout against the ghost; arms reaching up on a line.
+
 Next, in this order:
 
 1. Shay's and his friend's notes from playing (13 December 2026, evening), in hand:

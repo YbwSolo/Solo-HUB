@@ -22,6 +22,7 @@ import type { Checkpoint, Course } from './world/course/monolith'
 import { BUILDERS } from './world/course/places'
 import { floorNear, nearSwing, nearZip, onVent, type Boost, type Hoop, type Swing, type Vent, type Zip } from './world/course/path'
 import { Ropes } from './look/ropes'
+import { deckSign } from './look/signs'
 import { SWING } from './movement/tuning'
 import { GUARD, Guards, type Guard } from './game/guards'
 import { GuardFigures } from './look/guardFigures'
@@ -230,11 +231,12 @@ function courseStage(): Stage {
     rift.root.position.set((f.x0 + f.x1) / 2, f.y + 6.6, f.z)
     group.add(rift.root)
     const z0 = course.checkpoints[0].at.z
+    group.add(deckSign(i, PLACES[i].key, PLACES[i].name, course.checkpoints[0].at))
     return { course, group, rift, world: new CollisionWorld(course.geometry), vents: course.vents ?? [], zips: course.zips ?? [], boosts: course.boosts ?? [], hoops: (course.hoops ?? []).map(h => ({ ...h, last: -9 })), swings: course.swings ?? [], posts: course.guards ?? [], z0 }
   })
   const KEY = 'parkour-run'
   /** The places as they are laid now: a best time from an older layout is not one to race. */
-  const LAYOUT = 13
+  const LAYOUT = 14
   type Best = { time?: number; diamonds?: number; splits?: number[]; reached?: number; marks?: Record<string, number>; layout?: number; legs?: (number | null)[] }
   const best = (() => { try { return JSON.parse(localStorage.getItem(KEY) ?? '{}') as Best } catch { return {} as Best } })()
   if (best.layout !== LAYOUT) { delete best.time; delete best.splits; delete best.marks; delete best.legs; best.layout = LAYOUT }

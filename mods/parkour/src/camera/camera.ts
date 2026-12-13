@@ -41,6 +41,7 @@ export class ParkourCamera {
   private phase = 0
   private bobWeight = 0
   private roll = 0
+  private arc = 0
   private fov: number
   private dip = new Spring(110, 0.85)
   private nod = new Spring(70, 0.9)
@@ -69,6 +70,8 @@ export class ParkourCamera {
       if (event.type === 'takedown') this.nod.kick(-0.7)
       if (event.type === 'doublejump') this.nod.kick(0.3 * s.landing)
       if (event.type === 'shove') { this.nod.kick(0.6); this.dip.kick(-0.8) }
+      if (event.type === 'swing') this.dip.kick(-0.5 * s.landing)
+      if (event.type === 'swingEnd') this.nod.kick(0.45 * s.landing)
     }
     this.dip.step(dt); this.nod.step(dt)
 
@@ -96,11 +99,13 @@ export class ParkourCamera {
 
     // A wider view the faster you go: from a run upwards.
     const fast = Math.max(0, Math.min(1.4, (speed - 6.5) / 6))
-    this.fov = approach(this.fov, s.fov + (fast * 12 + (state === 'slide' || state === 'surf' ? 3 : 0)) * s.speedFov, 4, dt)
+    this.fov = approach(this.fov, s.fov + (fast * 12 + (state === 'slide' || state === 'surf' ? 3 : state === 'swing' ? 5 : 0)) * s.speedFov, 4, dt)
     if (Math.abs(this.camera.fov - this.fov) > 0.01) { this.camera.fov = this.fov; this.camera.updateProjectionMatrix() }
 
     const right = new THREE.Vector3(Math.cos(this.yaw), 0, -Math.sin(this.yaw))
     this.camera.position.set(feet.x, this.feetY + this.eyeHeight + bobY + this.dip.value * 0.18, feet.z).addScaledVector(right, bobX)
-    this.camera.rotation.set(this.pitch + this.nod.value * 0.06, this.yaw, this.roll)
+    // On a line the view follows the arc a little: down into the swoop, up as it throws you.
+    this.arc = approach(this.arc, state === 'swing' ? Math.atan2(mover.vel.y, Math.max(4, speed)) * 0.3 * s.tilt : 0, 6, dt)
+    this.camera.rotation.set(this.pitch + this.nod.value * 0.06 + this.arc, this.yaw, this.roll)
   }
 }

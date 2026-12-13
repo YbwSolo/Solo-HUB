@@ -632,14 +632,14 @@ export class Path {
   }
 
   /** Great structures standing round the course: `kinds` in turn, low near the line, tall further off. */
-  megastructures(count: number, kinds: Structure[], { near = 30, far = 230, seed = 1, low = 0, scale = 1 } = {}) {
+  megastructures(count: number, kinds: Structure[], { near = 30, far = 230, seed = 1, low = 0, scale = 1, signs = 0 } = {}) {
     const k = this.k.skin
     this.scenery(count, (x, z, n, r) => {
       const d = Math.min(...this.route.map(q => Math.hypot(q.at.x - x, q.at.z - z)))
       const kind = kinds[n % kinds.length], size = (kind === 'cooling' ? 34 + r(1) * 22 : kind === 'stack' ? 16 + r(1) * 14 : 12 + r(1) * 16) * scale
       if (!this.clear(x, z, kind === 'viaduct' || kind === 'crane' ? size * 2.3 : kind === 'slab' || kind === 'boxes' ? size * 0.9 : size / 2 + 2, 14)) return 0
       const top = low + (d < 70 ? 8 + r(2) * 26 : 30 + r(2) * 110) * (kind === 'viaduct' ? 0.4 : kind === 'cooling' ? 0.8 : 1) * scale
-      megastructure(this.decor, kind, x, z, size, top, k, r)
+      megastructure(this.decor, kind, x, z, size, top, k, r, signs)
       return size
     }, { near, far, seed })
   }

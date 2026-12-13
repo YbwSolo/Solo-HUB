@@ -90,3 +90,7 @@ cut into clips by `fps/arms.json`); textures from Poly Haven and ambientCG and p
   jump out (or just run off the edge) and you catch it, swoop under the hook and are thrown onto the roof
   beyond, a little faster than you came. Space lets go early. Old best times and the ghost are cleared (the run
   is longer).
+- 0.16.0: Swings in three older places (Neon Downpour, Whiteout, The Eye) in place of the rows of small slabs;
+  the view follows the arc of a swing. Each place has its number and name painted on the deck where it starts.
+  The Monolith Gate's concrete is paler and cooler; Neon Downpour's towers carry signs of light. Old best times
+  and the ghost are cleared (three places changed).

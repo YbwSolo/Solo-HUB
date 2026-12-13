@@ -5,7 +5,9 @@ import * as THREE from 'three'
 import { CollisionWorld } from '../src/world/collision'
 import { SPOTS, buildGreybox } from '../src/world/greybox'
 import { Mover, type Input, type MoveEvent } from '../src/movement/mover'
-import { RUN } from '../src/movement/tuning'
+import { RUN, SWING } from '../src/movement/tuning'
+import { Path, nearSwing } from '../src/world/course/path'
+import { CONCRETE } from '../src/world/course/kit'
 import { BASIN, PONTOON, PONTOONS, SHARK, inWater } from '../src/world/setpieces'
 
 const built = buildGreybox(), world = new CollisionWorld(built.geometry), sharks = built.sharks
@@ -191,6 +193,23 @@ const hurdleJump = (m: Mover) => ({ forward: 1, jump: HURDLES.some(z => m.feet.z
   const one = peak([0.3]), two = peak([0.3, 0.65]), three = peak([0.3, 0.65, 0.9])
   check(has(two.r, 'doublejump') && two.top > one.top + 0.9, `a second jump in the air goes higher (${one.top.toFixed(2)} then ${two.top.toFixed(2)})`, two.r)
   check(three.r.events.filter(e => e.type === 'doublejump').length === 1 && Math.abs(three.top - two.top) < 0.05, 'and only once before you land', three.r)
+}
+
+// ---- The swing: off a roof towards a hanging line, under its hook and onto the roof beyond, faster than you came;
+// running off the edge without a jump catches it too.
+for (const jumps of [true, false]) {
+  const p = new Path(CONCRETE); p.roof({ len: 60 }); const edge = p.roofs[0].z1; p.swing(22)
+  const c = p.finish(p.end()), w = new CollisionWorld(c.geometry), mover = new Mover(w, new THREE.Vector3(0, 0.05, edge + 30))
+  let swung = false, into = 0, fell = false, jumped = false, landed = false
+  for (let t = 0; t < 9 && !landed; t += STEP) {
+    const jump = jumps && !jumped && mover.state === 'ground' && mover.feet.z < edge + 0.7
+    if (jump) jumped = true
+    mover.step(STEP, { forward: 1, right: 0, jump, slide: false, sprint: true, yaw: 0, pitch: 0 })
+    if (mover.state === 'air' && !swung) { const s = nearSwing(c.swings, mover.feet, SWING.reach); if (s) { const was = mover.vel.length(); if (mover.swing(s.at)) { swung = true; into = was } } }
+    for (const e of mover.drain()) if (e.type === 'respawn') fell = true
+    landed = swung && mover.state === 'ground'
+  }
+  check(swung && landed && !fell && mover.feet.z < p.roofs[1].z0 - 1 && mover.feet.z > p.roofs[1].z1 && mover.speed > into, `the swing${jumps ? '' : ' (run off the edge)'}: caught, round and onto the far roof, faster (${into.toFixed(1)} then ${mover.speed.toFixed(1)} m/s)`)
 }
 
 console.log(`movement checks: ok (${passed})`)

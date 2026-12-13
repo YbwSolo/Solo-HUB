@@ -11,7 +11,7 @@ export type Structure = 'monolith' | 'drum' | 'gate' | 'slab' | 'cooling' | 'sta
 
 const BOX = ['boxBlue', 'boxRed', 'boxTeal', 'boxSand', 'boxWhite', 'boxBlue', 'boxRed']
 
-export function megastructure(d: Decor, kind: Structure, x: number, z: number, size: number, top: number, k: Skin, r: (n: number) => number) {
+export function megastructure(d: Decor, kind: Structure, x: number, z: number, size: number, top: number, k: Skin, r: (n: number) => number, signs = 0) {
   const v = (px: number, py: number, pz: number) => new THREE.Vector3(px, py, pz)
   const slits = (x0: number, x1: number, zf: number, y0: number, y1: number, facing: number) => {
     // Rows of slit windows on a face at z = zf (facing ±z), a few lit.
@@ -33,6 +33,13 @@ export function megastructure(d: Decor, kind: Structure, x: number, z: number, s
       y0 = y1
     }
     const s = 1 - (tiers - 1) * 0.09
+    // Signs of light (where a place has them): a tall bar up one corner, a ladder of short ones beside it.
+    if (r(40) < signs) {
+      const f = r(41) < 0.5 ? 1 : -1, sx = r(42) < 0.5 ? 1 : -1, zf = z + f * (dpt / 2 + 0.06), h0 = top * (0.2 + r(43) * 0.2), h1 = top * (0.62 + r(44) * 0.3), bx = x + sx * (w / 2 - 1.6)
+      d.span(r(45) < 0.5 ? k.mark : k.edge, bx - 0.3, bx + 0.3, h0, h1, zf - 0.05, zf + 0.05)
+      const rungs = 3 + Math.floor(r(46) * 5), other = r(45) < 0.5 ? k.edge : k.mark
+      for (let i = 0; i < rungs; i++) { const y = h0 + (h1 - h0) * (i + 0.5) / rungs, len = 1.5 + r(50 + i) * (w * 0.5); d.span(other, bx - sx * 1.2, bx - sx * (1.2 + len), y, y + 0.35, zf - 0.05, zf + 0.05) }
+    }
     d.span(k.wall, x - w * s / 2 - 1.5, x + w * s / 2 + 1.5, top, top + 3.5, z - dpt * s / 2 - 1.5, z + dpt * s / 2 + 1.5)
     if (r(3) < 0.6) d.post('steel', x + w * 0.2, top + 3.5, top + 14 + r(4) * 12, z, 0.15)
   } else if (kind === 'drum') {
