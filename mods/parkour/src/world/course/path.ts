@@ -12,14 +12,16 @@ import { megastructure, type Structure } from './scenery'
  * surface you are on; `z`: its far edge) and adds the line a good run takes (the checks' bot runs it).
  */
 
-export type Thing = 'pipes' | 'beam' | 'crates' | 'fence' | 'ac' | 'kerb' | 'duct' | 'barrier'
+export type Thing = 'pipes' | 'beam' | 'crates' | 'fence' | 'ac' | 'kerb' | 'duct' | 'barrier' | 'boost'
+/** A boost strip on the floor: run over it and you go faster the way it points (`yaw`). Shaped like a vent's grate. */
+export type Boost = { at: THREE.Vector3; half: number; wide: number; yaw: number }
 /** An updraft across a roof: `half` deep each side of `at` along its heading (`yaw`), `wide` each side across. */
 export type Vent = { at: THREE.Vector3; half: number; wide: number; up: number; yaw: number }
 /** A zip line from `a` (high) to `b` (lower): catch it in the air and ride it down. */
 export type Zip = { a: THREE.Vector3; b: THREE.Vector3 }
 
 /** Is (x, y, z) inside the vent's grate (and standing on it)? */
-export function onVent(v: Vent, feet: THREE.Vector3) {
+export function onVent(v: Vent | Boost, feet: THREE.Vector3) {
   const dx = feet.x - v.at.x, dz = feet.z - v.at.z, c = Math.cos(v.yaw), s = Math.sin(v.yaw)
   const across = dx * c - dz * s, along = dx * s + dz * c
   return Math.abs(across) < v.wide && Math.abs(along) < v.half && Math.abs(feet.y - v.at.y) < 0.6
@@ -50,6 +52,7 @@ export class Path {
   readonly lights: Course['lights'] = []
   readonly vents: Vent[] = []
   readonly zips: Zip[] = []
+  readonly boosts: Boost[] = []
   x = 0; y = 0; z = 0; w = 10
   /** The way the course is heading (0: -z), and where the current leg's own frame sits in the world. */
   yaw = 0
@@ -97,7 +100,14 @@ export class Path {
   /** Something across a roof at z: to jump, or (beam, duct) to slide under. Adds its line. */
   private thing(kind: Thing, x: number, w: number, y: number, z: number) {
     const x0 = x - w / 2, x1 = x + w / 2
-    if (kind === 'pipes') { this.k.pipes(x0, x1, z, y); this.go(x, y, z + 2.6, 'jump'); this.gem(x, y + 1.8, z) }
+    if (kind === 'boost') {
+      const wide = Math.min(w, 8) / 2 - 0.5
+      this.decor.decal('boostPad', x, y + 0.04, z, wide * 2, 5, 'up')
+      for (const s of [-1, 1]) this.decor.span(this.k.skin.edge, x + s * wide - 0.04, x + s * wide + 0.04, y + 0.02, y + 0.07, z + 2.5, z - 2.5)
+      this.boosts.push({ at: this.world(x, y, z), half: 2.5, wide, yaw: this.yaw })
+      this.go(x, y, z + 1); this.gem(x, y + 1.2, z - 4)
+    }
+    else if (kind === 'pipes') { this.k.pipes(x0, x1, z, y); this.go(x, y, z + 2.6, 'jump'); this.gem(x, y + 1.8, z) }
     else if (kind === 'beam' || kind === 'duct') {
       this.k.beam(x0, x1, z, y, true, kind === 'duct' ? 2.4 : 1, 1.15, kind === 'duct' ? 'metal' : this.k.skin.cast)
       if (kind === 'duct') for (const s of [-1, 1]) this.decor.box('frame', x + s * (w / 2 - 0.3), y + 0.6, z, 0.3, 1.2, 0.3)
@@ -403,9 +413,9 @@ export class Path {
   /** True if (x, z) with half-size `half` keeps clear of the line. */
   clear(x: number, z: number, half: number, margin = 12) { return !this.route.some(p => Math.hypot(p.at.x - x, p.at.z - z) < half + margin) }
 
-  finish(finish: Course['finish']): Course & { vents: Vent[]; zips: Zip[] } {
+  finish(finish: Course['finish']): Course & { vents: Vent[]; zips: Zip[]; boosts: Boost[] } {
     this.b.setFrame(null); this.decor.frame = null
-    return { zips: this.zips,
+    return { zips: this.zips, boosts: this.boosts,
       geometry: this.b.finish(), decor: this.decor.finish(), props: this.decor.props, diamonds: this.diamonds,
       checkpoints: this.checkpoints, route: this.route, lights: this.lights, finish, vents: this.vents,
     }

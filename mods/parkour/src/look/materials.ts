@@ -376,6 +376,17 @@ export function makeMaterials(renderer: THREE.WebGLRenderer): Materials {
   m.set('formDeep', std({ ...formwork('#b4c1cd', 31, castScan, 1.5), roughness: 0.8, envMapIntensity: 0.9 }))
   m.set('deepFloor', std({ ...scan('concrete_floor_02', 3.5, renderer), color: 0xb9c6d0, roughness: 0.8, envMapIntensity: 0.9 }))
   m.set('poolAmber', pool(0.5, 0.33, 0.15))
+  // A boost strip: chevrons of light on the floor, running the way they push you (its picture is slid along by the game).
+  {
+    const c = canvas(256, 256, g => {
+      g.clearRect(0, 0, 256, 256)
+      g.strokeStyle = '#fff'; g.lineWidth = 26; g.lineJoin = 'miter'
+      for (const y of [64, 192]) { g.beginPath(); g.moveTo(28, y + 44); g.lineTo(128, y - 40); g.lineTo(228, y + 44); g.stroke() }
+    })
+    const t = new THREE.CanvasTexture(c)
+    t.colorSpace = THREE.SRGBColorSpace; t.wrapS = t.wrapT = THREE.RepeatWrapping
+    m.set('boostPad', new THREE.MeshBasicMaterial({ map: t, color: new THREE.Color(0.5, 2.6, 3.4), transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 }))
+  }
   m.set('poolWarm', pool(1.2, 0.8, 0.42))
   m.set('poolCool', pool(0.45, 0.8, 1.2))
   m.set('poolPink', pool(0.36, 0.08, 0.24))

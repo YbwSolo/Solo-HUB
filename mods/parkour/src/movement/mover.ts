@@ -1,7 +1,7 @@
 import * as THREE from 'three'
 import type { Surface } from '../world/collision'
 import type { Space } from '../world/space'
-import { AIR, BODY, FLOW, JUMP, KILL_Y, LAND, LAUNCH, LEDGE, RUN, SLIDE, SURF, WALL, ZIP } from './tuning'
+import { AIR, BODY, BOOST, FLOW, JUMP, KILL_Y, LAND, LAUNCH, LEDGE, RUN, RUSH, SLIDE, SURF, WALL, ZIP } from './tuning'
 
 /** What the player is asking for this step. `forward` and `right` are -1..1; yaw and pitch in radians. */
 export type Input = { forward: number; right: number; jump: boolean; slide: boolean; sprint?: boolean; yaw: number; pitch: number }
@@ -9,7 +9,7 @@ export const NO_INPUT: Input = { forward: 0, right: 0, jump: false, slide: false
 
 export type MoveState = 'ground' | 'air' | 'slide' | 'wallrun' | 'wallclimb' | 'vault' | 'mantle' | 'hang' | 'surf' | 'zip'
 export type MoveEvent = {
-  type: 'jump' | 'longjump' | 'land' | 'hardland' | 'slide' | 'dive' | 'slideEnd' | 'wallrun' | 'wallrunEnd' | 'walljump' | 'wallclimb' | 'vault' | 'mantle' | 'hang' | 'step' | 'respawn' | 'bitten' | 'splash' | 'surf' | 'surfEnd' | 'hurdle' | 'launch' | 'zip' | 'zipEnd'
+  type: 'jump' | 'longjump' | 'land' | 'hardland' | 'slide' | 'dive' | 'slideEnd' | 'wallrun' | 'wallrunEnd' | 'walljump' | 'wallclimb' | 'vault' | 'mantle' | 'hang' | 'step' | 'respawn' | 'bitten' | 'splash' | 'surf' | 'surfEnd' | 'hurdle' | 'launch' | 'zip' | 'zipEnd' | 'boost' | 'rush'
   /** How hard (landings: the speed you hit at); which side (wall-runs: +1 wall on the right). */
   strength?: number; side?: number; surface?: Surface
 }
@@ -180,10 +180,33 @@ export class Mover {
   // ------------------------------------------------------------------------------------------------ helpers
 
   /** The top sprint with your flow on it. */
-  get topSprint() { return RUN.sprint + this.flow * FLOW.max }
+  get topSprint() { return RUN.sprint + this.flow * FLOW.max + (this.rush > 0 ? RUSH.top : 0) }
+  /** Seconds of rush left, and of gliding off a boost strip (no drag while either lasts). */
+  rush = 0
+  private glide = 0
+
+  /** A boost strip underfoot, heading `dir`: faster along it, and it carries. */
+  boost(dir: THREE.Vector3) {
+    if (this.state !== 'ground' && this.state !== 'slide') return false
+    const along = Math.max(0, this.vel.x * dir.x + this.vel.z * dir.z), speed = Math.min(BOOST.cap, Math.max(BOOST.least, along + BOOST.add))
+    if (speed <= along) return false
+    this.vel.x = dir.x * speed; this.vel.z = dir.z * speed
+    this.glide = BOOST.glide
+    this.events.push({ type: 'boost', strength: speed })
+    return true
+  }
+
+  /** Set off a rush: a kick the way you are going, then a higher top speed for a few seconds. */
+  rushNow() {
+    this.rush = RUSH.time
+    const h = v1.set(this.vel.x, 0, this.vel.z)
+    if (h.lengthSq() > 1) { h.setLength(h.length() + RUSH.kick); this.vel.x = h.x; this.vel.z = h.z }
+    this.events.push({ type: 'rush' })
+  }
 
   private updateFlow(dt: number, from: number) {
-    let gained = false
+    this.rush = Math.max(0, this.rush - dt); this.glide = Math.max(0, this.glide - dt)
+    let gained = this.rush > 0
     for (let i = from; i < this.events.length; i++) {
       const e = this.events[i], gain = FLOW.gain[e.type]
       if (gain) { this.flow = Math.min(1, this.flow + gain); gained = true }
@@ -300,9 +323,9 @@ export class Mover {
       if (speed > target + 0.01 && along > 0.5) {
         // Momentum: above top speed, turn but bleed the extra away slowly.
         const turn = Math.min(1, RUN.turnAtSpeed * dt)
-        h.normalize().lerp(want, turn).normalize().multiplyScalar(Math.max(target, speed - RUN.overDrag * dt))
+        h.normalize().lerp(want, turn).normalize().multiplyScalar(Math.max(target, speed - (this.glide > 0 || this.rush > 0 ? 0 : RUN.overDrag) * dt))
       } else {
-        const accel = along < 0 ? RUN.brake : speed < RUN.easy ? RUN.accelLow : speed < RUN.sprint ? RUN.accelHigh : FLOW.accel
+        const accel = along < 0 ? RUN.brake : speed < RUN.easy ? RUN.accelLow : speed < RUN.sprint ? RUN.accelHigh : this.rush > 0 ? RUSH.accel : FLOW.accel
         // Turn the run first (fast at low speed, slower when quick), then gain speed along it.
         if (speed > 0.5 && along > -0.2) {
           const rate = speed > RUN.easy ? RUN.turnAtSpeed + (RUN.turn - RUN.turnAtSpeed) * 0.3 : RUN.turn
@@ -570,7 +593,7 @@ export class Mover {
     if (this.jumpBuffer > 0) { this.wallJump(n, along); this.move(dt); return }
     // A roof's edge in front of you as the wall ends: climb straight onto it.
     const ahead = this.ledge(along)
-    if (ahead && (ahead.standRoom || ahead.lowRoom) && ahead.rise > 0.5 && ahead.rise <= LEDGE.mantleHigh + 0.25) { this.startMantle(ahead, along); return }
+    if (ahead && (ahead.standRoom || ahead.lowRoom) && ahead.rise > 0.5 && ahead.rise <= WALL.overTop) { this.startMantle(ahead, along); return }
     const end = !hit || Math.abs(hit.normal.y) > 0.35 || this.timer > WALL.duration || this.input.forward < 0.1
     if (end) { this.endWallrun(); this.move(dt); return }
     n.copy(hit.normal).setY(0).normalize()
@@ -587,7 +610,9 @@ export class Mover {
     this.vel.x += (along.x * speed - n.x * offWall * 8 - this.vel.x) * ease
     this.vel.z += (along.z * speed - n.z * offWall * 8 - this.vel.z) * ease
     // A gentle arc: lighter gravity early on, heavier towards the end.
-    if (rise > 0 && this.vel.y < WALL.riseSpeed * rise) this.vel.y += (WALL.riseSpeed * rise - this.vel.y) * Math.min(1, 8 * dt)
+    // The faster the run, the faster it climbs: the angle up the wall is what stays the same.
+    const up = Math.max(WALL.riseSpeed, speed * WALL.riseAngle) * rise
+    if (rise > 0 && this.vel.y < up) this.vel.y += (up - this.vel.y) * Math.min(1, 10 * dt)
     else this.vel.y = Math.max(-WALL.sinkMax, this.vel.y - WALL.gravity * (0.55 + this.timer / WALL.duration) * dt)
     this.move(dt)
     if (this.grounded && this.vel.y <= 0.01) { this.endWallrun(); this.land(0) }

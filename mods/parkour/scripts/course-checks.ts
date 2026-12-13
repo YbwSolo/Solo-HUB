@@ -43,7 +43,7 @@ if (!only) {
   const mover = new Mover(world, new THREE.Vector3(3.6, 0.05, -4)), got = new Set<number>()
   for (let t = 0; t < 8; t += 1 / 120) {
     const jump = mover.state === 'ground' && mover.feet.z < -13.2 && mover.feet.z > -14.6
-    mover.step(1 / 120, { forward: 1, right: mover.state === 'air' && mover.feet.z > -26 ? 0.7 : 0, jump, slide: false, sprint: true, yaw: 0, pitch: mover.state === 'wallrun' ? 0.6 : 0 })
+    mover.step(1 / 120, { forward: 1, right: mover.state === 'air' && mover.feet.z > -26 ? 0.7 : 0, jump, slide: false, sprint: true, yaw: 0, pitch: mover.state === 'wallrun' && mover.feet.y < 3.4 ? 0.6 : 0 })
     mover.drain()
     const body = mover.feet.clone().setY(mover.feet.y + 0.9)
     bonus.forEach((d, n) => { if (body.distanceTo(d.at) < 1.5) got.add(n) })

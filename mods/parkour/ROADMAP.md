@@ -344,10 +344,37 @@ floor is too orange; a sixth place; Shay's own tattoo art as sheets; ghosts of f
   the hands, the studio. The game is paused while the menu is up (`paused()` in main.ts).
 - Type: Barlow and Barlow Condensed (OFL), inlined into the stylesheet from `src/fonts`.
 
+## Rifts without a hitch, momentum, light at night: 0.8.0 (13 December 2026)
+
+- `warm()` in the course stage (main.ts): each place still to come is put in the scene alone, drawn once small
+  from above and its looks baked, one place every few frames while the menu is up (after everything has loaded).
+  `/tmp/tools/pk-hitch2.mjs` counts new shader programs on entering a place after warming: it must print none.
+  The place's lamps are a fixed pool of ten lights handed to the nearest lamps (`CourseLook.tendLamps`): the
+  number of lights never changes, so nothing recompiles. Skies are baked once each and kept. The minimap keeps
+  each place's picture.
+- Tuning: `RUN.overDrag` 1.3, `LAND.keep` 0.9, coyote and buffer longer, `WALL.reach` 1.1, `ease` 14, `grace`
+  0.24, `jumpAlong` 1; rising: `riseFrom` 0.08, `riseFull` 0.32, `riseSpeed` 6.2, `riseTime` 1.7, no slowing,
+  `riseAngle` 0.56 (the climb is as steep at speed), `overTop` 3 (a wall-run mantles a roof edge that far up).
+- `Path` thing `'boost'` (a strip; `Mover.boost`, `BOOST`), on the long roofs. `Path.climb` is no longer used.
+- Rush (`Mover.rushNow`, `RUSH`): diamonds charge it (0.1, rose 0.2, bonus 0.34), E or Q sets it off.
+- Neon Downpour and The Eye's start are much lighter; more lamps along every dark place.
+
 Next, in this order:
 
 1. Shay's and his friend's notes from playing (13 December 2026, evening), in hand:
-   - The big steps up (`Path.climb`) kill momentum: take them out or make them something you keep speed over.
+   - DONE in 0.8.0: the big steps are out; rifts are instant; night is lit; first pass on momentum, rising
+     wall-runs, boost strips, a use for diamonds (rush). Still to do from this list, in this order:
+     (a) the places rebuilt for flow with new pieces: banked surf ramps (the mover has a `surf` state: see
+         SURF in tuning.ts and how the endless city builds its ramps), chains of wall-runs on alternating sides,
+         hoops and windows to jump through, long downhill runs, more zip lines and vents, speed gates;
+         two or three secret shortcuts a place (a hidden zip from a perch to a roof far ahead is the simplest
+         to make and to check: its line must be clear and end over a roof);
+     (b) every place given the look of his reference pictures (megastructures in haze: no towers of lit
+         windows, no neon city), better rifts, the menu's place pictures taken again;
+     (c) the timer made bigger with a live gap to your best at each checkpoint; a table of your best runs;
+     (d) more knife moves (the pack's timeline has frames 0-184 and 556-632 not yet cut into clips: look at
+         them with /tmp/tools/glbmotion.mjs);
+     (e) guards and takedowns (below).
    - Much more that builds and keeps speed: more zip lines and bounce pads, and new things of that kind (boost
      strips, speed gates, long downhill runs). You should be able to hold your speed through a whole place.
    - More wall-running, more jumping through things (gaps, windows, hoops), more ramps down, and real surfing

@@ -16,6 +16,7 @@ export class Minimap {
   private place: HTMLCanvasElement | null = null
   private origin = new THREE.Vector2()
   private marks: MapMarks | null = null
+  private kept = new WeakMap<THREE.BufferGeometry, { picture: HTMLCanvasElement; origin: THREE.Vector2 }>()
 
   constructor(parent: HTMLElement) {
     this.canvas.id = 'minimap'
@@ -26,6 +27,9 @@ export class Minimap {
   /** Draw the picture of a place from its collision geometry. */
   setPlace(geometry: THREE.BufferGeometry, marks: MapMarks) {
     this.marks = marks
+    // Drawn once for each place and kept: coming through a rift must not stop to draw a map.
+    const had = this.kept.get(geometry)
+    if (had) { this.place = had.picture; this.origin.copy(had.origin); return }
     const pos = geometry.getAttribute('position'), nor = geometry.getAttribute('normal'), index = geometry.getIndex()!
     let x0 = Infinity, x1 = -Infinity, z0 = Infinity, z1 = -Infinity, y0 = Infinity, y1 = -Infinity
     for (const p of marks.route) { x0 = Math.min(x0, p.x); x1 = Math.max(x1, p.x); z0 = Math.min(z0, p.z); z1 = Math.max(z1, p.z); y0 = Math.min(y0, p.y); y1 = Math.max(y1, p.y) }
@@ -60,6 +64,7 @@ export class Minimap {
     g.stroke()
     g.globalAlpha = 1; g.setLineDash([])
     this.place = c
+    this.kept.set(geometry, { picture: c, origin: this.origin.clone() })
   }
 
   draw(feet: THREE.Vector3, yaw: number, gems: { x: number; z: number; rare: boolean; bonus?: boolean }[], next: THREE.Vector3 | null) {

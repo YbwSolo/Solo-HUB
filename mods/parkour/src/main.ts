@@ -20,7 +20,7 @@ import { Viewmodel } from './look/viewmodel'
 import { PLACES, blend } from './look/worlds'
 import { buildMonolithGate, type Checkpoint, type Course } from './world/course/monolith'
 import { BUILDERS } from './world/course/places'
-import { nearZip, onVent, type Vent, type Zip } from './world/course/path'
+import { nearZip, onVent, type Boost, type Vent, type Zip } from './world/course/path'
 import { Menu, syncRanges, type PlaceCard, type Results } from './ui/menu'
 import { Studio } from './ui/studio'
 import { Minimap } from './ui/minimap'
@@ -96,7 +96,7 @@ const applyQuality = () => { ao.enabled = quality === 'high'; renderer.setPixelR
 applyQuality()
 
 /** One world or the other: what the body runs in, what is drawn, where the sharks are, where the light goes. */
-type Stage = { course?: boolean; begin?: () => void; startAt?: (index: number) => void; places?: () => PlaceCard[]; bests?: () => [string, string][]; respawn?: () => boolean; restart?: () => void; running?: () => boolean; over?: () => boolean; hud?: () => { top: string; sub?: string; progress?: number; right: string }; space: Space; start: THREE.Vector3; startYaw: number; sharks: () => Sharks[]; follow(at: THREE.Vector3): void; update(at: THREE.Vector3): void; metres(at: THREE.Vector3): number; tick(dt: number): RunEvent[] }
+type Stage = { course?: boolean; begin?: () => void; warm?: () => boolean; startAt?: (index: number) => void; places?: () => PlaceCard[]; bests?: () => [string, string][]; respawn?: () => boolean; restart?: () => void; running?: () => boolean; rush?: () => { charge: number; left: number }; fire?: () => void; over?: () => boolean; hud?: () => { top: string; sub?: string; progress?: number; right: string }; space: Space; start: THREE.Vector3; startYaw: number; sharks: () => Sharks[]; follow(at: THREE.Vector3): void; update(at: THREE.Vector3): void; metres(at: THREE.Vector3): number; tick(dt: number): RunEvent[] }
 
 function cityStage(): Stage & { endless: Endless; goMetres(m: number): void } {
   const materials = makeMaterials(renderer)
@@ -201,7 +201,7 @@ function courseStage(): Stage {
   const weather = new Weather(scene)
   const props = new Props()
   const diamonds = new Diamonds(scene)
-  const courses: (Course & { vents?: Vent[]; zips?: Zip[] })[] = [buildMonolithGate(), ...BUILDERS.map(build => build())]
+  const courses: (Course & { vents?: Vent[]; zips?: Zip[]; boosts?: Boost[] })[] = [buildMonolithGate(), ...BUILDERS.map(build => build())]
   const places = courses.map((course, i) => {
     const group = new THREE.Group()
     const keys = course.geometry.userData.materials as string[]
@@ -221,12 +221,13 @@ function courseStage(): Stage {
     rift.root.position.set((f.x0 + f.x1) / 2, f.y + 6.6, f.z)
     group.add(rift.root)
     const z0 = course.checkpoints[0].at.z
-    return { course, group, rift, world: new CollisionWorld(course.geometry), vents: course.vents ?? [], zips: course.zips ?? [], z0 }
+    return { course, group, rift, world: new CollisionWorld(course.geometry), vents: course.vents ?? [], zips: course.zips ?? [], boosts: course.boosts ?? [], z0 }
   })
   const KEY = 'parkour-run'
   const best = (() => { try { return JSON.parse(localStorage.getItem(KEY) ?? '{}') as { time?: number; diamonds?: number; splits?: number[]; reached?: number } } catch { return {} } })()
   const keep_ = () => { try { localStorage.setItem(KEY, JSON.stringify(best)) } catch { /* not kept */ } }
   const minimap = new Minimap(document.body)
+  const heading = new THREE.Vector3(), boostPad = materials.get('boostPad') as THREE.MeshBasicMaterial | undefined
   /** A run started from a later place is practice: it does not count for the best time. */
   let practice = false
   let index = 0, gems: Gem[] = [], checkpoint: Checkpoint = courses[0].checkpoints[0], started = false, finished = false, time = 0, got = 0, clock = 0, progress = 0
@@ -235,6 +236,8 @@ function courseStage(): Stage {
   /** Diamonds on the bonus lines: how many there are, and how many this run has. */
   const bonusTotal = courses.reduce((n, c) => n + c.diamonds.filter(d => d.bonus).length, 0)
   let bonusGot = 0
+  /** Rush: diamonds charge it (0 to 1); full, E sets it off. */
+  let charge = 0
   const here = () => places[index]
   const placeGems = () => {
     for (const g of gems) scene.remove(g.root)
@@ -258,17 +261,46 @@ function courseStage(): Stage {
     if (keep) { mover.vel.copy(vel); mover.flow = flow }
     arms.draw()
     if (i > (best.reached ?? 0)) { best.reached = i; keep_() }
-    const f = p.course.finish
-    minimap.setPlace(p.course.geometry, {
-      route: p.course.route.map(r => r.at), checkpoints: p.course.checkpoints.slice(1).map(c => c.at),
-      rift: new THREE.Vector3((f.x0 + f.x1) / 2, f.y, f.z), colour: `#${PLACES[(i + 1) % PLACES.length].rift.toString(16).padStart(6, '0')}`,
-    })
+    minimap.setPlace(p.course.geometry, marksOf(i))
+  }
+  const marksOf = (i: number) => {
+    const c = places[i].course, f = c.finish
+    return { route: c.route.map(r => r.at), checkpoints: c.checkpoints.slice(1).map(q => q.at), rift: new THREE.Vector3((f.x0 + f.x1) / 2, f.y, f.z), colour: `#${PLACES[(i + 1) % PLACES.length].rift.toString(16).padStart(6, '0')}` }
+  }
+  /**
+   * Get place `i` ready before it is needed, so stepping through a rift into it is instant: its shaders compiled,
+   * its meshes and textures sent to the graphics card (by drawing it once, small, from above), its sky baked,
+   * its map drawn. One place a call; true when every place is ready.
+   */
+  const warmed = new Set<number>()
+  const eye = new THREE.OrthographicCamera(-400, 400, 400, -400, 1, 2000), small = new THREE.WebGLRenderTarget(32, 32)
+  const warm = () => {
+    const i = places.findIndex((_, k) => !warmed.has(k) && k !== index)
+    if (i < 0) return true
+    warmed.add(i)
+    const p = places[i], was = look.look, mid = p.course.route[Math.floor(p.course.route.length / 2)].at
+    // Only that place in the scene, as when you are in it: the same lights, so the very same shaders.
+    scene.remove(here().group); scene.add(p.group)
+    const unculled: THREE.Object3D[] = []
+    p.group.traverse(o => { if (o.frustumCulled) { o.frustumCulled = false; unculled.push(o) } })
+    for (const t of [0, 0.2, 0.4, 0.6, 0.8, 1]) look.apply(blend(PLACES[i].start, PLACES[i].end, t))
+    weather.update(look.look, eye.position, clock, 0)
+    eye.position.set(mid.x, mid.y + 600, mid.z); eye.lookAt(mid)
+    renderer.compile(scene, eye)
+    const target = renderer.getRenderTarget()
+    renderer.setRenderTarget(small); renderer.render(scene, eye); renderer.setRenderTarget(target)
+    for (const o of unculled) o.frustumCulled = true
+    scene.remove(p.group); scene.add(here().group)
+    if (was) look.apply(was)
+    minimap.setPlace(p.course.geometry, marksOf(i)); minimap.setPlace(here().course.geometry, marksOf(index))
+    return false
   }
   const progressOf = (feet: THREE.Vector3) => { const p = here(); return THREE.MathUtils.clamp((p.z0 - feet.z) / (p.z0 - p.course.finish.z), 0, 1) }
-  ;(window as unknown as { __course: unknown }).__course = { places, enter, toCheckpoint, get index() { return index }, get course() { return here().course } }
+  ;(window as unknown as { __course: unknown }).__course = { places, enter, toCheckpoint, warm, get index() { return index }, get course() { return here().course } }
   return {
     course: true,
     begin: () => enter(0),
+    warm,
     space: places[0].world, start: courses[0].checkpoints[0].at.clone(), startYaw: 0, sharks: () => [],
     follow: at => {
       look.flash = weather.flash
@@ -279,14 +311,16 @@ function courseStage(): Stage {
         minimap.draw(mover.feet, view.yaw, gems.map(g => ({ x: g.root.position.x, z: g.root.position.z, rare: g.rare, bonus: g.bonus })), next)
       }
     },
-    startAt(i) { started = i === 0 ? false : true; practice = i > 0; finished = false; time = 0; got = 0; bonusGot = 0; splits.length = 0; mover.vel.set(0, 0, 0); mover.flow = 0; enter(i) },
+    startAt(i) { charge = 0; started = i === 0 ? false : true; practice = i > 0; finished = false; time = 0; got = 0; bonusGot = 0; splits.length = 0; mover.vel.set(0, 0, 0); mover.flow = 0; enter(i) },
     places: () => PLACES.map((p, i) => ({ key: p.key, name: p.name, weather: p.weather, colour: i === 0 ? 0xffd9a0 : p.rift, reached: i <= (best.reached ?? 0), best: i > 0 ? best.splits?.[i - 1] : undefined })),
     bests: () => [['Best time', best.time ? formatTime(best.time, true) : '–'], ['Diamonds', best.diamonds ? `${best.diamonds} / ${total}` : `– / ${total}`], ['Places reached', `${(best.reached ?? 0) + 1} / ${places.length}`]],
     update: () => {},
     metres: () => 0,
     respawn() { toCheckpoint(checkpoint); return true },
-    restart() { started = false; practice = false; finished = false; time = 0; got = 0; bonusGot = 0; splits.length = 0; mover.vel.set(0, 0, 0); mover.flow = 0; enter(0) },
+    restart() { charge = 0; started = false; practice = false; finished = false; time = 0; got = 0; bonusGot = 0; splits.length = 0; mover.vel.set(0, 0, 0); mover.flow = 0; enter(0) },
     running: () => started && !finished,
+    rush: () => ({ charge, left: mover.rush }),
+    fire() { if (charge >= 1 && mover.rush <= 0) { charge = 0; mover.rushNow(); say('Rush', 'Go', '', 900) } },
     over: () => finished,
     hud: () => ({
       sub: `${practice ? 'Practice · ' : ''}${String(index + 1).padStart(2, '0')} · ${PLACES[index].name}`,
@@ -309,11 +343,13 @@ function courseStage(): Stage {
       const wind = look.look.wind
       if (mover.state === 'air') { mover.vel.x += wind[0] * 0.1 * dt; mover.vel.z += wind[1] * 0.1 * dt }
       for (const v of p.vents) if (onVent(v, feet)) mover.launch(v.up)
+      for (const b of p.boosts) if (onVent(b, feet)) mover.boost(heading.set(-Math.sin(b.yaw), 0, -Math.cos(b.yaw)))
+      if (boostPad?.map) boostPad.map.offset.y = -(clock * 1.6) % 1
       if (mover.state === 'air') { const z = nearZip(p.zips, feet); if (z) mover.zip(z.zip.a, z.zip.b, z.t) }
       for (let i = gems.length - 1; i >= 0; i--) {
         const g = gems[i]
         diamonds.animate(g, clock, dt)
-        if (g.root.position.distanceTo(body) < 1.5) { diamonds.burst(g); scene.remove(g.root); gems.splice(i, 1); got++; if (g.bonus) { bonusGot++; say('Bonus', `${bonusGot} / ${bonusTotal}`, '', 1400) } mover.flow = Math.min(1, mover.flow + 0.05); popRight() }
+        if (g.root.position.distanceTo(body) < 1.5) { diamonds.burst(g); scene.remove(g.root); gems.splice(i, 1); got++; charge = Math.min(1, charge + (g.bonus ? 0.34 : g.rare ? 0.2 : 0.1)); if (g.bonus) { bonusGot++; say('Bonus', `${bonusGot} / ${bonusTotal}`, '', 1400) } mover.flow = Math.min(1, mover.flow + 0.05); popRight() }
       }
       const cps = p.course.checkpoints
       for (const c of cps) if (cps.indexOf(c) > cps.indexOf(checkpoint) && c.at.distanceTo(feet) < 4) {
@@ -343,6 +379,7 @@ function courseStage(): Stage {
             line: practice ? 'Started part-way: it does not count for your best.' : record && wasTime ? `${(wasTime - time).toFixed(1)} s off your best.` : wasTime ? `Your best is ${formatTime(wasTime, true)}.` : 'That is the time to beat.',
             cells: [['Diamonds', `${got} / ${total}`], ['Bonus', `${bonusGot} / ${bonusTotal}`], ['Best', formatTime(record ? time : wasTime ?? time, true)]],
             splits: practice ? [] : legs,
+            share: `Runaway ${practice ? '(practice) ' : ''}${formatTime(time, true)} · ◆ ${got}/${total} · bonus ${bonusGot}/${bonusTotal} · v${__VERSION__}`,
           })
           if (record) { best.time = time; best.splits = [...splits] }
           if (!practice) best.diamonds = Math.max(best.diamonds ?? 0, got)
@@ -435,6 +472,7 @@ controls.onKey = code => {
   }
   if (code === 'KeyR') restart()
   if (code === 'KeyF') arms.inspect()
+  if (code === 'KeyE' || code === 'KeyQ') stage.fire?.()
 }
 document.addEventListener('mousedown', e => { if (controls.locked && e.button === 0) arms.attack() })
 
@@ -473,14 +511,14 @@ function advance(drive: (m: Mover) => Partial<ReturnType<Controls['state']>> | n
   drawFrame()
   return { state: mover.state, speed: mover.speed, feet: mover.feet.toArray() }
 }
-const probe = { arms, mover, view, spots: SPOTS, goTo, advance, goMetres: (m: number) => city?.goMetres(m), endless: city?.endless, setInput: (input: typeof scripted) => { scripted = input } }
+const probe = { renderer, arms, mover, view, spots: SPOTS, goTo, advance, goMetres: (m: number) => city?.goMetres(m), endless: city?.endless, setInput: (input: typeof scripted) => { scripted = input } }
 ;(window as unknown as { __parkour: typeof probe }).__parkour = probe
 
 const hud = {
   state: document.querySelector<HTMLElement>('#hud-state')!, speed: document.querySelector<HTMLElement>('#hud-speed')!,
   distance: document.querySelector<HTMLElement>('#hud-distance')!, overlay: document.querySelector<HTMLElement>('#overlay')!,
   sparks: document.querySelector<HTMLElement>('#hud-sparks')!, flow: document.querySelector<HTMLElement>('#hud-flow i')!,
-  banner: document.querySelector<HTMLElement>('#banner')!, records: document.querySelector<HTMLElement>('#records')!,
+  banner: document.querySelector<HTMLElement>('#banner')!, rush: document.querySelector<HTMLElement>('#hud-rush')!, records: document.querySelector<HTMLElement>('#records')!,
 }
 let bannerUntil = 0
 /** A message across the top: a small line, a big one, a line under. */
@@ -515,7 +553,11 @@ addEventListener('beforeunload', () => run.save())
 const previous = new THREE.Vector3(), shown = new THREE.Vector3()
 let carried: MoveEvent[] = [], accumulator = 0, last = performance.now(), furthest = 0
 
-let frameDt = 0, realDt = 0, headWas = ''
+let frameDt = 0, realDt = 0, headWas = '', allWarm = false, warmTick = 0
+/** Pictures and models still coming in (a place is only made ready once they all have). */
+let loading = true
+THREE.DefaultLoadingManager.onStart = () => { loading = true }
+THREE.DefaultLoadingManager.onLoad = () => { loading = false }
 const STILL = { x: 0, y: 0 }
 /** The menu is up: the game waits. */
 const paused = () => !controls.locked && !scripted && !manual
@@ -544,6 +586,8 @@ function drawFrame() {
   if (head !== headWas) { hud.distance.innerHTML = head; headWas = head }
   hud.sparks.innerHTML = own ? own.right : GYM ? '' : `<em>◆</em> ${run.sparks}<span>${run.glow}</span>`
   hud.flow.style.width = `${Math.round(mover.flow * 100)}%`
+  const rush = stage.rush?.()
+  if (rush) { hud.rush.style.setProperty('--p', `${Math.round((rush.left > 0 ? rush.left / 3.2 : rush.charge) * 100)}%`); hud.rush.classList.toggle('full', rush.charge >= 1 && rush.left <= 0); hud.rush.classList.toggle('on', rush.left > 0) }
   if (bannerUntil && performance.now() > bannerUntil) { hud.banner.classList.remove('on'); bannerUntil = 0 }
   if (!controls.locked) showRecords()
   const open = paused()
@@ -577,6 +621,8 @@ function frame(now: number) {
   last = now
   realDt = dt
   if (manual) { requestAnimationFrame(frame); return }
+  // Behind the menu, and in the first moments of a run, the places still to come are made ready one at a time.
+  if (!allWarm && arms.loaded && !loading && ++warmTick % 4 === 0) allWarm = stage.warm?.() ?? true
   if (paused()) { accumulator = 0; frameDt = 0; drawFrame(); requestAnimationFrame(frame); return }
   accumulator += dt
   const keys = controls.state(), input = { ...keys, ...(scripted ?? {}), yaw: view.yaw, pitch: view.pitch }

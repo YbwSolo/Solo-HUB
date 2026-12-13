@@ -40,12 +40,14 @@ export const PLACES: Place[] = [
   },
   {
     key: 'neon', name: 'Neon Downpour', weather: 'Night, heavy rain', rift: 0xff3cb4,
-    start: look({ skyTop: 0x05060c, skyHorizon: 0x241a34, glow: 0x6a2a6a, sunBearing: -40, sunHeight: 50, sun: 0x8fa8ff, sunPower: 0.35,
-      hemiSky: 0x6a7ab8, hemiGround: 0x3a2440, hemiPower: 2.2, fog: 0x1b1628, fogNear: 20, fogFar: 300, seaLow: 0x0d0c16, seaHigh: 0x2a2140, seaY: -60,
-      exposure: 1.15, env: 1.4, bloom: 0.65, stars: 0.2, rain: 1, wind: [2.5, 1], lightning: 3 }),
-    end: look({ skyTop: 0x07080f, skyHorizon: 0x34204a, glow: 0x9a3a7a, sunBearing: -40, sunHeight: 50, sun: 0x8fa8ff, sunPower: 0.4,
-      hemiSky: 0x7080c0, hemiGround: 0x40244a, hemiPower: 2.3, fog: 0x251a36, fogNear: 25, fogFar: 340, seaLow: 0x0d0c16, seaHigh: 0x3a2654, seaY: -60,
-      exposure: 1.15, env: 1.4, bloom: 0.7, stars: 0.4, rain: 0.55, wind: [1, 0.5], lightning: 5 }),
+    // Night, but never black: the cloud is lit from below by the works, the rain hangs in a violet haze, and
+    // a cold moon gives everything an edge and a shadow.
+    start: look({ skyTop: 0x141a36, skyHorizon: 0x4a3c72, glow: 0x8a5aa8, sunBearing: -40, sunHeight: 48, sun: 0xa8b8ff, sunPower: 1.5,
+      hemiSky: 0x8f9ee0, hemiGround: 0x5a4670, hemiPower: 3.3, fog: 0x39305c, fogNear: 14, fogFar: 250, seaLow: 0x1c1a30, seaHigh: 0x4a3c70, seaY: -60,
+      exposure: 1.22, env: 1.5, bloom: 0.6, stars: 0.15, rain: 1, wind: [2.5, 1], lightning: 3 }),
+    end: look({ skyTop: 0x181e3e, skyHorizon: 0x5a4284, glow: 0xb060a0, sunBearing: -40, sunHeight: 48, sun: 0xb4c0ff, sunPower: 1.7,
+      hemiSky: 0x98a6e6, hemiGround: 0x604a78, hemiPower: 3.4, fog: 0x443668, fogNear: 18, fogFar: 300, seaLow: 0x1c1a30, seaHigh: 0x574482, seaY: -60,
+      exposure: 1.22, env: 1.5, bloom: 0.65, stars: 0.3, rain: 0.55, wind: [1, 0.5], lightning: 5 }),
   },
   {
     key: 'whiteout', name: 'Whiteout', weather: 'Snow, clearing to blue', rift: 0x9fe4ff,
@@ -56,8 +58,8 @@ export const PLACES: Place[] = [
   },
   {
     key: 'eye', name: 'The Eye', weather: 'Hurricane, then the calm in its eye', rift: 0x7dffb0,
-    start: look({ skyTop: 0x1d2326, skyHorizon: 0x4a5552, glow: 0x7a8a80, sunBearing: 60, sunHeight: 40, sun: 0xb8c8c0, sunPower: 0.7, hemiSky: 0x8a9a98, hemiGround: 0x3a3a34, hemiPower: 1.6,
-      fog: 0x3d4744, fogNear: 15, fogFar: 240, seaLow: 0x1c2224, seaHigh: 0x5a6664, seaY: -55, exposure: 1.05, env: 0.9, bloom: 0.4, rain: 0.9, debris: 1, wind: [11, -3], lightning: 9 }),
+    start: look({ skyTop: 0x2c3639, skyHorizon: 0x66736f, glow: 0x93a69a, sunBearing: 60, sunHeight: 40, sun: 0xc4d4cc, sunPower: 1.4, hemiSky: 0xa4b4b2, hemiGround: 0x545448, hemiPower: 2.5,
+      fog: 0x566360, fogNear: 12, fogFar: 230, seaLow: 0x283032, seaHigh: 0x6c7a78, seaY: -55, exposure: 1.12, env: 0.9, bloom: 0.4, rain: 0.9, debris: 1, wind: [11, -3], lightning: 9 }),
     end: look({ skyTop: 0x3f7fb8, skyHorizon: 0xc8d8cc, glow: 0xfff2c8, sunBearing: 0, sunHeight: 62, sun: 0xfff2d8, sunPower: 3.4, hemiSky: 0xd4e4e0, hemiGround: 0x6a6a5c, hemiPower: 2.1,
       fog: 0x8fa4a2, fogNear: 40, fogFar: 520, seaLow: 0x4a5858, seaHigh: 0xdde4e0, seaY: -55, exposure: 0.88, env: 1.1, bloom: 0.35, rain: 0, debris: 0.25, wind: [2, 0], lightning: 0.5, motes: 0.4 }),
   },

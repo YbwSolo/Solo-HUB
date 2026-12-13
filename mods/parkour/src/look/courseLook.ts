@@ -71,9 +71,10 @@ export class CourseLook {
   private envMat = skyMaterial()
   private envScene = new THREE.Scene()
   private pmrem: THREE.PMREMGenerator
-  private envTarget: THREE.WebGLRenderTarget | null = null
   private baked = ''
-  private lamps: THREE.PointLight[] = []
+  private lamps: { light: THREE.PointLight; lamp: { at: THREE.Vector3; colour: number; power: number } | null }[] = []
+  private envs = new Map<string, THREE.WebGLRenderTarget>()
+  private clock = 0
   look!: Look
   /** Lightning: how bright the sky is lit right now (0 to 1), set by the weather. */
   flash = 0
@@ -92,12 +93,40 @@ export class CourseLook {
     s.left = -45; s.right = 45; s.top = 45; s.bottom = -45; s.near = 1; s.far = 400
     this.light.shadow.bias = -0.0003; this.light.shadow.normalBias = 0.05; this.light.shadow.radius = 4
     scene.add(this.light, this.light.target)
+    for (let i = 0; i < 10; i++) { const light = new THREE.PointLight(0xffffff, 0, 26, 1.5); scene.add(light); this.lamps.push({ light, lamp: null }) }
   }
 
-  /** The place's lamps: warm pools in tunnels, neon over the roofs. Replaces the last place's. */
+  /**
+   * The place's lamps: warm pools in tunnels, light over the roofs. There are always the same few lights in the
+   * scene (so nothing has to be compiled again when a place changes); they are handed to whichever of the
+   * place's lamps are nearest you, each fading in as you come to it and out as you leave it behind.
+   */
   setLamps(lights: { at: THREE.Vector3; colour: number; power: number }[]) {
-    for (const l of this.lamps) this.scene.remove(l)
-    this.lamps = lights.slice(0, 14).map(l => { const p = new THREE.PointLight(l.colour, l.power, 20, 1.6); p.position.copy(l.at); this.scene.add(p); return p })
+    this.all = lights
+    for (const l of this.lamps) { l.light.intensity = 0; l.lamp = null }
+  }
+
+  private all: { at: THREE.Vector3; colour: number; power: number }[] = []
+  private lampClock = 0
+  private tendLamps(at: THREE.Vector3, dt: number) {
+    const REACH = 62
+    this.lampClock -= dt
+    if (this.lampClock <= 0) {
+      this.lampClock = 0.2
+      const near = this.all.map(l => ({ l, d: l.at.distanceTo(at) })).filter(x => x.d < REACH).sort((a, b) => a.d - b.d).slice(0, this.lamps.length).map(x => x.l)
+      // Lamps that are still near keep their light; the rest of the lights go to the lamps that have none.
+      for (const slot of this.lamps) if (slot.lamp && !near.includes(slot.lamp)) slot.lamp = null
+      for (const lamp of near) {
+        if (this.lamps.some(s => s.lamp === lamp)) continue
+        const free = this.lamps.find(s => !s.lamp)
+        if (!free) break
+        free.lamp = lamp; free.light.position.copy(lamp.at); free.light.color.setHex(lamp.colour); free.light.intensity = 0
+      }
+    }
+    for (const slot of this.lamps) {
+      const want = slot.lamp ? slot.lamp.power * THREE.MathUtils.smoothstep(REACH - slot.lamp.at.distanceTo(at), 0, 14) : 0
+      slot.light.intensity += (want - slot.light.intensity) * Math.min(1, dt * 6)
+    }
   }
 
   apply(look: Look) {
@@ -123,9 +152,10 @@ export class CourseLook {
     const key = [look.skyTop, look.skyHorizon, look.glow].map(c => (c >> 4) & 0x0f0f0f).join() + Math.round(look.sunHeight / 6)
     if (key !== this.baked) {
       this.baked = key
-      this.envTarget?.dispose()
-      this.envTarget = this.pmrem.fromScene(this.envScene, 0.04)
-      this.scene.environment = this.envTarget.texture
+      // Each sky is baked once and kept: coming back to a place, or through a rift, costs nothing.
+      let env = this.envs.get(key)
+      if (!env) { env = this.pmrem.fromScene(this.envScene, 0.04); this.envs.set(key, env) }
+      this.scene.environment = env.texture
     }
   }
 
@@ -141,5 +171,6 @@ export class CourseLook {
     const l = this.look
     this.hemi.intensity = l.hemiPower + this.flash * 3
     this.light.intensity = l.sunPower * (this.sun.y > 0 ? 1 : 0.2)
+    this.tendLamps(at, Math.min(0.1, Math.max(0, time - this.clock))); this.clock = time
   }
 }

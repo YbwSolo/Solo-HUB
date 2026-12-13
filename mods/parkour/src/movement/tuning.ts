@@ -19,7 +19,7 @@ export const RUN = {
   /** Slowing with no input, and with input pointing the other way. */
   stop: 16, brake: 28,
   /** Above top speed (from a slide, a fall, a wall jump) speed bleeds away slowly: momentum. */
-  overDrag: 2.2,
+  overDrag: 1.3,
   /** How fast a run turns towards where you steer at speed (radians a second); slower the faster you go. */
   turn: 10, turnAtSpeed: 5.5,
   /** Small steps (kerbs, stairs) are walked up without a jump. */
@@ -34,7 +34,7 @@ export const JUMP = {
   gravityUp: 19, gravityCut: 34, gravityDown: 26,
   fallMax: 34,
   /** Jump a moment after running off an edge, or press it a moment before landing: both count. */
-  coyote: 0.13, buffer: 0.15,
+  coyote: 0.16, buffer: 0.18,
 }
 
 export const AIR = {
@@ -62,33 +62,37 @@ export const SLIDE = {
 
 export const WALL = {
   /** A wall-run needs this much speed along the wall, a wall within `reach` to one side, and forward held. */
-  minSpeed: 4.2,
-  reach: 0.95,
+  minSpeed: 3.6,
+  reach: 1.1,
   runSpeed: 8.8,
   /** Faster along it than you met it, by this much. */
   entryBoost: 0.9,
   /** How quickly the run swings round onto the wall (a rate, not a snap), and how far off the wall you hold. */
-  ease: 9, gap: 0.08,
+  ease: 14, gap: 0.08,
   /** Upward kick on starting a run, and the light gravity while on the wall. */
   lift: 2.4, gravity: 6.0, sinkMax: 3.0,
   duration: 2.9,
   /** Off the wall: away, up, and along. */
-  jumpOut: 5.2, jumpUp: 6.4, jumpAlong: 0.92,
+  jumpOut: 5.2, jumpUp: 6.6, jumpAlong: 1.0,
   /** Where you look turns a wall jump by up to this much. */
   aimTurn: 0.75,
   /** The same wall again only after this long (or after touching the ground). */
   sameWallAfter: 0.45,
   /** Jump just after leaving a wall and it still counts as a wall jump. */
-  grace: 0.18,
+  grace: 0.24,
   /** Running straight at a wall runs you up it: this fast, for this long. */
   climbSpeed: 6.4, climbTime: 0.5, climbGravity: 9,
   /** A wall right in front: looking within this of straight at it. */
   facing: 0.82,
   /**
-   * Look up on a wall and the run climbs: from looking `riseFrom` above level (full at `riseFull`) it rises at up
-   * to `riseSpeed` for the run's first `riseTime`, a little slower along the wall while it does.
+   * Look up on a wall and the run climbs: from looking `riseFrom` above level (full at `riseFull`, a small tilt
+   * of the head) it rises at up to `riseSpeed` for the run's first `riseTime`, as fast along the wall as ever.
    */
-  riseFrom: 0.2, riseFull: 0.55, riseSpeed: 4.4, riseTime: 1.2, riseSlow: 0.12,
+  riseFrom: 0.08, riseFull: 0.32, riseSpeed: 6.2, riseTime: 1.7, riseSlow: 0,
+  /** At speed a rising run climbs at this slope at least (rise over run). */
+  riseAngle: 0.56,
+  /** A wall-run that meets a roof's edge up to this far above your feet carries you over it. */
+  overTop: 3.0,
 }
 
 export const LEDGE = {
@@ -115,7 +119,7 @@ export const LEDGE = {
 export const LAND = {
   /** Landing this hard without slide held costs speed (and shakes the camera a little more). */
   hard: 15.5,
-  keep: 0.85,
+  keep: 0.9,
 }
 
 /**
@@ -124,7 +128,7 @@ export const LAND = {
  */
 export const FLOW = {
   max: 5.6,
-  gain: { hurdle: 0.14, vault: 0.16, wallrun: 0.12, walljump: 0.14, longjump: 0.05, slide: 0.06, dive: 0.12, mantle: 0.06, surf: 0.1, launch: 0.06 } as Record<string, number>,
+  gain: { hurdle: 0.14, vault: 0.16, wallrun: 0.12, walljump: 0.14, longjump: 0.05, slide: 0.06, dive: 0.12, mantle: 0.06, surf: 0.1, launch: 0.06, boost: 0.2, zip: 0.08, rush: 1 } as Record<string, number>,
   /** Flow gained each second on a surf ramp. */
   surfing: 0.3,
   /** Seconds after the last gain before it drains; draining slowly while you keep running, fast when slow. */
@@ -155,6 +159,15 @@ export const SURF = {
 export const ZIP = { min: 9, max: 22, pull: 0.55, hang: 2.05, jumpUp: 5.5, again: 0.6 }
 
 /** A vent's updraft: straight up at this speed, keeping most of the run. */
-export const LAUNCH = { keep: 0.9 }
+export const LAUNCH = { keep: 1 }
+
+/** A boost strip: this much faster along its way (at least `least`, at most `cap`), and no drag on it for a moment. */
+export const BOOST = { add: 5.5, least: 15, cap: 24, glide: 1.6 }
+
+/**
+ * Rush: diamonds charge it; set off, for `time` seconds your top speed is `top` higher, you get there at `accel`
+ * and nothing you have above it bleeds away. It starts with a kick of `kick`.
+ */
+export const RUSH = { time: 3.2, top: 5, accel: 14, kick: 3.5 }
 
 export const KILL_Y = -90

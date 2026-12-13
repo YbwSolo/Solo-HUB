@@ -40,7 +40,7 @@ function lamps(p: Path, colours: number[], every = 45, power = 14) {
 // between two towers, slabs, a steam vent, a rail between towers, the rift.
 export function buildNeon(): Place {
   const p = new Path(NEON)
-  p.roof({ len: 40, things: ['ac', 'duct', 'crates'], walls: 'left', wallH: 26 })
+  p.roof({ len: 44, things: ['boost', 'ac', 'duct'], walls: 'left', wallH: 26 })
   p.turn(0.55)
   p.roof({ gap: 4.5, dx: 1.5, dy: -1, len: 34, things: ['fence', 'beam'], walls: 'both', wallH: 30 }).checkpoint('The wet roofs')
   p.zip(26, 5, { len: 26, things: ['ac'] })
@@ -54,12 +54,12 @@ export function buildNeon(): Place {
   p.roof({ gap: 5, dy: -2, len: 28, things: ['duct', 'fence'], walls: 'right', wallH: 24 })
   p.turn(0.45)
   p.slabs([[4, -1.8, 0.3, 6, 4], [4, 2, 0, 6, 4], [4, -0.6, -0.5, 7, 4.5]])
-  p.roof({ gap: 4, dy: -1.2, len: 36, things: ['barrier'], bonus: 'right' }).checkpoint('The vents')
+  p.roof({ gap: 4, dy: -1.2, len: 40, things: ['boost', 'barrier'], bonus: 'right' }).checkpoint('The vents')
   p.launch(15, { len: 30, things: ['ac'] })
   p.rail(24, { things: ['beam'], len: 30 })
   const finish = p.end()
   frame(p, finish, 'nightCast', 'neonPink')
-  lamps(p, [0xff2aa0, 0x2ad8ff, 0x9a5aff], 34, 26)
+  lamps(p, [0xff2aa0, 0x2ad8ff, 0x9a5aff, 0xffb070], 22, 26)
   // The city: towers of lit windows, each with its own top (a plant room, a crown of light, masts), neon on a
   // few corners, a sign or two; low blocks nearer, tall ones further out.
   p.scenery(120, (x, z, _n, r) => {
@@ -84,10 +84,10 @@ export function buildNeon(): Place {
 // wall over a chasm, a vent, an ice spire, slabs, the rift. The snow eases off and the sky clears as you go.
 export function buildWhiteout(): Place {
   const p = new Path(FROST)
-  p.roof({ len: 34, things: ['pipes', 'kerb'], walls: 'right', wallH: 24 })
+  p.roof({ len: 40, things: ['boost', 'pipes', 'kerb'], walls: 'right', wallH: 24 })
   p.roof({ gap: 5, dy: -2, len: 30, things: ['duct'], walls: 'both', wallH: 28 }).checkpoint('The pipe yard')
   p.turn(-0.6)
-  p.climb([2.4, 2.6, 2.6], { len: 22 })
+  p.launch(19, { dy: 6.6, len: 26 })
   p.checkpoint('Up the plant')
   p.rail(30, { len: 28, things: ['pipes'] })
   p.zip(30, 6, { len: 26, things: ['fence'] })
@@ -102,7 +102,7 @@ export function buildWhiteout(): Place {
   p.slope(26, 7, { len: 26, things: ['pipes'] })
   p.turn(-0.3)
   p.slabs([[4, 1.5, -0.5, 6, 4], [4.5, -1.5, -0.8, 6, 4], [4, 0.5, 0.4, 6, 4]])
-  p.roof({ gap: 4, dy: -1, len: 36, things: ['duct', 'barrier'], bonus: 'left' })
+  p.roof({ gap: 4, dy: -1, len: 40, things: ['boost', 'duct', 'barrier'], bonus: 'left' })
   const finish = p.end()
   frame(p, finish, 'coldCast', 'iceStrip')
   lamps(p, [0xa8dcff, 0xe8f4ff], 50, 10)
@@ -123,14 +123,14 @@ export function buildWhiteout(): Place {
 // spire up into the storm's eye, a vent, a rail, the rift in the calm.
 export function buildEye(): Place {
   const p = new Path(STORM)
-  p.roof({ len: 36, things: ['barrier', 'ac', 'fence'], walls: 'left', wallH: 20 })
+  p.roof({ len: 42, things: ['boost', 'barrier', 'ac'], walls: 'left', wallH: 20 })
   p.turn(0.7)
   p.slabs([[4, 2, -0.5, 7, 5], [4.5, -1, 0, 6, 4.5], [4, 1.5, 0.5, 6, 4], [4.5, -2, -0.6, 7, 5]])
   p.roof({ gap: 4, dy: -1, len: 32, things: ['duct'], walls: 'both', wallH: 26 }).checkpoint('In the wind')
   p.wallrun(1, 20, { len: 28, things: ['pipes'] })
   p.zip(28, 6, { len: 26, things: ['crates'] })
   p.turn(-1.2)
-  p.roof({ gap: 5, dx: -2, dy: -1.5, len: 38, things: ['barrier'], bonus: 'right' }).checkpoint('Foot of the eye')
+  p.roof({ gap: 5, dx: -2, dy: -1.5, len: 42, things: ['boost', 'barrier'], bonus: 'right' }).checkpoint('Foot of the eye')
   p.spire(-1, 5, { rise: 4.4, then: { len: 32, things: ['fence'] } })
   p.checkpoint('The eye')
   p.turn(0.5)
@@ -140,7 +140,7 @@ export function buildEye(): Place {
   p.rail(26, { len: 28, things: ['crates'] })
   const finish = p.end()
   frame(p, finish, 'stormCast', 'warnStrip')
-  lamps(p, [0xffb040, 0xff7a20], 45, 12)
+  lamps(p, [0xffb040, 0xff7a20], 30, 16)
   // The plant: stacks with lit rings, cooling towers, tanks, gantries and blocks, and viaducts striding off.
   p.megastructures(90, ['stack', 'cooling', 'monolith', 'gate', 'drum', 'viaduct', 'slab', 'stack'], { near: 28, far: 220, seed: 5 })
   return p.finish(finish)
@@ -150,7 +150,7 @@ export function buildEye(): Place {
 // sight, corridors through them, a bridge curving over the void on one pier, a climb up a shaft, a zip line.
 export function buildDeep(): Place {
   const p = new Path(DEEP)
-  p.roof({ len: 38, things: ['barrier', 'duct'], walls: 'both', wallH: 40 })
+  p.roof({ len: 44, things: ['boost', 'barrier', 'duct'], walls: 'both', wallH: 40 })
   p.corridor(30, { things: ['beam'], over: 30 })
   p.turn(0.6)
   p.roof({ gap: 4.5, dy: -1.5, len: 32, things: ['pipes'], walls: 'both', wallH: 44 }).checkpoint('The floor of the shaft')
@@ -162,14 +162,14 @@ export function buildDeep(): Place {
   p.zip(30, 7, { len: 30, things: ['barrier'], walls: 'both', wallH: 40 })
   p.turn(-1.1)
   p.corridor(28, { things: ['crates'], over: 26 })
-  p.roof({ len: 36, things: ['barrier'], walls: 'left', wallH: 34, bonus: 'right' }).checkpoint('The long gallery')
+  p.roof({ len: 40, things: ['boost', 'barrier'], walls: 'left', wallH: 34, bonus: 'right' }).checkpoint('The long gallery')
   p.slope(24, 6, { len: 24, walls: 'both', wallH: 38 })
   p.turn(0.5)
   p.launch(15, { len: 30, things: ['duct'] })
   p.rail(24, { len: 28, walls: 'right', wallH: 32 })
   const finish = p.end()
   frame(p, finish, 'formDeep', 'lampWarm')
-  lamps(p, [0xffb060, 0xffc890], 40, 16)
+  lamps(p, [0xffb060, 0xffc890], 30, 18)
   // The works themselves: towers and slabs close on every side, tall enough to be lost in the fog.
   p.megastructures(130, ['monolith', 'slab', 'drum', 'gate', 'viaduct', 'monolith', 'slab'], { near: 24, far: 190, seed: 21, low: 26 })
   return p.finish(finish)
@@ -179,12 +179,12 @@ export function buildDeep(): Place {
 // spire of old walls, a vent, the last rift: the end of the run.
 export function buildGolden(): Place {
   const p = new Path(RUIN)
-  p.roof({ len: 36, things: ['kerb', 'fence', 'crates'], walls: 'right', wallH: 16 })
+  p.roof({ len: 42, things: ['boost', 'kerb', 'fence'], walls: 'right', wallH: 16 })
   p.slabs([[4, -2, 0.4, 6, 4.5], [4, 0, 0.6, 6, 4.5], [4.5, 2, -0.4, 6, 4.5]])
   p.turn(-0.5)
   p.roof({ gap: 4, dy: -1.5, len: 32, things: ['beam'], walls: 'both', wallH: 18 }).checkpoint('The terrace')
   p.wallrun(-1, 18, { len: 26, things: ['kerb'] })
-  p.climb([2.6, 2.6], { len: 24 })
+  p.launch(16, { dy: 4.6, len: 24 })
   p.checkpoint('The old walls')
   p.spire(1, 3, { rise: 4.4, then: { len: 30, things: ['fence'] } })
   p.turn(0.9)
@@ -194,7 +194,7 @@ export function buildGolden(): Place {
   p.turn(-0.4)
   p.launch(15, { len: 28, things: ['kerb'] })
   p.slabs([[4, 1.5, -0.5, 6, 4.5], [4, -1.5, -0.5, 6, 4.5]])
-  p.roof({ gap: 4, dy: -0.5, len: 34, bonus: 'left' })
+  p.roof({ gap: 4, dy: -0.5, len: 38, things: ['boost'], bonus: 'left' })
   const finish = p.end(40)
   frame(p, finish, 'ruinWall', 'gold')
   lamps(p, [0xffc070, 0xffa050], 50, 10)

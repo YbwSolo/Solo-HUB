@@ -12,6 +12,7 @@
   <div id="hud-distance"></div>
   <div id="hud-sparks"></div>
   <div id="hud-flow"><i></i></div>
+  <div id="hud-rush" class="course-only"><b>Rush</b><kbd>E</kbd></div>
   <div id="banner"></div>
   <div id="flash"></div>
   <div id="crosshair"></div>
@@ -85,9 +86,9 @@
         <section id="tab-how" class="tab panel">
           <header><h2>How to play</h2></header>
           <h3>Keys</h3>
-          <div class="keys"><span><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> run</span><span><kbd>Shift</kbd> sprint</span><span><kbd>Space</kbd> jump</span><span><kbd>C</kbd> / <kbd>RMB</kbd> slide</span><span><kbd>LMB</kbd> slash</span><span><kbd>F</kbd> flip the knife</span><span class="gym-only"><kbd>1</kbd>–<kbd>=</kbd> lanes</span><span><kbd>R</kbd> back to the start</span><span><kbd>Esc</kbd> this menu</span></div>
+          <div class="keys"><span><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> run</span><span><kbd>Shift</kbd> sprint</span><span><kbd>Space</kbd> jump</span><span><kbd>C</kbd> / <kbd>RMB</kbd> slide</span><span><kbd>LMB</kbd> slash</span><span><kbd>E</kbd> rush</span><span><kbd>F</kbd> flip the knife</span><span class="gym-only"><kbd>1</kbd>–<kbd>=</kbd> lanes</span><span><kbd>R</kbd> back to the start</span><span><kbd>Esc</kbd> this menu</span></div>
           <h3>Moves</h3>
-          <p class="how course-only">Jump the low stuff, slide under the high stuff, run the walls. <b>Look up on a wall and you run up it</b>: the spires are walls facing each other, so climb one, jump to the next and climb that. Jump at a <b>zip line</b>'s cable and you ride it; jump again to let go. Grates in the floor throw you up. Slide down the slopes. Chain moves to build <b>flow</b>, the bar under your speed, which raises your top speed.</p>
+          <p class="how course-only">Jump the low stuff, slide under the high stuff, run the walls. <b>Look up on a wall and you run up it</b>: the spires are walls facing each other, so climb one, jump to the next and climb that. Jump at a <b>zip line</b>'s cable and you ride it; jump again to let go. Grates in the floor throw you up. Slide down the slopes. Chain moves to build <b>flow</b>, the bar under your speed, which raises your top speed. <b>Diamonds charge your rush</b>: when the bar is full, press E for a burst of speed that nothing slows. Strips of arrows on the floor throw you forward.</p>
           <p class="how endless-only">Jump over the low stuff, slide under the high stuff, and run the walls. Wall-runs, wall jumps, clean jumps over obstacles, slide-hops and surfing all build <b>flow</b> (the bar under your speed), and flow raises your top speed. On a surf ramp, hold towards the ramp to keep your line; let go to slip down it. Big walls: run at them and jump.</p>
           <p class="how gym-only">Run at a wall beside you with W held and you run along it. Jump into a wall you are facing and you run up it. Sprint for the long gaps and the wall-runs. Hold slide as you land to dive into a slide. Jump at a ledge to climb it, or catch it if it is high. Low things you jump over; high ones you slide under.</p>
           <h3>Credits</h3>
@@ -98,7 +99,7 @@
           <div id="res-cells" class="stats"></div>
           <h3>Splits</h3>
           <div id="res-splits"></div>
-          <div class="row gap"><button class="go" data-act="again">Run it again</button><button data-tab="home">Menu</button></div>
+          <div class="row gap"><button class="go" data-act="again">Run it again</button><button id="res-share">Copy to send to a friend</button><button data-tab="home">Menu</button></div>
         </section>
       </main>
       <div class="show-acts"><button data-move="inspect">Flip it</button><button data-move="attack">Slash</button><button data-move="draw">Draw</button></div>

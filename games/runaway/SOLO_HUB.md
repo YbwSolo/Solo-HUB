@@ -39,3 +39,9 @@ cut into clips by `fps/arms.json`); textures from Poly Haven and ambientCG and p
   neon); every screen redrawn (menu, places with pictures, loadout with your hands live beside it, settings, a
   result card with each place's split, the screen while you run). The game waits while the menu is up. Type:
   Barlow (SIL Open Font License, `menu/OFL-Barlow.txt`). What you draw is kept on your own computer.
+- 0.8.0: stepping through a rift no longer stops the game (every place is made ready beforehand: shaders,
+  meshes, sky, map). Night and storm are lit so you can see. Momentum: speed above your top bleeds away far more
+  slowly, landings keep more of it, wall-runs catch from further off and swing on faster, a rising wall-run needs
+  only a small look up, climbs as steeply at speed as it does slowly, and carries you over the roof's edge at
+  its top. The big steps up are gone (a vent throws you up instead). Boost strips on the floor. Rush: diamonds
+  charge it, E sets it off. A line to copy your result to a friend.

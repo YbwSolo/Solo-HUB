@@ -13,6 +13,8 @@ import { TATTOOS } from '../look/tattoos'
 export type PlaceCard = { key: string; name: string; weather: string; colour: number; reached: boolean; best?: number }
 export type Results = {
   kicker: string; time: string; line: string; cells: [string, string][]
+  /** One line to paste to a friend. */
+  share: string
   splits: { name: string; colour: number; time: string; delta: string; better: boolean | null }[]
 }
 export type MenuHost = {
@@ -237,6 +239,9 @@ export class Menu {
     $('#res-kicker').textContent = r.kicker; $('#res-time').textContent = r.time; $('#res-line').textContent = r.line
     $('#res-cells').innerHTML = r.cells.map(([label, value]) => `<div><small>${label}</small><b>${value}</b></div>`).join('')
     $('#res-splits').innerHTML = r.splits.map((s, i) => `<div style="--c: ${hex(s.colour)}"><i>${String(i + 1).padStart(2, '0')}</i><b>${s.name}</b><span>${s.time}</span><em class="${s.better === null ? '' : s.better ? 'up' : 'down'}">${s.delta}</em></div>`).join('')
+    const share = $<HTMLButtonElement>('#res-share')
+    share.textContent = 'Copy to send to a friend'
+    share.onclick = () => { void navigator.clipboard?.writeText(r.share).then(() => { share.textContent = 'Copied' }, () => { share.textContent = r.share }) }
     this.show('results')
   }
 }
