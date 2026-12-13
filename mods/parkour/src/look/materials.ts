@@ -430,6 +430,19 @@ export function makeMaterials(renderer: THREE.WebGLRenderer): Materials {
   m.set('emberStrip', glow(3.8, 1.2, 0.25))
   m.set('poolEmber', pool(0.6, 0.26, 0.08))
   m.set('lampSodium', glow(4.2, 2.5, 0.8))
+  // High Harbour: a pale quay in the morning, painted steel, boxes in clean colours (the iron's ribs, none of its rust).
+  const ribs = { normalMap: iron.normalMap, roughnessMap: iron.roughnessMap }
+  m.set('harbourDeck', std({ normalMap: cast.normalMap, roughnessMap: cast.roughnessMap, color: 0xa2adba, roughness: 0.95, envMapIntensity: 0.6 }))
+  m.set('harbourSteel', std({ ...ribs, color: 0x8296ac, metalness: 0.2, roughness: 0.6 }))
+  m.set('craneYellow', std({ ...ribs, color: 0xe2a416, metalness: 0.3, roughness: 0.5 }))
+  m.set('boxBlue', std({ ...ribs, color: 0x2f6f9f, metalness: 0.25, roughness: 0.55 }))
+  m.set('boxRed', std({ ...ribs, color: 0xc24a34, metalness: 0.25, roughness: 0.55 }))
+  m.set('boxTeal', std({ ...ribs, color: 0x2f9a8a, metalness: 0.25, roughness: 0.55 }))
+  m.set('boxSand', std({ ...ribs, color: 0xe0b450, metalness: 0.25, roughness: 0.55 }))
+  m.set('boxWhite', std({ ...ribs, color: 0xe6e4dc, metalness: 0.2, roughness: 0.6 }))
+  m.set('dawnStrip', glow(3.4, 2.3, 1.3))
+  m.set('craneMark', glow(4, 2.6, 0.45))
+  m.set('poolDawn', pool(0.6, 0.42, 0.28))
   // Golden Hour: old stone, moss, gold light.
   m.set('ruinStone', std({ ...scan('concrete_floor_02', 3.5, renderer), color: 0xcfc4b0, roughness: 0.95, envMapIntensity: 0.6 }))
   m.set('rockWarm', std({ ...rock, color: 0xd8c2a4, roughness: 1 }))

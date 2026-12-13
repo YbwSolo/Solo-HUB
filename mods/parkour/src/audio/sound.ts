@@ -258,6 +258,10 @@ export class Sound {
           this.hiss({ f: 1800, to: 500, d: 0.25, a: 0.01, gain: 0.15 }); this.tone({ f: 1174.66, d: 0.4, gain: 0.06, wet: 0.6 }); this.tone({ f: 1760, d: 0.4, at: 0.05, gain: 0.045, wet: 0.6 }); break
         case 'zip':
           this.tone({ wave: 'triangle', f: 2300, d: 0.12, gain: 0.05, wet: 0.3 }); this.hiss({ f: 3000, d: 0.05, gain: 0.1 }); this.tone({ f: 140, to: 80, d: 0.06, gain: 0.12 }); break
+        case 'swing':
+          this.tone({ wave: 'triangle', f: 196, to: 147, glide: 0.3, d: 0.35, gain: 0.09, wet: 0.3 }); this.hiss({ f: 2600, d: 0.05, gain: 0.1 }); this.hiss({ pink: true, f: 500, to: 1600, d: 0.5, a: 0.12, gain: 0.16 }); break
+        case 'swingEnd':
+          this.hiss({ f: 900, to: 3800, d: 0.3, a: 0.02, gain: 0.2, wet: 0.2 }); this.tone({ f: 660, to: 990, glide: 0.15, d: 0.2, gain: 0.035, wet: 0.5 }); break
         case 'zipEnd': this.hiss({ f: 2400, to: 900, d: 0.14, gain: 0.09 }); break
         case 'rush':
           this.hiss({ f: 300, to: 5000, d: 0.5, a: 0.25, gain: 0.22, wet: 0.3 }); this.tone({ wave: 'sawtooth', f: 55, to: 220, glide: 0.3, a: 0.05, d: 0.5, gain: 0.09, lp: 900 })

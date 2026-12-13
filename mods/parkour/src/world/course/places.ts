@@ -1,5 +1,5 @@
 import * as THREE from 'three'
-import { Path, type Secret, type Vent } from './path'
+import { Path, type Secret, type Swing, type Vent } from './path'
 import type { Course } from './monolith'
 import type { Skin } from './kit'
 
@@ -9,7 +9,7 @@ import type { Skin } from './kit'
  * the great works in blue fog, and old overgrown stone at sunset. Every one starts on a roof heading -z and ends at a rift to the next.
  */
 
-export type Place = Course & { vents: Vent[]; secrets?: Secret[]; guards?: { at: THREE.Vector3; yaw: number }[] }
+export type Place = Course & { vents: Vent[]; swings?: Swing[]; secrets?: Secret[]; guards?: { at: THREE.Vector3; yaw: number }[] }
 
 const MONO: Skin = { floor: 'courseFloor', panel: 'coursePanel', cast: 'courseCast', run: 'formPale', edge: 'lightStrip', lamp: 'lampWarm', mark: 'lampWarm', wall: 'formPale', slit: 'slitWarm', pool: 'poolWarm' }
 const NEON: Skin = { floor: 'wetRoof', panel: 'formNight', cast: 'nightCast', run: 'formNight', edge: 'neonCyan', lamp: 'lampSodium', mark: 'neonPink', wall: 'formNight', slit: 'slitWarm', pool: 'poolDim' }
@@ -17,6 +17,7 @@ const FROST: Skin = { floor: 'snowDeck', panel: 'formCold', cast: 'coldCast', ru
 const STORM: Skin = { floor: 'stormDeck', panel: 'formStorm', cast: 'stormCast', run: 'formStorm', edge: 'warnStrip', lamp: 'lampSodium', mark: 'warnStrip', wall: 'formStorm', slit: 'slitWarm', pool: 'poolDim' }
 const DEEP: Skin = { floor: 'deepFloor', panel: 'formDeep', cast: 'formDeep', run: 'formDeep', edge: 'iceStrip', lamp: 'lampWarm', mark: 'lampWarm', wall: 'formDeep', slit: 'slitWarm', pool: 'poolAmber' }
 const EMBER: Skin = { floor: 'emberFloor', panel: 'formEmber', cast: 'emberCast', run: 'formEmber', edge: 'emberStrip', lamp: 'lampSodium', mark: 'emberStrip', wall: 'formEmber', slit: 'slitWarm', pool: 'poolEmber' }
+const HARBOUR: Skin = { floor: 'harbourDeck', panel: 'boxBlue', cast: 'harbourSteel', run: 'boxRed', edge: 'dawnStrip', lamp: 'lampWarm', mark: 'craneMark', wall: 'harbourSteel', slit: 'slitWarm', pool: 'poolDawn' }
 const RUIN: Skin = { floor: 'ruinStone', panel: 'formWarm', cast: 'ruinCast', run: 'runMoss', edge: 'gold', lamp: 'gold', mark: 'gold', wall: 'formWarm', slit: 'slitWarm', pool: 'poolGold' }
 
 /** The rift's frame at the end: two piers and a lintel round the way through. */
@@ -237,6 +238,42 @@ export function buildDeep(): Place {
   return p.finish(finish)
 }
 
+// ---- High Harbour: a quay in the sky at first light. Lines to swing on under the gantries, a rail, a surf
+// ramp, walls of boxes to run, a zip line, a vent: the one place you can see for miles.
+function layHarbour() {
+  const p = new Path(HARBOUR)
+  p.roof({ len: 42, things: ['boost'], walls: 'right', wallH: 13 })
+  p.swing(22, { things: ['guard'] })
+  p.checkpoint('The first line')
+  p.grind(36, 6, { len: 30, things: ['boost'] })
+  p.surf(-1, 44, { len: 32, things: ['boost'] })
+  p.turn(0.5)
+  p.chain(1, 3, { then: { len: 30, things: ['guard'] } })
+  p.swing(22)
+  p.checkpoint('The gantry')
+  p.turn(-0.9)
+  p.zip(34, 7, { len: 30, things: ['boost'], arch: true })
+  p.launch(15, { len: 46 })
+  p.swing(24, { things: ['guard'] })
+  p.checkpoint('Over the water')
+  p.turn(0.4)
+  p.slope(40, 10, { len: 26 })
+  p.roof({ gap: 5, dy: -1, len: 38, hoop: true, bonus: 'left' })
+  return p
+}
+export function buildHarbour(): Place {
+  const p = layHarbour()
+  // The secret lines (found with scripts/secret-scout.ts: scout again if the pieces above change).
+  if (!p.secret(5, 8, 1) || !p.secret(9, 12, -1)) throw new Error('Harbour: a secret line would climb')
+  const finish = p.end()
+  frame(p, finish, 'harbourSteel', 'craneMark')
+  lamps(p, [0xffd0a0, 0xffe0c0], 44, 10)
+  // The quay: cranes with their booms out over the drop, stacks of boxes on their decks; far off, more of the same, huge.
+  p.megastructures(120, ['crane', 'boxes', 'boxes', 'crane', 'boxes', 'viaduct', 'drum'], { near: 26, far: 230, seed: 41, low: 6 })
+  p.megastructures(26, ['crane', 'monolith', 'boxes', 'slab'], { near: 250, far: 620, seed: 42, low: 30, scale: 2.4 })
+  return p.finish(finish)
+}
+
 // ---- Emberfall: the foundry of the works, over the pour. Rails to grind down, a surf ramp, the pour hall with
 // its columns and shafts of light, walls over the fire, a spire, two more rails under a great arch.
 function layEmber() {
@@ -336,6 +373,6 @@ export function buildGolden(): Place {
 }
 
 /** Each place's pieces as laid, before its end and scenery (for the checks and the secret-line scout). */
-export const LAYOUTS = { monolith: layMonolith, neon: layNeon, whiteout: layWhiteout, eye: layEye, deep: layDeep, ember: layEmber, golden: layGolden }
+export const LAYOUTS = { monolith: layMonolith, neon: layNeon, whiteout: layWhiteout, eye: layEye, harbour: layHarbour, deep: layDeep, ember: layEmber, golden: layGolden }
 /** Every place of the run, in order. */
-export const BUILDERS = [buildMonolith, buildNeon, buildWhiteout, buildEye, buildDeep, buildEmber, buildGolden]
+export const BUILDERS = [buildMonolith, buildNeon, buildWhiteout, buildEye, buildHarbour, buildDeep, buildEmber, buildGolden]

@@ -448,6 +448,19 @@ jump, for height and momentum.
 - Hints: `LINES`, `hint`, `coach` in the course stage; told ones are kept under `runaway-hints`; one at a
   time, five seconds apart, what needs a key before what works by itself. `prefs.hints`. `#hint` in the page.
 
+## High Harbour, the swing: 0.15.0 (13 December 2026, night)
+
+- Mover state `swing` (`Mover.swing(pivot)`, `onSwing`, `SWING` in tuning.ts): caught in the air within reach
+  of a hook, the line is a rod; your speed turns along the arc at once; it lets go past the bottom (sooner and
+  flatter the faster you are) with `launched` set so the arc carries. `mover.rope`, `mover.hands` for drawing.
+- `Path.swing(gap, then)`: gantry, hook 8 m out from the edge (so running off catches it), far roof 56 m long
+  and 2 m lower. `swings` in the course data, `nearSwing` in path.ts; the bot catches them like zips.
+- `look/ropes.ts` draws the lines (in your hands while you swing, swaying back after).
+- Place `harbour` (worlds.ts; HARBOUR skin; `layHarbour`/`buildHarbour`; structures `crane` and `boxes` in
+  scenery.ts; materials harbourDeck, harbourSteel, box*, craneYellow: flat colour with the iron's ribs, no
+  scanned colour, which is what makes it read clean and white). Fifth of eight. `LAYOUT` 13, `PAR` has 8.
+  With the sun low everything stood in the long shadows of the giants behind: it is at 33 degrees or more.
+
 Next, in this order:
 
 1. Shay's and his friend's notes from playing (13 December 2026, evening), in hand:

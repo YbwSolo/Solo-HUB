@@ -85,3 +85,8 @@ cut into clips by `fps/arms.json`); textures from Poly Haven and ambientCG and p
   the same clock (also a mark on the minimap). Hints: one line the first time you come up to each kind of
   thing (wall-run, running up a wall, slide, surf, zip line, rail, vent, boost, ring, guard, rush, flow, the
   double jump). Both have a switch in Settings.
+- 0.15.0: An eighth place, High Harbour (fifth in the run: a white quay on a clear morning, yellow cranes,
+  stacks of coloured boxes), and a new move, the swing: a line hangs from a gantry over a gap too wide to jump;
+  jump out (or just run off the edge) and you catch it, swoop under the hook and are thrown onto the roof
+  beyond, a little faster than you came. Space lets go early. Old best times and the ghost are cleared (the run
+  is longer).

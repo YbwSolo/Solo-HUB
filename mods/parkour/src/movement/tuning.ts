@@ -132,7 +132,7 @@ export const LAND = {
  */
 export const FLOW = {
   max: 7,
-  gain: { hurdle: 0.14, vault: 0.16, wallrun: 0.12, walljump: 0.14, longjump: 0.05, slide: 0.06, dive: 0.12, mantle: 0.06, surf: 0.1, launch: 0.06, boost: 0.2, zip: 0.08, rush: 1, hoop: 0.12, doublejump: 0.05 } as Record<string, number>,
+  gain: { hurdle: 0.14, vault: 0.16, wallrun: 0.12, walljump: 0.14, longjump: 0.05, slide: 0.06, dive: 0.12, mantle: 0.06, surf: 0.1, launch: 0.06, boost: 0.2, zip: 0.08, rush: 1, hoop: 0.12, doublejump: 0.05, swing: 0.12 } as Record<string, number>,
   /** Flow gained each second on a surf ramp. */
   surfing: 0.3,
   /** Seconds after the last gain before it drains; draining slowly while you keep running, fast when slow. */
@@ -161,6 +161,13 @@ export const SURF = {
 
 /** Zip lines: the least speed on one, the most, how much of gravity down the line becomes speed, how far under it you hang. */
 export const ZIP = { min: 9, max: 22, pull: 0.55, hang: 2.05, jumpUp: 5.5, again: 0.6, express: 34, grind: 13 }
+
+/**
+ * A hanging line: caught in the air within `reach` of its hook (hands to hook), you swing under it as on a
+ * rod. `least`: the slowest you ever swing down (it pulls you up to this). It lets go by itself once you are
+ * `release` radians past the bottom and rising (`flat` when you are very fast), a little faster than you were (`fling`).
+ */
+export const SWING = { reach: 11.5, hang: 2.05, short: 5, least: 13, pull: 14, release: 0.6, flat: 0.36, fling: 1.05, again: 0.9, most: 5 }
 
 /** A vent's updraft: straight up at this speed, keeping most of the run. */
 export const LAUNCH = { keep: 1 }

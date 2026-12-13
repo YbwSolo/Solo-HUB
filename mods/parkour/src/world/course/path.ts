@@ -21,6 +21,8 @@ export type Vent = { at: THREE.Vector3; half: number; wide: number; up: number; 
 export type Zip = { a: THREE.Vector3; b: THREE.Vector3; express?: boolean; grind?: boolean }
 /** A frame in the air over a gap: through it (within `r` of its middle) and you go a little faster. */
 export type Hoop = { at: THREE.Vector3; r: number }
+/** A hanging line over a gap: `at` is its hook. Jump towards it and you swing under it and are flung on. */
+export type Swing = { at: THREE.Vector3 }
 /** A secret line: a perch off the way with an express zip from it to a roof far ahead. */
 export type Secret = { perch: THREE.Vector3; zip: Zip; lands: THREE.Vector3 }
 
@@ -57,6 +59,12 @@ export function nearZip(zips: Zip[], feet: THREE.Vector3) {
   return null
 }
 
+/** The hanging line whose hook your hands are in reach of (and under), if any. */
+export function nearSwing(swings: Swing[], feet: THREE.Vector3, reach: number) {
+  for (const s of swings) { const dy = s.at.y - (feet.y + 2.05); if (dy > 2 && Math.hypot(s.at.x - feet.x, dy, s.at.z - feet.z) < reach) return s }
+  return null
+}
+
 const v = (x: number, y: number, z: number) => new THREE.Vector3(x, y, z)
 
 export class Path {
@@ -71,6 +79,7 @@ export class Path {
   readonly zips: Zip[] = []
   readonly boosts: Boost[] = []
   readonly hoops: Hoop[] = []
+  readonly swings: Swing[] = []
   /** Where guards stand (game/guards.ts), facing back the way you come. */
   readonly guards: { at: THREE.Vector3; yaw: number }[] = []
   readonly secrets: Secret[] = []
@@ -215,6 +224,31 @@ export class Path {
     this.go(x, y, z + 0.7, 'jump')
     for (let d = 6; d < len - 3; d += 7) this.gem(x, y + 1.2 - drop * d / len, z - d)
     return this.roof({ len: 28, ...then, gap: len, dy: -drop, jump: false })
+  }
+
+  /**
+   * A gap too wide to jump, with a line hanging over the middle of it from a gantry: jump out towards the line,
+   * swing under its hook and be flung onto the roof beyond (`gap` across, the far roof a little lower). The hook
+   * hangs near enough to the edge that running off it catches the line too.
+   */
+  swing(gap = 22, then: Parameters<Path['roof']>[0] = {}) {
+    const k = this.k.skin, x = this.x, y = this.y, z = this.z, zm = z - Math.min(8, gap / 2), top = y + 10, half = Math.max(this.w, 10) / 2 + 3.2
+    // The gantry: two legs up out of the haze, a box beam across, a trolley, the short cable to the hook.
+    for (const s of [-1, 1]) {
+      this.decor.span(k.cast, x + s * half - 0.7, x + s * half + 0.7, y - 90, top + 3.2, zm - 0.9, zm + 0.9)
+      this.decor.span(k.edge, x + s * (half - 0.72), x + s * (half - 0.75), y + 1, top + 1.6, zm - 0.04, zm + 0.04)
+      this.decor.rod(k.cast, v(x + s * half, top - 3, zm), v(x + s * (half - 5), top + 2.6, zm), 0.28)
+    }
+    this.decor.span(k.cast, x - half - 1.6, x + half + 1.6, top + 2.4, top + 4, zm - 1.1, zm + 1.1)
+    this.decor.span(k.wall, x - 1.3, x + 1.3, top + 1.5, top + 2.4, zm - 1.5, zm + 1.5)
+    this.decor.rod('cable', v(x, top + 1.5, zm), v(x, top, zm), 0.05)
+    this.decor.drum(k.mark, x, top - 0.18, top + 0.18, zm, 0.3)
+    this.swings.push({ at: this.world(x, top, zm) })
+    this.lamp(x, top + 0.4, zm, 0xffd28a, 16)
+    this.go(x, y, z + 0.7, 'jump')
+    this.gem(x, y - 1, zm, true)
+    this.gem(x, y + 0.6, zm - 9)
+    return this.roof({ len: 56, dy: -2, ...then, gap, jump: false })
   }
 
   /**
@@ -603,7 +637,7 @@ export class Path {
     this.scenery(count, (x, z, n, r) => {
       const d = Math.min(...this.route.map(q => Math.hypot(q.at.x - x, q.at.z - z)))
       const kind = kinds[n % kinds.length], size = (kind === 'cooling' ? 34 + r(1) * 22 : kind === 'stack' ? 16 + r(1) * 14 : 12 + r(1) * 16) * scale
-      if (!this.clear(x, z, kind === 'viaduct' ? size * 2.2 : kind === 'slab' ? size * 0.9 : size / 2 + 2, 14)) return 0
+      if (!this.clear(x, z, kind === 'viaduct' || kind === 'crane' ? size * 2.3 : kind === 'slab' || kind === 'boxes' ? size * 0.9 : size / 2 + 2, 14)) return 0
       const top = low + (d < 70 ? 8 + r(2) * 26 : 30 + r(2) * 110) * (kind === 'viaduct' ? 0.4 : kind === 'cooling' ? 0.8 : 1) * scale
       megastructure(this.decor, kind, x, z, size, top, k, r)
       return size
@@ -642,9 +676,9 @@ export class Path {
   /** True if (x, z) with half-size `half` keeps clear of the line. */
   clear(x: number, z: number, half: number, margin = 12) { return !this.route.some(p => Math.hypot(p.at.x - x, p.at.z - z) < half + margin) && !this.keepClear.some(p => Math.hypot(p.x - x, p.z - z) < half + 7) }
 
-  finish(finish: Course['finish']): Course & { vents: Vent[]; zips: Zip[]; boosts: Boost[]; hoops: Hoop[]; secrets: Secret[]; guards: { at: THREE.Vector3; yaw: number }[] } {
+  finish(finish: Course['finish']): Course & { vents: Vent[]; zips: Zip[]; boosts: Boost[]; hoops: Hoop[]; swings: Swing[]; secrets: Secret[]; guards: { at: THREE.Vector3; yaw: number }[] } {
     this.b.setFrame(null); this.decor.frame = null
-    return { zips: this.zips, boosts: this.boosts, hoops: this.hoops, secrets: this.secrets, guards: this.guards,
+    return { swings: this.swings, zips: this.zips, boosts: this.boosts, hoops: this.hoops, secrets: this.secrets, guards: this.guards,
       geometry: this.b.finish(), decor: this.decor.finish(), props: this.decor.props, diamonds: this.diamonds,
       checkpoints: this.checkpoints, route: this.route, lights: this.lights, finish, vents: this.vents,
     }

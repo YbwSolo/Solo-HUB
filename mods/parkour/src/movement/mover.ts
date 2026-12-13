@@ -1,15 +1,15 @@
 import * as THREE from 'three'
 import type { Surface } from '../world/collision'
 import type { Space } from '../world/space'
-import { AIR, BODY, BOOST, FLOW, JUMP, KILL_Y, LAND, LAUNCH, LEDGE, RUN, RUSH, SLIDE, SURF, WALL, ZIP } from './tuning'
+import { AIR, BODY, BOOST, FLOW, JUMP, KILL_Y, LAND, LAUNCH, LEDGE, RUN, RUSH, SLIDE, SURF, SWING, WALL, ZIP } from './tuning'
 
 /** What the player is asking for this step. `forward` and `right` are -1..1; yaw and pitch in radians. */
 export type Input = { forward: number; right: number; jump: boolean; slide: boolean; sprint?: boolean; yaw: number; pitch: number }
 export const NO_INPUT: Input = { forward: 0, right: 0, jump: false, slide: false, yaw: 0, pitch: 0 }
 
-export type MoveState = 'ground' | 'air' | 'slide' | 'wallrun' | 'wallclimb' | 'vault' | 'mantle' | 'hang' | 'surf' | 'zip'
+export type MoveState = 'ground' | 'air' | 'slide' | 'wallrun' | 'wallclimb' | 'vault' | 'mantle' | 'hang' | 'surf' | 'zip' | 'swing'
 export type MoveEvent = {
-  type: 'jump' | 'longjump' | 'land' | 'hardland' | 'slide' | 'dive' | 'slideEnd' | 'wallrun' | 'wallrunEnd' | 'walljump' | 'wallclimb' | 'vault' | 'mantle' | 'hang' | 'step' | 'respawn' | 'bitten' | 'splash' | 'surf' | 'surfEnd' | 'hurdle' | 'launch' | 'zip' | 'zipEnd' | 'boost' | 'rush' | 'hoop' | 'takedown' | 'shove' | 'doublejump'
+  type: 'jump' | 'longjump' | 'land' | 'hardland' | 'slide' | 'dive' | 'slideEnd' | 'wallrun' | 'wallrunEnd' | 'walljump' | 'wallclimb' | 'vault' | 'mantle' | 'hang' | 'step' | 'respawn' | 'bitten' | 'splash' | 'surf' | 'surfEnd' | 'hurdle' | 'launch' | 'zip' | 'zipEnd' | 'boost' | 'rush' | 'hoop' | 'takedown' | 'shove' | 'doublejump' | 'swing' | 'swingEnd'
   /** How hard (landings: the speed you hit at); which side (wall-runs: +1 wall on the right). */
   strength?: number; side?: number; surface?: Surface
 }
@@ -125,6 +125,60 @@ export class Mover {
     }
   }
 
+  /** The line you are swinging on: its hook, how long it is, which way you came at it. */
+  rope: { pivot: THREE.Vector3; len: number; way: THREE.Vector3 } | null = null
+  private swingLeft = -Infinity
+  /** Where your hands are on the line (for whoever draws it). */
+  get hands() { return v2.copy(this.feet).setY(this.feet.y + SWING.hang) }
+  /**
+   * Catch a hanging line by its hook (in the air, coming towards it, not having just let go of one). The line
+   * goes tight at once: your speed turns down along the arc, so you swoop under the hook and up the far side.
+   */
+  swing(pivot: THREE.Vector3) {
+    if (this.state !== 'air' || this.clock - this.swingLeft < SWING.again) return false
+    const out = this.hands.clone().sub(pivot), len = out.length()
+    if (len > SWING.reach || len < SWING.short || out.y > -2) return false
+    const way = new THREE.Vector3(-out.x, 0, -out.z)
+    if (way.lengthSq() < 0.25 || this.vel.x * way.x + this.vel.z * way.z <= 0) return false
+    way.normalize(); out.divideScalar(len)
+    // Along the arc, forwards: square to the line, in the plane of the line and the way you are going.
+    const along = way.clone().addScaledVector(out, -way.dot(out)).normalize()
+    const speed = Math.max(this.vel.length(), SWING.least * 0.8)
+    this.vel.copy(along).multiplyScalar(speed)
+    this.rope = { pivot: pivot.clone(), len, way }
+    this.height = BODY.stand
+    this.events.push({ type: 'swing', strength: this.vel.length() })
+    this.setState('swing')
+    return true
+  }
+
+  private onSwing(dt: number) {
+    const rope = this.rope!, hands = this.hands.clone()
+    this.vel.y -= JUMP.gravityDown * dt
+    // The line is a rod: no speed along it, and never slower than it swings by itself on the way down.
+    let out = hands.sub(rope.pivot).normalize()
+    this.vel.addScaledVector(out, -this.vel.dot(out))
+    const speed = this.vel.length()
+    if (this.vel.y < 0 && speed < SWING.least && speed > 0.01) this.vel.multiplyScalar(Math.min(SWING.least, speed + SWING.pull * dt) / speed)
+    this.feet.addScaledVector(this.vel, dt)
+    out = this.hands.clone().sub(rope.pivot).normalize()
+    this.feet.copy(rope.pivot).addScaledVector(out, rope.len); this.feet.y -= SWING.hang
+    // How far round you are past the bottom, the way you came.
+    const past = Math.atan2(out.x * rope.way.x + out.z * rope.way.z, -out.y)
+    const back = this.vel.x * rope.way.x + this.vel.z * rope.way.z < 0
+    // The faster you are, the sooner and flatter it lets go: speed is kept, not thrown upward.
+    const release = SWING.release - (SWING.release - SWING.flat) * Math.min(1, Math.max(0, (this.vel.length() - 18) / 14))
+    if (this.jumpBuffer > 0 || (past > release && this.vel.y > 0) || back || this.timer > SWING.most) {
+      this.jumpBuffer = 0
+      this.vel.multiplyScalar(SWING.fling)
+      this.rope = null; this.swingLeft = this.clock
+      this.events.push({ type: 'swingEnd', strength: this.vel.length() })
+      this.setState('air')
+      // Flung: it carries its whole arc whether or not jump is held.
+      this.launched = true
+    }
+  }
+
   knock(type: 'bitten' | 'splash') {
     this.teleport(this.safe)
     this.events.push({ type })
@@ -157,6 +211,7 @@ export class Mover {
       case 'wallrun': this.onWallrun(dt); break
       case 'wallclimb': this.onWallclimb(dt); break
       case 'zip': this.onZip(dt); break
+      case 'swing': this.onSwing(dt); break
       case 'vault': case 'mantle': this.onScript(dt); break
       case 'hang': this.onHang(dt); break
       case 'surf': this.onSurf(dt); break

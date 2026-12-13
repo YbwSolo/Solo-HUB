@@ -1,6 +1,6 @@
 {
   "name": "Runaway",
-  "description": "First-person parkour through seven places joined by rifts: run the walls, climb the spires, ride the zip lines, beat your time.",
+  "description": "First-person parkour through eight places joined by rifts: run the walls, climb the spires, swing the lines, beat your time.",
   "minPlayers": 1,
   "maxPlayers": 1,
   "controls": "WASD run, Shift sprint, mouse look, Space jump, C or right mouse slide; look up on a wall to climb it; click slash, F flip the knife, R restart, Esc menu",
@@ -9,5 +9,5 @@
   "entry": "index.html",
   "credit": "Arms and knife: FPS Butterfly Knife by BURNER (CC BY 4.0); textures and props from Poly Haven and ambientCG (CC0)",
   "order": 3,
-  "version": "0.14.0"
+  "version": "0.15.0"
 }

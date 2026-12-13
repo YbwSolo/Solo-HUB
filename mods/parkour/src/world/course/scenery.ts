@@ -7,7 +7,9 @@ import type { Skin } from './kit'
  * something on it. Drawn only, and only ever placed clear of the line.
  * `r(k)`: this structure's own random numbers. `size`: roughly how far across. `top`: how high it stands.
  */
-export type Structure = 'monolith' | 'drum' | 'gate' | 'slab' | 'cooling' | 'stack' | 'viaduct'
+export type Structure = 'monolith' | 'drum' | 'gate' | 'slab' | 'cooling' | 'stack' | 'viaduct' | 'crane' | 'boxes'
+
+const BOX = ['boxBlue', 'boxRed', 'boxTeal', 'boxSand', 'boxWhite', 'boxBlue', 'boxRed']
 
 export function megastructure(d: Decor, kind: Structure, x: number, z: number, size: number, top: number, k: Skin, r: (n: number) => number) {
   const v = (px: number, py: number, pz: number) => new THREE.Vector3(px, py, pz)
@@ -64,6 +66,36 @@ export function megastructure(d: Decor, kind: Structure, x: number, z: number, s
       if (r(n) < 0.3) d.span(r(n + 1) < 0.22 ? k.slit : 'dark', fx + 1.5, fx + 1.9, y + 1.6, y + 4.4, z + f * (dpt / 2 + 0.02), z + f * (dpt / 2 - 0.1))
     }
     d.span(k.cast, x - w / 2 - 0.6, x + w / 2 + 0.6, top, top + 1.6, z - dpt / 2 - 1.2, z + dpt / 2 + 1.2)
+  } else if (kind === 'crane') {
+    // A quay crane: four legs, a machinery house, a long boom out over the drop with a box hanging from it.
+    const w = Math.max(10, size * 0.7), deck = top * 0.55, turn = r(1) < 0.5 ? 1 : -1, reach = size * 2.2
+    for (const sx of [-1, 1]) for (const sz of [-1, 1]) d.span('craneYellow', x + sx * w / 2 - 0.7, x + sx * w / 2 + 0.7, -90, deck, z + sz * w / 2 - 0.7, z + sz * w / 2 + 0.7)
+    for (const sx of [-1, 1]) { d.rod('craneYellow', v(x + sx * w / 2, deck * 0.35, z - w / 2), v(x + sx * w / 2, deck * 0.8, z + w / 2), 0.35); d.rod('craneYellow', v(x + sx * w / 2, deck * 0.35, z + w / 2), v(x + sx * w / 2, deck * 0.8, z - w / 2), 0.35) }
+    d.span('craneYellow', x - w / 2 - 1, x + w / 2 + 1, deck, deck + 2.2, z - w / 2 - 1, z + w / 2 + 1)
+    d.span('cab', x - w * 0.3, x + w * 0.3, deck + 2.2, deck + 6.5, z - w * 0.35, z + w * 0.35)
+    // The boom: two chords and a tie back to the tall frame over the house.
+    const tip = v(x + turn * reach, deck + 5, z), heel = v(x - turn * w * 0.9, deck + 5, z), apex = v(x, top, z)
+    for (const s of [-1, 1]) d.rod('craneYellow', v(heel.x, heel.y, z + s * 1.6), v(tip.x, tip.y, z + s * 1.6), 0.45)
+    for (let t = 0.1; t < 1; t += 0.12) { const bx = heel.x + (tip.x - heel.x) * t; d.rod('craneYellow', v(bx, deck + 5, z - 1.6), v(bx, deck + 5, z + 1.6), 0.18) }
+    for (const s of [-1, 1]) d.rod('craneYellow', v(x + s * 1.2, deck + 6.5, z), apex, 0.4)
+    d.rod('cable', apex, v(x + turn * reach * 0.85, deck + 5.3, z), 0.12); d.rod('cable', apex, heel, 0.12)
+    d.span(k.mark, apex.x - 0.25, apex.x + 0.25, apex.y, apex.y + 0.5, z - 0.25, z + 0.25)
+    const hx = x + turn * reach * (0.45 + r(2) * 0.4), drop = 8 + r(3) * 22
+    d.rod('cable', v(hx, deck + 4.6, z), v(hx, deck + 4.6 - drop, z), 0.07)
+    d.span(BOX[Math.floor(r(4) * BOX.length)], hx - 3, hx + 3, deck + 4.6 - drop - 2.6, deck + 4.6 - drop, z - 1.25, z + 1.25)
+  } else if (kind === 'boxes') {
+    // A stack of boxes on a deck: rows of them, in faded colours, some rows higher than others.
+    const rows = 2 + Math.floor(r(1) * 3), cols = 2 + Math.floor(r(2) * 4), base = Math.min(top * 0.4, 14) - 10, along = r(3) < 0.5
+    d.span(k.cast, x - size * 0.7, x + size * 0.7, -90, base, z - size * 0.7, z + size * 0.7)
+    d.span(k.wall, x - size * 0.75 - 1, x + size * 0.75 + 1, base, base + 0.8, z - size * 0.75 - 1, z + size * 0.75 + 1)
+    for (let i = 0; i < rows; i++) for (let j = 0; j < cols; j++) {
+      const high = 1 + Math.floor(r(10 + i * 7 + j) * 5), u = (i - (rows - 1) / 2) * 6.3, w2 = (j - (cols - 1) / 2) * 2.75
+      for (let h = 0; h < high; h++) {
+        const mat = BOX[Math.floor(r(40 + i * 31 + j * 7 + h) * BOX.length)], y0 = base + 0.8 + h * 2.62
+        if (along) d.span(mat, x + u - 3.05, x + u + 3.05, y0, y0 + 2.6, z + w2 - 1.25, z + w2 + 1.25)
+        else d.span(mat, x + w2 - 1.25, x + w2 + 1.25, y0, y0 + 2.6, z + u - 3.05, z + u + 3.05)
+      }
+    }
   } else if (kind === 'cooling') {
     // A cooling tower: a wide waisted shell.
     const rad = size / 2, waist = top * 0.62

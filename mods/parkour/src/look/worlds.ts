@@ -64,6 +64,14 @@ export const PLACES: Place[] = [
       fog: 0x8fa4a2, fogNear: 40, fogFar: 520, seaLow: 0x4a5858, seaHigh: 0xdde4e0, seaY: -55, exposure: 0.88, env: 1.1, bloom: 0.35, rain: 0, debris: 0.25, wind: [2, 0], lightning: 0.5, motes: 0.4 }),
   },
   {
+    key: 'harbour', name: 'High Harbour', weather: 'A clear cold morning', rift: 0xffc46a,
+    // The one clear place: you can see for miles. Deep blue overhead, peach along the cloud, the sun just up.
+    start: look({ skyTop: 0x2f62a8, skyHorizon: 0xffd2a6, glow: 0xffe0bc, sunBearing: 118, sunHeight: 33, sun: 0xffdcb4, sunPower: 3.0, hemiSky: 0xcfe0ff, hemiGround: 0x9a8a84, hemiPower: 2.0,
+      fog: 0xf0d2c0, fogNear: 90, fogFar: 1100, seaLow: 0x7088b4, seaHigh: 0xffe2d0, seaY: -52, exposure: 0.86, env: 1.1, bloom: 0.3, stars: 0.12, motes: 0.15, wind: [2.5, 0.5] }),
+    end: look({ skyTop: 0x3a7ad0, skyHorizon: 0xffecd4, glow: 0xfff4e0, sunBearing: 118, sunHeight: 42, sun: 0xffeccc, sunPower: 3.2, hemiSky: 0xd4e4ff, hemiGround: 0x9a8e88, hemiPower: 2.0,
+      fog: 0xf4e2d4, fogNear: 100, fogFar: 1200, seaLow: 0x7c94c0, seaHigh: 0xfff0e2, seaY: -52, exposure: 0.84, env: 1.1, bloom: 0.3, motes: 0.2, wind: [2, 0.5] }),
+  },
+  {
     key: 'deep', name: 'The Deep', weather: 'Still air and blue fog, inside the great works', rift: 0x6fc8ff,
     start: look({ skyTop: 0x3f5666, skyHorizon: 0x8499a8, glow: 0xb4cddb, sunBearing: 10, sunHeight: 54, sun: 0xcfe0ec, sunPower: 1.5, hemiSky: 0xb4cbdb, hemiGround: 0x4a5a66, hemiPower: 2.5,
       fog: 0x748b9b, fogNear: 6, fogFar: 135, seaLow: 0x3c4f5c, seaHigh: 0x7d95a5, seaY: -70, exposure: 0.92, env: 0.9, bloom: 0.45, motes: 0.25 }),

@@ -20,7 +20,9 @@ import { Viewmodel } from './look/viewmodel'
 import { PLACES, blend } from './look/worlds'
 import type { Checkpoint, Course } from './world/course/monolith'
 import { BUILDERS } from './world/course/places'
-import { floorNear, nearZip, onVent, type Boost, type Hoop, type Vent, type Zip } from './world/course/path'
+import { floorNear, nearSwing, nearZip, onVent, type Boost, type Hoop, type Swing, type Vent, type Zip } from './world/course/path'
+import { Ropes } from './look/ropes'
+import { SWING } from './movement/tuning'
 import { GUARD, Guards, type Guard } from './game/guards'
 import { GuardFigures } from './look/guardFigures'
 import { Menu, syncRanges, type PlaceCard, type Results } from './ui/menu'
@@ -208,7 +210,7 @@ function courseStage(): Stage {
   const weather = new Weather(scene)
   const props = new Props()
   const diamonds = new Diamonds(scene)
-  const courses: (Course & { vents?: Vent[]; zips?: Zip[]; boosts?: Boost[]; hoops?: Hoop[]; guards?: { at: THREE.Vector3; yaw: number }[] })[] = BUILDERS.map(build => build())
+  const courses: (Course & { vents?: Vent[]; zips?: Zip[]; boosts?: Boost[]; hoops?: Hoop[]; swings?: Swing[]; guards?: { at: THREE.Vector3; yaw: number }[] })[] = BUILDERS.map(build => build())
   const places = courses.map((course, i) => {
     const group = new THREE.Group()
     const keys = course.geometry.userData.materials as string[]
@@ -228,11 +230,11 @@ function courseStage(): Stage {
     rift.root.position.set((f.x0 + f.x1) / 2, f.y + 6.6, f.z)
     group.add(rift.root)
     const z0 = course.checkpoints[0].at.z
-    return { course, group, rift, world: new CollisionWorld(course.geometry), vents: course.vents ?? [], zips: course.zips ?? [], boosts: course.boosts ?? [], hoops: (course.hoops ?? []).map(h => ({ ...h, last: -9 })), posts: course.guards ?? [], z0 }
+    return { course, group, rift, world: new CollisionWorld(course.geometry), vents: course.vents ?? [], zips: course.zips ?? [], boosts: course.boosts ?? [], hoops: (course.hoops ?? []).map(h => ({ ...h, last: -9 })), swings: course.swings ?? [], posts: course.guards ?? [], z0 }
   })
   const KEY = 'parkour-run'
   /** The places as they are laid now: a best time from an older layout is not one to race. */
-  const LAYOUT = 12
+  const LAYOUT = 13
   type Best = { time?: number; diamonds?: number; splits?: number[]; reached?: number; marks?: Record<string, number>; layout?: number; legs?: (number | null)[] }
   const best = (() => { try { return JSON.parse(localStorage.getItem(KEY) ?? '{}') as Best } catch { return {} as Best } })()
   if (best.layout !== LAYOUT) { delete best.time; delete best.splits; delete best.marks; delete best.legs; best.layout = LAYOUT }
@@ -261,6 +263,9 @@ function courseStage(): Stage {
   const recorder = new Recorder(), ghost = new GhostFigure(), ghostAt = new THREE.Vector3(), ghostNext = new THREE.Vector3()
   scene.add(ghost.root)
   let ghostHere: { x: number; z: number } | null = null
+  // The hanging lines you swing on.
+  const ropes = new Ropes()
+  scene.add(ropes.group)
   // Hints: a line the first time you come up to each kind of thing, never twice.
   const HINTS = 'runaway-hints', hintEl = document.querySelector<HTMLElement>('#hint')!
   const told = new Set<string>((() => { try { return JSON.parse(localStorage.getItem(HINTS) ?? '[]') as string[] } catch { return [] } })())
@@ -273,6 +278,7 @@ function courseStage(): Stage {
     slide: ['Slide', 'Hold <kbd>C</kbd> to slide under it. Jump out of a slide to keep the speed.'],
     surf: ['Surf', 'Land on the slope and steer <b>into</b> it. It carries you, faster and faster.'],
     zip: ['Zip line', 'Jump at the cable. You catch it and ride it down. <kbd>Space</kbd> lets go early.'],
+    swing: ['Hanging line', 'Jump out towards the line. You catch it, swing under the hook and it throws you on. <kbd>Space</kbd> lets go early.'],
     grind: ['Rail', 'Jump onto the rail and you grind down it. <kbd>Space</kbd> hops off.'],
     vent: ['Vent', 'Run over it and it throws you. Steer in the air.'],
     boost: ['Boost strip', 'Run over the lit strip for a kick of speed that carries.'],
@@ -303,6 +309,7 @@ function courseStage(): Stage {
     const want = (key: string, is: boolean) => { if (is && !told.has(key)) { hint(key); return true } return false }
     for (const r of p.course.route) if (r.act && r.act !== 'stand' && r.act !== 'jump' && !told.has(r.act) && near(r.at, 18)) return hint(r.act)
     for (const z of p.zips) if (!z.express && !told.has(z.grind ? 'grind' : 'zip') && near(z.a, 22)) return hint(z.grind ? 'grind' : 'zip')
+    if (want('swing', p.swings.some(s => near(s.at, 30)))) return
     if (want('guard', guards.list.some(g => g.state === 'stand' && near(g.at, 26)))) return
     if (want('rush', charge >= 1)) return
     if (want('vent', p.vents.some(v => near(v.at, 14))) || want('boost', p.boosts.some(b => near(b.at, 12))) || want('hoop', p.hoops.some(h => near(h.at, 22)))) return
@@ -334,6 +341,7 @@ function courseStage(): Stage {
     mover.world = p.world
     look.setLamps(p.course.lights)
     guards.set(p.posts); figures.set(guards.list); locked = null; hitAt = Infinity
+    ropes.set(p.swings)
     progress = 0
     look.apply(PLACES[i].start)
     placeGems()
@@ -486,6 +494,8 @@ function courseStage(): Stage {
       for (const b of p.boosts) if (onVent(b, feet)) mover.boost(heading.set(-Math.sin(b.yaw), 0, -Math.cos(b.yaw)))
       if (boostPad?.map) boostPad.map.offset.y = -(clock * 1.6) % 1
       if (mover.state === 'air') { const z = nearZip(p.zips, feet); if (z && mover.zip(z.zip.a, z.zip.b, z.t, z.zip.express, z.zip.grind ? 0 : undefined) && z.zip.express) { say('Secret line', 'Express', '', 1400); sound.secret() } }
+      if (mover.state === 'air') { const s = nearSwing(p.swings, feet, SWING.reach); if (s) mover.swing(s.at) }
+      ropes.update(dt, mover.rope?.pivot ?? null, mover.hands)
       for (const h of p.hoops) if (clock - h.last > 1.5 && h.at.distanceTo(body) < h.r) { h.last = clock; mover.hoop(); popRight() }
       for (let i = gems.length - 1; i >= 0; i--) {
         const g = gems[i]
@@ -539,7 +549,7 @@ function courseStage(): Stage {
           }
           if (!practice) best.diamonds = Math.max(best.diamonds ?? 0, got)
           keep_()
-          say(practice ? 'Practice run' : record ? 'New best' : 'Through all seven', formatTime(time, true), `◆ ${got} of ${total}${best.time ? ` · best ${formatTime(best.time, true)}` : ''} · R to run it again`, 9000)
+          say(practice ? 'Practice run' : record ? 'New best' : 'Through all eight', formatTime(time, true), `◆ ${got} of ${total}${best.time ? ` · best ${formatTime(best.time, true)}` : ''} · R to run it again`, 9000)
           enter(0, true)
         }
       }
