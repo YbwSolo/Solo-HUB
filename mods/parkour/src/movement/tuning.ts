@@ -63,13 +63,15 @@ export const SLIDE = {
 export const WALL = {
   /** A wall-run needs this much speed along the wall, a wall within `reach` to one side, and forward held. */
   minSpeed: 4.2,
-  reach: 0.8,
+  reach: 0.95,
   runSpeed: 8.8,
+  /** Faster along it than you met it, by this much. */
+  entryBoost: 0.9,
   /** How quickly the run swings round onto the wall (a rate, not a snap), and how far off the wall you hold. */
   ease: 9, gap: 0.08,
   /** Upward kick on starting a run, and the light gravity while on the wall. */
   lift: 2.4, gravity: 6.0, sinkMax: 3.0,
-  duration: 2.3,
+  duration: 2.9,
   /** Off the wall: away, up, and along. */
   jumpOut: 5.2, jumpUp: 6.4, jumpAlong: 0.92,
   /** Where you look turns a wall jump by up to this much. */
@@ -93,6 +95,10 @@ export const LEDGE = {
   vaultTime: 0.2, mantleBase: 0.13, mantlePerMetre: 0.09,
   /** A waist-high block too deep to vault over: a run carries you up onto it (no jump needed) up to this high. */
   climbOn: 1.3,
+  /** Anything up to this high is jumped over or onto, never climbed: climbing is for what you cannot jump. */
+  jumpable: 0.95,
+  /** Clipping the top of something by less than this in a jump lifts you over it. */
+  hopAssist: 0.4,
   /** A vault springs you on: this much faster coming off it than going in. */
   vaultBoost: 1.3,
   /** Moves start this far from the obstacle, plus a little more the faster you go, so you never bump it first. */
@@ -113,7 +119,7 @@ export const LAND = {
  */
 export const FLOW = {
   max: 5.6,
-  gain: { vault: 0.16, wallrun: 0.12, walljump: 0.14, longjump: 0.05, slide: 0.06, dive: 0.12, mantle: 0.06, surf: 0.1 } as Record<string, number>,
+  gain: { hurdle: 0.14, vault: 0.16, wallrun: 0.12, walljump: 0.14, longjump: 0.05, slide: 0.06, dive: 0.12, mantle: 0.06, surf: 0.1 } as Record<string, number>,
   /** Flow gained each second on a surf ramp. */
   surfing: 0.3,
   /** Seconds after the last gain before it drains; draining slowly while you keep running, fast when slow. */

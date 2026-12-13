@@ -9,7 +9,7 @@ export const NO_INPUT: Input = { forward: 0, right: 0, jump: false, slide: false
 
 export type MoveState = 'ground' | 'air' | 'slide' | 'wallrun' | 'wallclimb' | 'vault' | 'mantle' | 'hang' | 'surf'
 export type MoveEvent = {
-  type: 'jump' | 'longjump' | 'land' | 'hardland' | 'slide' | 'dive' | 'slideEnd' | 'wallrun' | 'wallrunEnd' | 'walljump' | 'wallclimb' | 'vault' | 'mantle' | 'hang' | 'step' | 'respawn' | 'bitten' | 'splash' | 'surf' | 'surfEnd'
+  type: 'jump' | 'longjump' | 'land' | 'hardland' | 'slide' | 'dive' | 'slideEnd' | 'wallrun' | 'wallrunEnd' | 'walljump' | 'wallclimb' | 'vault' | 'mantle' | 'hang' | 'step' | 'respawn' | 'bitten' | 'splash' | 'surf' | 'surfEnd' | 'hurdle'
   /** How hard (landings: the speed you hit at); which side (wall-runs: +1 wall on the right). */
   strength?: number; side?: number; surface?: Surface
 }
@@ -299,6 +299,8 @@ export class Mover {
   private land(impact: number) {
     this.climbUsed = false; this.lastWallAt = -99
     if (this.jumpFrom) { this.stats.longestJump = Math.max(this.stats.longestJump, Math.hypot(this.feet.x - this.jumpFrom.x, this.feet.z - this.jumpFrom.z)); this.jumpFrom = null }
+    if (this.overHurdle && this.feet.y < this.overHurdle - 0.2) this.events.push({ type: 'hurdle' })
+    this.overHurdle = 0
     const dive = (this.input.slide || this.slideBuffer > 0) && this.speed > 3
     if (dive) {
       const h = v1.set(this.vel.x, 0, this.vel.z), speed = Math.min(SLIDE.maxSpeed, h.length() + Math.min(3, impact * SLIDE.diveCarry))
@@ -320,18 +322,15 @@ export class Mover {
     const { wish } = this.dirs()
     this.steer(dt, wish)
     const heading = this.heading(), speed = this.speed
-    // Something ahead: a step to walk up, something to vault on the run, or (with jump) to climb onto.
+    // Something ahead: a step to walk up, or (with jump) a ledge too high to jump onto, to climb. Anything low
+    // you jump over yourself: there is no vault.
     if (wish.lengthSq() > 0.04 && heading.dot(wish.clone().normalize()) > 0.4) {
       const ledge = this.ledge(heading)
       const reach = BODY.radius + LEDGE.reach + speed * LEDGE.reachPerSpeed
       if (ledge && ledge.rise <= RUN.step && ledge.distance < BODY.radius + 0.4) this.stepUp(heading, BODY.stand)
       else if (ledge && ledge.distance < reach) {
         const room = ledge.standRoom || ledge.lowRoom
-        if (ledge.rise >= LEDGE.vaultLow && ledge.rise <= LEDGE.vaultHigh && ledge.depth <= LEDGE.vaultDepth && speed >= LEDGE.vaultMinSpeed && this.startVault(ledge, heading)) return
-        // Too deep to vault, or too slow to: no higher than the waist and you are pushing on, so up onto it you go
-        // (from a walk too: walking into a waist-high block never just stops you).
-        if (ledge.rise > RUN.step && ledge.rise <= LEDGE.climbOn && (speed >= LEDGE.vaultMinSpeed || this.input.forward > 0.3) && room) { this.startMantle(ledge, heading); return }
-        if (ledge.rise <= LEDGE.mantleHigh && this.jumpBuffer > 0 && room) { this.startMantle(ledge, heading); return }
+        if (ledge.rise > LEDGE.jumpable && ledge.rise <= LEDGE.mantleHigh && this.jumpBuffer > 0 && room) { this.startMantle(ledge, heading); return }
       }
     }
     if (this.jumpBuffer > 0) { this.jump(); this.move(dt); return }
@@ -356,13 +355,15 @@ export class Mover {
       // Ledges ahead: climb onto low ones, catch higher ones.
       const ledge = this.ledge(heading.dot(forward) > 0.2 ? heading : forward)
       if (ledge && ledge.distance < BODY.radius + LEDGE.reach + 0.2 && (ledge.standRoom || ledge.lowRoom)) {
-        // Something low and shallow you are jumping at: over it (a vault, which keeps your speed), not onto it.
-        const low = ledge.rise <= LEDGE.vaultHigh - 0.2 && ledge.depth <= LEDGE.vaultDepth
-        if (low && ledge.rise > 0.2 && speed >= LEDGE.vaultMinSpeed && this.startVault(ledge, heading)) return
-        // Already clearing it: let the jump carry you.
-        const clearing = ledge.rise < 0.5 || (this.vel.y > 1 && ledge.rise < 1.0)
-        if (!clearing && ledge.rise > 0.3 && ledge.rise <= LEDGE.mantleHigh) { this.startMantle(ledge, ledge.normal.clone().negate()); return }
-        if (ledge.rise <= LEDGE.grab && this.vel.y < 2.5) { this.startHang(ledge); return }
+        // About to clip the top of something you are jumping over: a little lift, and over you go at full speed.
+        if (ledge.rise > 0 && ledge.rise < LEDGE.hopAssist && ledge.distance < BODY.radius + 0.35) {
+          this.vel.y = Math.max(this.vel.y, Math.sqrt(2 * JUMP.gravityDown * (ledge.rise + 0.12)))
+        } else {
+          // Already clearing it: let the jump carry you. Otherwise, a ledge too high to jump onto: climb it or catch it.
+          const clearing = ledge.rise < 0.6 || (this.vel.y > 1 && ledge.rise < 1.1)
+          if (!clearing && ledge.rise > LEDGE.jumpable && ledge.rise <= LEDGE.mantleHigh) { this.startMantle(ledge, ledge.normal.clone().negate()); return }
+          if (ledge.rise > 1.2 && ledge.rise <= LEDGE.grab && this.vel.y < 2.5) { this.startHang(ledge); return }
+        }
       }
       // A wall to the side, running along it: wall-run.
       if (speed > WALL.minSpeed && this.vel.y > -9) {
@@ -390,6 +391,11 @@ export class Mover {
       }
     }
     const before = this.vel.clone()
+    // Over something on the way (higher than where you jumped from): a clean hurdle, once you land past it.
+    if (this.jumpFrom && !this.overHurdle) {
+      const below = this.world.raycast(v2.copy(this.feet).setY(this.feet.y + 0.05), DOWN, 0.6)
+      if (below && below.point.y > this.jumpFrom.y + 0.3) this.overHurdle = below.point.y
+    }
     this.move(dt)
     // How hard you hit: your speed into the ground (on a slope falling away, much less than your fall).
     if (this.grounded && this.vel.y <= 0.01) { this.snap(0.1); this.land(Math.max(0, -before.dot(this.groundNormal))); return }
@@ -399,6 +405,7 @@ export class Mover {
 
   // ------------------------------------------------------------------------------------------------ surfing
 
+  private overHurdle = 0
   private surfLost = 0
   private heldAt = Infinity
   private surfLeft = -99
@@ -501,6 +508,11 @@ export class Mover {
     this.wallNormal.copy(normal).setY(0).normalize(); this.wallSide = side
     // A lift onto the wall: up to the run's own rise whether you met it falling or rising; faster rises are kept.
     this.vel.y = Math.max(this.vel.y, WALL.lift)
+    // And a kick along it: catching a wall is how you go faster.
+    const along = new THREE.Vector3().crossVectors(UP, this.wallNormal).normalize()
+    if (along.dot(this.vel) < 0) along.negate()
+    const run = Math.max(WALL.runSpeed, v1.set(this.vel.x, 0, this.vel.z).dot(along)) + WALL.entryBoost
+    this.vel.x = along.x * run; this.vel.z = along.z * run
     this.events.push({ type: 'wallrun', side })
     this.setState('wallrun')
   }
@@ -590,23 +602,6 @@ export class Mover {
     }
   }
 
-  private startVault(ledge: Ledge, heading: THREE.Vector3) {
-    const r = BODY.radius
-    // Where you come down: just past the far side, on whatever is there.
-    const past = ledge.face.clone().addScaledVector(heading, ledge.depth + r + 0.35)
-    const floor = this.world.raycast(past.clone().setY(ledge.top + 0.5), DOWN, 4)
-    const landY = floor && floor.normal.y > 0.64 ? floor.point.y : ledge.top - 0.4
-    const to = past.setY(Math.min(landY, ledge.top))
-    if (!this.world.fits(to, BODY.stand, r)) return false
-    // Over it quicker than you came at it, and off it faster still: a vault is a spring, never a check.
-    const speed = Math.max(this.speed, RUN.top), out = Math.min(speed + LEDGE.vaultBoost, Math.max(speed, this.topSprint + 1.5))
-    const distance = Math.hypot(to.x - this.feet.x, to.z - this.feet.z)
-    this.script = { from: this.feet.clone(), to, peak: ledge.top + 0.12, duration: Math.max(0.16, distance / (speed * 1.35)), exit: heading.clone().multiplyScalar(out),
-      then: floor && floor.normal.y > 0.64 && Math.abs(landY - to.y) < 0.05 ? 'ground' : 'air', kind: 'vault' }
-    this.events.push({ type: 'vault', strength: ledge.rise })
-    this.setState('vault')
-    return true
-  }
 
   private startMantle(ledge: Ledge, dir: THREE.Vector3) {
     const to = ledge.face.clone().addScaledVector(dir, BODY.radius + 0.3).setY(ledge.top + 0.01)

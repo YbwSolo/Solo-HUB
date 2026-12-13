@@ -3,11 +3,11 @@ import type { Theme } from '../world/endless/endless'
 /**
  * What a run is for. The city goes on for ever; along it, at the start of every district, stands a beacon.
  * Light it by running through it: that banks the stretch, with its time against your best for that stretch.
- * On the way, sparks hang over the harder, higher, faster lines: collect them, and the more flow you are
- * carrying, the more each is worth. Your records are kept on this computer.
+ * On the way, diamonds hang over the lines (rose ones worth three times as much): collect them, and the more
+ * flow you are carrying, the more each is worth. Your records are kept on this computer.
  */
 
-export const DISTRICT_NAMES: Record<Theme, string> = { neo: 'Redline Rooftops', glass: 'Glass Heights', yard: 'Rustyards' }
+export const DISTRICT_NAMES: Record<Theme, string> = { neo: 'The Monoliths', glass: 'Glass Heights', yard: 'Rustyards' }
 
 export type Records = { furthest: number; topSpeed: number; sparks: number; beacons: number; bestGlow: number; splits: number[] }
 const KEY = 'parkour-records'
@@ -38,8 +38,8 @@ export class Run {
   }
 
   /** A spark collected, with this much flow (0 to 1): worth more the more flow. */
-  spark(flow: number): RunEvent {
-    const worth = Math.round(10 * (1 + flow * 2))
+  spark(flow: number, rare = false): RunEvent {
+    const worth = Math.round(10 * (rare ? 3 : 1) * (1 + flow * 2))
     this.sparks++; this.glow += worth
     this.records.sparks++
     return { type: 'spark', worth }

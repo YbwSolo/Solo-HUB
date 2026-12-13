@@ -62,11 +62,15 @@ const check = (ok: unknown, what: string, r?: Run) => {
   check(hop < top - 0.2, `a tap is a lower hop than a held jump (${hop.toFixed(2)} vs ${top.toFixed(2)})`)
 }
 
-// ---- Vaulting: running through the vault lane goes over all three without stopping.
+// ---- No vaults: running into a hurdle without jumping stops you; jumping clears all three at full speed.
+const HURDLES = [-3.75, -10, -17.4]
+const hurdleJump = (m: Mover) => ({ forward: 1, jump: HURDLES.some(z => m.feet.z - z > 2.0 && m.feet.z - z < 3.0) && m.state === 'ground' })
 {
-  const r = run('vault', 'Vault lane', 3.4, () => ({ forward: 1 }))
-  check(count(r, 'vault') === 3, `three vaults in the vault lane (${count(r, 'vault')})`, r)
-  check(r.mover.feet.z < -19 && r.mover.speed > 6, `and still running hard after them (z ${r.mover.feet.z.toFixed(1)}, ${r.mover.speed.toFixed(1)} m/s)`, r)
+  const r = run('no-vault', 'Hurdle lane', 2, () => ({ forward: 1 }))
+  check(!r.states.has('vault') && !r.states.has('mantle') && r.mover.feet.z > -4, `running into a hurdle is not a vault or a climb (z ${r.mover.feet.z.toFixed(1)})`, r)
+  const j = run('hurdles', 'Hurdle lane', 3.4, (_t, m) => hurdleJump(m))
+  check(count(j, 'hurdle') === 3 && !j.states.has('mantle'), `three hurdles jumped clean (${count(j, 'hurdle')})`, j)
+  check(j.mover.feet.z < -19 && j.mover.speed > 8.5, `and still running hard after them (z ${j.mover.feet.z.toFixed(1)}, ${j.mover.speed.toFixed(1)} m/s)`, j)
 }
 
 // ---- Sliding: under the bars in the slide lane; standing up, they stop you.
@@ -160,18 +164,16 @@ const check = (ok: unknown, what: string, r?: Run) => {
   check(Math.abs(a.mover.speed - run('rate2', 'Start', 1.0, () => ({ forward: 1 })).mover.speed) < 1e-9, 'deterministic: the same input, the same run')
 }
 
-// ---- Vaults spring you on: faster off one than onto it.
+// ---- Clipping a hurdle's top in a jump lifts you over it rather than stopping you.
 {
-  let before = 0
-  const r = run('vault-boost', 'Vault lane', 1.6, (_t, m) => { if (m.state !== 'vault' && m.state !== 'air' && !before) before = 0; if (m.state === 'ground' && m.feet.z > -3) before = m.speed; return { forward: 1, sprint: false } })
-  const after = r.log.length ? r.mover.speed : 0
-  check(has(r, 'vault') && after > before + 0.5, `a vault speeds you up (${before.toFixed(1)} to ${after.toFixed(1)} m/s)`, r)
+  const j = run('hop-assist', 'Hurdle lane', 1.6, (_t, m) => ({ forward: 1, jump: m.state === 'ground' && m.feet.z - HURDLES[2] < 1.0 && m.feet.z - HURDLES[2] > 0.3 }), new THREE.Vector3(-7, 0.02, -12))
+  check(j.mover.feet.z < -19, `a late jump still gets over (z ${j.mover.feet.z.toFixed(1)})`, j)
 }
 
 // ---- Flow: chaining moves builds speed past the plain sprint.
 {
-  const r = run('flow-build', 'Vault lane', 3.4, () => ({ forward: 1 }))
-  check(r.mover.flow > 0.3 && r.mover.stats.topSpeed > RUN.sprint + 1, `three vaults in a row build flow (${r.mover.flow.toFixed(2)}, top ${r.mover.stats.topSpeed.toFixed(1)} m/s)`, r)
+  const r = run('flow-build', 'Hurdle lane', 3.4, (_t, m) => hurdleJump(m))
+  check(r.mover.flow > 0.3 && r.mover.stats.topSpeed > RUN.sprint + 1, `three clean hurdles build flow (${r.mover.flow.toFixed(2)}, top ${r.mover.stats.topSpeed.toFixed(1)} m/s)`, r)
 }
 
 // ---- Surfing: onto the ramp's face, held on by steering into it, faster and faster, off the end onto the roof.

@@ -40,7 +40,7 @@ THREE.ShaderChunk.fog_fragment = `#ifdef USE_FOG
 #endif`
 
 /** How bright the photographed sky is drawn, how much it lights things, and its horizon's share in the haze. */
-export const SKY = { background: 0.55, environment: 0.7, horizon: 0.55 }
+export const SKY = { background: 0.55, environment: 0.7, horizon: 0.55, hazeMax: 0.34 }
 
 export class Atmosphere {
   readonly sun = new THREE.Vector3()
@@ -118,6 +118,11 @@ export class Atmosphere {
         const i = (y * W + x) * 4; haze.r += data[i]; haze.g += data[i + 1]; haze.b += data[i + 2]; n++
       }
       haze.multiplyScalar(SKY.horizon / n)
+      // Warmed towards sand: the dust of a concrete city in the evening. Never brighter than SKY.hazeMax, or a
+      // sun low on the horizon would turn every distant tower white.
+      let l = haze.r * 0.2126 + haze.g * 0.7152 + haze.b * 0.0722
+      if (l > SKY.hazeMax) { haze.multiplyScalar(SKY.hazeMax / l); l = SKY.hazeMax }
+      haze.lerp(new THREE.Color(0.95, 0.74, 0.55).multiplyScalar(l * 1.25), 0.45)
       HAZE.colour.copy(haze)
       if (scene.fog) (scene.fog as THREE.Fog).color.copy(haze)
       ;(this.ground.material as THREE.MeshBasicMaterial).color.copy(haze)

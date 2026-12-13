@@ -39,3 +39,9 @@ body.gym #hud-flow { display: none; }
 #banner b { display: block; font-size: 30px; font-weight: 700; margin: 4px 0; }
 #banner span { font-size: 14px; opacity: 0.9; }
 #records { font-size: 13px; opacity: 0.75; margin-top: -4px; }
+
+#hud-sparks em { font-style: normal; color: #bff0ff; text-shadow: 0 0 10px rgba(140, 220, 255, 0.9); margin-right: 4px; }
+#hud-sparks span { display: block; font-size: 12px; opacity: 0.7; text-align: right; margin-top: 4px; letter-spacing: 0.06em; }
+
+.graphics { display: flex; align-items: center; gap: 10px; margin-top: 12px; font-size: 13px; }
+.graphics select { background: #1b1d22; color: #f3eee8; border: 1px solid #3a3d44; border-radius: 6px; padding: 4px 8px; font: inherit; }

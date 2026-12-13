@@ -4,10 +4,14 @@ import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js'
 import { RenderPass } from 'three/addons/postprocessing/RenderPass.js'
 import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js'
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js'
+import { GTAOPass } from 'three/addons/postprocessing/GTAOPass.js'
+import { ShaderPass } from 'three/addons/postprocessing/ShaderPass.js'
+import { GradeShader } from './look/grade'
 import { Atmosphere } from './look/atmosphere'
 import { makeMaterials } from './look/materials'
 import { Skyline } from './look/skyline'
 import { Props } from './look/props'
+import { Diamonds, type Gem } from './look/diamonds'
 import { Run, DISTRICT_NAMES, formatTime, type RunEvent } from './game/run'
 import { ParkourCamera, DEFAULT_SETTINGS, saveSettings, type CameraSettings } from './camera/camera'
 import { Controls } from './input/input'
@@ -42,9 +46,30 @@ view.camera.far = 6000; view.camera.updateProjectionMatrix()
 const target = new THREE.WebGLRenderTarget(innerWidth, innerHeight, { type: THREE.HalfFloatType, samples: 4 })
 const composer = new EffectComposer(renderer, target)
 composer.addPass(new RenderPass(scene, view.camera))
-const bloom = new UnrealBloomPass(new THREE.Vector2(innerWidth / 2, innerHeight / 2), 0.32, 0.55, 0.92)
+// Ambient occlusion: the soft dark in every corner, under every lip and between every fin. (Graphics: Fast
+// turns it off.)
+const ao = new GTAOPass(scene, view.camera, innerWidth, innerHeight)
+ao.updateGtaoMaterial({ radius: 1.4, distanceExponent: 1.5, thickness: 2, scale: 1.1, samples: 12 })
+ao.blendIntensity = 0.9
+// Only solid things cast occlusion: not sprites, glows, glass or light beams (they would leave dark boxes).
+;(ao as unknown as { _overrideVisibility: () => void; _visibilityCache: THREE.Object3D[] })._overrideVisibility = function (this: { _visibilityCache: THREE.Object3D[] }) {
+  const cache = this._visibilityCache
+  scene.traverse(o => {
+    const m = (o as THREE.Mesh).material as THREE.Material | undefined
+    const skip = (o as THREE.Points).isPoints || (o as THREE.Line).isLine || (o as THREE.Sprite).isSprite || (m && !Array.isArray(m) && m.transparent)
+    if (skip && o.visible) { o.visible = false; cache.push(o) }
+  })
+}
+composer.addPass(ao)
+const bloom = new UnrealBloomPass(new THREE.Vector2(innerWidth / 2, innerHeight / 2), 0.3, 0.55, 0.92)
 composer.addPass(bloom)
 composer.addPass(new OutputPass())
+const grade = new ShaderPass(GradeShader)
+composer.addPass(grade)
+const QUALITY_KEY = 'parkour-graphics'
+let quality = (() => { try { return localStorage.getItem(QUALITY_KEY) ?? 'high' } catch { return 'high' } })()
+const applyQuality = () => { ao.enabled = quality === 'high'; renderer.setPixelRatio(quality === 'high' ? Math.min(devicePixelRatio, 1.5) : 1); composer.setSize(innerWidth, innerHeight) }
+applyQuality()
 
 /** One world or the other: what the body runs in, what is drawn, where the sharks are, where the light goes. */
 type Stage = { space: Space; start: THREE.Vector3; startYaw: number; sharks: () => Sharks[]; follow(at: THREE.Vector3): void; update(at: THREE.Vector3): void; metres(at: THREE.Vector3): number; tick(dt: number): RunEvent[] }
@@ -55,18 +80,11 @@ function cityStage(): Stage & { endless: Endless; goMetres(m: number): void } {
   atmosphere.loadSky(`${import.meta.env.BASE_URL}sky/sky.hdr`, scene, renderer)
   const skyline = new Skyline(scene, materials)
   const props = new Props()
-  // Sparks: little lights over the harder lines. Beacons: columns of light, one per district.
-  const sparkShape = new THREE.OctahedronGeometry(0.24, 0), sparkLook = new THREE.MeshBasicMaterial({ color: new THREE.Color(4.5, 3.2, 1.1) })
-  const halo = (() => {
-    const c = Object.assign(document.createElement('canvas'), { width: 64, height: 64 }), g = c.getContext('2d')!
-    const grad = g.createRadialGradient(32, 32, 0, 32, 32, 32)
-    grad.addColorStop(0, 'rgba(255,220,150,0.9)'); grad.addColorStop(0.35, 'rgba(255,180,90,0.35)'); grad.addColorStop(1, 'rgba(255,160,60,0)')
-    g.fillStyle = grad; g.fillRect(0, 0, 64, 64)
-    return new THREE.SpriteMaterial({ map: new THREE.CanvasTexture(c), blending: THREE.AdditiveBlending, depthWrite: false, fog: false })
-  })()
+  // Diamonds over the lines; beacons, columns of light, one per district.
+  const diamonds = new Diamonds(scene)
   const beamShape = new THREE.CylinderGeometry(1.1, 1.1, 600, 24, 1, true).translate(0, 300, 0)
   const beamLook = () => new THREE.MeshBasicMaterial({ color: new THREE.Color(1.2, 0.9, 0.6), transparent: true, opacity: 0.18, blending: THREE.AdditiveBlending, depthWrite: false, fog: false, side: THREE.DoubleSide })
-  type Live = { section: Section; group: THREE.Group; sparks: THREE.Mesh[]; beams: { mesh: THREE.Mesh; lit: boolean }[] }
+  type Live = { section: Section; group: THREE.Group; gems: Gem[]; beams: { mesh: THREE.Mesh; lit: boolean }[] }
   const live: Live[] = []
   const seed = Number(new URLSearchParams(location.search).get('seed')) || 1 + Math.floor(Math.random() * 1e6)
   const endless = new Endless(seed)
@@ -86,13 +104,10 @@ function cityStage(): Stage & { endless: Endless; goMetres(m: number): void } {
     const sharks = (section as Section & { sharkGroup?: THREE.Group }).sharkGroup
     if (sharks) group.add(sharks)
     props.place(section.props, group)
-    const sparks = section.sparks.map(p => {
-      const m = new THREE.Mesh(sparkShape, sparkLook); m.position.set(p.x, p.y, p.z)
-      const glowSprite = new THREE.Sprite(halo); glowSprite.scale.setScalar(1.6); m.add(glowSprite)
-      group.add(m); return m
-    })
+    // One in five is a rose diamond (worth more): which ones is fixed by where they are.
+    const gems = section.sparks.map(p => { const g = diamonds.make(new THREE.Vector3(p.x, p.y, p.z), Math.abs(Math.round(p.z * 7)) % 5 === 0); group.add(g.root); return g })
     const beams = section.beacons.map(b => { const m = new THREE.Mesh(beamShape, beamLook()); m.position.set(b.x, b.y, b.z); group.add(m); return { mesh: m, lit: false } })
-    live.push({ section, group, sparks, beams })
+    live.push({ section, group, gems, beams })
     drawn.set(section, group)
     scene.add(group)
   }
@@ -118,14 +133,16 @@ function cityStage(): Stage & { endless: Endless; goMetres(m: number): void } {
       const out: RunEvent[] = [], body = mover.feet.clone().setY(mover.feet.y + 0.9)
       run.tick(dt)
       run.distance(endless.metres(mover.feet.z), mover.speed)
+      diamonds.update(dt)
       for (const l of live) {
-        for (let i = l.sparks.length - 1; i >= 0; i--) {
-          const m = l.sparks[i]
-          m.rotation.y += dt * 2.2; m.position.y += Math.sin(clock * 2.4 + m.position.z) * 0.12 * dt
-          if (m.position.distanceTo(body) < 1.4) {
-            l.group.remove(m); l.sparks.splice(i, 1)
-            out.push(run.spark(mover.flow))
-            mover.flow = Math.min(1, mover.flow + 0.04)
+        for (let i = l.gems.length - 1; i >= 0; i--) {
+          const g = l.gems[i]
+          diamonds.animate(g, clock, dt)
+          if (g.root.position.distanceTo(body) < 1.5) {
+            diamonds.burst(g)
+            l.group.remove(g.root); l.gems.splice(i, 1)
+            out.push(run.spark(mover.flow, g.rare))
+            mover.flow = Math.min(1, mover.flow + 0.05)
           }
         }
         for (const b of l.beams) {
@@ -268,7 +285,7 @@ function announce(events: RunEvent[]) {
 }
 function showRecords() {
   const r = run.records
-  hud.records.textContent = r.furthest > 0 ? `Furthest ${(r.furthest / 1000).toFixed(2)} km · top speed ${r.topSpeed.toFixed(1)} m/s · ${r.beacons} beacons lit · ${r.sparks} sparks · best glow ${r.bestGlow}` : ''
+  hud.records.textContent = r.furthest > 0 ? `Furthest ${(r.furthest / 1000).toFixed(2)} km · top speed ${r.topSpeed.toFixed(1)} m/s · ${r.beacons} beacons lit · ${r.sparks} diamonds · best score ${r.bestGlow}` : ''
 }
 showRecords()
 addEventListener('beforeunload', () => run.save())
@@ -281,11 +298,13 @@ function drawFrame() {
   hud.speed.textContent = `${mover.speed.toFixed(1)} m/s`
   furthest = Math.max(furthest, stage.metres(mover.feet))
   hud.distance.textContent = GYM ? '' : furthest < 1000 ? `${Math.floor(furthest)} m` : `${(furthest / 1000).toFixed(2)} km`
-  hud.sparks.textContent = GYM ? '' : `✦ ${run.sparks}   ${run.glow} glow`
+  hud.sparks.innerHTML = GYM ? '' : `<em>◆</em> ${run.sparks}<span>${run.glow}</span>`
   hud.flow.style.width = `${Math.round(mover.flow * 100)}%`
   if (bannerUntil && performance.now() > bannerUntil) { hud.banner.classList.remove('on'); bannerUntil = 0 }
   if (!controls.locked) showRecords()
   hud.overlay.hidden = controls.locked || !!scripted || manual
+  grade.uniforms.speed.value = Math.max(0, Math.min(1, (mover.speed - 9) / 12))
+  grade.uniforms.time.value = (grade.uniforms.time.value + 0.37) % 100
   if (GYM) renderer.render(scene, view.camera); else composer.render()
 }
 
@@ -348,5 +367,11 @@ addEventListener('resize', () => {
     e.stopPropagation(); view.settings = { ...DEFAULT_SETTINGS }; saveSettings(view.settings)
     box.querySelectorAll('input').forEach((input, i) => { input.value = String(view.settings[sliders[i][0]]); (input.nextElementSibling as HTMLElement).textContent = input.value })
   })
+  const graphics = document.querySelector<HTMLSelectElement>('#graphics')
+  if (graphics) {
+    graphics.value = quality
+    graphics.addEventListener('click', e => e.stopPropagation())
+    graphics.addEventListener('change', () => { quality = graphics.value; try { localStorage.setItem(QUALITY_KEY, quality) } catch { /* not kept */ } applyQuality() })
+  }
   document.querySelector('#overlay')!.addEventListener('click', () => renderer.domElement.requestPointerLock?.())
 }

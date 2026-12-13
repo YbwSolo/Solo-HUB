@@ -165,3 +165,24 @@ then; vaulting felt like it slowed you down; build up loads of speed; real 3D ob
   more the more flow you carry (glow). Records kept on the computer: furthest, top speed, beacons, sparks, glow.
 - Checks: 37 movement (vault boost, flow, surf added), 24 endless (5 seeds, 600 m at a jog and 4 km at a sprint
   without a fall, sparks on the line, top speed over 16 m/s).
+
+### Wall-running first, diamonds, the brutalist look (13 December 2026)
+
+Shay: pickups as cool diamonds; more of a wall-running parkour game like VHOLUME; a huge visual update; remove
+the vault system (jump over things, slide under them).
+- No vaults and no running up onto things: low obstacles (pipes, air-con units, crates and drums, skylights, all
+  under 0.9 m) are jumped, high ones (ducts, gantries) slid under. Clipping a top in a jump lifts you over it; a
+  clean jump over something builds flow. Ledges higher than a jump are still climbed (with jump) or caught.
+- Wall-runs: catching a wall kicks you faster along it, runs last longer, walls are caught from a little further.
+  Wall-run chasms now come with two to four walls left and right in turn (run one, kick to the next), and now and
+  then one long run along a tower face. They are the most common section; landings after them are long and clear.
+- Diamonds: cut brilliants, clear and fiery (they bend and split the light), with a glow and a flashing glint;
+  they burst into shards when taken; one in five is a rose diamond, worth three times as much.
+- The look, after VHOLUME's brutalism: sand-coloured board-marked and cast concrete (ambientCG, CC0), brutalist
+  facades (ribbon windows between fins, deep waffle recesses, slit monoliths), fins and cornices on every
+  building, a skyline of cantilevered towers, stepped tiers, finned slabs, concrete drums, bridges and huge
+  monoliths in the haze; a hazy purple-gold sunset sky (Poly Haven, CC0) with the haze kept warm and never blown
+  out; red ribbed run walls with chevrons. Ambient occlusion, a warm filmic grade, vignette, grain and a radial
+  speed blur. A Graphics setting (High with ambient occlusion, or Fast).
+- Districts: The Monoliths (sand brutalism), Glass Heights, Rustyards.
+- Checks: 38 movement (no vaults, clean hurdles, the lift over a clipped top), 24 endless on 5 seeds.

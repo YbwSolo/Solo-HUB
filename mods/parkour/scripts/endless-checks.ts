@@ -19,7 +19,7 @@ function ride(seed: number, metres: number, jog: boolean, seconds = metres / 4):
   world.update(12)
   const mover = new Mover(world.chunks, new THREE.Vector3(0, 0.02, 4))
   const falls: string[] = [], log: string[] = [], kinds = new Map<string, number>(), got = new Set<object>(), seen = new Set<object>()
-  let slide = false, wallSide = 0, awayFrom = 0, jumpFor = 0, surfInto = 0, done = new Set<Beat>(), lastSection = ''
+  let slide = false, wallSide = 0, awayFrom = 0, wasWallrun = false, stuck = 0, jumpFor = 0, surfInto = 0, done = new Set<Beat>(), lastSection = ''
   for (let t = 0; t < seconds; t += STEP) {
     world.update(mover.feet.z)
     const section = world.at(mover.feet.z)
@@ -46,11 +46,17 @@ function ride(seed: number, metres: number, jog: boolean, seconds = metres / 4):
       lineX = a.x + (b.x - a.x) * k; break
     }
     if (mover.state === 'ground' && mover.timer > 0.2) surfInto = mover.state === 'ground' ? 0 : surfInto
+    // Off the end of a wall-run with no wall to kick to next: back to the line.
+    if (wasWallrun && mover.state === 'air' && !world.sections.some(s => s.beats.some(b => b.act === 'walljump' && z > b.z - 0.5 && z < b.z + 14))) { wallSide = 0; awayFrom = 0 }
+    wasWallrun = mover.state === 'wallrun'
     let right = 0
     if (surfInto !== 0 && (mover.state === 'surf' || mover.state === 'air')) right = surfInto
     else if (mover.state === 'air' && wallSide !== 0 && awayFrom === 0) right = wallSide * 0.6
     else if (mover.state === 'air' && awayFrom !== 0) right = wallSide * 0.6
     else if (mover.state !== 'wallrun') right = THREE.MathUtils.clamp((lineX + wallSide * 0.8 - mover.feet.x) * (mover.state === 'air' ? 1.2 : 0.6), -0.6, 0.6)
+    // Stopped against something on the ground: jump, as anyone would.
+    stuck = mover.state === 'ground' && mover.speed < 1 ? stuck + STEP : 0
+    if (stuck > 0.4) { jumpFor = 0.1; stuck = 0 }
     const input: Input = { forward: 1, right, jump: jumpFor > 0, slide, sprint: !jog, yaw: 0, pitch: 0 }
     jumpFor -= STEP
     mover.step(STEP, input)
@@ -59,6 +65,7 @@ function ride(seed: number, metres: number, jog: boolean, seconds = metres / 4):
     for (const s of world.sections) for (const p of s.sparks) { seen.add(p); if (!got.has(p) && body.distanceTo(new THREE.Vector3(p.x, p.y, p.z)) < 1.4) got.add(p) }
     for (const e of mover.drain()) if (e.type === 'respawn' && falls.length < 3) falls.push(`${(12 - mover.feet.z).toFixed(0)} m, in a ${section?.kind ?? '?'} (d ${section?.d.toFixed(2)})`)
     if (Math.round(t * 120) % (process.env.EVERY ? 1 : 30) === 0 || mover.state === 'wallrun') log.push(`${t.toFixed(2)} ${mover.state.padEnd(9)} ${section?.kind.padEnd(7)} x ${mover.feet.x.toFixed(2)} y ${mover.feet.y.toFixed(2)} z ${mover.feet.z.toFixed(2)} v ${mover.speed.toFixed(2)} h ${(mover as any).heldAt} s ${mover.safe.y.toFixed(1)}`)
+    if (process.env.STALLS && Math.round(t * 120) % 1200 === 0) console.log(`t ${t.toFixed(0)} z ${mover.feet.z.toFixed(0)} ${mover.state} ${section?.kind} x ${mover.feet.x.toFixed(1)}`)
     if (12 - mover.feet.z >= metres || falls.length >= 3) break
   }
   if (seed === trace) console.log(log.filter(l => { const z = Number(l.split(" z ")[1]?.split(" ")[0]); return z < traceFrom && z > traceTo }).slice(0, 120).join('\n'))

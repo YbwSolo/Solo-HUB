@@ -4,7 +4,7 @@
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
   <title>Endless Parkour</title>
-  <meta name="claude:search" content="Endless first-person parkour across the rooftops of a city at golden hour: sprint, slide, vault, climb, wall-run and wall jump through one endless run that starts easy and slowly gets harder, with a crane run, a harbour of leaping sharks and roof gardens to rest in. Also a movement greybox for tuning." />
+  <meta name="claude:search" content="Endless first-person wall-running and parkour through a brutalist dream city: run the walls, kick from wall to wall across chasms, jump hurdles, slide under ducts, surf steep ramps and climb terraces in one endless run that starts easy and slowly gets harder. Collect diamonds, build flow and speed, light a beacon in every district. Also a movement gym for tuning." />
 </head>
 <body>
   <div id="game"></div>
@@ -18,17 +18,18 @@
     <div class="card">
       <h1 class="city-only">Endless Parkour</h1>
       <h1 class="gym-only">Movement gym</h1>
-      <p class="lead city-only">One endless city at sunset. Run it as far as you can: light the beacon at the start of every district, collect the sparks on the harder lines, and chain your moves to build flow and speed. Click to run.</p>
+      <p class="lead city-only">One endless city at sunset. Run it as far as you can: light the beacon at the start of every district, collect the diamonds (the rose ones are worth more), and chain your moves to build flow and speed. Click to run.</p>
       <p id="records" class="city-only"></p>
       <p class="lead gym-only">A greybox to feel and tune the movement on. Click to run.</p>
       <p class="keys"><b>W A S D</b> run · <b>Shift</b> sprint · <b>Mouse</b> look · <b>Space</b> jump · <b>C</b> or <b>right mouse</b> slide · <span class="gym-only"><b>1–0, -, =</b> the lanes · </span><b>R</b> back to the start · <b>Esc</b> this card</p>
-      <p class="how city-only">Vaults spring you on. Wall-runs, wall jumps, dives into slides and surfing all build <b>flow</b> (the bar under your speed), and flow raises your top speed. On a surf ramp, hold towards the ramp to keep your line; let go to slip down it. Big walls: run at them and jump.</p>
-      <p class="how gym-only">Run at a wall beside you with W held and you run along it. Jump into a wall you are facing and you run up it. Sprint for the long gaps and the wall-runs. Hold slide as you land to dive into a slide. Jump at a ledge to climb it, or catch it if it is high. Low things you just vault.</p>
+      <p class="how city-only">Jump over the low stuff, slide under the high stuff, and run the walls. Wall-runs, wall jumps, clean jumps over obstacles, slide-hops and surfing all build <b>flow</b> (the bar under your speed), and flow raises your top speed. On a surf ramp, hold towards the ramp to keep your line; let go to slip down it. Big walls: run at them and jump.</p>
+      <p class="how gym-only">Run at a wall beside you with W held and you run along it. Jump into a wall you are facing and you run up it. Sprint for the long gaps and the wall-runs. Hold slide as you land to dive into a slide. Jump at a ledge to climb it, or catch it if it is high. Low things you jump over; high ones you slide under.</p>
       <h2 class="gym-only">Lanes</h2>
       <div id="lanes" class="gym-only"></div>
       <h2>Camera</h2>
       <div id="settings"></div>
       <button id="reset" class="quiet">Reset camera settings</button>
+      <label class="graphics city-only"><b>Graphics</b> <select id="graphics"><option value="high">High (ambient occlusion)</option><option value="fast">Fast</option></select></label>
       <p class="switch"><a class="city-only" href="?gym">Movement gym</a><a class="gym-only" href="?">Back to the city</a></p>
     </div>
   </div>

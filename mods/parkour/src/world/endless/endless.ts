@@ -78,7 +78,7 @@ export class Endless {
     const t = this.theme, lean = (neo: number, glass: number, yard: number) => t === 'neo' ? neo : t === 'glass' ? glass : yard
     const low = y < -6, high = y > 30
     const weights: [SectionKind, number][] = [
-      ['run', lean(2, 1, 2)], ['gap', lean(3, 2.2, 3)], ['wall', m < 120 ? 0 : lean(1.4, 2.2, 1) + d * 1.6], ['bridge', lean(1, 2, 0.6)],
+      ['run', lean(1.4, 0.8, 1.6)], ['gap', lean(2.6, 2, 2.6)], ['wall', m < 60 ? 0 : lean(3.4, 4, 2.6) + d * 1.6], ['bridge', lean(1, 2, 0.6)],
       ['drops', y > 2 && !low ? 1.1 : 0], ['climb', !high && m > 80 && d < 0.3 ? (low ? 2.6 : 0.8) : 0],
       ['terraces', !high && m > 150 ? lean(1.5, 0.8, 2.6) * (low ? 2 : 1) : 0],
       ['surf', !low && m > 250 ? lean(1, 2.2, 0.6) * (high ? 2 : 1) : 0],

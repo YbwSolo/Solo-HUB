@@ -16,7 +16,7 @@ export type Spot = { name: string; at: THREE.Vector3; yaw: number }
 /** Where each part of the gym starts: for the checks, and a key to jump to each in the game. */
 export const SPOTS: Spot[] = [
   { name: 'Start', at: new THREE.Vector3(-3, 0, 8), yaw: 0 },
-  { name: 'Vault lane', at: new THREE.Vector3(-7, 0, 4), yaw: 0 },
+  { name: 'Hurdle lane', at: new THREE.Vector3(-7, 0, 4), yaw: 0 },
   { name: 'Slide lane', at: new THREE.Vector3(0, 0, 4), yaw: 0 },
   { name: 'Climb lane', at: new THREE.Vector3(7, 0, 4), yaw: 0 },
   { name: 'Gaps', at: new THREE.Vector3(-3, 0, -19), yaw: 0 },
@@ -42,9 +42,10 @@ export function buildGreybox() {
   // A: the start roof, with its three lanes.
   roof(-12, 12, 10, -24)
   const vault = { color: COLOURS.vault }
-  b.span(-8.5, -5.5, 0, 0.9, -3.75, -4.25, vault)
-  b.span(-8.5, -5.5, 0, 1.05, -10, -11, vault)
-  b.span(-8.5, -5.5, 0, 1.2, -17.4, -18, { ...vault, surface: 'metal' })
+  // Hurdles to jump: nothing here is climbed or vaulted.
+  b.span(-8.5, -5.5, 0, 0.6, -3.75, -4.25, vault)
+  b.span(-8.5, -5.5, 0, 0.75, -10, -11, vault)
+  b.span(-8.5, -5.5, 0, 0.85, -17.4, -18, { ...vault, surface: 'metal' })
   const slide = { color: COLOURS.slide, surface: 'metal' as const }
   for (const z of [-6, -14]) {
     b.span(-1.6, 1.6, 1.15, 1.55, z + 0.2, z - 0.2, slide)
@@ -77,7 +78,7 @@ export function buildGreybox() {
   roof(-7, 7, -110, -122, -2)
   b.ramp(0, 10, -122, -2, -134, -4.2, -6, floor)
   roof(-7, 7, -134, -152, -4.2)
-  b.span(-3, 3, -4.2, -3.25, -142, -142.6, vault)
+  b.span(-3, 3, -4.2, -3.82, -142, -142.6, vault)
   // The far end: one more gap, and a pad to stop on.
   roof(-5, 5, -157, -166, -4.2)
   b.span(-5, 5, -4.2, 0, -166, -167, { color: COLOURS.trim })

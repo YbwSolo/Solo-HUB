@@ -24,9 +24,9 @@ export type Spark = { x: number; y: number; z: number }
 /** A district's look: which materials its buildings use. */
 export type Theme = 'neo' | 'glass' | 'yard'
 export const THEMES: Record<Theme, { roof: string; facades: string[]; parapet: string }> = {
-  neo: { roof: 'roof', facades: ['facade', 'facadeDark'], parapet: 'parapet' },
-  glass: { roof: 'roofLight', facades: ['facadeGlass', 'facadeGlassBlue'], parapet: 'parapetLight' },
-  yard: { roof: 'roofDark', facades: ['facadeBrick', 'facadeDark'], parapet: 'parapet' },
+  neo: { roof: 'roofSand', facades: ['facadeRibbon', 'facadeWaffle', 'facadeSlits'], parapet: 'parapetSand' },
+  glass: { roof: 'roofLight', facades: ['facadeGlass', 'facadeGlassBlue', 'facadeRibbon'], parapet: 'parapetLight' },
+  yard: { roof: 'roofDark', facades: ['facadeDarkBrut', 'facadeBrick', 'facadeSlits'], parapet: 'parapetSand' },
 }
 export type SectionKind = 'start' | 'run' | 'gap' | 'wall' | 'bridge' | 'drops' | 'climb' | 'garden' | 'crane' | 'sharks' | 'surf' | 'terraces' | 'slideRoof'
 
@@ -43,7 +43,19 @@ export const REACH = { jog: 3.2, sprint: 5.4 }
 function building(c: Ctx, x: number, z0: number, z1: number, top: number, half: number, { rails = true, lights = true } = {}) {
   const { b, decor } = c, look = THEMES[c.theme]
   b.span(x - half, x + half, top - 0.5, top, z0, z1, { mat: look.roof, surface: 'concrete' })
-  const facade = look.facades[c.rng() < 0.6 ? 0 : 1]
+  const facade = look.facades[Math.floor(c.rng() * look.facades.length)]
+  // Relief down the long sides, never in anyone's way: full-height fins, or a deep cornice and a slab band
+  // every few floors. It is what makes the light and shadow read as architecture.
+  const relief = c.rng(), mat = c.theme === 'glass' ? 'plaster' : 'wallSand'
+  for (const side of [-1, 1]) {
+    const face = x + side * half
+    if (relief < 0.45) {
+      for (let z = Math.max(z0, z1) - 1.2; z > Math.min(z0, z1) + 0.6; z -= 2.5) decor.span(mat, face, face + side * 0.55, top - 70, top - 0.6, z, z - 0.32)
+    } else {
+      decor.span(mat, face, face + side * 0.8, top - 1.1, top - 0.3, z0, z1)
+      for (let y = top - 5; y > top - 70; y -= 8) decor.span(mat, face, face + side * 0.5, y - 0.6, y, z0, z1)
+    }
+  }
   b.span(x - half, x + half, top - 6, top - 0.5, z0, z1, { mat: facade, surface: 'concrete' })
   b.span(x - half, x + half, top - 70, top - 6, z0, z1, { mat: facade, surface: 'concrete', coarse: true })
   if (rails) for (const side of [-1, 1]) {
@@ -78,31 +90,44 @@ function building(c: Ctx, x: number, z0: number, z1: number, top: number, half: 
 function obstacle(c: Ctx, at: Socket, z: number, half: number) {
   const { b, decor, rng, beats, d } = c
   const roll = rng(), x = at.x + (rng() - 0.5) * 2
-  if (roll < 0.18) {
-    // A pair of air-con units on a steel plinth: vault them.
-    b.box(x, at.y + 0.08, z, 3.8, 0.16, 0.9, { mat: 'frame', surface: 'metal' })
-    b.box(x, at.y + 0.6, z, 3.6, 0.88, 0.5, { mat: 'none', surface: 'metal' })
-    decor.prop('exterior_aircon_unit', x - 0.9, at.y + 0.16, z, 0); decor.prop('exterior_aircon_unit', x + 0.9, at.y + 0.16, z, 0)
-  } else if (roll < 0.36) {
-    const w = 2.6 + rng() * 1.6, h = 0.85 + rng() * 0.3, depth = 0.9 + rng() * 0.5
-    b.box(x, at.y + h / 2, z, w, h, depth, { mat: 'metal', surface: 'metal' })
-    decor.post('dark', x - w * 0.22, at.y + h, at.y + h + 0.03, z, depth * 0.36); decor.post('dark', x + w * 0.22, at.y + h, at.y + h + 0.03, z, depth * 0.36)
-  } else if (roll < 0.58) {
-    const w = 3 + rng() * 1.5, h = 0.55 + rng() * 0.15, depth = 1.8 + rng() * 0.6
+  // Low things to jump (no vaulting: a jump clears anything here) and high things to slide under. The beat says
+  // where the checks' bot jumps or slides: a little sooner at a sprint than at a jog.
+  const hurdle = (front: number) => beats.push({ z: front + (d < 0.15 ? 2.0 : 2.4), act: 'jump' })
+  if (roll < 0.2) {
+    // A pair of air-con units on a low steel plinth, right across the way.
+    b.box(x, at.y + 0.05, z, 3.8, 0.1, 0.8, { mat: 'frame', surface: 'metal' })
+    b.box(x, at.y + 0.45, z, 3.6, 0.75, 0.42, { mat: 'none', surface: 'metal' })
+    decor.prop('exterior_aircon_unit', x - 0.9, at.y + 0.1, z, 0, 0.78); decor.prop('exterior_aircon_unit', x + 0.9, at.y + 0.1, z, 0, 0.78)
+    hurdle(z + 0.4)
+  } else if (roll < 0.38) {
+    // Pipes across the roof on low stands.
+    const h = 0.55 + rng() * 0.2
+    b.span(at.x - half + 0.3, at.x + half - 0.3, at.y + h - 0.5, at.y + h, z + 0.25, z - 0.25, { mat: 'none', surface: 'metal' })
+    for (const dy of [0.12, 0.38]) decor.rod('pipe', new THREE.Vector3(at.x - half + 0.3, at.y + h - dy, z), new THREE.Vector3(at.x + half - 0.3, at.y + h - dy, z), 0.13)
+    for (let px = at.x - half + 1; px < at.x + half; px += 2.5) decor.box('frame', px, at.y + (h - 0.5) / 2, z, 0.12, h - 0.5, 0.4)
+    hurdle(z + 0.25)
+  } else if (roll < 0.55) {
+    // A skylight: low and wide.
+    const w = 3 + rng() * 1.5, h = 0.5 + rng() * 0.15, depth = 1.6 + rng() * 0.4
     b.box(x, at.y + h / 2, z, w, h, depth, { mat: 'frame', surface: 'metal' })
     decor.box('glass', x, at.y + h + 0.01, z, w - 0.2, 0.02, depth - 0.2)
-  } else if (roll < 0.78) {
-    // A raised deck to run up onto (the run carries you) and off the far end.
-    const h = 0.95 + rng() * 0.3, depth = 4 + rng() * 3
-    b.span(at.x - half + 0.25, at.x + half - 0.25, at.y, at.y + h, z + depth / 2, z - depth / 2, { mat: 'deck', surface: 'wood' })
-  } else if (d > 0.08) {
-    // Ducting across at head height: slide under it.
-    const bottom = at.y + 1.18
+    hurdle(z + depth / 2)
+  } else if (roll < 0.7) {
+    // Crates and drums in a row: jump them.
+    const h = 0.7
+    b.span(at.x - 2.6, at.x + 2.6, at.y, at.y + h, z + 0.45, z - 0.45, { mat: 'none', surface: 'wood' })
+    for (let px = at.x - 2.2; px <= at.x + 2.2; px += 1.1) decor.prop(rng() < 0.5 ? 'plastic_crate_01' : 'Barrel_01', px, at.y, z, rng() * 6.28, 0.95)
+    hurdle(z + 0.45)
+  } else if (d > 0.06) {
+    // Ducting or a sign gantry across at head height: slide under it.
+    const bottom = at.y + 1.15 + rng() * 0.1
     b.span(at.x - half, at.x + half, bottom, bottom + 0.65, z + 0.4, z - 0.4, { mat: 'metal', surface: 'metal' })
     decor.span('dark', at.x - half, at.x + half, bottom - 0.02, bottom, z + 0.3, z - 0.3)
+    for (const s of [-1, 1]) decor.box('frame', at.x + s * (half - 0.4), at.y + bottom / 2 - at.y / 2, z, 0.2, bottom - at.y, 0.2)
     beats.push({ z: z + 3.2, act: 'slide' }, { z: z - 1.2, act: 'stand' })
   } else {
-    b.box(x, at.y + 0.45, z, 3, 0.9, 1, { mat: 'metal', surface: 'metal' })
+    b.box(x, at.y + 0.3, z, 3, 0.6, 0.6, { mat: 'metal', surface: 'metal' })
+    hurdle(z + 0.3)
   }
 }
 
@@ -148,28 +173,34 @@ export function gap(c: Ctx, at: Socket): Socket {
 /** A gap with a building wall beside it: run along the wall across it. Later on, two walls to run between. */
 export function wall(c: Ctx, at: Socket): Socket {
   const { b, decor, rng, d } = c
-  const double = d > 0.45 && rng() < 0.5
-  const length = double ? 17 + rng() * 6 : lerp(7, 14, d) + rng() * 2
-  const side = rng() < 0.5 ? -1 : 1
+  // One wall early on; later, two to four, left and right in turn across a chasm: run one, kick off it to the
+  // next. Now and then, one long run along a tower's face.
+  const count = d < 0.25 ? 1 : d < 0.55 ? (rng() < 0.5 ? 1 : 2) : 2 + Math.floor(rng() * 3)
+  const long = count === 1 && d > 0.35 && rng() < 0.35
+  const each = count === 1 ? (long ? 18 + rng() * 6 : lerp(8, 15, d) + rng() * 2) : 10 + rng() * 1.5
+  const length = count === 1 ? each : each * count - 1
+  let side = rng() < 0.5 ? -1 : 1
   const wallAt = (s: number, z0: number, z1: number) => {
     const face = at.x + s * 1.55
     b.span(face, face + s * 8, at.y - 6, at.y + 7, z0, z1, { mat: 'runwall', surface: 'concrete' })
     b.span(face, face + s * 8, at.y - 70, at.y - 6, z0, z1, { mat: 'runwall', surface: 'concrete', coarse: true })
-    // The chevrons along it at running height, pointing the way, and a red light strip above them.
-    // (At the height you run along it: a wall-run carries you a couple of metres up.)
+    // The chevrons along it at running height, pointing the way, and a light strip along the top.
     decor.strip('chevron', face - s * 0.03, at.y + 1.6, at.y + 3.4, z0 - 0.5, z1 + 0.5, -s)
     decor.span('lightRed', face - s * 0.02, face - s * 0.06, at.y + 6.75, at.y + 6.8, z0 - 0.5, z1 + 0.5)
   }
-  // Run up beside the wall (it starts on this roof), jump off the end, and you are on it.
+  // Run up beside the first wall (it starts on this roof), jump off the end, and you are on it.
   c.beats.push({ z: at.z + 7, act: 'wall', side }, { z: at.z + 0.7, act: 'jump', sprint: true })
-  if (double) {
-    wallAt(side, at.z + 8, at.z - length * 0.5 - 1)
-    wallAt(-side, at.z - length * 0.5 + 1, at.z - length - 3)
-    c.beats.push({ z: at.z - length * 0.5 + 1.5, act: 'walljump', side: -side })
-  } else wallAt(side, at.z + 8, at.z - length - 3)
-  // Sparks along the wall-run's line, up where the run carries you.
-  for (let k = 1; k < 4; k++) c.sparks.push({ x: at.x + side * 0.9, y: at.y + 2.6, z: at.z - length * k / 4 })
-  return roof(c, { x: at.x, y: at.y - (rng() < 0.4 ? 1 : 0), z: at.z - length }, 20 + rng() * 14, 5 + rng())
+  let z = at.z
+  for (let i = 0; i < count; i++) {
+    const z0 = i === 0 ? at.z + 8 : z + 1.5, z1 = i === count - 1 ? at.z - length - 3 : z - each + 0.5
+    wallAt(side, z0, z1)
+    for (let k = 1; k < 3; k++) c.sparks.push({ x: at.x + side * 0.9, y: at.y + 2.6, z: z - each * k / 3 })
+    if (i < count - 1) c.beats.push({ z: z - each + 2.5, act: 'walljump', side: -side })
+    z -= each
+    side = -side
+  }
+  // A long clear landing: off the end of a wall at speed you fly a long way.
+  return roof(c, { x: at.x, y: at.y - (rng() < 0.4 ? 1 : 0), z: at.z - length }, 28 + rng() * 14, 5 + rng(), true, 24)
 }
 
 /** A skybridge to the next tower: a narrow deck of grating, glass at the sides. */
@@ -208,8 +239,8 @@ export function climb(c: Ctx, at: Socket): Socket {
   const height = d < 0.3 ? 2.2 : 2.2 + rng() * 1.0
   if (d < 0.3) {
     // A crate against the wall to climb by: up onto it on the run, then up the rest with a jump.
-    b.span(at.x - 1.5, at.x + 1.5, at.y, at.y + 1.1, runIn.z + 2.4, runIn.z, { mat: 'deck', surface: 'wood' })
-    c.beats.push({ z: runIn.z + 0.9, act: 'jump' })
+    b.span(at.x - 1.5, at.x + 1.5, at.y, at.y + 0.9, runIn.z + 2.4, runIn.z, { mat: 'deck', surface: 'wood' })
+    c.beats.push({ z: runIn.z + 4.6, act: 'jump' }, { z: runIn.z + 0.9, act: 'jump' })
   } else c.beats.push({ z: runIn.z + 1.6, act: 'jump' })
   return roof(c, { x: at.x, y: at.y + height, z: runIn.z }, 20 + rng() * 10, 5.5)
 }

@@ -15,28 +15,57 @@ function random(seed: number) { return () => ((seed = (seed * 16807) % 214748364
 
 function buildTile(materials: Materials) {
   const b = new WorldBuilder(Infinity), decor = new Decor(), r = random(77)
+  const facades = ['facadeRibbon', 'facadeWaffle', 'facadeSlits', 'facadeRibbon', 'facadeDarkBrut']
+  const pick = () => facades[Math.floor(r() * facades.length)]
+  const block = (x: number, z: number, w: number, d: number, y0: number, y1: number, mat: string) => {
+    b.span(x - w / 2, x + w / 2, y0, y1, z - d / 2, z + d / 2, { mat })
+    b.span(x - w / 2 - 0.6, x + w / 2 + 0.6, y1, y1 + 1.4, z - d / 2 - 0.6, z + d / 2 + 0.6, { mat: 'parapetSand' })
+  }
+  // The kinds of building in this city, all raw concrete.
   const tower = (x: number, z: number, w: number, d: number, top: number) => {
-    const mat = r() < 0.55 ? 'facade' : 'facadeDark'
-    b.span(x - w / 2, x + w / 2, -75, top, z - d / 2, z + d / 2, { mat })
-    b.span(x - w / 2 - 0.4, x + w / 2 + 0.4, top, top + 1.2, z - d / 2 - 0.4, z + d / 2 + 0.4, { mat: 'parapet' })
-    // A setback: a smaller block on top.
-    if (r() < 0.45 && w > 16) {
-      const w2 = w * (0.45 + r() * 0.3), d2 = d * (0.45 + r() * 0.3), h2 = 8 + r() * 30
-      b.span(x - w2 / 2, x + w2 / 2, top, top + h2, z - d2 / 2, z + d2 / 2, { mat })
-      top += h2
-    }
-    if (r() < 0.5) { const h = 8 + r() * 16; decor.post('steel', x + (r() - 0.5) * w * 0.5, top, top + h, z + (r() - 0.5) * d * 0.5, 0.25); decor.blob('lightRed', x, top + h, z, 0.8, 0.8, 0.8) }
+    const mat = pick(), kind = r()
+    if (kind < 0.3 && top > 20) {
+      // A shaft with a wider head cantilevered over it.
+      block(x, z, w * 0.6, d * 0.6, -75, top - 14, mat)
+      block(x, z, w * 1.15, d * 1.15, top - 14, top, pick())
+    } else if (kind < 0.55) {
+      // Stepped back in tiers.
+      const tiers = 3 + Math.floor(r() * 2)
+      for (let t = 0; t < tiers; t++) {
+        const k = 1 - t * 0.22, y0 = t === 0 ? -75 : -75 + (top + 75) * t / tiers
+        block(x, z, w * k, d * k, y0, -75 + (top + 75) * (t + 1) / tiers, mat)
+      }
+    } else if (kind < 0.7) {
+      // A long slab with fins the whole height.
+      const long = w * 1.8, thin = Math.max(10, d * 0.5)
+      block(x, z, thin, long, -75, top, mat)
+      for (let k = -long / 2 + 1.5; k < long / 2; k += 3) for (const s of [-1, 1]) decor.span('wallSand', x + s * thin / 2, x + s * (thin / 2 + 0.9), -75, top, z + k, z + k + 0.5)
+    } else if (kind < 0.8) {
+      // A drum: a great concrete cylinder banded every few floors.
+      const rad = Math.min(w, d) * 0.5
+      decor.post('wallSand', x, -75, top, z, rad)
+      for (let y = -60; y < top; y += 12) decor.post('parapetSand', x, y, y + 1.2, z, rad + 0.6)
+    } else block(x, z, w, d, -75, top, mat)
+    if (r() < 0.35) { const h = 6 + r() * 14; decor.post('steel', x + (r() - 0.5) * w * 0.4, top, top + h, z + (r() - 0.5) * d * 0.4, 0.22); decor.blob('lightRed', x, top + h, z, 0.7, 0.7, 0.7) }
   }
   for (const side of [-1, 1]) {
-    // Near blocks: the roofs you run past, below and beside the way.
-    for (let z = 0; z > -TILE; z -= 30 + r() * 40) {
-      const x = side * (26 + r() * 40), w = 14 + r() * 18, d = 14 + r() * 22
-      tower(x, z, w, d, -30 + r() * 42)
+    // Near blocks: the roofs you run past, below and beside the way, now and then joined over it by a bridge.
+    let last: [number, number, number] | null = null
+    for (let z = 0; z > -TILE; z -= 26 + r() * 36) {
+      const x = side * (28 + r() * 38), w = 14 + r() * 20, d = 14 + r() * 22, top = -34 + r() * 46
+      tower(x, z, w, d, top)
+      if (last && r() < 0.25) { const y = Math.min(top, last[2]) - 6; decor.span('wallSand', Math.min(x, last[0]), Math.max(x, last[0]), y - 3, y, z + 3, z - 3) }
+      last = [x, z, top]
     }
     // Far towers, out to the horizon.
-    for (let i = 0; i < 70; i++) {
-      const x = side * (90 + r() * r() * 900), z = -r() * TILE, w = 20 + r() * 40
-      tower(x, z, w, w * (0.6 + r() * 0.8), -10 + r() * r() * 240)
+    for (let i = 0; i < 60; i++) {
+      const x = side * (100 + r() * r() * 850), z = -r() * TILE, w = 24 + r() * 44
+      tower(x, z, w, w * (0.6 + r() * 0.8), -5 + r() * r() * 230)
+    }
+    // Monoliths: vast plain slabs standing in the haze, far off.
+    for (let i = 0; i < 4; i++) {
+      const x = side * (450 + r() * 500), z = -r() * TILE, h = 220 + r() * 260
+      b.span(x - 30 - r() * 40, x + 30 + r() * 40, -75, h, z - 12 - r() * 20, z + 12 + r() * 20, { mat: 'facadeSlits' })
     }
     // A few cranes over the far blocks.
     for (let i = 0; i < 3; i++) {

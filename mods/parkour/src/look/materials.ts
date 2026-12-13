@@ -81,6 +81,66 @@ function facade(tone: string, seed: number) {
   return { map: texture(colour, 32, 28), emissiveMap: texture(glow, 32, 28), roughnessMap: texture(rough, 32, 28, false) }
 }
 
+/**
+ * A brutalist facade, 16 m square: board-marked concrete (a scan, drawn in once it has loaded), deep floor bands,
+ * and one of three patterns of openings: long ribbon windows between fins, a waffle of deep square recesses, or
+ * a near-blank monolith cut with tall slits. A few windows lit for the evening.
+ */
+function brutalFacade(style: 'ribbon' | 'waffle' | 'slits', tone: string, seed: number, scan: string) {
+  const S = 1024, m = S / 16, r = random(seed)
+  const openings: [number, number, number, number, boolean][] = []
+  if (style === 'ribbon') for (let f = 0; f < 4; f++) for (let b = 0; b < 8; b++) openings.push([b * 2 * m + 0.14 * m, f * 4 * m + 1.4 * m, 1.72 * m, 1.5 * m, r() < 0.12])
+  if (style === 'waffle') for (let f = 0; f < 4; f++) for (let b = 0; b < 6; b++) openings.push([b * (16 / 6) * m + 0.35 * m, f * 4 * m + 0.7 * m, 1.95 * m, 2.5 * m, r() < 0.1])
+  if (style === 'slits') for (let b = 0; b < 10; b++) if (r() < 0.7) openings.push([b * 1.6 * m + 0.6 * m, (r() < 0.5 ? 0.5 : 8.5) * m, 0.32 * m, 6.5 * m, r() < 0.2])
+  const draw = (g: CanvasRenderingContext2D, image: HTMLImageElement | null) => {
+    g.fillStyle = tone; g.fillRect(0, 0, S, S)
+    if (image) {
+      for (let y = 0; y < S; y += 3 * m) for (let x = 0; x < S; x += 3 * m) g.drawImage(image, x, y, 3 * m, 3 * m)
+      g.globalCompositeOperation = 'multiply'; g.fillStyle = tone; g.fillRect(0, 0, S, S); g.globalCompositeOperation = 'source-over'
+    }
+    // Floor slabs: a lighter band with a shadow under its lip.
+    for (let f = 0; f < 4; f++) {
+      const y = f * 4 * m
+      g.fillStyle = 'rgba(255,248,235,0.10)'; g.fillRect(0, y, S, 0.5 * m)
+      g.fillStyle = 'rgba(30,20,10,0.25)'; g.fillRect(0, y + 0.5 * m, S, 0.08 * m)
+    }
+    // Form-tie holes in a grid.
+    g.fillStyle = 'rgba(30,22,16,0.35)'
+    for (let y = 0.5 * m; y < S; y += 1.2 * m) for (let x = 0.4 * m; x < S; x += 1.2 * m) { g.beginPath(); g.arc(x, y, 0.035 * m, 0, Math.PI * 2); g.fill() }
+    for (const [x, y, w, h, lit] of openings) {
+      // The reveal: shadow on the top and one side, the glass deep inside.
+      g.fillStyle = 'rgba(20,14,10,0.55)'; g.fillRect(x - 0.06 * m, y - 0.06 * m, w + 0.12 * m, h + 0.12 * m)
+      const glass = g.createLinearGradient(0, y, 0, y + h)
+      glass.addColorStop(0, lit ? '#d8a868' : '#232a33'); glass.addColorStop(1, lit ? '#a8743e' : '#151a20')
+      g.fillStyle = glass; g.fillRect(x + 0.1 * m, y + 0.14 * m, w - 0.2 * m, h - 0.2 * m)
+      g.fillStyle = 'rgba(0,0,0,0.45)'; g.fillRect(x + 0.1 * m, y + 0.14 * m, w - 0.2 * m, 0.16 * m)
+    }
+    if (style === 'ribbon') for (let b = 0; b <= 8; b++) {
+      // Fins between the windows.
+      const x = b * 2 * m - 0.12 * m
+      g.fillStyle = 'rgba(255,246,230,0.16)'; g.fillRect(x, 0, 0.24 * m, S)
+      g.fillStyle = 'rgba(25,18,12,0.3)'; g.fillRect(x + 0.24 * m, 0, 0.1 * m, S)
+    }
+  }
+  const colour = canvas(S, S, g => draw(g, null))
+  const map = texture(colour, 16, 16)
+  const image = new Image()
+  image.onload = () => { draw(colour.getContext('2d')!, image); map.needsUpdate = true }
+  image.src = scan
+  const glow = canvas(S, S, g => {
+    g.fillStyle = '#000'; g.fillRect(0, 0, S, S)
+    for (const [x, y, w, h, lit] of openings) if (lit) {
+      g.fillStyle = `hsl(${30 + r() * 10}, 75%, ${48 + r() * 12}%)`; g.fillRect(x + 0.1 * m, y + 0.3 * m, w - 0.2 * m, h - 0.36 * m)
+    }
+  })
+  const rough = canvas(S, S, g => {
+    g.fillStyle = '#e8e8e8'; g.fillRect(0, 0, S, S)
+    g.fillStyle = '#202020'
+    for (const [x, y, w, h] of openings) g.fillRect(x + 0.1 * m, y + 0.14 * m, w - 0.2 * m, h - 0.2 * m)
+  })
+  return { map, emissiveMap: texture(glow, 16, 16), roughnessMap: texture(rough, 16, 16, false) }
+}
+
 /** A curtain wall: tall glass panels in thin frames, a floor's spandrel band, a few floors lit. */
 function curtain(glass: string, frame: string, seed: number) {
   const W = 512, H = 1024, r = random(seed)
@@ -139,7 +199,6 @@ export function makeMaterials(renderer: THREE.WebGLRenderer): Materials {
 
   m.set('roof', std({ ...roof, color: 0xf2ece6, roughness: 1, envMapIntensity: 0.6 }))
   m.set('parapet', std({ ...wall, color: 0xc9bfb6 }))
-  m.set('runwall', std({ ...wall, color: 0xc8443c, emissive: 0x4a0d09 }))
   m.set('facade', std({ ...facade('#a69c95', 5), emissive: 0xffffff, emissiveIntensity: 1.0, envMapIntensity: 1.2 }))
   m.set('facadeDark', std({ ...facade('#6f6a6b', 9), emissive: 0xffffff, emissiveIntensity: 1.0, envMapIntensity: 1.2 }))
   m.set('metal', std({ ...plate, color: 0xbfc3c8, metalness: 0.6, roughness: 0.55 }))
@@ -153,6 +212,24 @@ export function makeMaterials(renderer: THREE.WebGLRenderer): Materials {
   m.set('grey', std({ color: 0x9a9ca3 }))
   // Solid but not drawn: the collision under a 3D model that draws itself.
   m.set('none', new THREE.MeshBasicMaterial({ visible: false }))
+  // The brutalist city: sand-coloured board-marked and cast concrete (ambientCG scans).
+  const sand = scan('acg_sand', 3, renderer), board = scan('acg_board', 3, renderer), cast = scan('acg_cast', 3, renderer)
+  const ribbed = scan('acg_ribbed', 2.5, renderer), plaster = scan('acg_plaster', 3, renderer)
+  const boardSrc = `${base}textures/acg_board/color.jpg`, castSrc = `${base}textures/acg_cast/color.jpg`
+  const brut = (style: 'ribbon' | 'waffle' | 'slits', tone: string, seed: number, src: string) =>
+    std({ ...brutalFacade(style, tone, seed, src), normalMap: board.normalMap, emissive: 0xffffff, emissiveIntensity: 1.1, envMapIntensity: 0.8 })
+  m.set('roofSand', std({ ...sand, color: 0xf4e9d8, roughness: 1, envMapIntensity: 0.5 }))
+  m.set('parapetSand', std({ ...cast, color: 0xf0dcc0 }))
+  m.set('wallSand', std({ ...board, color: 0xf2e2c8 }))
+  m.set('facadeRibbon', brut('ribbon', '#d9c4a4', 41, boardSrc))
+  m.set('facadeWaffle', brut('waffle', '#cdb595', 43, boardSrc))
+  m.set('facadeSlits', brut('slits', '#c9b08c', 47, castSrc))
+  m.set('facadeDarkBrut', brut('waffle', '#8a7d70', 53, castSrc))
+  m.set('ribbedSand', std({ ...ribbed, color: 0xe8d6bc }))
+  m.set('plaster', std({ ...plaster, color: 0xf6efe6 }))
+  m.set('pipe', std({ color: 0x8e6e4e, metalness: 0.7, roughness: 0.45 }))
+  m.set('runwall', std({ ...ribbed, color: 0xd04a38, emissive: 0x4a0d09 }))
+
   // The districts' own surfaces.
   m.set('roofLight', std({ ...roof, color: 0xffffff, roughness: 1, envMapIntensity: 0.6 }))
   m.set('roofDark', std({ ...roof, color: 0xb9b0a8, roughness: 1, envMapIntensity: 0.6 }))
