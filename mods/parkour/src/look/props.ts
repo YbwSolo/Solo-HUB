@@ -8,7 +8,8 @@ import { assetUrl } from './asset'
  * sharing its geometry and materials, its base set down where the section put it. Placements asked for before
  * a model has loaded are made as soon as it arrives.
  */
-const NAMES = ['exterior_aircon_unit', 'potted_plant_02', 'painted_wooden_bench', 'Barrel_01', 'plastic_crate_01', 'portable_generator', 'cardboard_box_01', 'metal_trash_can']
+const NAMES = ['exterior_aircon_unit', 'potted_plant_02', 'painted_wooden_bench', 'Barrel_01', 'plastic_crate_01', 'portable_generator', 'cardboard_box_01', 'metal_trash_can',
+  'concrete_road_barrier', 'utility_box_01', 'power_box_01', 'propane_tank', 'cement_bag', 'security_camera_01', 'street_lamp_01', 'trashbag', 'old_tyre', 'wooden_crate_02']
 
 export class Props {
   private models = new Map<string, THREE.Object3D>()

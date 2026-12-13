@@ -25,3 +25,8 @@ cut into clips by `fps/arms.json`); textures from Poly Haven and ambientCG and p
 - 0.4.0: tattoos. Six sleeves (blackwork bands, sacred geometry, barbed wire, flames, storm, chain and cuff)
   drawn as ink and wrapped round both forearms, picked in the Loadout; they sit under any skin tone. The lamps
   in the night city's and The Eye's canyons are warm and their pools of light much softer.
+- 0.5.0: bonus lines. In every place a marked wall beside the roof: look up on it and it carries you onto a deck
+  with three rose diamonds (gold on the minimap; counted apart in the corner). Ten more Poly Haven models:
+  concrete barriers to jump, lamp posts with pools of light, utility and power boxes, cameras on the great walls,
+  gas bottles, cement bags, tyres, crates and rubbish bags. A calmer stone floor in Golden Hour; the night
+  city's walls are a little lighter.

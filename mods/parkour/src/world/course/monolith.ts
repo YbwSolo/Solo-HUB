@@ -22,7 +22,8 @@ export type Course = {
   geometry: THREE.BufferGeometry
   decor: Map<string, THREE.BufferGeometry>
   props: Prop[]
-  diamonds: { at: THREE.Vector3; rare: boolean }[]
+  /** `bonus`: off the main line, on a harder one beside it. */
+  diamonds: { at: THREE.Vector3; rare: boolean; bonus?: boolean }[]
   checkpoints: Checkpoint[]
   /** Past this plane (z below it, inside the gate) the run is finished. */
   finish: { z: number; x0: number; x1: number; y: number }
@@ -45,6 +46,8 @@ export function buildMonolithGate(): Course {
   k.pipes(-7, 7, -2, 0)
   for (const s of [-1, 1]) b.span(s * 7, s * 7.4, 0, 1.1, 26, -20, { mat: 'courseCast', surface: 'concrete' })
   gem(0, 1.2, 8); gem(0, 1.7, -2); gem(0, 1.4, -22)
+  // A bonus line on the left: up the marked wall onto a deck, three rose diamonds, and down again.
+  { const d = k.bonusClimb(-6.7, -1, 12, 0); for (const z of [d.z0, (d.z0 + d.z1) / 2, d.z1]) diamonds.push({ at: v(d.x, d.y + 1.2, z), rare: true, bonus: true }) }
   go(0, 0, 0.6, 'jump'); go(0, 0, -19.3, 'jump')
 
   // ---- 2. Slabs on pillars over the drop, stepping left and right, up and down.

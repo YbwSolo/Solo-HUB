@@ -43,7 +43,7 @@ function sparkleTexture() {
   return new THREE.CanvasTexture(c)
 }
 
-export type Gem = { root: THREE.Group; rare: boolean; phase: number }
+export type Gem = { root: THREE.Group; rare: boolean; phase: number; bonus?: boolean }
 
 export class Diamonds {
   private shape = brilliant()

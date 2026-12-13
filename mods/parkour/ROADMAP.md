@@ -308,3 +308,16 @@ runs through the hub's relay.
 
 Next: optional side routes with bonus diamonds; more CC0 models on the roofs and in the corridors; Golden Hour's
 floor is too orange; a sixth place; Shay's own tattoo art as sheets; ghosts of friends' runs through the relay.
+
+## Bonus lines and more models: 0.5.0 (13 December 2026)
+
+- `Kit.bonusClimb` / `Path.roof({ bonus: 'left' | 'right' })`: a marked climb wall along a roof's side and a deck
+  at its end; three rose diamonds flagged `bonus` (gold on the minimap, counted apart on the HUD, a banner as
+  each is taken). One in every place; the checks ride one (`course-checks.ts`).
+- Ten more CC0 models (`public/props`, packed by a gltf-transform script to 512 px WebP and at most 12k
+  triangles): road barriers as a hurdle (`'barrier'`), lamp posts, utility and power boxes, cameras, gas
+  bottles, cement bags, tyres, crates, rubbish bags, in the rooftop clutter and on the great walls.
+- Golden Hour's floor is pale worn concrete; `formNight` is lighter.
+
+Next: a sixth place; Shay's own tattoo art as sheets; his feedback from playing; ghosts of friends' runs
+through the hub's relay (needs the relay's co-op protocol: read `relay/server.mjs` first, change nothing there).

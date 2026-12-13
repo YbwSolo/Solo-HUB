@@ -117,13 +117,29 @@ export class Kit {
     this.decor.span(this.skin.mark, face - side * 0.02, face - side * 0.08, foot - 2, top, hi - 0.12, hi)
   }
 
+  /**
+   * A bonus line beside a roof: a marked wall to run up (look up on it) for 12 m from z0, and at its end a deck
+   * 4.6 m up to land on. Returns where the deck's middle line is, for its diamonds.
+   */
+  bonusClimb(face: number, side: number, z0: number, y: number) {
+    const zEnd = z0 - 12, top = y + 4.6
+    this.climbWallZ(face, side, z0, zEnd, y, y + 9)
+    this.b.span(face - side * 3.4, face + side * 2.2, top - 0.5, top, zEnd, zEnd - 9, { mat: this.skin.floor, surface: 'concrete' })
+    this.b.span(face, face + side * 2.2, y - 6, top - 0.5, zEnd, zEnd - 9, { mat: this.skin.wall, surface: 'concrete' })
+    for (const z of [zEnd - 0.5, zEnd - 8.5]) this.decor.span(this.skin.cast, face - side * 3.2, face - side * 2.8, y, top - 0.5, z - 0.2, z + 0.2)
+    this.decor.span(this.skin.mark, face - side * 3.4, face - side * 3.46, top - 0.14, top - 0.06, zEnd, zEnd - 9)
+    this.decor.span(this.skin.mark, face - side * 3.4, face + side * 2.2, top - 0.14, top - 0.06, zEnd - 9, zEnd - 9.06)
+    return { x: face - side * 1.2, y: top, z0: zEnd - 2, z1: zEnd - 7.5 }
+  }
+
   /** A hurdle across the way: crates, a rail fence, an AC unit or a low wall. `h` high, about a metre deep. */
-  hurdle(x0: number, x1: number, z: number, y: number, h = 0.8, kind: 'crates' | 'fence' | 'ac' | 'kerb' = 'crates') {
+  hurdle(x0: number, x1: number, z: number, y: number, h = 0.8, kind: 'crates' | 'fence' | 'ac' | 'kerb' | 'barrier' = 'crates') {
     this.b.span(x0, x1, y, y + h, z + 0.45, z - 0.45, { mat: kind === 'kerb' ? this.skin.cast : 'none', surface: kind === 'fence' ? 'metal' : 'concrete' })
     if (kind === 'crates') for (let x = x0; x < x1 - 0.1; x += 1.25) {
       const w = Math.min(1.2, x1 - x), tall = (Math.round(x * 3) & 1) === 0
       this.decor.box('deck', x + w / 2, y + (tall ? h : h * 0.7) / 2, z, w - 0.06, tall ? h : h * 0.7, 0.9)
     }
+    if (kind === 'barrier') for (let x = x0 + 0.05; x < x1 - 0.4; x += 1.6) this.decor.prop('concrete_road_barrier', Math.min(x + 0.78, x1 - 0.78), y, z, 0, 1)
     if (kind === 'fence') {
       for (const dy of [h - 0.05, h * 0.55]) this.decor.rod('steel', new THREE.Vector3(x0, y + dy, z), new THREE.Vector3(x1, y + dy, z), 0.05)
       for (let x = x0 + 0.2; x <= x1; x += 1.4) this.decor.box('steel', x, y + h / 2, z, 0.08, h, 0.08)
@@ -182,6 +198,11 @@ export class Kit {
     for (let z = hi - 3; z > lo + 2; z -= 5.5) {
       this.decor.box('steel', out(0.15), py + 0.1, z, 0.3, 0.5, 0.08)
       if (r(z + 5) < 0.3) this.decor.rod('pipe', new THREE.Vector3(out(0.31), py, z + 0.6), new THREE.Vector3(out(0.31), y + 0.5, z + 0.6), 0.11)
+    }
+    // A power box here and there, and a camera watching the way.
+    for (let z = hi - 8; z > lo + 4; z -= 17) {
+      this.decor.prop('power_box_01', out(0.04), y + 1.2, z, side > 0 ? -Math.PI / 2 : Math.PI / 2)
+      if (r(z + 9) < 0.6) this.decor.prop('security_camera_01', out(0.06), y + 4.3, z - 3.5, side > 0 ? -Math.PI / 2 : Math.PI / 2)
     }
     // Lamps: a hooded fitting on the wall, light pooling down the wall and out over the floor.
     for (let z = hi - 5; z > lo + 3; z -= 11) {

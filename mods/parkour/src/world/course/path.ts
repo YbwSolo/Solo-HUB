@@ -12,7 +12,7 @@ import { megastructure, type Structure } from './scenery'
  * surface you are on; `z`: its far edge) and adds the line a good run takes (the checks' bot runs it).
  */
 
-export type Thing = 'pipes' | 'beam' | 'crates' | 'fence' | 'ac' | 'kerb' | 'duct'
+export type Thing = 'pipes' | 'beam' | 'crates' | 'fence' | 'ac' | 'kerb' | 'duct' | 'barrier'
 /** An updraft across a roof: `half` deep each side of `at` along its heading (`yaw`), `wide` each side across. */
 export type Vent = { at: THREE.Vector3; half: number; wide: number; up: number; yaw: number }
 /** A zip line from `a` (high) to `b` (lower): catch it in the air and ride it down. */
@@ -71,6 +71,8 @@ export class Path {
   go(x: number, y: number, z: number, act?: RouteAct, side?: number) { this.route.push({ at: this.world(x, y, z), act, side }) }
   /** A diamond; every fifth is a rose one, worth more. */
   gem(x: number, y: number, z: number, rare = false) { this.diamonds.push({ at: this.world(x, y, z), rare: rare || ++this.gems % 5 === 0 }) }
+  /** A diamond on a bonus line: rose, and counted apart. */
+  bonusGem(x: number, y: number, z: number) { this.diamonds.push({ at: this.world(x, y, z), rare: true, bonus: true }) }
   checkpoint(name: string) { this.checkpoints.push({ at: this.world(this.landed.x, this.landed.y + 0.05, this.landed.z), yaw: this.yaw, name }) }
   lamp(x: number, y: number, z: number, colour: number, power: number) { this.lights.push({ at: this.world(x, y, z), colour, power }) }
 
@@ -101,7 +103,7 @@ export class Path {
       if (kind === 'duct') for (const s of [-1, 1]) this.decor.box('frame', x + s * (w / 2 - 0.3), y + 0.6, z, 0.3, 1.2, 0.3)
       this.go(x, y, z + 3.6, 'slide'); this.go(x, y, z - (kind === 'duct' ? 3.4 : 2.6), 'stand'); this.gem(x, y + 0.5, z)
     } else {
-      const h = kind === 'kerb' ? 0.5 : kind === 'fence' ? 0.9 : kind === 'ac' ? 0.85 : 0.8
+      const h = kind === 'kerb' ? 0.5 : kind === 'fence' ? 0.9 : kind === 'ac' ? 0.85 : kind === 'barrier' ? 0.82 : 0.8
       this.k.hurdle(x0, x1, z, y, h, kind)
       this.go(x, y, z + 2.9, 'jump'); this.gem(x, y + h + 1.1, z)
     }
@@ -111,14 +113,14 @@ export class Path {
    * A roof: `gap` beyond the edge you are on (0: carries straight on), moved `dx` sideways and `dy` up or down,
    * `len` long and `w` wide, with `things` spaced along it.
    */
-  roof({ gap = 0, dx = 0, dy = 0, len = 30, w = 10, things = [] as Thing[], jump = true, mat, walls = 'none', wallH = 22 }: { gap?: number; dx?: number; dy?: number; len?: number; w?: number; things?: Thing[]; jump?: boolean; mat?: string; walls?: 'none' | 'left' | 'right' | 'both'; wallH?: number } = {}) {
+  roof({ gap = 0, dx = 0, dy = 0, len = 30, w = 10, things = [] as Thing[], jump = true, mat, walls = 'none', wallH = 22, bonus }: { bonus?: 'left' | 'right'; gap?: number; dx?: number; dy?: number; len?: number; w?: number; things?: Thing[]; jump?: boolean; mat?: string; walls?: 'none' | 'left' | 'right' | 'both'; wallH?: number } = {}) {
     const x = this.x + dx, y = this.y + dy, z0 = this.z - gap, z1 = z0 - len
     if (gap > 0 && jump) { this.go(this.x + dx * 0.25, this.y, this.z + 0.7, 'jump'); this.gem(this.x + dx * 0.5, Math.max(this.y, y) + 1.6, this.z - gap / 2) }
     this.k.block(x - w / 2, x + w / 2, z0, z1, y, mat)
     this.go(x, y, z0 - 2.5)
     this.landed.set(x, y, z0 - 3)
     things.forEach((kind, i) => this.thing(kind, x, w, y, z0 - len * (i + 1) / (things.length + 1)))
-    this.dress(x, y, z0, z1, w, things.length, walls, wallH)
+    this.dress(x, y, z0, z1, w, things.length, walls, wallH, bonus)
     this.x = x; this.y = y; this.z = z1; this.w = w
     return this
   }
@@ -208,8 +210,13 @@ export class Path {
   private seed = 1
   private rnd() { const s = Math.sin(++this.seed * 12.9898) * 43758.5453; return s - Math.floor(s) }
   /** What a real roof has: a low wall along each side, and things standing by it, off the line. */
-  private dress(x: number, y: number, z0: number, z1: number, w: number, things: number, walls: 'none' | 'left' | 'right' | 'both' = 'none', wallH = 22) {
+  private dress(x: number, y: number, z0: number, z1: number, w: number, things: number, walls: 'none' | 'left' | 'right' | 'both' = 'none', wallH = 22, bonus?: 'left' | 'right') {
     const walled = (s: number) => walls === 'both' || (s < 0 ? walls === 'left' : walls === 'right')
+    if (bonus && w >= 8) {
+      // A bonus line: up the marked wall onto a deck, three rose diamonds, and down again.
+      const s = bonus === 'left' ? -1 : 1, d = this.k.bonusClimb(x + s * (w / 2 - 0.3), s, z0 - 4, y)
+      for (const z of [d.z0, (d.z0 + d.z1) / 2, d.z1]) this.bonusGem(d.x, d.y + 1.2, z)
+    }
     if (w >= 8) for (const s of [-1, 1]) {
       if (walled(s)) { this.k.megaWall(x + s * w / 2, s, z0, z1, y, wallH + (s > 0 ? 3 : 0), ++this.seed); continue }
       this.b.span(x + s * (w / 2 - 0.3), x + s * w / 2, y, y + 0.85, z0 - 0.8, z1 + 0.8, { mat: this.k.skin.cast, surface: 'concrete' })
@@ -219,7 +226,7 @@ export class Path {
       // A canyon: beams across overhead and cables slung between the walls.
       for (let z = z0 - 6; z > z1 + 4; z -= 13) { this.k.beamAcross(x - w / 2, x + w / 2, z, y, 7.4 + this.rnd() * 3); if (this.rnd() < 0.6) this.k.cables(x - w / 2, x + w / 2, z - 5, y + 9 + this.rnd() * 3) }
     }
-    if (w >= 8 && things < 4) this.clutter(x, z0 - 4, z1 + 4, w, walled(-1), walled(1))
+    if (w >= 8 && things < 4) this.clutter(x, z0 - 4, z1 + 4, w, walled(-1) || bonus === 'left', walled(1) || bonus === 'right')
   }
 
   /** Rooftop things by the low walls, both sides, between z0 and z1 (z0 > z1): plant, tanks, a stair hut. */
@@ -230,7 +237,13 @@ export class Path {
       const px = x + s * (w / 2 - 1.3), k = this.rnd()
       if (k < 0.3) { this.decor.prop('exterior_aircon_unit', px, y, z, s > 0 ? -Math.PI / 2 : Math.PI / 2, 0.9); this.b.span(px - 0.55, px + 0.55, y, y + 0.9, z - 0.5, z + 0.5, { mat: 'none' }) }
       else if (k < 0.45) { this.decor.prop('portable_generator', px, y, z, this.rnd() * 6.28); this.b.span(px - 0.5, px + 0.5, y, y + 0.7, z - 0.5, z + 0.5, { mat: 'none' }) }
-      else if (k < 0.6) for (let i = 0; i < 3; i++) this.decor.prop(this.rnd() < 0.5 ? 'Barrel_01' : 'plastic_crate_01', px + (this.rnd() - 0.5) * 0.6, y, z + (i - 1) * 0.75, this.rnd() * 6.28, 0.9)
+      else if (k < 0.52) for (let i = 0; i < 3; i++) this.decor.prop(this.rnd() < 0.5 ? 'Barrel_01' : 'plastic_crate_01', px + (this.rnd() - 0.5) * 0.6, y, z + (i - 1) * 0.75, this.rnd() * 6.28, 0.9)
+      else if (k < 0.6) {
+        // Builders' leftovers: cement bags stacked, a gas bottle, a tyre, a crate, a rubbish bag.
+        for (let i = 0; i < 3; i++) this.decor.prop('cement_bag', px, y + i * 0.17, z + (this.rnd() - 0.5) * 0.1, this.rnd() * 0.5)
+        this.decor.prop('propane_tank', px + s * 0.1, y, z - 0.9, this.rnd() * 6.28)
+        this.decor.prop(this.rnd() < 0.5 ? 'trashbag' : 'wooden_crate_02', px - s * 0.2, y, z + 1.1, this.rnd() * 6.28)
+      }
       else if (k < 0.72) {
         // A water tank on legs.
         const tx = x + s * (w / 2 - 1.6)
@@ -242,6 +255,11 @@ export class Path {
         this.decor.post('steel', px, y, y + 4 + this.rnd() * 3, z, 0.05)
         this.decor.rod('steel', new THREE.Vector3(px - 0.6, y + 3, z), new THREE.Vector3(px + 0.6, y + 3, z), 0.03)
         this.decor.blob('metal', px, y + 0.6, z + 0.8, 0.9, 0.9, 0.25)
+      } else if (k < 0.87) {
+        // A lamp post by the low wall, light pooling at its foot; a utility box beside it.
+        this.decor.prop('street_lamp_01', px + s * 0.5, y, z, s > 0 ? Math.PI / 2 : -Math.PI / 2)
+        this.decor.decal(this.k.skin.pool, px - s * 0.6, y + 0.03, z, 6, 6, 'up')
+        this.decor.prop('utility_box_01', px + s * 0.45, y, z - 1.2, s > 0 ? -Math.PI / 2 : Math.PI / 2)
       } else if (k < 0.92) {
         // A skylight.
         this.b.span(px - 0.7, px + 0.7, y, y + 0.35, z - 1.2, z + 1.2, { mat: this.k.skin.cast, surface: 'concrete' })

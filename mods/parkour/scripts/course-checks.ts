@@ -7,6 +7,9 @@ import { CollisionWorld } from '../src/world/collision'
 import { buildMonolithGate } from '../src/world/course/monolith'
 import { buildEye, buildGolden, buildNeon, buildWhiteout } from '../src/world/course/places'
 import { ride } from './course-bot'
+import { Mover } from '../src/movement/mover'
+import { Path } from '../src/world/course/path'
+import { CONCRETE } from '../src/world/course/kit'
 
 const arg = (name: string) => process.argv.includes(name) ? process.argv[process.argv.indexOf(name) + 1] : ''
 const trace = arg('--trace'), only = arg('--only')
@@ -31,5 +34,20 @@ for (const [name, build] of places) {
   }
   total += r.time
   console.log(`  ${name}: ${r.time.toFixed(1)} s, ${r.diamonds}/${course.diamonds.length} diamonds, top ${r.top.toFixed(1)} m/s, ${course.route.length} points`)
+}
+// A bonus line: run at the marked wall, jump, look up on it, and it carries you onto the deck and its diamonds.
+if (!only) {
+  const p = new Path(CONCRETE)
+  p.roof({ len: 40, bonus: 'right' })
+  const c = p.finish(p.end()), world = new CollisionWorld(c.geometry), bonus = c.diamonds.filter(d => d.bonus)
+  const mover = new Mover(world, new THREE.Vector3(3.6, 0.05, -4)), got = new Set<number>()
+  for (let t = 0; t < 8; t += 1 / 120) {
+    const jump = mover.state === 'ground' && mover.feet.z < -13.2 && mover.feet.z > -14.6
+    mover.step(1 / 120, { forward: 1, right: mover.state === 'air' && mover.feet.z > -26 ? 0.7 : 0, jump, slide: false, sprint: true, yaw: 0, pitch: mover.state === 'wallrun' ? 0.6 : 0 })
+    mover.drain()
+    const body = mover.feet.clone().setY(mover.feet.y + 0.9)
+    bonus.forEach((d, n) => { if (body.distanceTo(d.at) < 1.5) got.add(n) })
+  }
+  check(bonus.length === 3 && got.size === 3, `the bonus line: up the wall, onto the deck, all its diamonds (${got.size} of ${bonus.length})`)
 }
 console.log(`course checks: ok (${passed}), the whole run ${total.toFixed(1)} s`)

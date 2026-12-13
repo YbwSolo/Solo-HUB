@@ -62,7 +62,7 @@ export class Minimap {
     this.place = c
   }
 
-  draw(feet: THREE.Vector3, yaw: number, gems: { x: number; z: number; rare: boolean }[], next: THREE.Vector3 | null) {
+  draw(feet: THREE.Vector3, yaw: number, gems: { x: number; z: number; rare: boolean; bonus?: boolean }[], next: THREE.Vector3 | null) {
     const g = this.g, S = SIZE * 2, half = S / 2, scale = S / VIEW / PX
     g.clearRect(0, 0, S, S)
     if (!this.place || !this.marks) return
@@ -74,7 +74,7 @@ export class Minimap {
     g.translate(-px, -pz)
     g.drawImage(this.place, 0, 0)
     const at = (v: { x: number; z: number }) => [(v.x - this.origin.x) * PX, (v.z - this.origin.y) * PX] as const
-    for (const d of gems) { const [x, z] = at(d); g.fillStyle = d.rare ? '#ff8fc0' : '#9fe8ff'; g.beginPath(); g.arc(x, z, 2.6, 0, 7); g.fill() }
+    for (const d of gems) { const [x, z] = at(d); g.fillStyle = d.bonus ? '#ffd24a' : d.rare ? '#ff8fc0' : '#9fe8ff'; g.beginPath(); g.arc(x, z, d.bonus ? 3.6 : 2.6, 0, 7); g.fill() }
     for (const c of this.marks.checkpoints) { const [x, z] = at(c); g.strokeStyle = '#ffe2a8'; g.lineWidth = 1.6; g.strokeRect(x - 3.5, z - 3.5, 7, 7) }
     const [rx, rz] = at(this.marks.rift)
     g.strokeStyle = this.marks.colour; g.lineWidth = 3; g.beginPath(); g.arc(rx, rz, 9, 0, 7); g.stroke()

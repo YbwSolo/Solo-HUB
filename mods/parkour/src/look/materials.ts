@@ -369,7 +369,7 @@ export function makeMaterials(renderer: THREE.WebGLRenderer): Materials {
   const castScan = `${base}textures/acg_cast/color.jpg`, boardScan = `${base}textures/acg_board/color.jpg`
   m.set('formPale', std({ ...formwork('#d9dad2', 11, castScan), roughness: 0.92, envMapIntensity: 0.7 }))
   m.set('formGrey', std({ ...formwork('#a9aca8', 13, boardScan, 1.4), roughness: 0.95, envMapIntensity: 0.6 }))
-  m.set('formNight', std({ ...formwork('#59606c', 17, castScan, 1.3), roughness: 0.7, envMapIntensity: 1.1 }))
+  m.set('formNight', std({ ...formwork('#8590a4', 17, castScan, 1.3), roughness: 0.65, envMapIntensity: 1.2 }))
   m.set('formCold', std({ ...formwork('#c3ccd6', 19, castScan, 0.8), roughness: 0.9, envMapIntensity: 0.8 }))
   m.set('formStorm', std({ ...formwork('#7b7e7c', 23, boardScan, 1.8), roughness: 0.85, envMapIntensity: 0.8 }))
   m.set('formWarm', std({ ...formwork('#cdbda4', 29, boardScan, 1.2), roughness: 0.95, envMapIntensity: 0.6 }))
@@ -410,7 +410,7 @@ export function makeMaterials(renderer: THREE.WebGLRenderer): Materials {
   m.set('warnStrip', glow(3.4, 1.7, 0.3))
   m.set('lampSodium', glow(4.2, 2.5, 0.8))
   // Golden Hour: old stone, moss, gold light.
-  m.set('ruinStone', std({ ...stone, color: 0xa39d94, roughness: 0.95 }))
+  m.set('ruinStone', std({ ...scan('concrete_floor_02', 3.5, renderer), color: 0xcfc4b0, roughness: 0.95, envMapIntensity: 0.6 }))
   m.set('rockWarm', std({ ...rock, color: 0xd8c2a4, roughness: 1 }))
   m.set('ruinWall', std({ ...stone, color: 0x9c958b }))
   m.set('cypress', std({ color: 0x2f4a26, roughness: 1, emissive: 0x060c03, emissiveIntensity: 0.5 }))

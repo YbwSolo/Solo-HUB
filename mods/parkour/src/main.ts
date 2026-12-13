@@ -229,10 +229,13 @@ function courseStage(): Stage {
   let index = 0, gems: Gem[] = [], checkpoint: Checkpoint = courses[0].checkpoints[0], started = false, finished = false, time = 0, got = 0, clock = 0, progress = 0
   const splits: number[] = []
   const total = courses.reduce((n, c) => n + c.diamonds.length, 0)
+  /** Diamonds on the bonus lines: how many there are, and how many this run has. */
+  const bonusTotal = courses.reduce((n, c) => n + c.diamonds.filter(d => d.bonus).length, 0)
+  let bonusGot = 0
   const here = () => places[index]
   const placeGems = () => {
     for (const g of gems) scene.remove(g.root)
-    gems = here().course.diamonds.map(d => { const g = diamonds.make(d.at, d.rare); scene.add(g.root); return g })
+    gems = here().course.diamonds.map(d => { const g = diamonds.make(d.at, d.rare); g.bonus = d.bonus; scene.add(g.root); return g })
   }
   const toCheckpoint = (c: Checkpoint) => { mover.teleport(c.at.clone()); view.yaw = c.yaw; view.pitch = 0 }
   /** Into place `i`: its world, its look, its lamps and diamonds; at its start, keeping your speed if you have any. */
@@ -270,19 +273,19 @@ function courseStage(): Stage {
       if (prefs.minimap) {
         const cps = here().course.checkpoints, n = cps.indexOf(checkpoint) + 1, f = here().course.finish
         const next = n < cps.length ? cps[n].at : new THREE.Vector3((f.x0 + f.x1) / 2, f.y, f.z)
-        minimap.draw(mover.feet, view.yaw, gems.map(g => ({ x: g.root.position.x, z: g.root.position.z, rare: g.rare })), next)
+        minimap.draw(mover.feet, view.yaw, gems.map(g => ({ x: g.root.position.x, z: g.root.position.z, rare: g.rare, bonus: g.bonus })), next)
       }
     },
-    startAt(i) { started = i === 0 ? false : true; practice = i > 0; finished = false; time = 0; got = 0; splits.length = 0; mover.vel.set(0, 0, 0); mover.flow = 0; enter(i) },
+    startAt(i) { started = i === 0 ? false : true; practice = i > 0; finished = false; time = 0; got = 0; bonusGot = 0; splits.length = 0; mover.vel.set(0, 0, 0); mover.flow = 0; enter(i) },
     places: () => PLACES.map((p, i) => ({ name: p.name, weather: p.weather, colour: i === 0 ? 0xffd9a0 : p.rift, reached: i <= (best.reached ?? 0), best: i > 0 ? best.splits?.[i - 1] : undefined })),
     bests: () => [['Best time', best.time ? formatTime(best.time, true) : '–'], ['Diamonds', best.diamonds ? `${best.diamonds} / ${total}` : `– / ${total}`], ['Places reached', `${(best.reached ?? 0) + 1} / ${places.length}`]],
     update: () => {},
     metres: () => 0,
     respawn() { toCheckpoint(checkpoint); return true },
-    restart() { started = false; practice = false; finished = false; time = 0; got = 0; splits.length = 0; mover.vel.set(0, 0, 0); mover.flow = 0; enter(0) },
+    restart() { started = false; practice = false; finished = false; time = 0; got = 0; bonusGot = 0; splits.length = 0; mover.vel.set(0, 0, 0); mover.flow = 0; enter(0) },
     hud: () => ({
       top: (practice ? 'Practice · ' : '') + (started || finished ? formatTime(time, true) : best.time ? `Best ${formatTime(best.time, true)}` : PLACES[0].name),
-      right: `<em>◆</em> ${got} / ${total}<span>${String(index + 1).padStart(2, '0')} / ${String(places.length).padStart(2, '0')}</span>`,
+      right: `<em>◆</em> ${got} / ${total}<span>bonus ${bonusGot} / ${bonusTotal} · place ${index + 1} / ${places.length}</span>`,
     }),
     tick(dt) {
       clock += dt
@@ -303,7 +306,7 @@ function courseStage(): Stage {
       for (let i = gems.length - 1; i >= 0; i--) {
         const g = gems[i]
         diamonds.animate(g, clock, dt)
-        if (g.root.position.distanceTo(body) < 1.5) { diamonds.burst(g); scene.remove(g.root); gems.splice(i, 1); got++; mover.flow = Math.min(1, mover.flow + 0.05); popRight() }
+        if (g.root.position.distanceTo(body) < 1.5) { diamonds.burst(g); scene.remove(g.root); gems.splice(i, 1); got++; if (g.bonus) { bonusGot++; say('Bonus', `${bonusGot} / ${bonusTotal}`, '', 1400) } mover.flow = Math.min(1, mover.flow + 0.05); popRight() }
       }
       const cps = p.course.checkpoints
       for (const c of cps) if (cps.indexOf(c) > cps.indexOf(checkpoint) && c.at.distanceTo(feet) < 4) {
