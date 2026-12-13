@@ -170,6 +170,55 @@ function curtain(glass: string, frame: string, seed: number) {
   return { map: texture(colour, 8, 32), emissiveMap: texture(glow, 8, 32), roughnessMap: texture(rough, 8, 32, false) }
 }
 
+/**
+ * A tower at night: 24 m wide by 48 m (16 bays of 1.5 m, 14 floors of 3.4 m), each window its own: most dark
+ * glass, some lit warm or cool behind blinds, a few with a lamp or a screen's glow, the odd lit floor; slab edges
+ * and mullions between. Lit windows are not evenly spread: whole stretches are dark.
+ */
+function towerAtNight(seed: number, warmth: number) {
+  const W = 1024, H = 1024, bays = 16, floors = 14, r = random(seed)
+  const bw = W / bays, fh = H / floors
+  const lit: number[][] = []
+  for (let f = 0; f < floors; f++) {
+    lit.push([])
+    const floorLit = r() < 0.12, busy = r()
+    for (let b = 0; b < bays; b++) lit[f].push(floorLit ? 0.6 + r() * 0.4 : r() < busy * 0.42 * (0.5 + Math.sin(b * 0.7 + f) * 0.5) ? 0.3 + r() * 0.7 : 0)
+  }
+  const colour = canvas(W, H, g => {
+    g.fillStyle = '#15181d'; g.fillRect(0, 0, W, H)
+    for (let f = 0; f < floors; f++) for (let b = 0; b < bays; b++) {
+      const x = b * bw + 3, y = f * fh + 10, w = bw - 6, h = fh - 18
+      const sky = g.createLinearGradient(0, y, 0, y + h)
+      sky.addColorStop(0, '#2b3442'); sky.addColorStop(1, '#161b24')
+      g.fillStyle = sky; g.fillRect(x, y, w, h)
+    }
+    g.fillStyle = '#3a3f47'
+    for (let f = 0; f <= floors; f++) g.fillRect(0, f * fh - 5, W, 12)
+  })
+  const glow = canvas(W, H, g => {
+    g.fillStyle = '#000'; g.fillRect(0, 0, W, H)
+    for (let f = 0; f < floors; f++) for (let b = 0; b < bays; b++) {
+      const v = lit[f][b]
+      if (!v) continue
+      const x = b * bw + 3, y = f * fh + 10, w = bw - 6, h = fh - 18
+      const warm = r() < warmth
+      const hue = warm ? 30 + r() * 14 : 200 + r() * 30, light = 30 + v * 35
+      const fill = g.createLinearGradient(0, y, 0, y + h)
+      fill.addColorStop(0, `hsl(${hue}, ${warm ? 60 : 35}%, ${light * 0.7}%)`); fill.addColorStop(1, `hsl(${hue}, ${warm ? 70 : 40}%, ${light}%)`)
+      g.fillStyle = fill; g.fillRect(x, y, w, h)
+      // Blinds part-drawn, a figure or a plant against the light.
+      if (r() < 0.5) { g.fillStyle = 'rgba(0,0,0,0.55)'; g.fillRect(x, y, w, h * (0.2 + r() * 0.5)) }
+      if (r() < 0.15) { g.fillStyle = 'rgba(0,0,0,0.7)'; g.fillRect(x + w * (0.2 + r() * 0.5), y + h * 0.45, w * 0.18, h * 0.55) }
+    }
+  })
+  const rough = canvas(W, H, g => {
+    g.fillStyle = '#1a1a1a'; g.fillRect(0, 0, W, H)
+    g.fillStyle = '#a0a0a0'
+    for (let f = 0; f <= floors; f++) g.fillRect(0, f * fh - 5, W, 12)
+  })
+  return { map: texture(colour, 24, 48), emissiveMap: texture(glow, 24, 48), roughnessMap: texture(rough, 24, 48, false) }
+}
+
 /** Hazard paint: yellow and black diagonal bands, a metre apart. */
 function hazard() {
   const c = canvas(256, 256, g => {
@@ -255,8 +304,9 @@ export function makeMaterials(renderer: THREE.WebGLRenderer): Materials {
   m.set('nightPanel', std({ ...wall, color: 0x3a404c, roughness: 0.6, envMapIntensity: 1.2 }))
   m.set('nightCast', std({ ...cast, color: 0x484c57, roughness: 0.5, envMapIntensity: 1.2 }))
   m.set('runNeon', std({ ...ribbed, color: 0x4a1a46, emissive: 0xff2aa0, emissiveIntensity: 0.09, roughness: 0.35, envMapIntensity: 1.4 }))
-  m.set('facadeNight', std({ ...curtain('#26303c', '#0d1117', 57), metalness: 0.6, roughness: 0.3, emissive: 0xa8c0ff, emissiveIntensity: 0.55, envMapIntensity: 1.6 }))
-  m.set('facadeNightWarm', std({ ...curtain('#2a2830', '#100e12', 61), metalness: 0.6, roughness: 0.3, emissive: 0xffc890, emissiveIntensity: 0.42, envMapIntensity: 1.6 }))
+  m.set('facadeNight', std({ ...towerAtNight(57, 0.35), metalness: 0.5, roughness: 0.35, emissive: 0xffffff, emissiveIntensity: 0.9, envMapIntensity: 1.5 }))
+  m.set('facadeNightWarm', std({ ...towerAtNight(61, 0.8), metalness: 0.5, roughness: 0.35, emissive: 0xffffff, emissiveIntensity: 0.8, envMapIntensity: 1.5 }))
+  m.set('facadeDim', std({ ...towerAtNight(67, 0.6), color: 0x9a9a9a, metalness: 0.3, roughness: 0.5, emissive: 0xffffff, emissiveIntensity: 0.25, envMapIntensity: 1 }))
   m.set('neonCyan', glow(0.3, 2.8, 3.4))
   m.set('neonPink', glow(3.6, 0.45, 2.3))
   // Whiteout: snow on everything, cold metal, ice-blue light.
@@ -275,9 +325,11 @@ export function makeMaterials(renderer: THREE.WebGLRenderer): Materials {
   m.set('warnStrip', glow(3.4, 1.7, 0.3))
   m.set('lampSodium', glow(4.2, 2.5, 0.8))
   // Golden Hour: old stone, moss, gold light.
-  m.set('ruinStone', std({ ...stone, color: 0xc9c0b2, roughness: 0.95 }))
+  m.set('ruinStone', std({ ...stone, color: 0xa39d94, roughness: 0.95 }))
   m.set('rockWarm', std({ ...rock, color: 0xd8c2a4, roughness: 1 }))
-  m.set('ruinWall', std({ ...stone, color: 0xb8ac9c }))
+  m.set('ruinWall', std({ ...stone, color: 0x9c958b }))
+  m.set('cypress', std({ color: 0x2f4a26, roughness: 1, emissive: 0x060c03, emissiveIntensity: 0.5 }))
+  m.set('ivy', std({ color: 0x45622e, roughness: 1 }))
   m.set('ruinCast', std({ ...sand, color: 0xe0cdaa }))
   m.set('runMoss', std({ ...stone, color: 0x86a35c, emissive: 0x1a2a08, emissiveIntensity: 0.5 }))
   m.set('gold', glow(4.6, 3.2, 1.3))

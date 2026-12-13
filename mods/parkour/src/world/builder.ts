@@ -15,6 +15,10 @@ const TILE = 2
 export class WorldBuilder {
   /** `tile`: the largest face piece. Small for anything collided with; the far city, drawn only, passes Infinity. */
   constructor(private readonly tileSize = TILE) {}
+  /** Everything added from now on is moved by this (a course turning a corner): null is no move. */
+  frame: THREE.Matrix4 | null = null
+  private frameNormal = new THREE.Matrix3()
+  setFrame(m: THREE.Matrix4 | null) { this.frame = m; if (m) this.frameNormal.getNormalMatrix(m) }
   private positions: number[] = []
   private normals: number[] = []
   private uvs: number[] = []
@@ -48,8 +52,11 @@ export class WorldBuilder {
     this.color.set(piece.color ?? 0x9a9ca3)
     // World-space UVs from the face's own axes, so a 1 m grid lines up everywhere.
     const ax = Math.abs(normal.x), ay = Math.abs(normal.y)
+    const n = this.frame ? normal.clone().applyMatrix3(this.frameNormal).normalize() : normal
     for (const c of corners) {
-      this.positions.push(c.x, c.y, c.z); this.normals.push(normal.x, normal.y, normal.z)
+      const w = this.frame ? c.clone().applyMatrix4(this.frame) : c
+      this.positions.push(w.x, w.y, w.z); this.normals.push(n.x, n.y, n.z)
+      // Texture coordinates from the piece's own axes, so turned pieces keep their tiling.
       if (ay > 0.7) this.uvs.push(c.x, c.z); else if (ax > 0.7) this.uvs.push(c.z, c.y); else this.uvs.push(c.x, c.y)
       this.colors.push(this.color.r, this.color.g, this.color.b); this.surfaces.push(surface)
     }

@@ -19,7 +19,7 @@ import { Viewmodel } from './look/viewmodel'
 import { PLACES, blend } from './look/worlds'
 import { buildMonolithGate, type Checkpoint, type Course } from './world/course/monolith'
 import { BUILDERS } from './world/course/places'
-import type { Vent } from './world/course/path'
+import { nearZip, onVent, type Vent, type Zip } from './world/course/path'
 import { Run, DISTRICT_NAMES, formatTime, type RunEvent } from './game/run'
 import { ParkourCamera, DEFAULT_SETTINGS, saveSettings, type CameraSettings } from './camera/camera'
 import { Controls } from './input/input'
@@ -194,7 +194,7 @@ function courseStage(): Stage {
   const weather = new Weather(scene)
   const props = new Props()
   const diamonds = new Diamonds(scene)
-  const courses: (Course & { vents?: Vent[] })[] = [buildMonolithGate(), ...BUILDERS.map(build => build())]
+  const courses: (Course & { vents?: Vent[]; zips?: Zip[] })[] = [buildMonolithGate(), ...BUILDERS.map(build => build())]
   const places = courses.map((course, i) => {
     const group = new THREE.Group()
     const keys = course.geometry.userData.materials as string[]
@@ -214,7 +214,7 @@ function courseStage(): Stage {
     rift.root.position.set((f.x0 + f.x1) / 2, f.y + 6.6, f.z)
     group.add(rift.root)
     const z0 = course.checkpoints[0].at.z
-    return { course, group, rift, world: new CollisionWorld(course.geometry), vents: course.vents ?? [], z0 }
+    return { course, group, rift, world: new CollisionWorld(course.geometry), vents: course.vents ?? [], zips: course.zips ?? [], z0 }
   })
   const KEY = 'parkour-run'
   const best = (() => { try { return JSON.parse(localStorage.getItem(KEY) ?? '{}') as { time?: number; diamonds?: number; splits?: number[] } } catch { return {} } })()
@@ -276,7 +276,8 @@ function courseStage(): Stage {
       // Wind leans on you in the air.
       const wind = look.look.wind
       if (mover.state === 'air') { mover.vel.x += wind[0] * 0.1 * dt; mover.vel.z += wind[1] * 0.1 * dt }
-      for (const v of p.vents) if (Math.abs(feet.x - v.at.x) < v.wide && Math.abs(feet.z - v.at.z) < v.half && Math.abs(feet.y - v.at.y) < 0.6) mover.launch(v.up)
+      for (const v of p.vents) if (onVent(v, feet)) mover.launch(v.up)
+      if (mover.state === 'air') { const z = nearZip(p.zips, feet); if (z) mover.zip(z.zip.a, z.zip.b, z.t) }
       for (let i = gems.length - 1; i >= 0; i--) {
         const g = gems[i]
         diamonds.animate(g, clock, dt)

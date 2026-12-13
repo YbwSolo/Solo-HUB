@@ -151,6 +151,9 @@ export const SURF = {
   jumpOut: 4.5, jumpUp: 5.5,
 }
 
+/** Zip lines: the least speed on one, the most, how much of gravity down the line becomes speed, how far under it you hang. */
+export const ZIP = { min: 9, max: 22, pull: 0.55, hang: 2.05, jumpUp: 5.5, again: 0.6 }
+
 /** A vent's updraft: straight up at this speed, keeping most of the run. */
 export const LAUNCH = { keep: 0.9 }
 

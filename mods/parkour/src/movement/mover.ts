@@ -1,15 +1,15 @@
 import * as THREE from 'three'
 import type { Surface } from '../world/collision'
 import type { Space } from '../world/space'
-import { AIR, BODY, FLOW, JUMP, KILL_Y, LAND, LAUNCH, LEDGE, RUN, SLIDE, SURF, WALL } from './tuning'
+import { AIR, BODY, FLOW, JUMP, KILL_Y, LAND, LAUNCH, LEDGE, RUN, SLIDE, SURF, WALL, ZIP } from './tuning'
 
 /** What the player is asking for this step. `forward` and `right` are -1..1; yaw and pitch in radians. */
 export type Input = { forward: number; right: number; jump: boolean; slide: boolean; sprint?: boolean; yaw: number; pitch: number }
 export const NO_INPUT: Input = { forward: 0, right: 0, jump: false, slide: false, yaw: 0, pitch: 0 }
 
-export type MoveState = 'ground' | 'air' | 'slide' | 'wallrun' | 'wallclimb' | 'vault' | 'mantle' | 'hang' | 'surf'
+export type MoveState = 'ground' | 'air' | 'slide' | 'wallrun' | 'wallclimb' | 'vault' | 'mantle' | 'hang' | 'surf' | 'zip'
 export type MoveEvent = {
-  type: 'jump' | 'longjump' | 'land' | 'hardland' | 'slide' | 'dive' | 'slideEnd' | 'wallrun' | 'wallrunEnd' | 'walljump' | 'wallclimb' | 'vault' | 'mantle' | 'hang' | 'step' | 'respawn' | 'bitten' | 'splash' | 'surf' | 'surfEnd' | 'hurdle' | 'launch'
+  type: 'jump' | 'longjump' | 'land' | 'hardland' | 'slide' | 'dive' | 'slideEnd' | 'wallrun' | 'wallrunEnd' | 'walljump' | 'wallclimb' | 'vault' | 'mantle' | 'hang' | 'step' | 'respawn' | 'bitten' | 'splash' | 'surf' | 'surfEnd' | 'hurdle' | 'launch' | 'zip' | 'zipEnd'
   /** How hard (landings: the speed you hit at); which side (wall-runs: +1 wall on the right). */
   strength?: number; side?: number; surface?: Surface
 }
@@ -91,6 +91,36 @@ export class Mover {
     this.setState('air')
   }
 
+  /** On a zip line from a to b, `t` of the way along. */
+  private zipLine: { a: THREE.Vector3; b: THREE.Vector3; t: number; speed: number } | null = null
+  private zipLeft = -Infinity
+  /** Catch a zip line (if you are in the air and have not just let go of one). */
+  zip(a: THREE.Vector3, b: THREE.Vector3, t: number) {
+    if (this.state !== 'air' || this.clock - this.zipLeft < ZIP.again) return false
+    const dir = b.clone().sub(a).normalize()
+    this.zipLine = { a: a.clone(), b: b.clone(), t, speed: Math.min(ZIP.max, Math.max(ZIP.min, this.vel.dot(dir))) }
+    this.height = BODY.stand
+    this.events.push({ type: 'zip' })
+    this.setState('zip')
+    return true
+  }
+
+  private onZip(dt: number) {
+    const z = this.zipLine!, d = z.b.clone().sub(z.a), len = d.length(), dir = d.clone().divideScalar(len)
+    z.speed = Math.min(ZIP.max, z.speed + Math.max(0, -dir.y) * JUMP.gravityDown * ZIP.pull * dt)
+    z.t += z.speed * dt / len
+    const leave = z.t >= 1 || this.jumpBuffer > 0
+    z.t = Math.min(1, z.t)
+    this.feet.copy(z.a).addScaledVector(d, z.t).setY(z.a.y + d.y * z.t - ZIP.hang)
+    this.vel.copy(dir).multiplyScalar(z.speed)
+    if (leave) {
+      if (this.jumpBuffer > 0) { this.vel.y = Math.max(this.vel.y, ZIP.jumpUp); this.jumpBuffer = 0 }
+      this.zipLine = null; this.zipLeft = this.clock
+      this.events.push({ type: 'zipEnd' })
+      this.setState('air')
+    }
+  }
+
   knock(type: 'bitten' | 'splash') {
     this.teleport(this.safe)
     this.events.push({ type })
@@ -122,6 +152,7 @@ export class Mover {
       case 'slide': this.onSlide(dt); break
       case 'wallrun': this.onWallrun(dt); break
       case 'wallclimb': this.onWallclimb(dt); break
+      case 'zip': this.onZip(dt); break
       case 'vault': case 'mantle': this.onScript(dt); break
       case 'hang': this.onHang(dt); break
       case 'surf': this.onSurf(dt); break

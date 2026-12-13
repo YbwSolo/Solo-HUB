@@ -3,13 +3,13 @@ import * as THREE from 'three'
 import { Mover, type Input } from '../src/movement/mover'
 import type { Space } from '../src/world/space'
 import type { Course } from '../src/world/course/monolith'
-import type { Vent } from '../src/world/course/path'
+import { nearZip, onVent, type Vent, type Zip } from '../src/world/course/path'
 
 const STEP = 1 / 120
 export type Result = { time: number; finished: boolean; falls: number; diamonds: number; top: number; log: string[]; peak: number; mover: Mover }
 
 /** Steer at each route point; its act happens on reaching it (a jump waits for your feet). */
-export function ride(course: Course & { vents?: Vent[] }, world: Space, { seconds = 120, trace = false, from = 0 } = {}): Result {
+export function ride(course: Course & { vents?: Vent[]; zips?: Zip[] }, world: Space, { seconds = 120, trace = false, from = 0 } = {}): Result {
   const start = course.checkpoints[from]
   const mover = new Mover(world, start.at.clone())
   const log: string[] = [], got = new Set<number>()
@@ -49,7 +49,8 @@ export function ride(course: Course & { vents?: Vent[] }, world: Space, { second
     const input: Input = { forward: 1, right, jump: jumpFor > 0, slide, sprint: true, yaw, pitch: up && mover.state === 'wallrun' ? 0.6 : 0 }
     jumpFor -= STEP
     mover.step(STEP, input)
-    for (const vent of course.vents ?? []) if (Math.abs(mover.feet.x - vent.at.x) < vent.wide && Math.abs(mover.feet.z - vent.at.z) < vent.half && Math.abs(mover.feet.y - vent.at.y) < 0.6) mover.launch(vent.up)
+    for (const vent of course.vents ?? []) if (onVent(vent, mover.feet)) mover.launch(vent.up)
+    if (mover.state === 'air') { const z = nearZip(course.zips ?? [], mover.feet); if (z) mover.zip(z.zip.a, z.zip.b, z.t) }
     for (const e of mover.drain()) if (e.type === 'respawn') falls++
     if (mover.state === 'wallrun') peak = Math.max(peak, mover.feet.y)
     const body = mover.feet.clone().setY(mover.feet.y + 0.9)

@@ -33,13 +33,21 @@ function worldUv(g: THREE.BufferGeometry) {
 export class Decor {
   private parts = new Map<string, THREE.BufferGeometry[]>()
   readonly props: Prop[] = []
+  /** Everything added from now on is moved by this (a course turning a corner); `frameTurn` is its turn. */
+  frame: THREE.Matrix4 | null = null
+  frameTurn = 0
   /** A model standing on (`x`, `y`, `z`). */
-  prop(name: string, x: number, y: number, z: number, turn = 0, scale = 1) { this.props.push({ name, x, y, z, turn, scale }) }
+  prop(name: string, x: number, y: number, z: number, turn = 0, scale = 1) {
+    const p = new THREE.Vector3(x, y, z)
+    if (this.frame) p.applyMatrix4(this.frame)
+    this.props.push({ name, x: p.x, y: p.y, z: p.z, turn: turn + this.frameTurn, scale })
+  }
 
   private put(key: string, geometry: THREE.BufferGeometry, position: THREE.Vector3, scale: THREE.Vector3, quaternion?: THREE.Quaternion) {
     placed.position.copy(position); placed.scale.copy(scale)
     if (quaternion) placed.quaternion.copy(quaternion); else placed.quaternion.identity()
     placed.updateMatrix()
+    if (this.frame) placed.matrix.premultiply(this.frame)
     const list = this.parts.get(key) ?? []
     this.parts.set(key, list)
     list.push(worldUv(geometry.clone().applyMatrix4(placed.matrix)))
@@ -86,6 +94,7 @@ export class Decor {
     g.setAttribute('position', new THREE.Float32BufferAttribute(p, 3))
     g.setAttribute('normal', new THREE.Float32BufferAttribute(Array.from({ length: 6 }, () => [facing, 0, 0]).flat(), 3))
     g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2))
+    if (this.frame) g.applyMatrix4(this.frame)
     const list = this.parts.get(key) ?? []
     this.parts.set(key, list)
     list.push(g)

@@ -35,6 +35,10 @@ export class Viewmodel {
 
   private busy = false
   private swing = 0
+  /** Seconds until the next trick while sprinting. */
+  private nextTrick = 4
+  /** Where the arms sit in front of the eye: a little forward so they take less of the screen. */
+  readonly offset = new THREE.Vector3(0.015, -0.012, -0.11)
 
   constructor(url: string) {
     this.scene.add(this.camera)
@@ -99,6 +103,11 @@ export class Viewmodel {
   /** A slash: the two attacks take turns. Not over another move. */
   attack() { if (this.busy) return; this.play(this.swing++ % 2 === 0 || !this.clips.has('attack2') ? 'attack' : 'attack2') }
   inspect() { if (!this.busy) this.play('inspect', 0.2) }
+  /** One of the tricks (`trick1`, `trick2`, …), at random. */
+  trick() {
+    const tricks = [...this.clips.keys()].filter(k => k.startsWith('trick'))
+    if (!this.busy && tricks.length) this.play(tricks[Math.floor(Math.random() * tricks.length)], 0.25)
+  }
 
   /** For the checks: hold clip `name` at `t` seconds. */
   seek(name: string, t: number) {
@@ -124,13 +133,15 @@ export class Viewmodel {
     this.lag.x += (Math.max(-0.06, Math.min(0.06, dyaw * 0.5)) - this.lag.x) * k
     this.lag.y += (Math.max(-0.05, Math.min(0.05, dpitch * 0.5)) - this.lag.y) * k
     const ground = mover.state === 'ground', speed = ground ? Math.min(mover.speed, 14) : 0
+    // Sprinting: now and then a flip of the knife.
+    if (ground && mover.speed > 8.5) { this.nextTrick -= dt; if (this.nextTrick <= 0) { this.trick(); this.nextTrick = 5 + Math.random() * 9 } }
     this.phase += dt * (4 + speed * 0.75)
     const bob = speed / 14
     const lowTarget = mover.state === 'slide' ? 0.05 : mover.state === 'mantle' ? 0.08 : 0
     this.low += (lowTarget - this.low) * k
     const rollTarget = mover.state === 'wallrun' ? -0.18 * Math.sign(mover.wallSide || 1) : 0
     this.roll += (rollTarget - this.roll) * k
-    this.sway.position.set(this.lag.x * 0.4 + Math.sin(this.phase) * 0.012 * bob, -this.lag.y * 0.4 - Math.abs(Math.cos(this.phase)) * 0.014 * bob - this.low, 0)
+    this.sway.position.set(this.offset.x + this.lag.x * 0.4 + Math.sin(this.phase) * 0.012 * bob, this.offset.y - this.lag.y * 0.4 - Math.abs(Math.cos(this.phase)) * 0.014 * bob - this.low, this.offset.z)
     this.sway.rotation.set(this.lag.y * 0.8, this.lag.x * 0.8, this.roll)
   }
 }

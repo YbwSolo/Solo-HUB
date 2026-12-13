@@ -242,3 +242,20 @@ the graphics… different types of terrains, rain, snow, sunny, hurricane… alm
   `public/fps/CREDITS.txt` and on the pause card). Converted to glTF, textures down to 1024. Its one 33 s
   timeline is cut into draw, idle, attack, attack2 and inspect by `public/fps/arms.json`. Click slashes (the two
   attacks take turns), F flips the knife.
+
+## Corners, zip lines, real roofs (13 December 2026)
+
+Shay: use the whole knife animation, flips at random while sprinting, arms further forward; the map still looks
+AI-made and like running in a straight line: more realistic, more fun, more to do.
+- Arms sit 11 cm further forward (smaller on screen). `inspect` (F) is the whole flip sequence; three tricks cut
+  from it play at random every 5–14 s while sprinting.
+- Courses turn corners: `Path.turn(angle)` lays a corner roof and turns everything after it (the builder and
+  decor take a frame; textures keep their tiling). A place's turns add up to none, so it ends heading -z.
+- Zip lines (`Path.zip`, `Mover.zip`): jump at the cable by the edge and ride it down to a roof far below, faster
+  the steeper it is; jump to let go. Slopes to slide down (`Path.slope`).
+- Real roofs: a low wall along both sides, and by them AC units, generators, barrels and crates (Poly Haven
+  models), water tanks on legs, aerials and dishes, skylights, stair huts with a lamp.
+- The night city: towers with each window drawn on its own (dark glass, some lit warm or cool behind blinds,
+  whole stretches dark), set-back plant rooms, masts, crowns of neon on a few. The ruins: roofless stone houses
+  with empty windows, colonnades, cypresses, ivy, in place of the floating rocks.
+- The run is now about 2.5 km; the bot takes 221 s from the first roof to the last rift.

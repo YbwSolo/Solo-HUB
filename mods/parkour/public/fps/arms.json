@@ -5,7 +5,10 @@
     "idle": [660, 724],
     "attack": [724, 766],
     "attack2": [766, 792],
-    "inspect": [184, 312]
+    "inspect": [184, 556],
+    "trick1": [184, 312],
+    "trick2": [312, 408],
+    "trick3": [408, 556]
   },
   "materials": {
     "Textura": { "roughness": 0.72, "metalness": 0 },
