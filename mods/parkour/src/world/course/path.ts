@@ -198,6 +198,22 @@ export class Path {
     return this.roof({ gap: 4, dy: 4, len: 26, ...then, jump: false })
   }
 
+  /**
+   * A bridge that curves: a walkway from the edge you are on, `len` on and bending `bend` to the side, standing
+   * on one great pier under its middle, then a roof.
+   */
+  bridge(len: number, bend: number, then: Parameters<Path['roof']>[0] = {}) {
+    const x = this.x, y = this.y, z = this.z
+    const pts: [number, number][] = [[x, z + 0.4], [x + bend * 0.12, z - len * 0.25], [x + bend * 0.5, z - len * 0.5], [x + bend * 0.88, z - len * 0.75], [x + bend, z - len - 0.4]]
+    this.k.walkway(pts, y, 2.8)
+    const [mx, mz] = pts[2]
+    this.decor.drum(this.k.skin.wall, mx, y - 90, y - 2.4, mz, 2.2, 0.8)
+    this.decor.drum(this.k.skin.wall, mx, y - 2.4, y - 1.2, mz, 4.2)
+    for (const [px, pz] of pts.slice(1, 4)) { this.go(px, y, pz); this.gem(px, y + 1.2, pz) }
+    this.x = x + bend; this.z = z - len
+    return this.roof({ len: 24, ...then, gap: 0.01, jump: false })
+  }
+
   /** A narrow rail across a drop, `len` long, then a roof. */
   rail(len: number, then: Parameters<Path['roof']>[0] = {}) {
     this.k.rail(this.x, this.z, this.z - len, this.y)

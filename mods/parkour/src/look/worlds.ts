@@ -62,6 +62,13 @@ export const PLACES: Place[] = [
       fog: 0x8fa4a2, fogNear: 40, fogFar: 520, seaLow: 0x4a5858, seaHigh: 0xdde4e0, seaY: -55, exposure: 0.88, env: 1.1, bloom: 0.35, rain: 0, debris: 0.25, wind: [2, 0], lightning: 0.5, motes: 0.4 }),
   },
   {
+    key: 'deep', name: 'The Deep', weather: 'Still air and blue fog, inside the great works', rift: 0x6fc8ff,
+    start: look({ skyTop: 0x3f5666, skyHorizon: 0x8499a8, glow: 0xb4cddb, sunBearing: 10, sunHeight: 54, sun: 0xcfe0ec, sunPower: 1.5, hemiSky: 0xb4cbdb, hemiGround: 0x4a5a66, hemiPower: 2.5,
+      fog: 0x748b9b, fogNear: 6, fogFar: 135, seaLow: 0x3c4f5c, seaHigh: 0x7d95a5, seaY: -70, exposure: 0.92, env: 0.9, bloom: 0.45, motes: 0.25 }),
+    end: look({ skyTop: 0x4a6478, skyHorizon: 0x93a9b8, glow: 0xcfe2ee, sunBearing: 10, sunHeight: 54, sun: 0xdcebf4, sunPower: 2.1, hemiSky: 0xbcd3e2, hemiGround: 0x526370, hemiPower: 2.5,
+      fog: 0x8198a8, fogNear: 12, fogFar: 210, seaLow: 0x42566a, seaHigh: 0x8aa2b2, seaY: -70, exposure: 0.9, env: 1, bloom: 0.45, motes: 0.4 }),
+  },
+  {
     key: 'golden', name: 'Golden Hour', weather: 'Sunset over the ruins', rift: 0xffb84a,
     start: look({ skyTop: 0x3d5f8c, skyHorizon: 0xf0b878, glow: 0xffb060, sunBearing: -5, sunHeight: 9, sun: 0xffb070, sunPower: 3.2, hemiSky: 0xf0d0b0, hemiGround: 0x6a5040, hemiPower: 1.9,
       fog: 0xd9a77a, fogNear: 40, fogFar: 560, seaLow: 0x9a6a5a, seaHigh: 0xffd6a8, seaY: -46, exposure: 0.92, env: 1.1, bloom: 0.5, motes: 1, wind: [0.5, 0] }),

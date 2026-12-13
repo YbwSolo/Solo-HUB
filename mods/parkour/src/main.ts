@@ -284,7 +284,7 @@ function courseStage(): Stage {
     respawn() { toCheckpoint(checkpoint); return true },
     restart() { started = false; practice = false; finished = false; time = 0; got = 0; bonusGot = 0; splits.length = 0; mover.vel.set(0, 0, 0); mover.flow = 0; enter(0) },
     hud: () => ({
-      top: (practice ? 'Practice · ' : '') + (started || finished ? formatTime(time, true) : best.time ? `Best ${formatTime(best.time, true)}` : PLACES[0].name),
+      top: (practice ? 'Practice · ' : '') + (started || finished ? formatTime(time, true) : best.time ? `Best ${formatTime(best.time, true)}` : PLACES[index].name),
       right: `<em>◆</em> ${got} / ${total}<span>bonus ${bonusGot} / ${bonusTotal} · place ${index + 1} / ${places.length}</span>`,
     }),
     tick(dt) {
@@ -329,7 +329,7 @@ function courseStage(): Stage {
           if (record) { best.time = time; best.splits = [...splits] }
           if (!practice) best.diamonds = Math.max(best.diamonds ?? 0, got)
           keep_()
-          say(practice ? 'Practice run' : record ? 'New best' : 'Through all five', formatTime(time, true), `◆ ${got} of ${total}${best.time ? ` · best ${formatTime(best.time, true)}` : ''} · R to run it again`, 9000)
+          say(practice ? 'Practice run' : record ? 'New best' : 'Through all six', formatTime(time, true), `◆ ${got} of ${total}${best.time ? ` · best ${formatTime(best.time, true)}` : ''} · R to run it again`, 9000)
           enter(0, true)
         }
       }

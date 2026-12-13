@@ -4,8 +4,8 @@ import type { Skin } from './kit'
 
 /**
  * The places after the Monolith Gate, each its own world with its own ground, walls, light and weather:
- * a city at night in the rain, a mountain plant in a whiteout, an industrial ruin in a hurricane, and old
- * overgrown stone at sunset. Every one starts on a roof heading -z and ends at a rift to the next.
+ * a city at night in the rain, a mountain plant in a whiteout, an industrial ruin in a hurricane, the inside of
+ * the great works in blue fog, and old overgrown stone at sunset. Every one starts on a roof heading -z and ends at a rift to the next.
  */
 
 export type Place = Course & { vents: Vent[] }
@@ -13,6 +13,7 @@ export type Place = Course & { vents: Vent[] }
 const NEON: Skin = { floor: 'wetRoof', panel: 'facadeDim', cast: 'nightCast', run: 'formNight', edge: 'neonCyan', lamp: 'lampSodium', mark: 'neonPink', wall: 'formNight', slit: 'slitWarm', pool: 'poolDim' }
 const FROST: Skin = { floor: 'snowDeck', panel: 'formCold', cast: 'coldCast', run: 'runIce', edge: 'iceStrip', lamp: 'lampCold', mark: 'iceStrip', wall: 'formCold', slit: 'slitCool', pool: 'poolCool' }
 const STORM: Skin = { floor: 'stormDeck', panel: 'formStorm', cast: 'stormCast', run: 'runHazard', edge: 'warnStrip', lamp: 'lampSodium', mark: 'warnStrip', wall: 'formStorm', slit: 'slitWarm', pool: 'poolDim' }
+const DEEP: Skin = { floor: 'deepFloor', panel: 'formDeep', cast: 'formDeep', run: 'formDeep', edge: 'iceStrip', lamp: 'lampWarm', mark: 'lampWarm', wall: 'formDeep', slit: 'slitWarm', pool: 'poolAmber' }
 const RUIN: Skin = { floor: 'ruinStone', panel: 'ruinWall', cast: 'ruinCast', run: 'runMoss', edge: 'gold', lamp: 'gold', mark: 'gold', wall: 'formWarm', slit: 'slitWarm', pool: 'poolGold' }
 
 /** The rift's frame at the end: two piers and a lintel round the way through. */
@@ -145,6 +146,35 @@ export function buildEye(): Place {
   return p.finish(finish)
 }
 
+// ---- The Deep: the inside of the great works, in still blue fog. Canyons between walls that go up out of
+// sight, corridors through them, a bridge curving over the void on one pier, a climb up a shaft, a zip line.
+export function buildDeep(): Place {
+  const p = new Path(DEEP)
+  p.roof({ len: 38, things: ['barrier', 'duct'], walls: 'both', wallH: 40 })
+  p.corridor(30, { things: ['beam'], over: 30 })
+  p.turn(0.6)
+  p.roof({ gap: 4.5, dy: -1.5, len: 32, things: ['pipes'], walls: 'both', wallH: 44 }).checkpoint('The floor of the shaft')
+  p.bridge(30, 7, { len: 26, walls: 'right', wallH: 36 })
+  p.wallrun(1, 18, { len: 28, things: ['fence'], walls: 'left', wallH: 30 })
+  p.checkpoint('Over the void')
+  p.spire(-1, 4, { rise: 4.4, then: { len: 30, walls: 'left', wallH: 30 } })
+  p.checkpoint('Top of the shaft')
+  p.zip(30, 7, { len: 30, things: ['barrier'], walls: 'both', wallH: 40 })
+  p.turn(-1.1)
+  p.corridor(28, { things: ['crates'], over: 26 })
+  p.roof({ len: 36, things: ['barrier'], walls: 'left', wallH: 34, bonus: 'right' }).checkpoint('The long gallery')
+  p.slope(24, 6, { len: 24, walls: 'both', wallH: 38 })
+  p.turn(0.5)
+  p.launch(15, { len: 30, things: ['duct'] })
+  p.rail(24, { len: 28, walls: 'right', wallH: 32 })
+  const finish = p.end()
+  frame(p, finish, 'formDeep', 'lampWarm')
+  lamps(p, [0xffb060, 0xffc890], 40, 16)
+  // The works themselves: towers and slabs close on every side, tall enough to be lost in the fog.
+  p.megastructures(130, ['monolith', 'slab', 'drum', 'gate', 'viaduct', 'monolith', 'slab'], { near: 24, far: 190, seed: 21, low: 26 })
+  return p.finish(finish)
+}
+
 // ---- Golden Hour: overgrown ruins at sunset. Kerbs and fences, steps of slabs, a mossy wall, a climb, a
 // spire of old walls, a vent, the last rift: the end of the run.
 export function buildGolden(): Place {
@@ -207,4 +237,4 @@ export function buildGolden(): Place {
   return p.finish(finish)
 }
 
-export const BUILDERS = [buildNeon, buildWhiteout, buildEye, buildGolden]
+export const BUILDERS = [buildNeon, buildWhiteout, buildEye, buildDeep, buildGolden]

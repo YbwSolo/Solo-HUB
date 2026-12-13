@@ -319,5 +319,12 @@ floor is too orange; a sixth place; Shay's own tattoo art as sheets; ghosts of f
   bottles, cement bags, tyres, crates, rubbish bags, in the rooftop clutter and on the great walls.
 - Golden Hour's floor is pale worn concrete; `formNight` is lighter.
 
-Next: a sixth place; Shay's own tattoo art as sheets; his feedback from playing; ghosts of friends' runs
-through the hub's relay (needs the relay's co-op protocol: read `relay/server.mjs` first, change nothing there).
+## The Deep: 0.6.0 (13 December 2026)
+
+- A sixth place between The Eye and Golden Hour (`buildDeep`, `PLACES` key `deep`): cold blue-grey fog, light
+  from high up, no weather. `Path.bridge(len, bend)` is a walkway curving on one pier. Materials `formDeep`,
+  `deepFloor`, `poolAmber`.
+
+Next: a tattoo studio (paint on the arms, import pictures and place them), a knife finish editor (chrome, glow,
+colour), a UI pass on every screen; his feedback from playing; ghosts of friends' runs through the hub's relay
+(needs the relay's co-op protocol: read `relay/server.mjs` first, change nothing there).

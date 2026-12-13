@@ -5,7 +5,7 @@ import assert from 'node:assert/strict'
 import * as THREE from 'three'
 import { CollisionWorld } from '../src/world/collision'
 import { buildMonolithGate } from '../src/world/course/monolith'
-import { buildEye, buildGolden, buildNeon, buildWhiteout } from '../src/world/course/places'
+import { buildDeep, buildEye, buildGolden, buildNeon, buildWhiteout } from '../src/world/course/places'
 import { ride } from './course-bot'
 import { Mover } from '../src/movement/mover'
 import { Path } from '../src/world/course/path'
@@ -16,7 +16,7 @@ const trace = arg('--trace'), only = arg('--only')
 let passed = 0, total = 0
 const check = (ok: unknown, what: string, log?: string[]) => { if (!ok) { if (log) console.log(log.slice(-60).join('\n')); assert.fail(what) } passed++ }
 
-const places = [['monolith', buildMonolithGate], ['neon', buildNeon], ['whiteout', buildWhiteout], ['eye', buildEye], ['golden', buildGolden]] as const
+const places = [['monolith', buildMonolithGate], ['neon', buildNeon], ['whiteout', buildWhiteout], ['eye', buildEye], ['deep', buildDeep], ['golden', buildGolden]] as const
 for (const [name, build] of places) {
   if (only && only !== name) continue
   const course = build(), world = new CollisionWorld(course.geometry)

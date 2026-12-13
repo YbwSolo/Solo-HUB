@@ -30,3 +30,6 @@ cut into clips by `fps/arms.json`); textures from Poly Haven and ambientCG and p
   concrete barriers to jump, lamp posts with pools of light, utility and power boxes, cameras on the great walls,
   gas bottles, cement bags, tyres, crates and rubbish bags. A calmer stone floor in Golden Hour; the night
   city's walls are a little lighter.
+- 0.6.0: a sixth place, The Deep: the inside of the great works in still blue fog. Canyons between walls that
+  go up out of sight, a bridge curving over the void on one pier, a climb up a shaft, a zip line, a bonus line.
+  The top of the screen names the place you are in.
