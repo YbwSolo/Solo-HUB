@@ -259,3 +259,24 @@ AI-made and like running in a straight line: more realistic, more fun, more to d
   whole stretches dark), set-back plant rooms, masts, crowns of neon on a few. The ruins: roofless stone houses
   with empty windows, colonnades, cypresses, ivy, in place of the floating rocks.
 - The run is now about 2.5 km; the bot takes 221 s from the first roof to the last rift.
+
+## Runaway on the hub; menu, loadout, minimap (13 December 2026)
+
+- The game is called Runaway and is on Solo Hub (`games/runaway`, built by `solo-build.sh`; `test/runaway.mjs`).
+- The arms' field of view follows the player's (`Viewmodel.followFov`).
+- Menu (`ui/menu.ts`, `index.html`, `style.css`): Play, Places (start from any place reached; practice runs do
+  not count), Loadout, Settings, How to play, over Shay's cover art (`public/menu/cover.jpg`).
+- Loadout (`game/prefs.ts`, `Viewmodel.setCamo/setSkin`): 37 camos from Shay's own textures
+  (`public/camos`), painted where the knife is red (keeping its light and shade) or on the steel too; six skin
+  tones (a tint on the arms).
+- Minimap (`ui/minimap.ts`): every upward face of the place drawn once from above; a round window turned to the
+  way you face, with the line, diamonds, checkpoints, the rift, and a rim mark and distance to the next thing.
+
+Next (Shay, with reference pictures of brutalist megastructures: enclosed concrete canyons, great curved walls,
+bridges on single piers, small lit window slits, corridors with wall lamps, pipes, cables and neon signs):
+- Make every place look built, not generated: walls close on both sides of the line in stretches (canyons and
+  corridors, not only roofs in the open), concrete with formwork joints and tie holes, curved and battered walls,
+  beams and bridges overhead, lit slits, lamps with light pools, pipes and cable runs; better CC0 models.
+- The Monolith Gate's blocky fog towers; Whiteout's and The Eye's backgrounds; the flat magenta climb walls.
+- Tattoos (the arms' UVs are the whole-character Mixamo atlas: find the arm islands first); more knife models.
+- Optional side routes with bonus diamonds; more places; multiplayer ghosts through the hub's relay.

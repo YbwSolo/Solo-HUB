@@ -1,0 +1,2 @@
+The knife camos are Shay's own textures (from his A-SolosWeapon folders), resized to 512 and saved as JPEG.
+The menu's cover (menu/cover.jpg) is Shay's own artwork for the game.

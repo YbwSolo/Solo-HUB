@@ -51,7 +51,9 @@ function cloudSea() {
         vec3 shade = mix(low, high, smoothstep(0.35, 0.75, n)) + flash * 0.5;
         float d = distance(eye, vWorld);
         vec3 c = mix(shade, fogColor, smoothstep(near, far, d) * 0.85);
-        gl_FragColor = vec4(c, 1.0);
+        // Far out it melts into the fog and then to nothing, so the sea has no edge.
+        c = mix(c, fogColor, smoothstep(far, far * 1.8, d));
+        gl_FragColor = vec4(c, 1.0 - smoothstep(1500.0, 1950.0, d));
       }`,
   })
   const mesh = new THREE.Mesh(new THREE.PlaneGeometry(4000, 4000, 1, 1).rotateX(-Math.PI / 2), material)

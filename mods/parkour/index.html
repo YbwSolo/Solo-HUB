@@ -16,26 +16,54 @@
   <div id="flash"></div>
   <div id="crosshair"></div>
   <div id="overlay">
-    <div class="card">
-      <h1 class="course-only">Runaway</h1>
-      <h1 class="endless-only">Endless Parkour</h1>
-      <h1 class="gym-only">Movement gym</h1>
-      <p class="lead course-only">From a concrete city over the clouds, through a rift into a city at night in the rain, a mountain plant in a whiteout, a hurricane and the calm in its eye, and old ruins at sunset. Each place has its own climbs, walls and weather, and the weather turns as you run. Beat your time, collect the diamonds. Fall and you are back at the last checkpoint. Click to run.</p>
-      <p class="lead endless-only">One endless city at sunset. Run it as far as you can: light the beacon at the start of every district, collect the diamonds (the rose ones are worth more), and chain your moves to build flow and speed. Click to run.</p>
-      <p id="records" class="endless-only"></p>
-      <p class="lead gym-only">A greybox to feel and tune the movement on. Click to run.</p>
-      <p class="keys"><b>W A S D</b> run · <b>Shift</b> sprint · <b>Mouse</b> look · <b>Space</b> jump · <b>C</b> or <b>right mouse</b> slide · <span class="gym-only"><b>1–0, -, =</b> the lanes · </span><b>R</b> back to the start · <b>Esc</b> this card</p>
-      <p class="how course-only">Jump the low stuff, slide under the high stuff, run the walls. <b>Look up on a wall and you run up it</b>: the spires are walls facing each other, so climb one, jump to the next and climb that. Grates in the floor throw you up. Chain moves to build <b>flow</b>, the bar under your speed, which raises your top speed.</p>
-      <p class="how city-only">Jump over the low stuff, slide under the high stuff, and run the walls. Wall-runs, wall jumps, clean jumps over obstacles, slide-hops and surfing all build <b>flow</b> (the bar under your speed), and flow raises your top speed. On a surf ramp, hold towards the ramp to keep your line; let go to slip down it. Big walls: run at them and jump.</p>
-      <p class="how gym-only">Run at a wall beside you with W held and you run along it. Jump into a wall you are facing and you run up it. Sprint for the long gaps and the wall-runs. Hold slide as you land to dive into a slide. Jump at a ledge to climb it, or catch it if it is high. Low things you jump over; high ones you slide under.</p>
-      <h2 class="gym-only">Lanes</h2>
-      <div id="lanes" class="gym-only"></div>
-      <h2>Camera</h2>
-      <div id="settings"></div>
-      <button id="reset" class="quiet">Reset camera settings</button>
-      <label class="graphics city-only"><b>Graphics</b> <select id="graphics"><option value="high">High (ambient occlusion)</option><option value="fast">Fast</option></select></label>
-      <p class="how course-only"><b>Click</b> to slash, <b>F</b> to flip the knife. Arms and knife: "FPS Butterfly Knife" by BURNER (Alexander_Ovelar on Sketchfab), CC BY 4.0.</p>
-      <p class="switch"><a class="endless-only" href="?">The run</a><a class="course-only" href="?mode=endless">Endless city (preview)</a><a class="city-only" href="?gym">Movement gym</a><a class="gym-only" href="?">Back to the run</a></p>
+    <div id="menu">
+      <nav>
+        <div class="logo"><b>RUNAWAY</b><span class="course-only">Five places, one run</span><span class="endless-only">Endless city (preview)</span><span class="gym-only">Movement gym</span></div>
+        <button class="play" data-act="play">Play</button>
+        <button data-tab="places" class="course-only">Places</button>
+        <button data-tab="loadout">Loadout</button>
+        <button data-tab="settings">Settings</button>
+        <button data-tab="how">How to play</button>
+        <p id="records" class="endless-only"></p>
+        <p class="switch"><a class="endless-only" href="?">The run</a><a class="course-only" href="?mode=endless">Endless city (preview)</a><a class="city-only" href="?gym">Movement gym</a><a class="gym-only" href="?">Back to the run</a></p>
+      </nav>
+      <section id="tab-home" class="tab on">
+        <div class="hero">
+          <h1 class="course-only">Run. Don't look back.</h1>
+          <p class="lead course-only">From a concrete city over the clouds, through a rift into a city at night in the rain, a mountain plant in a whiteout, a hurricane and the calm in its eye, and old ruins at sunset. Beat your time, collect the diamonds.</p>
+          <p class="lead endless-only">One endless city at sunset. Run it as far as you can: light the beacon at the start of every district, collect the diamonds and chain your moves to build flow and speed.</p>
+          <p class="lead gym-only">A greybox to feel and tune the movement on.</p>
+          <div id="bests" class="course-only"></div>
+          <h2 class="gym-only">Lanes</h2>
+          <div id="lanes" class="gym-only"></div>
+        </div>
+      </section>
+      <section id="tab-places" class="tab"><h2>Places</h2><p class="how">Start a run from any place you have reached. Only a run from the first place counts for your best time.</p><div id="places"></div></section>
+      <section id="tab-loadout" class="tab">
+        <h2>Knife camo</h2>
+        <div class="row"><label class="check"><input type="checkbox" id="wrap" /> On the blade too</label></div>
+        <div id="camos"></div>
+        <h2>Skin</h2>
+        <div id="skins"></div>
+      </section>
+      <section id="tab-settings" class="tab">
+        <h2>Camera</h2>
+        <div id="settings"></div>
+        <button id="reset" class="quiet">Reset camera settings</button>
+        <h2>Screen</h2>
+        <div id="toggles"></div>
+        <label class="graphics city-only"><b>Graphics</b> <select id="graphics"><option value="high">High (ambient occlusion)</option><option value="fast">Fast</option></select></label>
+      </section>
+      <section id="tab-how" class="tab">
+        <h2>Keys</h2>
+        <p class="keys"><b>W A S D</b> run · <b>Shift</b> sprint · <b>Mouse</b> look · <b>Space</b> jump · <b>C</b> or <b>right mouse</b> slide · <b>Click</b> slash · <b>F</b> flip the knife · <span class="gym-only"><b>1–0, -, =</b> the lanes · </span><b>R</b> back to the start · <b>Esc</b> this menu</p>
+        <h2>Moves</h2>
+        <p class="how course-only">Jump the low stuff, slide under the high stuff, run the walls. <b>Look up on a wall and you run up it</b>: the spires are walls facing each other, so climb one, jump to the next and climb that. Jump at a <b>zip line</b>'s cable and you ride it; jump again to let go. Grates in the floor throw you up. Slide down the slopes. Chain moves to build <b>flow</b>, the bar under your speed, which raises your top speed.</p>
+        <p class="how endless-only">Jump over the low stuff, slide under the high stuff, and run the walls. Wall-runs, wall jumps, clean jumps over obstacles, slide-hops and surfing all build <b>flow</b> (the bar under your speed), and flow raises your top speed. On a surf ramp, hold towards the ramp to keep your line; let go to slip down it. Big walls: run at them and jump.</p>
+        <p class="how gym-only">Run at a wall beside you with W held and you run along it. Jump into a wall you are facing and you run up it. Sprint for the long gaps and the wall-runs. Hold slide as you land to dive into a slide. Jump at a ledge to climb it, or catch it if it is high. Low things you jump over; high ones you slide under.</p>
+        <h2>Credits</h2>
+        <p class="how">Arms and knife: "FPS Butterfly Knife" by BURNER (Alexander_Ovelar on Sketchfab), CC BY 4.0. Textures and models: Poly Haven and ambientCG (CC0). Camos and cover art: Shay.</p>
+      </section>
     </div>
   </div>
   <script type="module" src="/src/main.ts"></script>

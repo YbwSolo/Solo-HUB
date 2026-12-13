@@ -12,3 +12,8 @@ cut into clips by `fps/arms.json`); textures from Poly Haven and ambientCG and p
   Golden Hour), each with its own weather that turns as you run; wall-runs that climb when you look up, spires,
   zip lines, slopes, vents, rails; the arms and butterfly knife (draw, idle, two slashes, flips while sprinting,
   F to flip); the arms' field of view follows yours. Single player; times and diamonds kept on the computer.
+- 0.2.0: a proper menu over the game's cover art (Play, Places, Loadout, Settings, How to play); start a run
+  from any place you have reached (practice: only a run from the first place counts for the best time); 37 knife
+  camos from Shay's own textures, on the handles or the blade too, and six skin tones; a minimap (the place from
+  above, turned to the way you face, with the course's line, diamonds, checkpoints and the rift); switches for
+  the minimap, speed, crosshair and arms; the cloud sea no longer shows an edge.

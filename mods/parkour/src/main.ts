@@ -20,6 +20,9 @@ import { PLACES, blend } from './look/worlds'
 import { buildMonolithGate, type Checkpoint, type Course } from './world/course/monolith'
 import { BUILDERS } from './world/course/places'
 import { nearZip, onVent, type Vent, type Zip } from './world/course/path'
+import { Menu, type PlaceCard } from './ui/menu'
+import { Minimap } from './ui/minimap'
+import { SKINS, loadPrefs } from './game/prefs'
 import { Run, DISTRICT_NAMES, formatTime, type RunEvent } from './game/run'
 import { ParkourCamera, DEFAULT_SETTINGS, saveSettings, type CameraSettings } from './camera/camera'
 import { Controls } from './input/input'
@@ -89,7 +92,7 @@ const applyQuality = () => { ao.enabled = quality === 'high'; renderer.setPixelR
 applyQuality()
 
 /** One world or the other: what the body runs in, what is drawn, where the sharks are, where the light goes. */
-type Stage = { course?: boolean; begin?: () => void; respawn?: () => boolean; restart?: () => void; hud?: () => { top: string; right: string }; space: Space; start: THREE.Vector3; startYaw: number; sharks: () => Sharks[]; follow(at: THREE.Vector3): void; update(at: THREE.Vector3): void; metres(at: THREE.Vector3): number; tick(dt: number): RunEvent[] }
+type Stage = { course?: boolean; begin?: () => void; startAt?: (index: number) => void; places?: () => PlaceCard[]; bests?: () => [string, string][]; respawn?: () => boolean; restart?: () => void; hud?: () => { top: string; right: string }; space: Space; start: THREE.Vector3; startYaw: number; sharks: () => Sharks[]; follow(at: THREE.Vector3): void; update(at: THREE.Vector3): void; metres(at: THREE.Vector3): number; tick(dt: number): RunEvent[] }
 
 function cityStage(): Stage & { endless: Endless; goMetres(m: number): void } {
   const materials = makeMaterials(renderer)
@@ -217,7 +220,11 @@ function courseStage(): Stage {
     return { course, group, rift, world: new CollisionWorld(course.geometry), vents: course.vents ?? [], zips: course.zips ?? [], z0 }
   })
   const KEY = 'parkour-run'
-  const best = (() => { try { return JSON.parse(localStorage.getItem(KEY) ?? '{}') as { time?: number; diamonds?: number; splits?: number[] } } catch { return {} } })()
+  const best = (() => { try { return JSON.parse(localStorage.getItem(KEY) ?? '{}') as { time?: number; diamonds?: number; splits?: number[]; reached?: number } } catch { return {} } })()
+  const keep_ = () => { try { localStorage.setItem(KEY, JSON.stringify(best)) } catch { /* not kept */ } }
+  const minimap = new Minimap(document.body)
+  /** A run started from a later place is practice: it does not count for the best time. */
+  let practice = false
   let index = 0, gems: Gem[] = [], checkpoint: Checkpoint = courses[0].checkpoints[0], started = false, finished = false, time = 0, got = 0, clock = 0, progress = 0
   const splits: number[] = []
   const total = courses.reduce((n, c) => n + c.diamonds.length, 0)
@@ -243,6 +250,12 @@ function courseStage(): Stage {
     toCheckpoint(checkpoint)
     if (keep) { mover.vel.copy(vel); mover.flow = flow }
     arms.draw()
+    if (i > (best.reached ?? 0)) { best.reached = i; keep_() }
+    const f = p.course.finish
+    minimap.setPlace(p.course.geometry, {
+      route: p.course.route.map(r => r.at), checkpoints: p.course.checkpoints.slice(1).map(c => c.at),
+      rift: new THREE.Vector3((f.x0 + f.x1) / 2, f.y, f.z), colour: `#${PLACES[(i + 1) % PLACES.length].rift.toString(16).padStart(6, '0')}`,
+    })
   }
   const progressOf = (feet: THREE.Vector3) => { const p = here(); return THREE.MathUtils.clamp((p.z0 - feet.z) / (p.z0 - p.course.finish.z), 0, 1) }
   ;(window as unknown as { __course: unknown }).__course = { places, enter, toCheckpoint, get index() { return index }, get course() { return here().course } }
@@ -253,13 +266,21 @@ function courseStage(): Stage {
     follow: at => {
       look.flash = weather.flash
       look.follow(at, clock)
+      if (prefs.minimap) {
+        const cps = here().course.checkpoints, n = cps.indexOf(checkpoint) + 1, f = here().course.finish
+        const next = n < cps.length ? cps[n].at : new THREE.Vector3((f.x0 + f.x1) / 2, f.y, f.z)
+        minimap.draw(mover.feet, view.yaw, gems.map(g => ({ x: g.root.position.x, z: g.root.position.z, rare: g.rare })), next)
+      }
     },
+    startAt(i) { started = i === 0 ? false : true; practice = i > 0; finished = false; time = 0; got = 0; splits.length = 0; mover.vel.set(0, 0, 0); mover.flow = 0; enter(i) },
+    places: () => PLACES.map((p, i) => ({ name: p.name, weather: p.weather, colour: i === 0 ? 0xffd9a0 : p.rift, reached: i <= (best.reached ?? 0), best: i > 0 ? best.splits?.[i - 1] : undefined })),
+    bests: () => [['Best time', best.time ? formatTime(best.time, true) : '–'], ['Diamonds', best.diamonds ? `${best.diamonds} / ${total}` : `– / ${total}`], ['Places reached', `${(best.reached ?? 0) + 1} / ${places.length}`]],
     update: () => {},
     metres: () => 0,
     respawn() { toCheckpoint(checkpoint); return true },
-    restart() { started = false; finished = false; time = 0; got = 0; splits.length = 0; mover.vel.set(0, 0, 0); mover.flow = 0; enter(0) },
+    restart() { started = false; practice = false; finished = false; time = 0; got = 0; splits.length = 0; mover.vel.set(0, 0, 0); mover.flow = 0; enter(0) },
     hud: () => ({
-      top: started || finished ? formatTime(time, true) : best.time ? `Best ${formatTime(best.time, true)}` : PLACES[0].name,
+      top: (practice ? 'Practice · ' : '') + (started || finished ? formatTime(time, true) : best.time ? `Best ${formatTime(best.time, true)}` : PLACES[0].name),
       right: `<em>◆</em> ${got} / ${total}<span>${String(index + 1).padStart(2, '0')} / ${String(places.length).padStart(2, '0')}</span>`,
     }),
     tick(dt) {
@@ -300,11 +321,11 @@ function courseStage(): Stage {
           say(`${String(index + 1).padStart(2, '0')} · ${pl.weather}`, pl.name, `${formatTime(time, true)}${was ? ` · best ${formatTime(was, true)}` : ''}`, 4200)
         } else {
           finished = true
-          const record = !best.time || time < best.time
+          const record = !practice && (!best.time || time < best.time)
           if (record) { best.time = time; best.splits = [...splits] }
-          best.diamonds = Math.max(best.diamonds ?? 0, got)
-          try { localStorage.setItem(KEY, JSON.stringify(best)) } catch { /* not kept */ }
-          say(record ? 'New best' : 'Through all five', formatTime(time, true), `◆ ${got} of ${total} · best ${formatTime(best.time!, true)} · R to run it again`, 9000)
+          if (!practice) best.diamonds = Math.max(best.diamonds ?? 0, got)
+          keep_()
+          say(practice ? 'Practice run' : record ? 'New best' : 'Through all five', formatTime(time, true), `◆ ${got} of ${total}${best.time ? ` · best ${formatTime(best.time, true)}` : ''} · R to run it again`, 9000)
           enter(0, true)
         }
       }
@@ -350,6 +371,18 @@ function gymStage(): Stage {
     update: () => {}, metres: () => 0, tick: () => [],
   }
 }
+
+/** The player's choices: the knife's camo, their skin, what is on the screen. */
+const prefs = loadPrefs()
+function applyPrefs() {
+  arms.setSkin(SKINS[prefs.skin]?.tint ?? 0xffffff)
+  arms.setCamo(prefs.camo ? `${import.meta.env.BASE_URL}camos/${prefs.camo}.jpg` : null, prefs.wrap === 'full')
+  arms.shown = prefs.arms
+  document.body.classList.toggle('no-minimap', !prefs.minimap)
+  document.body.classList.toggle('no-speed', !prefs.speed)
+  document.body.classList.toggle('no-crosshair', !prefs.crosshair)
+}
+applyPrefs()
 
 const run = new Run()
 const city = GYM || COURSE ? null : cityStage()
@@ -518,7 +551,7 @@ addEventListener('resize', () => {
   const lanes = document.querySelector('#lanes')!
   if (GYM) SPOTS.forEach((spot, i) => {
     const button = Object.assign(document.createElement('button'), { textContent: `${'1234567890-='[i] ?? ''} · ${spot.name}` })
-    button.addEventListener('click', e => { e.stopPropagation(); goTo(i); renderer.domElement.requestPointerLock?.() })
+    button.addEventListener('click', () => { goTo(i); renderer.domElement.requestPointerLock?.() })
     lanes.append(button)
   })
   const sliders: [keyof CameraSettings, string, number, number, number][] = [
@@ -534,15 +567,21 @@ addEventListener('resize', () => {
     row.append(Object.assign(document.createElement('b'), { textContent: label }), input, value)
     box.append(row)
   }
-  document.querySelector('#reset')!.addEventListener('click', e => {
-    e.stopPropagation(); view.settings = { ...DEFAULT_SETTINGS }; saveSettings(view.settings)
+  document.querySelector('#reset')!.addEventListener('click', () => {
+    view.settings = { ...DEFAULT_SETTINGS }; saveSettings(view.settings)
     box.querySelectorAll('input').forEach((input, i) => { input.value = String(view.settings[sliders[i][0]]); (input.nextElementSibling as HTMLElement).textContent = input.value })
   })
   const graphics = document.querySelector<HTMLSelectElement>('#graphics')
   if (graphics) {
     graphics.value = quality
-    graphics.addEventListener('click', e => e.stopPropagation())
     graphics.addEventListener('change', () => { quality = graphics.value; try { localStorage.setItem(QUALITY_KEY, quality) } catch { /* not kept */ } applyQuality() })
   }
-  document.querySelector('#overlay')!.addEventListener('click', () => renderer.domElement.requestPointerLock?.())
+  // The menu: play, places, loadout, settings.
+  const lock = () => renderer.domElement.requestPointerLock?.()
+  fetch(`${import.meta.env.BASE_URL}camos/camos.json`).then(r => r.ok ? r.json() : []).catch(() => []).then((camos: { key: string; name: string }[]) => {
+    const menu = new Menu({ prefs, camos, base: import.meta.env.BASE_URL, onPlay: lock, onPlace: i => { stage.startAt?.(i); lock() }, onPrefs: applyPrefs })
+    const refresh = () => { if (stage.places) menu.setPlaces(stage.places(), s => formatTime(s, true)); if (stage.bests) menu.setBests(stage.bests()) }
+    refresh()
+    document.addEventListener('pointerlockchange', () => { if (!document.pointerLockElement) refresh() })
+  })
 }

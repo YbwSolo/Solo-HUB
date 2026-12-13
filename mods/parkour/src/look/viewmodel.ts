@@ -32,6 +32,8 @@ export class Viewmodel {
   readonly hemi = new THREE.HemisphereLight(0xffffff, 0x444444, 1.6)
   readonly key = new THREE.DirectionalLight(0xffffff, 2.2)
   loaded = false
+  /** Shown or hidden (the player's choice). */
+  set shown(on: boolean) { this.root.visible = on }
 
   private busy = false
   private swing = 0
@@ -66,6 +68,7 @@ export class Viewmodel {
           const mats = (o as THREE.Mesh).material
           for (const m of Array.isArray(mats) ? mats : mats ? [mats] : []) Object.assign(m, cuts.materials![m.name] ?? {})
         })
+        this.adopt(gltf.scene)
         this.loaded = true
         this.draw()
       })
@@ -121,6 +124,77 @@ export class Viewmodel {
   get clipNames() { return [...this.clips.keys()] }
 
   resize(aspect: number) { this.camera.aspect = aspect; this.camera.updateProjectionMatrix() }
+
+  private knife: THREE.MeshStandardMaterial | null = null
+  private skin: THREE.MeshStandardMaterial | null = null
+  private knifeOwn: HTMLCanvasElement | null = null
+  private wantCamo: { url: string; full: boolean } | null = null
+  private wantSkin = 0xffffff
+
+  /** The arms' skin: their own colour times this. */
+  setSkin(tint: number) { this.wantSkin = tint; this.skin?.color.setHex(tint) }
+
+  /**
+   * Dress the knife in a camo (a tiling picture), or `null` for its own paint. The camo goes where the knife is
+   * painted (its red handles), keeping the paint's own light and shade; `full` puts it on the steel as well.
+   */
+  setCamo(url: string | null, full = false) {
+    this.wantCamo = url ? { url, full } : null
+    const mat = this.knife, own = this.knifeOwn
+    if (!mat || !own) return
+    const put = (c: HTMLCanvasElement) => {
+      const t = new THREE.CanvasTexture(c)
+      t.flipY = false; t.colorSpace = THREE.SRGBColorSpace; t.wrapS = t.wrapT = THREE.RepeatWrapping; t.anisotropy = 8
+      mat.map?.dispose(); mat.map = t; mat.needsUpdate = true
+    }
+    if (!url) { put(own); return }
+    const img = new Image()
+    img.onload = () => {
+      if (this.wantCamo?.url !== url) return
+      const W = own.width, H = own.height
+      const out = document.createElement('canvas'); out.width = W; out.height = H
+      const g = out.getContext('2d')!
+      // The camo, tiled a little under half the sheet across.
+      const tile = document.createElement('canvas'); tile.width = tile.height = Math.round(W * 0.42)
+      tile.getContext('2d')!.drawImage(img, 0, 0, tile.width, tile.height)
+      g.fillStyle = g.createPattern(tile, 'repeat')!; g.fillRect(0, 0, W, H)
+      const camo = g.getImageData(0, 0, W, H), base = own.getContext('2d')!.getImageData(0, 0, W, H)
+      const c = camo.data, b = base.data
+      for (let i = 0; i < b.length; i += 4) {
+        const r = b[i], gr = b[i + 1], bl = b[i + 2]
+        // Paint: clearly red. Steel (for a full wrap): light grey. Everything else (the dark backing, pins) stays.
+        const paint = Math.max(0, Math.min(1, (r - Math.max(gr, bl) * 1.35 - 20) / 50))
+        const steel = full ? Math.max(0, Math.min(1, (Math.min(r, gr, bl) - 110) / 50)) * (1 - paint) : 0
+        const k = paint + steel, shade = paint > 0 ? 0.45 + r / 255 * 0.75 : 0.35 + r / 255 * 0.8
+        c[i] = b[i] + (Math.min(255, c[i] * shade) - b[i]) * k
+        c[i + 1] = b[i + 1] + (Math.min(255, c[i + 1] * shade) - b[i + 1]) * k
+        c[i + 2] = b[i + 2] + (Math.min(255, c[i + 2] * shade) - b[i + 2]) * k
+        c[i + 3] = 255
+      }
+      g.putImageData(camo, 0, 0)
+      put(out)
+    }
+    img.src = url
+  }
+
+  /** Find the knife's and the arms' materials once the model is in, and keep the knife's own paint. */
+  private adopt(root: THREE.Object3D) {
+    root.traverse(o => {
+      const mats = (o as THREE.Mesh).material
+      for (const m of (Array.isArray(mats) ? mats : mats ? [mats] : []) as THREE.MeshStandardMaterial[]) {
+        if (m.name === 'Balisong_Tex' && m.map && !this.knife) {
+          this.knife = m
+          const img = m.map.image as CanvasImageSource & { width: number; height: number }
+          const c = document.createElement('canvas'); c.width = img.width; c.height = img.height
+          c.getContext('2d', { willReadFrequently: true })!.drawImage(img, 0, 0)
+          this.knifeOwn = c
+        }
+        if (m.name === 'Textura') this.skin = m
+      }
+    })
+    this.skin?.color.setHex(this.wantSkin)
+    if (this.wantCamo) this.setCamo(this.wantCamo.url, this.wantCamo.full)
+  }
 
   /** A wider view sets the arms further off, as other games do: their own field of view follows yours. */
   followFov(fov: number) {
