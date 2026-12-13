@@ -2,6 +2,7 @@ import * as THREE from 'three'
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js'
 import type { Mover } from '../movement/mover'
 import { assetUrl } from './asset'
+import type { Tattoo } from './tattoos'
 
 type Cuts = { fps?: number; clips?: Record<string, [number, number]>; materials?: Record<string, Partial<THREE.MeshStandardMaterial>> }
 
@@ -177,6 +178,116 @@ export class Viewmodel {
     img.src = url
   }
 
+  private arms: THREE.SkinnedMesh | null = null
+  private skinOwn: HTMLCanvasElement | null = null
+  private sleeve: { u: Float32Array; v: Float32Array; size: number } | null = null
+  private wantTattoo: Tattoo | null = null
+
+  /**
+   * For every texel of the arms' skin: where on a forearm it is. `u`: how far round the arm (0 to 1), `v`: how
+   * far down it (0 at the elbow, 1 at the wrist, on to the back of the hand); -1 where the texel is not on an arm.
+   * Worked out once from the mesh: each triangle is drawn into the texture's space carrying its place on the arm.
+   */
+  private bakeSleeve() {
+    const mesh = this.arms!, size = 1024
+    const u = new Float32Array(size * size).fill(-1), v = new Float32Array(size * size).fill(-1)
+    const pos = mesh.geometry.getAttribute('position'), uv = mesh.geometry.getAttribute('uv'), skinIndex = mesh.geometry.getAttribute('skinIndex'), index = mesh.geometry.getIndex()
+    const bones = mesh.skeleton.bones, inverses = mesh.skeleton.boneInverses
+    const at = (name: string) => { const i = bones.findIndex(b => b.name === name); return i < 0 ? null : new THREE.Vector3().setFromMatrixPosition(inverses[i].clone().invert()) }
+    const sides = (['Left', 'Right'] as const).map(side => {
+      const elbow = at(`mixamorig${side}ForeArm`), wrist = at(`mixamorig${side}Hand`)
+      if (!elbow || !wrist) return null
+      const axis = wrist.clone().sub(elbow), len = axis.length()
+      axis.divideScalar(len)
+      const n = new THREE.Vector3(0, 1, 0).cross(axis)
+      if (n.lengthSq() < 1e-4) n.set(1, 0, 0).cross(axis)
+      n.normalize()
+      return { side, elbow, axis, len, n, b: axis.clone().cross(n) }
+    })
+    if (!sides[0] || !sides[1]) return null
+    const p = new THREE.Vector3(), q = new THREE.Vector3()
+    const where = (i: number) => {
+      const bone = bones[skinIndex.getX(i)]?.name ?? ''
+      const s = bone.includes('Right') ? sides[1]! : sides[0]!
+      p.fromBufferAttribute(pos, i).applyMatrix4(mesh.bindMatrix)
+      q.copy(p).sub(s.elbow)
+      const along = q.dot(s.axis)
+      q.addScaledVector(s.axis, -along)
+      return { u: Math.atan2(q.dot(s.b), q.dot(s.n)) / (Math.PI * 2) + 0.5, v: along / s.len, right: s.side === 'Right' }
+    }
+    const count = index ? index.count : pos.count
+    for (let t = 0; t < count; t += 3) {
+      const ia = index ? index.getX(t) : t, ib = index ? index.getX(t + 1) : t + 1, ic = index ? index.getX(t + 2) : t + 2
+      const A = where(ia), B = where(ib), C = where(ic)
+      if (Math.max(A.v, B.v, C.v) < -0.35 || Math.min(A.v, B.v, C.v) > 1.6) continue
+      // Unwrap a triangle that straddles the seam round the back of the arm.
+      const top = Math.max(A.u, B.u, C.u)
+      for (const w of [A, B, C]) if (top - w.u > 0.5) w.u += 1
+      const ax = uv.getX(ia) * size, ay = uv.getY(ia) * size, bx = uv.getX(ib) * size, by = uv.getY(ib) * size, cx = uv.getX(ic) * size, cy = uv.getY(ic) * size
+      const area = (bx - ax) * (cy - ay) - (cx - ax) * (by - ay)
+      if (Math.abs(area) < 1e-6) continue
+      const x0 = Math.max(0, Math.floor(Math.min(ax, bx, cx)) - 1), x1 = Math.min(size - 1, Math.ceil(Math.max(ax, bx, cx)) + 1)
+      const y0 = Math.max(0, Math.floor(Math.min(ay, by, cy)) - 1), y1 = Math.min(size - 1, Math.ceil(Math.max(ay, by, cy)) + 1)
+      for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++) {
+        const px = x + 0.5, py = y + 0.5
+        const wa = ((bx - px) * (cy - py) - (cx - px) * (by - py)) / area, wb = ((cx - px) * (ay - py) - (ax - px) * (cy - py)) / area, wc = 1 - wa - wb
+        // A texel just outside the triangle still takes its value (a one-texel skirt hides the seams).
+        if (wa < -0.35 || wb < -0.35 || wc < -0.35) continue
+        const inside = wa >= 0 && wb >= 0 && wc >= 0, k = y * size + x
+        if (!inside && u[k] >= 0) continue
+        let uu = (wa * A.u + wb * B.u + wc * C.u) % 1
+        if (uu < 0) uu += 1
+        // The right arm's sheet is mirrored, so a design reads the same way on both.
+        u[k] = A.right ? 1 - uu : uu
+        v[k] = wa * A.v + wb * B.v + wc * C.v
+      }
+    }
+    return { u, v, size }
+  }
+
+  /** Ink the arms with a sleeve, or `null` for bare skin. */
+  setTattoo(tattoo: Tattoo | null) {
+    this.wantTattoo = tattoo
+    const mat = this.skin, own = this.skinOwn
+    if (!mat || !own || !this.arms) return
+    const put = (c: HTMLCanvasElement) => {
+      const t = new THREE.CanvasTexture(c)
+      t.flipY = false; t.colorSpace = THREE.SRGBColorSpace; t.wrapS = t.wrapT = THREE.RepeatWrapping; t.anisotropy = 8
+      mat.map?.dispose(); mat.map = t; mat.needsUpdate = true
+    }
+    if (!tattoo) { put(own); return }
+    this.sleeve ??= this.bakeSleeve()
+    const sleeve = this.sleeve
+    if (!sleeve) { put(own); return }
+    // The design, drawn on its sheet: 512 round the arm by 1024 down it.
+    const SW = 512, SH = 1024, sheet = document.createElement('canvas')
+    sheet.width = SW; sheet.height = SH
+    const sg = sheet.getContext('2d', { willReadFrequently: true })!
+    tattoo.draw(sg, SW, SH)
+    const inkData = sg.getImageData(0, 0, SW, SH).data
+    const W = own.width, H = own.height, out = document.createElement('canvas')
+    out.width = W; out.height = H
+    const g = out.getContext('2d')!
+    g.drawImage(own, 0, 0)
+    const img = g.getImageData(0, 0, W, H), d = img.data, scale = sleeve.size / W
+    for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
+      // The glTF's texture has its first row at the top; the mesh's v runs the same way (flipY is off).
+      const k = Math.min(sleeve.size - 1, Math.floor(y * scale)) * sleeve.size + Math.min(sleeve.size - 1, Math.floor(x * scale))
+      const su = sleeve.u[k], sv = sleeve.v[k]
+      if (su < 0 || sv < 0.25 || sv > 1.5) continue
+      // The sheet's forearm (its top two thirds) goes on the part of the forearm you can see: the wrist end.
+      const down = sv < 1 ? (sv - 0.25) / 0.75 * 0.66 : 0.66 + (sv - 1) / 0.5 * 0.34
+      const tx = Math.min(SW - 1, Math.floor(su * SW)), ty = Math.min(SH - 1, Math.floor(down * SH))
+      const a = inkData[(ty * SW + tx) * 4 + 3] / 255
+      if (a < 0.02) continue
+      // Ink under skin: dark blue-black, never quite opaque, a little of the skin's own shade showing through.
+      const i = (y * W + x) * 4, keep = 1 - a * 0.86
+      d[i] = d[i] * keep + 22 * a * 0.86; d[i + 1] = d[i + 1] * keep + 30 * a * 0.86; d[i + 2] = d[i + 2] * keep + 38 * a * 0.86
+    }
+    g.putImageData(img, 0, 0)
+    put(out)
+  }
+
   /** Find the knife's and the arms' materials once the model is in, and keep the knife's own paint. */
   private adopt(root: THREE.Object3D) {
     root.traverse(o => {
@@ -189,9 +300,17 @@ export class Viewmodel {
           c.getContext('2d', { willReadFrequently: true })!.drawImage(img, 0, 0)
           this.knifeOwn = c
         }
-        if (m.name === 'Textura') this.skin = m
+        if (m.name === 'Textura' && m.map && !this.skin) {
+          this.skin = m
+          if ((o as THREE.SkinnedMesh).isSkinnedMesh) this.arms = o as THREE.SkinnedMesh
+          const img = m.map.image as CanvasImageSource & { width: number; height: number }
+          const c = document.createElement('canvas'); c.width = img.width; c.height = img.height
+          c.getContext('2d', { willReadFrequently: true })!.drawImage(img, 0, 0)
+          this.skinOwn = c
+        }
       }
     })
+    if (this.wantTattoo) this.setTattoo(this.wantTattoo)
     this.skin?.color.setHex(this.wantSkin)
     if (this.wantCamo) this.setCamo(this.wantCamo.url, this.wantCamo.full)
   }

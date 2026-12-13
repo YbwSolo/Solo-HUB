@@ -377,6 +377,7 @@ export function makeMaterials(renderer: THREE.WebGLRenderer): Materials {
   m.set('poolCool', pool(0.45, 0.8, 1.2))
   m.set('poolPink', pool(0.36, 0.08, 0.24))
   m.set('poolGold', pool(0.62, 0.44, 0.16))
+  m.set('poolDim', pool(0.2, 0.125, 0.06))
   m.set('slitWarm', glow(2.1, 1.4, 0.65))
   m.set('slitCool', glow(0.9, 1.5, 2.1))
 

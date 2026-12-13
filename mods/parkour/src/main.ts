@@ -23,6 +23,7 @@ import { nearZip, onVent, type Vent, type Zip } from './world/course/path'
 import { Menu, type PlaceCard } from './ui/menu'
 import { Minimap } from './ui/minimap'
 import { SKINS, loadPrefs } from './game/prefs'
+import { TATTOOS } from './look/tattoos'
 import { Run, DISTRICT_NAMES, formatTime, type RunEvent } from './game/run'
 import { ParkourCamera, DEFAULT_SETTINGS, saveSettings, type CameraSettings } from './camera/camera'
 import { Controls } from './input/input'
@@ -378,6 +379,7 @@ function applyPrefs() {
   arms.setSkin(SKINS[prefs.skin]?.tint ?? 0xffffff)
   arms.setCamo(prefs.camo ? `${import.meta.env.BASE_URL}camos/${prefs.camo}.jpg` : null, prefs.wrap === 'full')
   arms.shown = prefs.arms
+  arms.setTattoo(TATTOOS.find(t => t.key === prefs.tattoo) ?? null)
   document.body.classList.toggle('no-minimap', !prefs.minimap)
   document.body.classList.toggle('no-speed', !prefs.speed)
   document.body.classList.toggle('no-crosshair', !prefs.crosshair)

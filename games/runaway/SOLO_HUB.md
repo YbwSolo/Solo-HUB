@@ -22,3 +22,6 @@ cut into clips by `fps/arms.json`); textures from Poly Haven and ambientCG and p
   corridors through the inside of a block; every place stands in a city of megastructures (battered towers,
   drums with lit rings, gates of piers and struts, slab blocks, cooling towers, stacks, viaducts) in place of
   plain boxes; the night city's climb walls are concrete with neon marks.
+- 0.4.0: tattoos. Six sleeves (blackwork bands, sacred geometry, barbed wire, flames, storm, chain and cuff)
+  drawn as ink and wrapped round both forearms, picked in the Loadout; they sit under any skin tone. The lamps
+  in the night city's and The Eye's canyons are warm and their pools of light much softer.

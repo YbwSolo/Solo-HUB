@@ -10,9 +10,9 @@ import type { Skin } from './kit'
 
 export type Place = Course & { vents: Vent[] }
 
-const NEON: Skin = { floor: 'wetRoof', panel: 'facadeDim', cast: 'nightCast', run: 'formNight', edge: 'neonCyan', lamp: 'neonPink', mark: 'neonPink', wall: 'formNight', slit: 'slitWarm', pool: 'poolPink' }
+const NEON: Skin = { floor: 'wetRoof', panel: 'facadeDim', cast: 'nightCast', run: 'formNight', edge: 'neonCyan', lamp: 'lampSodium', mark: 'neonPink', wall: 'formNight', slit: 'slitWarm', pool: 'poolDim' }
 const FROST: Skin = { floor: 'snowDeck', panel: 'formCold', cast: 'coldCast', run: 'runIce', edge: 'iceStrip', lamp: 'lampCold', mark: 'iceStrip', wall: 'formCold', slit: 'slitCool', pool: 'poolCool' }
-const STORM: Skin = { floor: 'stormDeck', panel: 'formStorm', cast: 'stormCast', run: 'runHazard', edge: 'warnStrip', lamp: 'lampSodium', mark: 'warnStrip', wall: 'formStorm', slit: 'slitWarm', pool: 'poolGold' }
+const STORM: Skin = { floor: 'stormDeck', panel: 'formStorm', cast: 'stormCast', run: 'runHazard', edge: 'warnStrip', lamp: 'lampSodium', mark: 'warnStrip', wall: 'formStorm', slit: 'slitWarm', pool: 'poolDim' }
 const RUIN: Skin = { floor: 'ruinStone', panel: 'ruinWall', cast: 'ruinCast', run: 'runMoss', edge: 'gold', lamp: 'gold', mark: 'gold', wall: 'formWarm', slit: 'slitWarm', pool: 'poolGold' }
 
 /** The rift's frame at the end: two piers and a lintel round the way through. */

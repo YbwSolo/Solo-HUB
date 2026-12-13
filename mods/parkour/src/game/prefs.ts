@@ -5,12 +5,14 @@ export type Prefs = {
   /** Where the camo goes: the handles only, or the blade too. */
   wrap: 'handles' | 'full'
   skin: number
+  /** A tattoo's key (look/tattoos.ts), or '' for bare arms. */
+  tattoo: string
   minimap: boolean
   speed: boolean
   arms: boolean
   crosshair: boolean
 }
-export const DEFAULT_PREFS: Prefs = { camo: '', wrap: 'handles', skin: 0, minimap: true, speed: true, arms: true, crosshair: true }
+export const DEFAULT_PREFS: Prefs = { camo: '', wrap: 'handles', skin: 0, tattoo: '', minimap: true, speed: true, arms: true, crosshair: true }
 const KEY = 'runaway-prefs'
 export function loadPrefs(): Prefs {
   try { return { ...DEFAULT_PREFS, ...JSON.parse(localStorage.getItem(KEY) ?? '{}') } } catch { return { ...DEFAULT_PREFS } }

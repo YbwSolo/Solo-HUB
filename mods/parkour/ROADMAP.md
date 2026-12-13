@@ -296,3 +296,15 @@ bridges on single piers, small lit window slits, corridors with wall lamps, pipe
 Next: tattoos (find the arm islands in the Mixamo atlas); optional side routes with bonus diamonds; more CC0
 models on the roofs and in the corridors; Golden Hour's floor is too orange; a sixth place; ghosts of friends'
 runs through the hub's relay.
+
+## Tattoos: 0.4.0 (13 December 2026)
+
+- `look/tattoos.ts`: each sleeve is drawn as black ink on a sheet (512 round the arm by 1024 down it; the top two
+  thirds are the forearm, the rest the back of the hand). `Viewmodel.bakeSleeve` works out, once, where on a
+  forearm every texel of the arms' skin is (from the mesh's own UVs and the forearm bones), so any sheet wraps
+  both arms without seams; `setTattoo` inks the skin texture. A new design is one more entry in `TATTOOS`; a
+  flat picture of Shay's own could be drawn onto the sheet the same way.
+- Night and storm canyons: sodium lamps, `poolDim`.
+
+Next: optional side routes with bonus diamonds; more CC0 models on the roofs and in the corridors; Golden Hour's
+floor is too orange; a sixth place; Shay's own tattoo art as sheets; ghosts of friends' runs through the relay.

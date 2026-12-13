@@ -1,4 +1,5 @@
 import { SKINS, savePrefs, type Prefs } from '../game/prefs'
+import { TATTOOS } from '../look/tattoos'
 
 /**
  * The menu: what you see before a run and when you press Esc. Play, the places you have reached, the loadout
@@ -55,6 +56,23 @@ export class Menu {
       b.addEventListener('click', () => { prefs.skin = i; savePrefs(prefs); host.onPrefs(); skins.querySelectorAll('button').forEach((x, k) => x.classList.toggle('on', k === i)) })
       skins.append(b)
     })
+
+    // Tattoos: each shown as its sheet, ink on skin.
+    const tats = $('#tattoos')
+    const ink = (key: string, name: string, draw?: (g: CanvasRenderingContext2D, W: number, H: number) => void) => {
+      const b = document.createElement('button')
+      b.title = name
+      const c = document.createElement('canvas'); c.width = 128; c.height = 170
+      const g = c.getContext('2d')!
+      g.fillStyle = '#d9a886'; g.fillRect(0, 0, 128, 170)
+      if (draw) { const sheet = document.createElement('canvas'); sheet.width = 512; sheet.height = 1024; draw(sheet.getContext('2d')!, 512, 1024); g.globalAlpha = 0.9; g.drawImage(sheet, 0, 0, 512, 680, 0, 0, 128, 170) }
+      b.append(c, Object.assign(document.createElement('span'), { textContent: name }))
+      b.classList.toggle('on', prefs.tattoo === key)
+      b.addEventListener('click', () => { prefs.tattoo = key; savePrefs(prefs); host.onPrefs(); tats.querySelectorAll('button').forEach(x => x.classList.toggle('on', x === b)) })
+      tats.append(b)
+    }
+    ink('', 'None')
+    for (const t of TATTOOS) ink(t.key, t.name, t.draw)
 
     // Screen toggles.
     const toggles = $('#toggles')
