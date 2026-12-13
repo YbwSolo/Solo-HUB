@@ -2,11 +2,15 @@ import * as THREE from 'three'
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js'
 import type { Mover } from '../movement/mover'
 
+type Cuts = { fps?: number; clips?: Record<string, [number, number]>; materials?: Record<string, Partial<THREE.MeshStandardMaterial>> }
+
 /**
  * Your arms (and whatever they hold), drawn over the world with their own camera so they never clip into a
- * wall. The model is `fps/arms.glb`: a rig exported from Blender with its clips by name; `draw` plays when you
- * spawn and every time you come through to a new place, and the last pose is held after it. If there is no such
- * file the game runs without arms.
+ * wall. The model is `fps/arms.glb` with its clips by name: `draw` plays when you spawn and every time you come
+ * through to a new place, then `idle` loops; a click plays `attack` (or `attack2`, taking turns); F plays
+ * `inspect`. A model whose moves are one long timeline comes with `fps/arms.json`, which cuts it into those clips
+ * ({ "fps": 24, "clips": { "draw": [from, to], ... } }, in frames) and can set how its materials look
+ * ({ "materials": { "<name>": { "roughness": 0.7 } } }). If there is no model the game runs without arms.
  *
  * The model's own space is a viewmodel's: the eye at the origin, up +y, looking along +z with the right hand at
  * -x (as Blender's glTF export leaves a Source-style viewmodel). It is turned round to look down -z like the camera.
@@ -28,6 +32,9 @@ export class Viewmodel {
   readonly key = new THREE.DirectionalLight(0xffffff, 2.2)
   loaded = false
 
+  private busy = false
+  private swing = 0
+
   constructor(url: string) {
     this.scene.add(this.camera)
     this.camera.add(this.sway)
@@ -44,22 +51,64 @@ export class Viewmodel {
       })
       this.mixer = new THREE.AnimationMixer(gltf.scene)
       for (const clip of gltf.animations) this.clips.set(clip.name, clip)
-      this.loaded = true
-      this.play('draw')
+      this.mixer.addEventListener('finished', () => { this.busy = false; this.loop('idle') })
+      fetch(url.replace(/\.glb$/, '.json')).then(r => r.ok ? r.json() : null).catch(() => null).then((cuts: Cuts | null) => {
+        if (cuts?.clips) {
+          const whole = gltf.animations[0]
+          for (const [name, [from, to]] of Object.entries(cuts.clips)) this.clips.set(name, THREE.AnimationUtils.subclip(whole, name, from, to, cuts.fps ?? 24))
+        }
+        if (cuts?.materials) gltf.scene.traverse(o => {
+          const mats = (o as THREE.Mesh).material
+          for (const m of Array.isArray(mats) ? mats : mats ? [mats] : []) Object.assign(m, cuts.materials![m.name] ?? {})
+        })
+        this.loaded = true
+        this.draw()
+      })
     }, undefined, () => { /* no arms: fine */ })
   }
 
-  /** Play a clip once and hold its last pose. */
-  play(name: string) {
+  /** Play a clip once; after it, the idle loop (or its last pose, if there is no idle). */
+  play(name: string, fade = 0.08) {
+    const clip = this.clips.get(name)
+    if (!this.mixer || !clip) return false
+    const action = this.mixer.clipAction(clip)
+    action.reset(); action.setLoop(THREE.LoopOnce, 1); action.clampWhenFinished = true
+    this.crossTo(action, fade)
+    this.busy = true
+    return true
+  }
+
+  private loop(name: string) {
+    const clip = this.clips.get(name)
+    if (!this.mixer || !clip) return
+    const action = this.mixer.clipAction(clip)
+    action.reset(); action.setLoop(THREE.LoopRepeat, Infinity)
+    this.crossTo(action, 0.2)
+  }
+
+  private current: THREE.AnimationAction | null = null
+  private crossTo(action: THREE.AnimationAction, fade: number) {
+    action.enabled = true; action.setEffectiveWeight(1); action.play()
+    if (this.current && this.current !== action && fade > 0) this.current.crossFadeTo(action, fade, false)
+    else if (this.current && this.current !== action) this.current.stop()
+    this.current = action
+  }
+
+  draw() { this.play('draw', 0) }
+  /** A slash: the two attacks take turns. Not over another move. */
+  attack() { if (this.busy) return; this.play(this.swing++ % 2 === 0 || !this.clips.has('attack2') ? 'attack' : 'attack2') }
+  inspect() { if (!this.busy) this.play('inspect', 0.2) }
+
+  /** For the checks: hold clip `name` at `t` seconds. */
+  seek(name: string, t: number) {
     const clip = this.clips.get(name)
     if (!this.mixer || !clip) return
     this.mixer.stopAllAction()
     const action = this.mixer.clipAction(clip)
-    action.reset(); action.setLoop(THREE.LoopOnce, 1); action.clampWhenFinished = true
-    action.play()
+    action.reset(); action.play(); action.paused = true; action.time = t
+    this.mixer.update(0)
   }
-
-  draw() { this.play('draw') }
+  get clipNames() { return [...this.clips.keys()] }
 
   resize(aspect: number) { this.camera.aspect = aspect; this.camera.updateProjectionMatrix() }
 

@@ -374,7 +374,9 @@ controls.onKey = code => {
     if (code === 'Equal') goTo(11)
   }
   if (code === 'KeyR') restart()
+  if (code === 'KeyF') arms.inspect()
 }
+document.addEventListener('mousedown', e => { if (controls.locked && e.button === 0) arms.attack() })
 
 /** After each step: the sharks, and the water. */
 function hazards() {
@@ -411,7 +413,7 @@ function advance(drive: (m: Mover) => Partial<ReturnType<Controls['state']>> | n
   drawFrame()
   return { state: mover.state, speed: mover.speed, feet: mover.feet.toArray() }
 }
-const probe = { mover, view, spots: SPOTS, goTo, advance, goMetres: (m: number) => city?.goMetres(m), endless: city?.endless, setInput: (input: typeof scripted) => { scripted = input } }
+const probe = { arms, mover, view, spots: SPOTS, goTo, advance, goMetres: (m: number) => city?.goMetres(m), endless: city?.endless, setInput: (input: typeof scripted) => { scripted = input } }
 ;(window as unknown as { __parkour: typeof probe }).__parkour = probe
 
 const hud = {
