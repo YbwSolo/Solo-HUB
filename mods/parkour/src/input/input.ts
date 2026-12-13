@@ -28,6 +28,9 @@ export class Controls {
     document.addEventListener('contextmenu', e => e.preventDefault())
   }
 
+  /** Is this key down just now? */
+  held(code: string) { return this.locked && this.keys.has(code) }
+
   private down(...codes: string[]) { return codes.some(code => this.keys.has(code)) }
 
   state() {

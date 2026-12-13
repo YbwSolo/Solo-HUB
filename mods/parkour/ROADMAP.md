@@ -376,16 +376,32 @@ floor is too orange; a sixth place; Shay's own tattoo art as sheets; ghosts of f
   `run` walls are formwork. `deepFloor` is tiles. `look/rift.ts` is new (`Beyond`: the next place's sky).
 - The menu's place pictures were taken again.
 
+## The clock, more knife, guards: 0.10.0 (13 December 2026)
+
+- The best run (localStorage `parkour-run`) carries `marks` (its time at each checkpoint, `place:checkpoint`) and
+  `layout` (`LAYOUT` in main.ts: raise it whenever the places are laid out again, and old times are dropped).
+  The ten best runs are in `runaway-runs`. The HUD's head shows the gap (`#hud-distance em`).
+- `arms.json`: `trick4` (frames 0-66, a toss and catch), `inspect2` (556-660: closed with both hands, put away,
+  drawn again), `attack3` (724-792, both attacks, at 1.3x: `speed` in arms.json). The pack has only two attack
+  moves; frames 66-184 are the closed knife held with small fidgets and are not used. `Viewmodel.attack` and
+  `inspect` take turns through every clip named `attack*` / `inspect*`.
+- Guards: `game/guards.ts` (the rule: `Guards.target`, `takedown`, `update` for shoves; `GUARD` for its numbers),
+  `look/guardFigures.ts` (figures of capsules and boxes, posed by code: easy, alert, shoving, thrown down),
+  `Mover.dash` and `Mover.shove`. `'guard'` is a `Thing` on a roof. In main.ts the course stage's `focus(held,
+  realDt)` gives the time scale (slow while locked, a hit-stop as a blow lands) and turns the view to him;
+  `strike()` is the click. The run's clock is not slowed. The checks' bot ignores guards; the checks strike one
+  and run into one.
+
 Next, in this order:
 
 1. Shay's and his friend's notes from playing (13 December 2026, evening), in hand:
    - DONE in 0.8.0: the big steps are out; rifts are instant; night is lit; first pass on momentum, rising
      wall-runs, boost strips, a use for diamonds (rush). Still to do from this list, in this order:
      (a) DONE in 0.9.0. (b) DONE in 0.9.0 (The Monolith Gate, handwritten, still has its red marker blocks).
-     (c) the timer made bigger with a live gap to your best at each checkpoint; a table of your best runs;
-     (d) more knife moves (the pack's timeline has frames 0-184 and 556-632 not yet cut into clips: look at
-         them with /tmp/tools/glbmotion.mjs);
-     (e) guards and takedowns (below).
+     (c), (d), (e) DONE in 0.10.0. What is left needs Shay: what he and his friend make of it all when they
+     play (speeds, the surf ramps, the guards, the secret lines); better guard models and takedown animations
+     if he has or finds ones he may pass on (the knife pack has two attack moves, and the guards are built from
+     simple solids); his own tattoo art; whether he wants friends' ghosts through the hub's relay.
    - Much more that builds and keeps speed: more zip lines and bounce pads, and new things of that kind (boost
      strips, speed gates, long downhill runs). You should be able to hold your speed through a whole place.
    - More wall-running, more jumping through things (gaps, windows, hoops), more ramps down, and real surfing

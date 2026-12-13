@@ -52,3 +52,11 @@ cut into clips by `fps/arms.json`); textures from Poly Haven and ambientCG and p
   from the course near you, not the last checkpoint. Every place now stands among great concrete works in haze
   (no office towers, no rock blobs, no ruined houses); the run walls are plain concrete. New rifts: a torn edge,
   the next place seen through it, sparks drawn in.
+- 0.10.0: the clock is bigger and shows, at every checkpoint and rift, how far ahead of or behind your best run
+  you are; Records in the menu keeps your ten best runs (best times from before 0.9.0's new layouts are cleared:
+  they were for different places). More knife moves: a toss-and-catch while sprinting, closing the knife and
+  drawing it again on F (it takes turns with the long flips), and a third attack that is both slashes run
+  together. Guards: fifteen of them on roofs across the five built places; run into one and he shoves you, click
+  when one is in front of you to go through him, or hold Q to slow time and lock onto one further off, then
+  click to dash to him. They are figures built from simple solids, not a downloaded model. Q no longer sets off
+  rush (E does).

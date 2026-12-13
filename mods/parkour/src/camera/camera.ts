@@ -66,6 +66,8 @@ export class ParkourCamera {
       if (event.type === 'vault') this.nod.kick(-0.16 * s.landing)
       if (event.type === 'mantle') this.nod.kick(-0.5 * s.landing)
       if (event.type === 'walljump') this.nod.kick(0.35 * s.landing)
+      if (event.type === 'takedown') this.nod.kick(-0.7)
+      if (event.type === 'shove') { this.nod.kick(0.6); this.dip.kick(-0.8) }
     }
     this.dip.step(dt); this.nod.step(dt)
 

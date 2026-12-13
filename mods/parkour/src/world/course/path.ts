@@ -12,7 +12,7 @@ import { megastructure, type Structure } from './scenery'
  * surface you are on; `z`: its far edge) and adds the line a good run takes (the checks' bot runs it).
  */
 
-export type Thing = 'pipes' | 'beam' | 'crates' | 'fence' | 'ac' | 'kerb' | 'duct' | 'barrier' | 'boost'
+export type Thing = 'pipes' | 'beam' | 'crates' | 'fence' | 'ac' | 'kerb' | 'duct' | 'barrier' | 'boost' | 'guard'
 /** A boost strip on the floor: run over it and you go faster the way it points (`yaw`). Shaped like a vent's grate. */
 export type Boost = { at: THREE.Vector3; half: number; wide: number; yaw: number }
 /** An updraft across a roof: `half` deep each side of `at` along its heading (`yaw`), `wide` each side across. */
@@ -69,6 +69,8 @@ export class Path {
   readonly zips: Zip[] = []
   readonly boosts: Boost[] = []
   readonly hoops: Hoop[] = []
+  /** Where guards stand (game/guards.ts), facing back the way you come. */
+  readonly guards: { at: THREE.Vector3; yaw: number }[] = []
   readonly secrets: Secret[] = []
   /** Every roof laid, for secret lines to start from and land on. */
   readonly roofs: { x: number; y: number; z0: number; z1: number; w: number; frame: THREE.Matrix4 }[] = []
@@ -121,6 +123,7 @@ export class Path {
   /** Something across a roof at z: to jump, or (beam, duct) to slide under. Adds its line. */
   private thing(kind: Thing, x: number, w: number, y: number, z: number) {
     const x0 = x - w / 2, x1 = x + w / 2
+    if (kind === 'guard') { this.guards.push({ at: this.world(x, y, z), yaw: this.yaw }); this.go(x, y, z + 3); return }
     if (kind === 'boost') {
       const wide = Math.min(w, 8) / 2 - 0.5
       this.decor.decal('boostPad', x, y + 0.04, z, wide * 2, 5, 'up')
@@ -527,9 +530,9 @@ export class Path {
   /** True if (x, z) with half-size `half` keeps clear of the line. */
   clear(x: number, z: number, half: number, margin = 12) { return !this.route.some(p => Math.hypot(p.at.x - x, p.at.z - z) < half + margin) && !this.keepClear.some(p => Math.hypot(p.x - x, p.z - z) < half + 7) }
 
-  finish(finish: Course['finish']): Course & { vents: Vent[]; zips: Zip[]; boosts: Boost[]; hoops: Hoop[]; secrets: Secret[] } {
+  finish(finish: Course['finish']): Course & { vents: Vent[]; zips: Zip[]; boosts: Boost[]; hoops: Hoop[]; secrets: Secret[]; guards: { at: THREE.Vector3; yaw: number }[] } {
     this.b.setFrame(null); this.decor.frame = null
-    return { zips: this.zips, boosts: this.boosts, hoops: this.hoops, secrets: this.secrets,
+    return { zips: this.zips, boosts: this.boosts, hoops: this.hoops, secrets: this.secrets, guards: this.guards,
       geometry: this.b.finish(), decor: this.decor.finish(), props: this.decor.props, diamonds: this.diamonds,
       checkpoints: this.checkpoints, route: this.route, lights: this.lights, finish, vents: this.vents,
     }

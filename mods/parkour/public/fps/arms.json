@@ -1,17 +1,63 @@
 {
   "fps": 24,
   "clips": {
-    "draw": [632, 660],
-    "idle": [660, 724],
-    "attack": [724, 766],
-    "attack2": [766, 792],
-    "inspect": [184, 556],
-    "trick1": [184, 312],
-    "trick2": [312, 408],
-    "trick3": [408, 556]
+    "draw": [
+      632,
+      660
+    ],
+    "idle": [
+      660,
+      724
+    ],
+    "attack": [
+      724,
+      766
+    ],
+    "attack2": [
+      766,
+      792
+    ],
+    "inspect": [
+      184,
+      556
+    ],
+    "trick1": [
+      184,
+      312
+    ],
+    "trick2": [
+      312,
+      408
+    ],
+    "trick3": [
+      408,
+      556
+    ],
+    "trick4": [
+      0,
+      66
+    ],
+    "inspect2": [
+      556,
+      660
+    ],
+    "attack3": [
+      724,
+      792
+    ]
   },
   "materials": {
-    "Textura": { "roughness": 0.72, "metalness": 0 },
-    "Balisong_Tex": { "roughness": 0.38, "metalness": 0.55 }
+    "Textura": {
+      "roughness": 0.72,
+      "metalness": 0
+    },
+    "Balisong_Tex": {
+      "roughness": 0.38,
+      "metalness": 0.55
+    }
+  },
+  "speed": {
+    "attack3": 1.3,
+    "trick4": 1.15
   }
 }

@@ -8,6 +8,7 @@ import { buildMonolithGate } from '../src/world/course/monolith'
 import { buildDeep, buildEye, buildGolden, buildNeon, buildWhiteout } from '../src/world/course/places'
 import { ride } from './course-bot'
 import { Mover } from '../src/movement/mover'
+import { GUARD, Guards } from '../src/game/guards'
 import { Path, nearZip, type Secret, type Zip } from '../src/world/course/path'
 import { CONCRETE } from '../src/world/course/kit'
 
@@ -67,5 +68,26 @@ if (!only) {
     bonus.forEach((d, n) => { if (body.distanceTo(d.at) < 1.5) got.add(n) })
   }
   check(bonus.length === 3 && got.size === 3, `the bonus line: up the wall, onto the deck, all its diamonds (${got.size} of ${bonus.length})`)
+}
+// Guards: run into one and you are shoved and slowed; strike and you go through him at speed and he is down.
+if (!only) {
+  const build = () => { const p = new Path(CONCRETE); p.roof({ len: 60, things: ['guard'] }); const c = p.finish(p.end()); const g = new Guards(); g.set(c.guards); return { world: new CollisionWorld(c.geometry), g } }
+  const run = (strike: boolean) => {
+    const { world, g } = build(), mover = new Mover(world, new THREE.Vector3(0, 0.05, 16))
+    let before = 0, least = Infinity, shoves = 0
+    for (let t = 0; t < 7; t += 1 / 120) {
+      mover.step(1 / 120, { forward: 1, right: 0, jump: false, slide: false, sprint: true, yaw: 0, pitch: 0 })
+      shoves += g.update(1 / 120, mover).length
+      const him = g.list[0]
+      if (strike && him.state === 'stand') { const target = g.target(new THREE.Vector3(mover.feet.x, mover.feet.y + 1.64, mover.feet.z), new THREE.Vector3(0, 0, -1), world, GUARD.strike); if (target) { before = mover.speed; g.takedown(target, mover) } }
+      if (mover.feet.z < him.at.z - 1 && mover.feet.z > him.at.z - 6) least = Math.min(least, mover.speed)
+      mover.drain()
+    }
+    return { down: g.list[0].state === 'down', before, least, shoves, z: mover.feet.z, him: g.list[0].at.z }
+  }
+  const hit = run(true), bump = run(false)
+  check(hit.down && hit.shoves === 0 && hit.least >= hit.before - 0.5 && hit.least >= GUARD.least - 0.5 && hit.z < hit.him - 10, `a strike fells the guard and keeps your speed (${JSON.stringify(hit)})`)
+  check(!bump.down && bump.shoves >= 1 && bump.least < 8, `run into a guard and he shoves you (${JSON.stringify(bump)})`)
+  for (const [name, build] of places) { const c = build() as { guards?: unknown[] }; check(name === 'monolith' || (c.guards?.length ?? 0) >= 3, `${name}: has its guards`) }
 }
 console.log(`course checks: ok (${passed}), the whole run ${total.toFixed(1)} s`)

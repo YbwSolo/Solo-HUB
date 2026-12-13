@@ -23,7 +23,7 @@ export type Finish = {
 }
 export const FACTORY: Finish = { metal: 0.55, polish: 0.62, tint: 0xffffff, coat: 0, pearl: 0, glow: 0xff2aa0, glowPower: 0, glowOn: 'paint', pulse: false }
 
-type Cuts = { fps?: number; clips?: Record<string, [number, number]>; materials?: Record<string, Partial<THREE.MeshStandardMaterial>> }
+type Cuts = { fps?: number; clips?: Record<string, [number, number]>; speed?: Record<string, number>; materials?: Record<string, Partial<THREE.MeshStandardMaterial>> }
 
 /**
  * Your arms (and whatever they hold), drawn over the world with their own camera so they never clip into a
@@ -84,6 +84,7 @@ export class Viewmodel {
           const whole = gltf.animations[0]
           for (const [name, [from, to]] of Object.entries(cuts.clips)) this.clips.set(name, THREE.AnimationUtils.subclip(whole, name, from, to, cuts.fps ?? 24))
         }
+        this.speeds = cuts?.speed ?? {}
         if (cuts?.materials) gltf.scene.traverse(o => {
           const mats = (o as THREE.Mesh).material
           for (const m of Array.isArray(mats) ? mats : mats ? [mats] : []) Object.assign(m, cuts.materials![m.name] ?? {})
@@ -102,6 +103,7 @@ export class Viewmodel {
     if (!this.mixer || !clip) return false
     const action = this.mixer.clipAction(clip)
     action.reset(); action.setLoop(THREE.LoopOnce, 1); action.clampWhenFinished = true
+    action.timeScale = this.speeds[name] ?? 1
     this.crossTo(action, fade)
     this.busy = true
     return true
@@ -123,10 +125,14 @@ export class Viewmodel {
     this.current = action
   }
 
+  private speeds: Record<string, number> = {}
+  private named(start: string) { return [...this.clips.keys()].filter(k => k.startsWith(start)).sort() }
+  private looks = 0
   draw() { this.play('draw', 0) }
-  /** A slash: the two attacks take turns. Not over another move. */
-  attack() { if (this.busy) return; this.play(this.swing++ % 2 === 0 || !this.clips.has('attack2') ? 'attack' : 'attack2') }
-  inspect() { if (!this.busy) this.play('inspect', 0.2) }
+  /** A slash: the attacks take turns (`attack`, `attack2`, …). Not over another move, unless `now`. */
+  attack(now = false) { if (this.busy && !now) return; const all = this.named('attack'); if (all.length) this.play(all[this.swing++ % all.length], now ? 0.04 : 0.08) }
+  /** Show the knife off: the long flips, then closing it, putting it away and drawing it again, in turn. */
+  inspect() { if (this.busy) return; const all = this.named('inspect'); if (all.length) this.play(all[this.looks++ % all.length], 0.2) }
   /** One of the tricks (`trick1`, `trick2`, …), at random. */
   trick() {
     const tricks = [...this.clips.keys()].filter(k => k.startsWith('trick'))

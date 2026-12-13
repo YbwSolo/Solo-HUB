@@ -9,7 +9,7 @@ export const NO_INPUT: Input = { forward: 0, right: 0, jump: false, slide: false
 
 export type MoveState = 'ground' | 'air' | 'slide' | 'wallrun' | 'wallclimb' | 'vault' | 'mantle' | 'hang' | 'surf' | 'zip'
 export type MoveEvent = {
-  type: 'jump' | 'longjump' | 'land' | 'hardland' | 'slide' | 'dive' | 'slideEnd' | 'wallrun' | 'wallrunEnd' | 'walljump' | 'wallclimb' | 'vault' | 'mantle' | 'hang' | 'step' | 'respawn' | 'bitten' | 'splash' | 'surf' | 'surfEnd' | 'hurdle' | 'launch' | 'zip' | 'zipEnd' | 'boost' | 'rush' | 'hoop'
+  type: 'jump' | 'longjump' | 'land' | 'hardland' | 'slide' | 'dive' | 'slideEnd' | 'wallrun' | 'wallrunEnd' | 'walljump' | 'wallclimb' | 'vault' | 'mantle' | 'hang' | 'step' | 'respawn' | 'bitten' | 'splash' | 'surf' | 'surfEnd' | 'hurdle' | 'launch' | 'zip' | 'zipEnd' | 'boost' | 'rush' | 'hoop' | 'takedown' | 'shove'
   /** How hard (landings: the speed you hit at); which side (wall-runs: +1 wall on the right). */
   strength?: number; side?: number; surface?: Surface
 }
@@ -65,7 +65,7 @@ export class Mover {
   private prevJump = false
   private prevSlide = false
   private jumpFrom: THREE.Vector3 | null = null
-  private script: { from: THREE.Vector3; to: THREE.Vector3; peak: number; duration: number; exit: THREE.Vector3; then: MoveState; kind: 'vault' | 'mantle' } | null = null
+  private script: { from: THREE.Vector3; to: THREE.Vector3; peak: number; duration: number; exit: THREE.Vector3; then: MoveState; kind: 'vault' | 'mantle' | 'dash' } | null = null
   private hang: { normal: THREE.Vector3; top: number } | null = null
   private input: Input = NO_INPUT
 
@@ -196,6 +196,24 @@ export class Mover {
     this.glide = BOOST.glide
     this.events.push({ type: 'boost', strength: speed })
     return true
+  }
+
+  /** A dash to `to` in `duration` seconds, through whatever is between, coming out of it with `exit` (a takedown). */
+  dash(to: THREE.Vector3, exit: THREE.Vector3, duration: number) {
+    this.height = BODY.stand
+    this.script = { from: this.feet.clone(), to: to.clone(), peak: to.y, duration, exit: exit.clone(), then: 'air', kind: 'dash' }
+    this.hang = null; this.zipLine = null
+    this.jumpBuffer = 0
+    this.flow = Math.min(1, this.flow + 0.25)
+    this.events.push({ type: 'takedown' })
+    this.setState('vault')
+  }
+
+  /** Shoved by someone in the way: most of your speed gone, pushed off to the side, half your flow lost. */
+  shove(push: THREE.Vector3, keep: number) {
+    this.vel.x = this.vel.x * keep + push.x; this.vel.z = this.vel.z * keep + push.z
+    this.flow *= 0.5; this.glide = 0; this.rush = 0
+    this.events.push({ type: 'shove' })
   }
 
   /** Through a hoop in the air: a little faster the way you are going, and it carries. */
@@ -710,7 +728,8 @@ export class Mover {
     if (!s) { this.setState('air'); return }
     const t = Math.min(1, (this.timer + dt) / s.duration)
     const last = this.feet.clone()
-    if (s.kind === 'vault') {
+    if (s.kind === 'dash') this.feet.lerpVectors(s.from, s.to, t)
+    else if (s.kind === 'vault') {
       // Straight on across, up over the top in an arc.
       const base = s.from.y + (s.to.y - s.from.y) * t
       const lift = Math.max(0, s.peak - (s.from.y + s.to.y) / 2)

@@ -21,6 +21,8 @@ import { PLACES, blend } from './look/worlds'
 import { buildMonolithGate, type Checkpoint, type Course } from './world/course/monolith'
 import { BUILDERS } from './world/course/places'
 import { floorNear, nearZip, onVent, type Boost, type Hoop, type Vent, type Zip } from './world/course/path'
+import { GUARD, Guards, type Guard } from './game/guards'
+import { GuardFigures } from './look/guardFigures'
 import { Menu, syncRanges, type PlaceCard, type Results } from './ui/menu'
 import { Studio } from './ui/studio'
 import { Minimap } from './ui/minimap'
@@ -39,6 +41,8 @@ import './style.css'
 
 /** The simulation's step: 120 a second, whatever the screen's frame rate. */
 const STEP = 1 / 120
+/** How fast time is running (1, or less while locked onto a guard and at the moment of a takedown). */
+let timeScale = 1
 /** `?gym` opens the movement greybox instead of the city. */
 const PARAMS = new URLSearchParams(location.search)
 const GYM = PARAMS.has('gym')
@@ -96,7 +100,7 @@ const applyQuality = () => { ao.enabled = quality === 'high'; renderer.setPixelR
 applyQuality()
 
 /** One world or the other: what the body runs in, what is drawn, where the sharks are, where the light goes. */
-type Stage = { course?: boolean; begin?: () => void; warm?: () => boolean; startAt?: (index: number) => void; places?: () => PlaceCard[]; bests?: () => [string, string][]; respawn?: () => boolean; restart?: () => void; running?: () => boolean; rush?: () => { charge: number; left: number }; fire?: () => void; over?: () => boolean; hud?: () => { top: string; sub?: string; progress?: number; right: string }; space: Space; start: THREE.Vector3; startYaw: number; sharks: () => Sharks[]; follow(at: THREE.Vector3): void; update(at: THREE.Vector3): void; metres(at: THREE.Vector3): number; tick(dt: number): RunEvent[] }
+type Stage = { course?: boolean; begin?: () => void; warm?: () => boolean; startAt?: (index: number) => void; places?: () => PlaceCard[]; bests?: () => [string, string][]; respawn?: () => boolean; restart?: () => void; running?: () => boolean; focus?: (held: boolean, realDt: number) => number; strike?: () => boolean; rush?: () => { charge: number; left: number }; fire?: () => void; over?: () => boolean; runs?: () => { when: string; time: string; diamonds: string }[]; hud?: () => { top: string; sub?: string; progress?: number; gap?: { text: string; better: boolean } | null; right: string }; space: Space; start: THREE.Vector3; startYaw: number; sharks: () => Sharks[]; follow(at: THREE.Vector3): void; update(at: THREE.Vector3): void; metres(at: THREE.Vector3): number; tick(dt: number): RunEvent[] }
 
 function cityStage(): Stage & { endless: Endless; goMetres(m: number): void } {
   const materials = makeMaterials(renderer)
@@ -201,7 +205,7 @@ function courseStage(): Stage {
   const weather = new Weather(scene)
   const props = new Props()
   const diamonds = new Diamonds(scene)
-  const courses: (Course & { vents?: Vent[]; zips?: Zip[]; boosts?: Boost[]; hoops?: Hoop[] })[] = [buildMonolithGate(), ...BUILDERS.map(build => build())]
+  const courses: (Course & { vents?: Vent[]; zips?: Zip[]; boosts?: Boost[]; hoops?: Hoop[]; guards?: { at: THREE.Vector3; yaw: number }[] })[] = [buildMonolithGate(), ...BUILDERS.map(build => build())]
   const places = courses.map((course, i) => {
     const group = new THREE.Group()
     const keys = course.geometry.userData.materials as string[]
@@ -221,12 +225,30 @@ function courseStage(): Stage {
     rift.root.position.set((f.x0 + f.x1) / 2, f.y + 6.6, f.z)
     group.add(rift.root)
     const z0 = course.checkpoints[0].at.z
-    return { course, group, rift, world: new CollisionWorld(course.geometry), vents: course.vents ?? [], zips: course.zips ?? [], boosts: course.boosts ?? [], hoops: (course.hoops ?? []).map(h => ({ ...h, last: -9 })), z0 }
+    return { course, group, rift, world: new CollisionWorld(course.geometry), vents: course.vents ?? [], zips: course.zips ?? [], boosts: course.boosts ?? [], hoops: (course.hoops ?? []).map(h => ({ ...h, last: -9 })), posts: course.guards ?? [], z0 }
   })
   const KEY = 'parkour-run'
-  const best = (() => { try { return JSON.parse(localStorage.getItem(KEY) ?? '{}') as { time?: number; diamonds?: number; splits?: number[]; reached?: number } } catch { return {} } })()
+  /** The places as they are laid now: a best time from an older layout is not one to race. */
+  const LAYOUT = 9
+  type Best = { time?: number; diamonds?: number; splits?: number[]; reached?: number; marks?: Record<string, number>; layout?: number }
+  const best = (() => { try { return JSON.parse(localStorage.getItem(KEY) ?? '{}') as Best } catch { return {} as Best } })()
+  if (best.layout !== LAYOUT) { delete best.time; delete best.splits; delete best.marks; best.layout = LAYOUT }
+  /** The ten best runs, quickest first. */
+  type Kept = { when: string; time: number; diamonds: number; bonus: number }
+  const RUNS = 'runaway-runs'
+  const runs = (() => { try { const r = JSON.parse(localStorage.getItem(RUNS) ?? '{}') as { layout?: number; list?: Kept[] }; return r.layout === LAYOUT && Array.isArray(r.list) ? r.list : [] } catch { return [] as Kept[] } })()
+  /** This run's time at each checkpoint passed (place:checkpoint), and how it stands against the best run there. */
+  let marks: Record<string, number> = {}, gap: { text: string; better: boolean } | null = null
+  const against = (was: number | undefined) => { gap = was === undefined || practice ? null : { text: `${time <= was ? '−' : '+'}${Math.abs(time - was).toFixed(1)}`, better: time <= was }; return gap ? ` · ${gap.text} s` : '' }
   const keep_ = () => { try { localStorage.setItem(KEY, JSON.stringify(best)) } catch { /* not kept */ } }
   const minimap = new Minimap(document.body)
+  // The guards: who is where in this place, the figures you see, the lock and the strike.
+  const guards = new Guards(), figures = new GuardFigures()
+  scene.add(figures.group)
+  const guardTotal = courses.reduce((n, c) => n + (c.guards?.length ?? 0), 0)
+  let locked: Guard | null = null, lockAge = 0, meter = 1, hitStop = 0, hitAt = Infinity, downs = 0
+  const lockMark = document.querySelector<HTMLElement>('#lock')!, focusBar = document.querySelector<HTMLElement>('#hud-focus')!
+  const sight = new THREE.Vector3(), chest = new THREE.Vector3()
   const heading = new THREE.Vector3(), boostPad = materials.get('boostPad') as THREE.MeshBasicMaterial | undefined
   /** A run started from a later place is practice: it does not count for the best time. */
   let practice = false
@@ -252,6 +274,7 @@ function courseStage(): Stage {
     scene.add(p.group)
     mover.world = p.world
     look.setLamps(p.course.lights)
+    guards.set(p.posts); figures.set(guards.list); locked = null; hitAt = Infinity
     progress = 0
     look.apply(PLACES[i].start)
     placeGems()
@@ -281,6 +304,8 @@ function courseStage(): Stage {
     const p = places[i], was = look.look, mid = p.course.route[Math.floor(p.course.route.length / 2)].at
     // Only that place in the scene, as when you are in it: the same lights, so the very same shaders.
     scene.remove(here().group); scene.add(p.group)
+    const posted = guards.list
+    guards.set(p.posts.length ? p.posts : [{ at: mid.clone(), yaw: 0 }]); figures.set(guards.list)
     const unculled: THREE.Object3D[] = []
     p.group.traverse(o => { if (o.frustumCulled) { o.frustumCulled = false; unculled.push(o) } })
     for (const t of [0, 0.2, 0.4, 0.6, 0.8, 1]) look.apply(blend(PLACES[i].start, PLACES[i].end, t))
@@ -291,12 +316,13 @@ function courseStage(): Stage {
     renderer.setRenderTarget(small); renderer.render(scene, eye); renderer.setRenderTarget(target)
     for (const o of unculled) o.frustumCulled = true
     scene.remove(p.group); scene.add(here().group)
+    guards.list = posted; figures.set(posted)
     if (was) look.apply(was)
     minimap.setPlace(p.course.geometry, marksOf(i)); minimap.setPlace(here().course.geometry, marksOf(index))
     return false
   }
   const progressOf = (feet: THREE.Vector3) => { const p = here(); return THREE.MathUtils.clamp((p.z0 - feet.z) / (p.z0 - p.course.finish.z), 0, 1) }
-  ;(window as unknown as { __course: unknown }).__course = { places, enter, toCheckpoint, warm, get index() { return index }, get course() { return here().course } }
+  ;(window as unknown as { __course: unknown }).__course = { places, enter, toCheckpoint, warm, guards, strike: () => stage.strike?.(), focus: (held: boolean, dt: number) => stage.focus?.(held, dt), get index() { return index }, get course() { return here().course } }
   return {
     course: true,
     begin: () => enter(0),
@@ -308,33 +334,79 @@ function courseStage(): Stage {
       if (prefs.minimap) {
         const cps = here().course.checkpoints, n = cps.indexOf(checkpoint) + 1, f = here().course.finish
         const next = n < cps.length ? cps[n].at : new THREE.Vector3((f.x0 + f.x1) / 2, f.y, f.z)
-        minimap.draw(mover.feet, view.yaw, gems.map(g => ({ x: g.root.position.x, z: g.root.position.z, rare: g.rare, bonus: g.bonus })), next)
+        minimap.draw(mover.feet, view.yaw, gems.map(g => ({ x: g.root.position.x, z: g.root.position.z, rare: g.rare, bonus: g.bonus })), next, guards.list.filter(g => g.state === 'stand').map(g => g.at))
       }
+      // The mark on the guard you are locked onto (or one close enough to strike): where he is on the screen.
+      view.camera.getWorldDirection(sight)
+      const marked = locked ?? guards.target(view.camera.position, sight, here().world, GUARD.strike)
+      lockMark.hidden = !marked
+      if (marked) {
+        chest.copy(marked.at).setY(marked.at.y + 1.25).project(view.camera)
+        lockMark.style.transform = `translate(${((chest.x + 1) / 2 * innerWidth).toFixed(1)}px, ${((1 - chest.y) / 2 * innerHeight).toFixed(1)}px)`
+        lockMark.style.setProperty('--s', String(locked ? Math.max(1, 3.2 - lockAge * 11) : 1))
+        lockMark.classList.toggle('locked', !!locked)
+      }
+      focusBar.style.setProperty('--p', `${Math.round(meter * 100)}%`); focusBar.classList.toggle('on', !!locked); focusBar.classList.toggle('show', guards.list.some(g => g.state === 'stand'))
     },
-    startAt(i) { charge = 0; started = i === 0 ? false : true; practice = i > 0; finished = false; time = 0; got = 0; bonusGot = 0; splits.length = 0; mover.vel.set(0, 0, 0); mover.flow = 0; enter(i) },
+    startAt(i) { downs = 0; meter = 1; marks = {}; gap = null; charge = 0; started = i === 0 ? false : true; practice = i > 0; finished = false; time = 0; got = 0; bonusGot = 0; splits.length = 0; mover.vel.set(0, 0, 0); mover.flow = 0; enter(i) },
     places: () => PLACES.map((p, i) => ({ key: p.key, name: p.name, weather: p.weather, colour: i === 0 ? 0xffd9a0 : p.rift, reached: i <= (best.reached ?? 0), best: i > 0 ? best.splits?.[i - 1] : undefined })),
+    runs: () => runs.map(r => ({ when: new Date(r.when).toLocaleDateString(undefined, { day: 'numeric', month: 'short' }), time: formatTime(r.time, true), diamonds: `${r.diamonds} / ${total}` })),
     bests: () => [['Best time', best.time ? formatTime(best.time, true) : '–'], ['Diamonds', best.diamonds ? `${best.diamonds} / ${total}` : `– / ${total}`], ['Places reached', `${(best.reached ?? 0) + 1} / ${places.length}`]],
     update: () => {},
     metres: () => 0,
     respawn() { toCheckpoint(checkpoint); return true },
-    restart() { charge = 0; started = false; practice = false; finished = false; time = 0; got = 0; bonusGot = 0; splits.length = 0; mover.vel.set(0, 0, 0); mover.flow = 0; enter(0) },
+    restart() { downs = 0; meter = 1; marks = {}; gap = null; charge = 0; started = false; practice = false; finished = false; time = 0; got = 0; bonusGot = 0; splits.length = 0; mover.vel.set(0, 0, 0); mover.flow = 0; enter(0) },
     running: () => started && !finished,
+    /** Holding the lock: slows time while a guard is in sight and there is focus left. Returns how fast time should run. */
+    focus(held, realDt) {
+      if (hitStop > 0) { hitStop -= realDt; return 0.05 }
+      view.camera.getWorldDirection(sight)
+      const want = held && meter > 0.02 ? (locked && locked.state === 'stand' ? locked : guards.target(view.camera.position, sight, here().world)) : null
+      if (want !== locked) { locked = want; lockAge = 0 }
+      if (!locked) { if (!held) meter = Math.min(1, meter + realDt / GUARD.recover); return 1 }
+      meter = Math.max(0, meter - realDt / GUARD.hold); lockAge += realDt
+      // Your eyes go to him.
+      chest.copy(locked.at).setY(locked.at.y + 1.3).sub(view.camera.position)
+      const yawTo = Math.atan2(-chest.x, -chest.z), pitchTo = Math.atan2(chest.y, Math.hypot(chest.x, chest.z)), k = Math.min(1, realDt * 10)
+      view.yaw += Math.atan2(Math.sin(yawTo - view.yaw), Math.cos(yawTo - view.yaw)) * k; view.pitch += (pitchTo - view.pitch) * k
+      return GUARD.slow
+    },
+    /** A strike: at the guard you are locked onto, or one right in front of you. False if there is no one to hit. */
+    strike() {
+      view.camera.getWorldDirection(sight)
+      const g = locked ?? guards.target(view.camera.position, sight, here().world, GUARD.strike)
+      if (!g || g.state !== 'stand') return false
+      guards.takedown(g, mover)
+      hitAt = g.fell; locked = null
+      arms.attack(true)
+      return true
+    },
     rush: () => ({ charge, left: mover.rush }),
     fire() { if (charge >= 1 && mover.rush <= 0) { charge = 0; mover.rushNow(); say('Rush', 'Go', '', 900) } },
     over: () => finished,
     hud: () => ({
       sub: `${practice ? 'Practice · ' : ''}${String(index + 1).padStart(2, '0')} · ${PLACES[index].name}`,
       top: started || finished ? formatTime(time, true) : best.time ? `Best ${formatTime(best.time, true)}` : 'Ready',
+      gap: started ? gap : null,
       progress,
-      right: `<em>◆</em> ${got}<small> / ${total}</small><span>bonus ${bonusGot} / ${bonusTotal}</span>`,
+      right: `<em>◆</em> ${got}<small> / ${total}</small><span>bonus ${bonusGot} / ${bonusTotal} · guards ${downs} / ${guardTotal}</span>`,
     }),
     tick(dt) {
       clock += dt
+      // The guards: a shove if you run into one; the blow landing when a dash reaches its man.
+      for (const _g of guards.update(dt, mover)) { say('Shoved', 'Strike first', 'Click when he is in front of you, or hold Q to lock on', 1700); flashThrough(0xff3a2a) }
+      if (guards.clock >= hitAt) {
+        hitAt = Infinity; hitStop = 0.09; downs++
+        charge = Math.min(1, charge + 0.34)
+        flashThrough(0xffffff); say('Takedown', `${downs} / ${guardTotal}`, '', 1200); popRight()
+      }
+      figures.update(guards.list, guards.clock, dt, mover.feet)
       diamonds.update(dt)
       here().rift.update(clock)
       const feet = mover.feet, body = feet.clone().setY(feet.y + 0.9), p = here()
       if (!started && index === 0 && feet.z < courses[0].checkpoints[0].at.z - 2) started = true
-      if (started && !finished) time += dt
+      // The clock is not slowed with the world.
+      if (started && !finished) time += dt / Math.max(0.05, timeScale)
       // The weather turns as you go: from the place's start look to its end look.
       progress += (progressOf(feet) - progress) * Math.min(1, dt * 0.8)
       look.apply(blend(PLACES[index].start, PLACES[index].end, progress))
@@ -355,7 +427,9 @@ function courseStage(): Stage {
       const cps = p.course.checkpoints
       for (const c of cps) if (cps.indexOf(c) > cps.indexOf(checkpoint) && c.at.distanceTo(feet) < 4) {
         checkpoint = c
-        say('Checkpoint', c.name, started ? formatTime(time, true) : '', 1800)
+        const key = `${index}:${cps.indexOf(c)}`
+        if (started && !practice) marks[key] = time
+        say('Checkpoint', c.name, started ? `${formatTime(time, true)}${against(best.marks?.[key])}` : '', 1800)
       }
       // A fall: well below the course hereabouts and still going down.
       if (mover.vel.y < 0 && mover.state === 'air' && feet.y < floorNear(p.course.route, feet) - 10) { toCheckpoint(checkpoint); mover.flow = 0 }
@@ -366,7 +440,7 @@ function courseStage(): Stage {
         if (index < places.length - 1) {
           enter(index + 1, true)
           const pl = PLACES[index], was = best.splits?.[index - 1]
-          say(`${String(index + 1).padStart(2, '0')} · ${pl.weather}`, pl.name, `${formatTime(time, true)}${was ? ` · best ${formatTime(was, true)}` : ''}`, 4200)
+          say(`${String(index + 1).padStart(2, '0')} · ${pl.weather}`, pl.name, `${formatTime(time, true)}${against(was)}`, 4200)
         } else {
           finished = true
           const record = !practice && (!best.time || time < best.time), was = best.splits ? [...best.splits] : null, wasTime = best.time
@@ -378,11 +452,16 @@ function courseStage(): Stage {
           onResults({
             kicker: practice ? 'Practice run' : record ? (wasTime ? 'New best' : 'First run in the book') : 'Run complete', time: formatTime(time, true),
             line: practice ? 'Started part-way: it does not count for your best.' : record && wasTime ? `${(wasTime - time).toFixed(1)} s off your best.` : wasTime ? `Your best is ${formatTime(wasTime, true)}.` : 'That is the time to beat.',
-            cells: [['Diamonds', `${got} / ${total}`], ['Bonus', `${bonusGot} / ${bonusTotal}`], ['Best', formatTime(record ? time : wasTime ?? time, true)]],
+            cells: [['Diamonds', `${got} / ${total}`], ['Bonus', `${bonusGot} / ${bonusTotal}`], ['Guards', `${downs} / ${guardTotal}`], ['Best', formatTime(record ? time : wasTime ?? time, true)]],
             splits: practice ? [] : legs,
             share: `Runaway ${practice ? '(practice) ' : ''}${formatTime(time, true)} · ◆ ${got}/${total} · bonus ${bonusGot}/${bonusTotal} · v${__VERSION__}`,
           })
-          if (record) { best.time = time; best.splits = [...splits] }
+          if (record) { best.time = time; best.splits = [...splits]; best.marks = { ...marks } }
+          if (!practice) {
+            runs.push({ when: new Date().toISOString(), time, diamonds: got, bonus: bonusGot })
+            runs.sort((a, b) => a.time - b.time); runs.length = Math.min(10, runs.length)
+            try { localStorage.setItem(RUNS, JSON.stringify({ layout: LAYOUT, list: runs })) } catch { /* not kept */ }
+          }
           if (!practice) best.diamonds = Math.max(best.diamonds ?? 0, got)
           keep_()
           say(practice ? 'Practice run' : record ? 'New best' : 'Through all six', formatTime(time, true), `◆ ${got} of ${total}${best.time ? ` · best ${formatTime(best.time, true)}` : ''} · R to run it again`, 9000)
@@ -473,9 +552,9 @@ controls.onKey = code => {
   }
   if (code === 'KeyR') restart()
   if (code === 'KeyF') arms.inspect()
-  if (code === 'KeyE' || code === 'KeyQ') stage.fire?.()
+  if (code === 'KeyE') stage.fire?.()
 }
-document.addEventListener('mousedown', e => { if (controls.locked && e.button === 0) arms.attack() })
+document.addEventListener('mousedown', e => { if (controls.locked && e.button === 0 && !stage.strike?.()) arms.attack() })
 
 /** After each step: the sharks, and the water. */
 function hazards() {
@@ -583,7 +662,7 @@ function drawFrame() {
   furthest = Math.max(furthest, stage.metres(mover.feet))
   const own = stage.hud?.()
   const top = own ? own.top : GYM ? '' : furthest < 1000 ? `${Math.floor(furthest)} m` : `${(furthest / 1000).toFixed(2)} km`
-  const head = top ? `<small>${own?.sub ?? 'Distance'}</small><b>${top}</b><i style="--p: ${Math.round((own?.progress ?? 0) * 100)}%"></i>` : ''
+  const head = top ? `<small>${own?.sub ?? 'Distance'}</small><b>${top}</b>${own?.gap ? `<em class="${own.gap.better ? 'up' : 'down'}">${own.gap.text}</em>` : ''}<i style="--p: ${Math.round((own?.progress ?? 0) * 100)}%"></i>` : ''
   if (head !== headWas) { hud.distance.innerHTML = head; headWas = head }
   hud.sparks.innerHTML = own ? own.right : GYM ? '' : `<em>◆</em> ${run.sparks}<span>${run.glow}</span>`
   hud.flow.style.width = `${Math.round(mover.flow * 100)}%`
@@ -618,13 +697,18 @@ function drawFrame() {
 }
 
 function frame(now: number) {
-  const dt = Math.min(0.1, (now - last) / 1000)
+  let dt = Math.min(0.1, (now - last) / 1000)
   last = now
   realDt = dt
   if (manual) { requestAnimationFrame(frame); return }
   // Behind the menu, and in the first moments of a run, the places still to come are made ready one at a time.
   if (!allWarm && arms.loaded && !loading && ++warmTick % 4 === 0) allWarm = stage.warm?.() ?? true
   if (paused()) { accumulator = 0; frameDt = 0; drawFrame(); requestAnimationFrame(frame); return }
+  // Time runs slow while you are locked onto a guard, and all but stops for a moment as a blow lands.
+  const wantScale = stage.focus?.(controls.held('KeyQ'), dt) ?? 1
+  timeScale = wantScale < 0.1 ? wantScale : timeScale + (wantScale - timeScale) * Math.min(1, dt * 14)
+  document.body.classList.toggle('focus', timeScale < 0.8)
+  dt *= timeScale
   accumulator += dt
   const keys = controls.state(), input = { ...keys, ...(scripted ?? {}), yaw: view.yaw, pitch: view.pitch }
   while (accumulator >= STEP) {
@@ -707,7 +791,7 @@ addEventListener('resize', () => {
       onStudio: openStudio, running: () => stage.running?.() ?? furthest > 5, studioOpen: () => !!studio?.open,
     })
     menu = m
-    const refresh = () => { if (stage.places) m.setPlaces(stage.places(), s => formatTime(s, true)); if (stage.bests) m.setBests(stage.bests()) }
+    const refresh = () => { if (stage.places) m.setPlaces(stage.places(), s => formatTime(s, true)); if (stage.bests) m.setBests(stage.bests()); if (stage.runs) m.setRuns(stage.runs()) }
     refresh()
     document.addEventListener('pointerlockchange', () => { if (!document.pointerLockElement) refresh() })
     // A run ends: out of the game and onto its result.

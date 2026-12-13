@@ -1,3 +1,4 @@
+import type * as THREE from 'three'
 import { Path, type Secret, type Vent } from './path'
 import type { Course } from './monolith'
 import type { Skin } from './kit'
@@ -8,7 +9,7 @@ import type { Skin } from './kit'
  * the great works in blue fog, and old overgrown stone at sunset. Every one starts on a roof heading -z and ends at a rift to the next.
  */
 
-export type Place = Course & { vents: Vent[]; secrets?: Secret[] }
+export type Place = Course & { vents: Vent[]; secrets?: Secret[]; guards?: { at: THREE.Vector3; yaw: number }[] }
 
 const NEON: Skin = { floor: 'wetRoof', panel: 'formNight', cast: 'nightCast', run: 'formNight', edge: 'neonCyan', lamp: 'lampSodium', mark: 'neonPink', wall: 'formNight', slit: 'slitWarm', pool: 'poolDim' }
 const FROST: Skin = { floor: 'snowDeck', panel: 'formCold', cast: 'coldCast', run: 'formCold', edge: 'iceStrip', lamp: 'lampCold', mark: 'iceStrip', wall: 'formCold', slit: 'slitCool', pool: 'poolCool' }
@@ -42,20 +43,20 @@ function layNeon() {
   const p = new Path(NEON)
   p.roof({ len: 44, things: ['boost', 'duct'], walls: 'left', wallH: 26 })
   p.roof({ gap: 5, dy: -1, len: 24, hoop: true })
-  p.surf(1, 44, { len: 30, things: ['boost'] }).checkpoint('The wet roofs')
+  p.surf(1, 44, { len: 34, things: ['boost', 'guard'] }).checkpoint('The wet roofs')
   p.turn(0.55)
   p.chain(-1, 3, { then: { len: 28 } })
   p.zip(30, 5, { len: 26 })
   p.checkpoint('Under the towers')
   p.corridor(30, { things: ['beam'], over: 22 })
   p.turn(-1.0)
-  p.spire(1, 4, { rise: 4.4, then: { len: 30, things: ['boost'] } })
+  p.spire(1, 4, { rise: 4.4, then: { len: 34, things: ['boost', 'guard'] } })
   p.checkpoint('Top of the spire')
   p.slope(40, 11, { len: 26 })
   p.roof({ gap: 5, dy: -2, len: 28, hoop: true, things: ['fence'], walls: 'right', wallH: 24 })
   p.turn(0.45)
   p.slabs([[4, -1, 0.3, 12, 5], [4, 1.2, 0, 12, 5], [4, -0.6, -0.5, 12, 5]])
-  p.roof({ gap: 4, dy: -1.2, len: 40, things: ['boost', 'barrier'], bonus: 'right' }).checkpoint('The vents')
+  p.roof({ gap: 4, dy: -1.2, len: 40, things: ['boost', 'guard'], bonus: 'right' }).checkpoint('The vents')
   p.launch(15, { len: 30 })
   p.rail(24, { len: 30 })
   return p
@@ -79,7 +80,7 @@ export function buildNeon(): Place {
 function layWhiteout() {
   const p = new Path(FROST)
   p.roof({ len: 40, things: ['boost', 'pipes'], walls: 'right', wallH: 24 })
-  p.surf(-1, 46, { len: 30, things: ['boost'] }).checkpoint('The pipe yard')
+  p.surf(-1, 46, { len: 34, things: ['boost', 'guard'] }).checkpoint('The pipe yard')
   p.roof({ gap: 5, dy: -1, len: 28, hoop: true, walls: 'both', wallH: 28 })
   p.turn(-0.6)
   p.launch(19, { dy: 6.6, len: 26 })
@@ -87,7 +88,7 @@ function layWhiteout() {
   p.rail(30, { len: 26 })
   p.zip(34, 7, { len: 26, things: ['boost'] })
   p.turn(0.9)
-  p.chain(1, 3, { then: { len: 30 } })
+  p.chain(1, 3, { then: { len: 32, things: ['guard'] } })
   p.checkpoint('The ice wall')
   p.corridor(28, { things: ['duct'], over: 18 })
   p.roof({ len: 18 })
@@ -97,13 +98,13 @@ function layWhiteout() {
   p.turn(-0.3)
   p.roof({ gap: 5, dy: -1, len: 24, hoop: true })
   p.slabs([[4, 1, -0.5, 12, 5], [4, -1.2, -0.8, 12, 5], [4, 0.5, 0.4, 12, 5]])
-  p.roof({ gap: 4, dy: -1, len: 40, things: ['duct'], bonus: 'left' })
+  p.roof({ gap: 4, dy: -1, len: 40, things: ['guard'], bonus: 'left' })
   return p
 }
 export function buildWhiteout(): Place {
   const p = layWhiteout()
   // The secret lines (found with scripts/secret-scout.ts: scout again if the pieces above change).
-  if (!p.secret(5, 8, -1)) throw new Error('Whiteout: a secret line would climb')
+  if (!p.secret(0, 2, -1)) throw new Error('Whiteout: a secret line would climb')
   if (!p.secret(10, 13, -1)) throw new Error('Whiteout: a secret line would climb')
   const finish = p.end()
   frame(p, finish, 'coldCast', 'iceStrip')
@@ -117,17 +118,17 @@ export function buildWhiteout(): Place {
 // spire up into the storm's eye, a vent, a rail, the rift in the calm.
 function layEye() {
   const p = new Path(STORM)
-  p.roof({ len: 42, things: ['boost', 'barrier'], walls: 'left', wallH: 20 })
+  p.roof({ len: 42, things: ['boost', 'guard'], walls: 'left', wallH: 20 })
   p.roof({ gap: 5, dy: -0.5, len: 22, hoop: true })
   p.surf(1, 44, { len: 28 })
   p.turn(0.7)
   p.slabs([[4, 1.2, -0.5, 12, 5], [4, -1, 0, 12, 5], [4, 1, 0.5, 12, 5]])
   p.roof({ gap: 4, dy: -1, len: 32, things: ['duct'], walls: 'both', wallH: 26 }).checkpoint('In the wind')
-  p.chain(1, 4, { then: { len: 28, things: ['boost'] } })
+  p.chain(1, 4, { then: { len: 34, things: ['boost', 'guard'] } })
   p.zip(32, 7, { len: 26 })
   p.turn(-1.2)
   p.roof({ gap: 5, dx: -2, dy: -1.5, len: 42, hoop: true, things: ['boost', 'barrier'], bonus: 'right' }).checkpoint('Foot of the eye')
-  p.spire(-1, 5, { rise: 4.4, then: { len: 32 } })
+  p.spire(-1, 5, { rise: 4.4, then: { len: 32, things: ['guard'] } })
   p.checkpoint('The eye')
   p.turn(0.5)
   p.slope(44, 12, { len: 26 })
@@ -155,7 +156,7 @@ function layDeep() {
   const p = new Path(DEEP)
   p.roof({ len: 44, things: ['boost', 'duct'], walls: 'both', wallH: 40 })
   p.corridor(30, { things: ['beam'], over: 30 })
-  p.surf(-1, 48, { len: 30, walls: 'right', wallH: 36 })
+  p.surf(-1, 48, { len: 32, things: ['guard'], walls: 'right', wallH: 36 })
   p.checkpoint('The floor of the shaft')
   p.turn(0.6)
   p.roof({ gap: 4.5, dy: -1.5, len: 30, hoop: true, walls: 'both', wallH: 44 })
@@ -164,10 +165,10 @@ function layDeep() {
   p.checkpoint('Over the void')
   p.spire(-1, 4, { rise: 4.4, then: { len: 30, walls: 'left', wallH: 30 } })
   p.checkpoint('Top of the shaft')
-  p.zip(34, 8, { len: 30, things: ['boost'], walls: 'both', wallH: 40 })
+  p.zip(34, 8, { len: 36, things: ['boost', 'guard'], walls: 'both', wallH: 40 })
   p.turn(-1.1)
   p.corridor(28, { over: 26 })
-  p.roof({ len: 40, things: ['boost', 'barrier'], walls: 'left', wallH: 34, bonus: 'right' }).checkpoint('The long gallery')
+  p.roof({ len: 40, things: ['boost', 'guard'], walls: 'left', wallH: 34, bonus: 'right' }).checkpoint('The long gallery')
   p.slope(44, 12, { len: 24, walls: 'both', wallH: 38 })
   p.turn(0.5)
   p.launch(15, { len: 30 })
@@ -192,7 +193,7 @@ export function buildDeep(): Place {
 // spire of old walls, a vent, the last rift: the end of the run.
 function layGolden() {
   const p = new Path(RUIN)
-  p.roof({ len: 42, things: ['boost', 'kerb'], walls: 'right', wallH: 16 })
+  p.roof({ len: 42, things: ['boost', 'guard'], walls: 'right', wallH: 16 })
   p.roof({ gap: 5, dy: -0.5, len: 22, hoop: true })
   p.slabs([[4, -1.2, 0.4, 12, 5], [4, 0, 0.6, 12, 5], [4, 1.2, -0.4, 12, 5]])
   p.turn(-0.5)
@@ -200,14 +201,14 @@ function layGolden() {
   p.chain(-1, 3, { then: { len: 26 } })
   p.launch(16, { dy: 4.6, len: 24 })
   p.checkpoint('The old walls')
-  p.spire(1, 3, { rise: 4.4, then: { len: 30 } })
+  p.spire(1, 3, { rise: 4.4, then: { len: 32, things: ['guard'] } })
   p.turn(0.9)
   p.zip(34, 7, { len: 28, things: ['boost'] })
   p.slope(44, 12, { len: 26 }).checkpoint('The long light')
   p.corridor(24, { over: 10 })
   p.turn(-0.4)
   p.launch(15, { len: 30 })
-  p.surf(1, 46, { len: 30, things: ['boost'] })
+  p.surf(1, 46, { len: 34, things: ['boost', 'guard'] })
   p.roof({ gap: 5, dy: -0.5, len: 38, hoop: true, bonus: 'left' })
   return p
 }
@@ -215,7 +216,7 @@ export function buildGolden(): Place {
   const p = layGolden()
   // The secret lines (found with scripts/secret-scout.ts: scout again if the pieces above change).
   if (!p.secret(6, 8, -1)) throw new Error('Golden: a secret line would climb')
-  if (!p.secret(11, 13, -1)) throw new Error('Golden: a secret line would climb')
+  if (!p.secret(11, 13, 1)) throw new Error('Golden: a secret line would climb')
   const finish = p.end(40)
   frame(p, finish, 'ruinWall', 'gold')
   lamps(p, [0xffc070, 0xffa050], 50, 10)
