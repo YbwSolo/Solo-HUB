@@ -1496,8 +1496,9 @@ $("#createImport").onclick = async () => {
   }
 };
 
-function offerUpdate(version) {
-  if (S.info?.platform === "darwin") return toast(`Solo Hub ${version} is out. Download it, then drag it into Applications over the old one.`, { ms: 600000, action: { label: "Download", run: () => hub.update.install() } });
+function offerUpdate(told) {
+  const [version, how] = String(told).split("|");
+  if (how === "download") return toast(`Solo Hub ${version} is out. Download it, then drag it into Applications over the old one.`, { ms: 600000, action: { label: "Download", run: () => hub.update.install() } });
   toast(`Solo Hub ${version} is ready.`, { ms: 600000, action: { label: "Restart to update", run: () => hub.update.install() } });
 }
 hub.update.onReady(offerUpdate);
@@ -1652,6 +1653,9 @@ setInterval(() => {
 }, 10000);
 
 const NOTES = {
+  "1.0.14": [
+    "On a Mac, Solo Hub now updates itself: when a new version is ready, press Restart to update. No download, no dragging into Applications.",
+  ],
   "1.0.13": [
     "Leaderboards: Runaway has a Leaderboard page with the best time of every Solo Hub account, for the whole run and for each place.",
     "Your times go up under your name by themselves when you finish a run.",

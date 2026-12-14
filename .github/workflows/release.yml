@@ -72,4 +72,10 @@ jobs:
         run: |
           VERSION=$(node -p "require('./package.json').version")
           ls -la dist
-          gh release upload "v$VERSION" dist/*.dmg --clobber
+          ZIP=$(ls dist/*-mac.zip | head -n 1)
+          NAME=$(basename "$ZIP")
+          SHA=$(shasum -a 256 "$ZIP" | cut -d " " -f 1)
+          SIZE=$(stat -f %z "$ZIP")
+          printf '{"version":"%s","file":"%s","sha256":"%s","size":%s}\n' "$VERSION" "$NAME" "$SHA" "$SIZE" > dist/mac-update.json
+          cat dist/mac-update.json
+          gh release upload "v$VERSION" dist/*.dmg "$ZIP" dist/mac-update.json --clobber

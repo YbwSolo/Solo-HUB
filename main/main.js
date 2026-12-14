@@ -6,6 +6,7 @@ import crypto from "node:crypto";
 import { spawn } from "node:child_process";
 import { fileURLToPath } from "node:url";
 import updater from "electron-updater";
+import { macAssets, canSwap, stage, swapAndRelaunch } from "./mac-update.js";
 import { LanRelay } from "./lan-relay.js";
 import { syncCatalog } from "./catalog.js";
 import { nativePackage, installedNative, installNative, launchNative, createTunnelHost, createTunnelGuest } from "./native.js";
@@ -571,6 +572,8 @@ function runCatalog() {
 // The Mac build is not signed with an Apple developer certificate, so it cannot replace itself the way the
 // Windows build does. It looks for a newer release instead and offers the download.
 let manualUpdate = null;
+let macUpdate = null;
+let macBusy = false;
 const newer = (a, b) => {
   const [x, y] = [a, b].map((v) => String(v).replace(/^v/, "").split(".").map((n) => parseInt(n, 10) || 0));
   for (let i = 0; i < 3; i++) if ((x[i] ?? 0) !== (y[i] ?? 0)) return (x[i] ?? 0) > (y[i] ?? 0);
@@ -586,9 +589,23 @@ async function checkMacUpdate() {
     const dmg = (release.assets ?? []).find((asset) => /\.dmg$/i.test(asset.name));
     if (!dmg || !String(dmg.browser_download_url).startsWith(`https://github.com/${baked.repo}/releases/download/`)) return;
     const version = release.tag_name.slice(1);
-    if (manualUpdate?.version === version) return;
+    if (manualUpdate?.version === version || macUpdate?.version === version || macBusy) return;
+    // The app replaces itself where it can: the new one is fetched and unpacked now, swapped in when asked.
+    const assets = macAssets(release, baked.repo);
+    if (assets && await canSwap()) {
+      macBusy = true;
+      try {
+        const dir = path.join(app.getPath("userData"), "update");
+        const staged = await stage({ assets, version, dir, appName: `${app.getName()}.app` });
+        macUpdate = { version, staged, dir };
+        win?.webContents.send("update:ready", version);
+        return;
+      } catch {} finally {
+        macBusy = false;
+      }
+    }
     manualUpdate = { version, url: dmg.browser_download_url };
-    win?.webContents.send("update:ready", version);
+    win?.webContents.send("update:ready", `${version}|download`);
   } catch {}
 }
 
@@ -636,7 +653,7 @@ const handlers = {
       zombies: { origin: new URL(ZOMBIES_HOME).origin, version: z.version, custom: z.custom, installed: Boolean(loadSettings().zombiesInstalled), uncapped: loadSettings().zombiesUncapped !== false },
       defaultRelay: live.relay || baked.relay || "",
       repo: baked.repo || "",
-      update: pendingUpdate,
+      update: pendingUpdate || macUpdate?.version || "",
       news: String(live.news ?? "").slice(0, 200),
       gamesDir: paths().mine,
     };
@@ -758,7 +775,20 @@ const handlers = {
     return true;
   },
   "apps:open": (options) => openApp({ key: String(options?.key ?? ""), rel: options?.rel }),
-  "update:install": () => {
+  "update:install": async () => {
+    if (macUpdate) {
+      try {
+        await swapAndRelaunch(macUpdate);
+        setTimeout(() => app.quit(), 150);
+        return true;
+      } catch {
+        // It could be fetched but not put in place: offer the download as before.
+        const failed = macUpdate;
+        macUpdate = null;
+        if (baked.repo) shell.openExternal(`https://github.com/${baked.repo}/releases/tag/v${failed.version}`);
+        return false;
+      }
+    }
     if (manualUpdate) {
       shell.openExternal(manualUpdate.url);
       return true;

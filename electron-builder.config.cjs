@@ -14,7 +14,8 @@ module.exports = {
     artifactName: "Solo-Hub-Setup-${version}.${ext}",
   },
   mac: {
-    target: [{ target: "dmg", arch: ["universal"] }],
+    // The dmg is for the first install; the zip is what the app fetches to update itself (main/mac-update.js).
+    target: [{ target: "dmg", arch: ["universal"] }, { target: "zip", arch: ["universal"] }],
     icon: "build/icon.png",
     category: "public.app-category.games",
     // No Apple developer certificate: sign ad hoc so the app runs on Apple silicon. Gatekeeper still asks once.
