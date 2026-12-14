@@ -9,7 +9,7 @@
  *
  * Never send a message of type "lobby": the relay reads that as Dead Ink's public games list.
  */
-export type Racer = { id: number; name: string; look: RunnerLook; place: number; x: number; y: number; z: number; g: number; heard: number; time: number | null }
+export type Racer = { id: number; name: string; look: RunnerLook; place: number; x: number; y: number; z: number; g: number; /** What it is doing (look/ghost ACTS). */ a: number; heard: number; time: number | null }
 export type RacePhase = 'off' | 'joining' | 'room' | 'count' | 'racing' | 'done'
 /** What is raced: the whole run, or one place. */
 export type RaceRules = { whole: boolean; place: number }
@@ -33,7 +33,7 @@ export class Race {
   /** When this race starts (or started), by `performance.now()`. */
   goAt = 0
   /** Where you are, kept up to date by the game; it is sent on about twelve times a second. */
-  me = { place: 0, x: 0, y: 0, z: 0, g: 0 }
+  me = { place: 0, x: 0, y: 0, z: 0, g: 0, a: 0 }
   onChange: () => void = () => {}
   /** A race begins: go to the start and wait for GO. */
   onGo: (rules: RaceRules, goAt: number) => void = () => {}
@@ -86,7 +86,7 @@ export class Race {
   private send(m: Record<string, unknown>) { if (this.ws?.readyState === 1) this.ws.send(JSON.stringify(m)) }
   private racer(id: number, name = 'Runner'): Racer {
     let r = this.racers.get(id)
-    if (!r) this.racers.set(id, r = { id, name, look: DEFAULT_LOOK, place: 0, x: 0, y: 0, z: 0, g: 0, heard: 0, time: null })
+    if (!r) this.racers.set(id, r = { id, name, look: DEFAULT_LOOK, place: 0, x: 0, y: 0, z: 0, g: 0, a: 0, heard: 0, time: null })
     return r
   }
   /** The host tells everyone who is here and what is to be raced. */
@@ -128,8 +128,8 @@ export class Race {
       const id = this.host ? from : Number(m.id)
       if (!(id >= 0) || id === this.id) return
       const r = this.racer(id)
-      r.place = Number(m.p) || 0; r.x = Number(m.x) || 0; r.y = Number(m.y) || 0; r.z = Number(m.z) || 0; r.g = Number(m.g) || 0; r.heard = performance.now()
-      if (this.host) this.send({ t: 'p', id, p: r.place, x: r.x, y: r.y, z: r.z, g: r.g, skip: id })
+      r.place = Number(m.p) || 0; r.x = Number(m.x) || 0; r.y = Number(m.y) || 0; r.z = Number(m.z) || 0; r.g = Number(m.g) || 0; r.a = Math.max(0, Math.min(31, Math.round(Number(m.a)) || 0)); r.heard = performance.now()
+      if (this.host) this.send({ t: 'p', id, p: r.place, x: r.x, y: r.y, z: r.z, g: r.g, a: r.a, skip: id })
     } else if (m.t === 'go' && !this.host) {
       this.begin({ whole: m.whole === true, place: Number(m.place) || 0 }, Number(m.in) || COUNT)
     } else if (m.t === 'fin') {
@@ -187,7 +187,7 @@ export class Race {
     if (this.phase === 'count' && performance.now() >= this.goAt) { this.phase = 'racing'; this.onChange() }
     if (!this.live && this.phase !== 'done') return
     const m = this.me
-    this.send({ t: 'p', ...(this.host ? { id: 0 } : {}), p: m.place, x: Math.round(m.x * 100) / 100, y: Math.round(m.y * 100) / 100, z: Math.round(m.z * 100) / 100, g: Math.round(m.g * 1000) / 1000 })
+    this.send({ t: 'p', ...(this.host ? { id: 0 } : {}), p: m.place, x: Math.round(m.x * 100) / 100, y: Math.round(m.y * 100) / 100, z: Math.round(m.z * 100) / 100, g: Math.round(m.g * 1000) / 1000, a: m.a })
   }
 
   /** Everyone, in order: finished ones by time, then whoever is furthest on. */

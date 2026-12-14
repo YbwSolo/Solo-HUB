@@ -778,7 +778,8 @@ body model"; "u don't need my go aheads u just work on making it look perfect an
 
 So, in this order:
 1. **The Mixamo clips on the ped** (done, below).
-2. **Every piece in, white, a colour each** (done for 18 tops, 7 trousers, 4 shoes, below). No texture of any
+2. **Every piece in, white, a colour each** (done for 17 tops, 7 trousers, 4 shoes and four cuts of hair made
+   here, below; the Saint hoodie came out shredded from 803,000 triangles and is out until it is redone). No texture of any
    piece is used or shipped any more: `scripts/clothes-marks.py` and every `.jpg` are gone.
 3. **The clothes studio**: on a piece, colour, images, text, free drawing; saved like the tattoos; worn.
 4. **The tattoo studio in two parts**: FPS hands (as now) and Full body (the ped: face, neck, anywhere), with a
@@ -819,4 +820,17 @@ So, in this order:
 - **Hair is not in.** One of the hair textures (hair_043) carries another maker's notice ("NO STEALING ...
   DMCA"), so that folder is not all Shay's own. Nothing from it is shipped until he says which are his; a
   plain cut made here from the ped's own scalp is the way to have hair meanwhile.
+
+### The moves where they happened (done on `parkour`, 14 Dec; held with 0.29.0)
+
+- A tape made from now on has five numbers a sample (`n: 5`): the fifth is what the runner was doing, an index
+  into `ACTS` in `look/ghost.ts` (ground, air, slide, wall-l, wall-r, climb, vault, hang, surf, zip, grind,
+  swing, flip). `actOf(mover)` reads it off the mover; a double jump is a `flip` for 160 ms (`flipUntil` in
+  main.ts), long enough to land on one sample. Old tapes (four numbers) still play, by how they move.
+- The race's `p` message carries it as `a` (never a `lobby` message). Racers must be on the same version.
+- `RunnerFigure.set(..., act)` and `animate`: slide holds the slide clip at its lowest (0.12 s in, held at
+  0.5 s) for as long as the slide lasts; a wall run goes round its stride softly (0.2 s to 0.72 s) on its own
+  side; climb, hang and zip hang; swing holds the swing; a flip and a vault play once through; standing is the
+  first quarter second of Start Walking, held. Seen in a replay of a made-up tape: run, slide, flip, wall run.
+- Not yet seen in a real run's replay or between two hubs.
 

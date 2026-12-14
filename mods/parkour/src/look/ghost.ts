@@ -5,9 +5,24 @@
  */
 import * as THREE from 'three'
 
-/** One run: for each place, samples of [run time, x, y, z], flat, a tenth of a second apart. */
-export type Tape = { layout: number; time: number; places: number[][] }
-const KEY = 'runaway-ghost', EVERY = 0.1, N = 4
+/**
+ * One run: for each place, samples a tenth of a second apart, flat: [run time, x, y, z] and, on tapes made
+ * since the runner had real moves (`n` is 5), what it was doing there (an index into ACTS).
+ */
+export type Tape = { layout: number; time: number; places: number[][]; n?: number }
+const KEY = 'runaway-ghost', EVERY = 0.1
+const stride = (tape: Tape) => tape.n === 5 ? 5 : 4
+/** What a runner can be doing, as it is written on a tape and sent in a race. */
+export const ACTS = ['ground', 'air', 'slide', 'wall-l', 'wall-r', 'climb', 'vault', 'hang', 'surf', 'zip', 'grind', 'swing', 'flip'] as const
+export type Act = typeof ACTS[number]
+/** The mover's state as an act (the side of a wall run; a rail ridden on the feet is a grind). */
+export function actOf(m: { state: string; wallSide: number; grinding: boolean }): number {
+  const s = m.state
+  const a: Act = s === 'wallrun' ? (m.wallSide > 0 ? 'wall-r' : 'wall-l') : s === 'wallclimb' ? 'climb' : s === 'mantle' ? 'vault' : s === 'zip' ? (m.grinding ? 'grind' : 'zip') : (ACTS as readonly string[]).includes(s) ? s as Act : 'ground'
+  return ACTS.indexOf(a)
+}
+/** What the runner was doing at the place and time last asked of `sample` (-1: the tape does not say). */
+export const sampled = { act: -1 }
 const round = (v: number, to: number) => Math.round(v * to) / to
 
 export function loadTape(layout: number): Tape | null {
@@ -20,18 +35,18 @@ export class Recorder {
   places: number[][] = []
   private last = -1
   reset() { this.places = []; this.last = -1 }
-  add(place: number, time: number, feet: THREE.Vector3) {
+  add(place: number, time: number, feet: THREE.Vector3, act: number) {
     if (time - this.last < EVERY) return
     this.last = time
-    ;(this.places[place] ??= []).push(round(time, 100), round(feet.x, 100), round(feet.y, 100), round(feet.z, 100))
+    ;(this.places[place] ??= []).push(round(time, 100), round(feet.x, 100), round(feet.y, 100), round(feet.z, 100), act)
   }
-  tape(layout: number, time: number): Tape { return { layout, time, places: this.places.map(p => p ?? []) } }
+  tape(layout: number, time: number): Tape { return { layout, time, n: 5, places: this.places.map(p => p ?? []) } }
 }
 
 const at = new THREE.Vector3(), next = new THREE.Vector3()
 /** Where a tape's runner is in `place` at run time `time`, and where a moment later (for its heading). Null if it is not in this place then. */
 export function sample(tape: Tape, place: number, time: number, out: THREE.Vector3, ahead: THREE.Vector3) {
-  const d = tape.places[place]
+  const d = tape.places[place], N = stride(tape)
   if (!d || d.length < N * 2 || time < d[0] || time > d[d.length - N]) return false
   // The samples are evenly spaced, so the one wanted is nearly at a known index: look from there.
   let i = Math.min(d.length / N - 2, Math.max(0, Math.floor((time - d[0]) / EVERY)))
@@ -39,6 +54,7 @@ export function sample(tape: Tape, place: number, time: number, out: THREE.Vecto
   while (i < d.length / N - 2 && d[(i + 1) * N] <= time) i++
   const a = i * N, b = a + N, span = Math.max(1e-3, d[b] - d[a]), k = Math.min(1, Math.max(0, (time - d[a]) / span))
   at.set(d[a + 1], d[a + 2], d[a + 3]); next.set(d[b + 1], d[b + 2], d[b + 3])
+  sampled.act = N === 5 ? d[a + 4] : -1
   // A fall put back at a checkpoint: no gliding across the gap.
   if (at.distanceTo(next) > 14) { out.copy(k < 0.5 ? at : next); ahead.copy(out); return true }
   out.lerpVectors(at, next, k); ahead.copy(next)
@@ -50,7 +66,7 @@ export function sample(tape: Tape, place: number, time: number, out: THREE.Vecto
  * for near `from`, a sample index, which is given back to start from next time). Null if it never came near.
  */
 export function ghostTimeAt(tape: Tape, place: number, feet: THREE.Vector3, from: number) {
-  const d = tape.places[place]
+  const d = tape.places[place], N = stride(tape)
   if (!d || d.length < N * 2) return null
   const count = d.length / N, lo = Math.max(0, from - 30), hi = Math.min(count - 1, from + 90)
   let best = -1, least = 22 * 22

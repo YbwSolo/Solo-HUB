@@ -47,13 +47,13 @@ const CLIPS = [
   { name: 'roll', file: 'Sprinting Forward Roll', ground: 'pin' },
   { name: 'slide', file: 'Running Slide', ground: 'pin' },
   { name: 'vault', file: 'Vaulting', ground: 'pin' },
-  { name: 'wall-r', file: 'Wall Run', ground: 'pin', height: 'drift', mirror: 'wall-l' },
+  { name: 'wall-r', file: 'Wall Run', ground: 'pin', height: 'flat', mirror: 'wall-l' },
   { name: 'wall-jump', file: 'Jump From Wall', ground: 'pin', height: 'flat' },
   { name: 'flip', file: 'Front Flip', ground: 'pin', height: 'flat' },
   { name: 'flip-twist', file: 'Front Twist Flip', ground: 'pin', height: 'flat' },
   { name: 'flip-kick', file: 'Flip Kick', ground: 'pin', height: 'flat' },
   { name: 'flip-run', file: 'Run To Flip', ground: 'pin', height: 'flat' },
-  { name: 'swing', file: 'Swinging', ground: 'pin', height: 'drift' },
+  { name: 'swing', file: 'Swinging', ground: 'pin', height: 'flat' },
   { name: 'swing-run', file: 'Run And Swing', ground: 'pin' },
 ]
 

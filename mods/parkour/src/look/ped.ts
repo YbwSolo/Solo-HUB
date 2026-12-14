@@ -40,6 +40,7 @@ export function held(hex: number) {
 type Driven = { bone: THREE.Bone; rest: THREE.Quaternion; at: THREE.Vector3; world: THREE.Quaternion; inv: THREE.Quaternion; up: THREE.Quaternion }
 const X = new THREE.Vector3(1, 0, 0), Y = new THREE.Vector3(0, 1, 0), Z = new THREE.Vector3(0, 0, 1)
 const q = new THREE.Quaternion(), q2 = new THREE.Quaternion(), t = new THREE.Quaternion(), v = new THREE.Vector3()
+const NONE = {}
 export type PedParts = { skin: THREE.Material; eye: THREE.Material }
 
 export class PedRig {
@@ -136,12 +137,14 @@ export class PedRig {
   /** The clip being played, and whether a clip that does not loop has run out. */
   get playing() { return this.clip?.name ?? '' }
   get over() { return !!this.clip && !this.clip.loop && this.time >= this.clip.length }
+  /** Start the clip it is playing again from the top. */
+  restart() { this.time = 0 }
 
   /**
    * Play a move by name for `dt` more seconds at `rate`. A new name starts that clip (over a short mix from
    * the pose it was in); the same name carries on. False if the clips are not here (the stride in code is used).
    */
-  move(name: string, dt: number, rate = 1, mixTime = 0.16) {
+  move(name: string, dt: number, rate = 1, mixTime = 0.16, how: { from?: number; to?: number; hold?: number; soft?: boolean } = NONE) {
     const all = clipsReady()
     if (!all) { void loadClips(); return false }
     const clip = all.clips.get(name)
@@ -149,11 +152,13 @@ export class PedRig {
     const n = all.bones.length * 4 + 3
     this.driven ??= all.bones.map(b => this.bones.get(b))
     this.pose ??= new Float32Array(n)
-    if (clip !== this.clip) {
-      if (this.clip) { this.left ??= new Float32Array(n); this.left.set(this.pose); this.mix = 0 }
-      this.clip = clip; this.time = 0
-    } else this.time += dt * rate
+    const leave = () => { if (this.clip) { this.left ??= new Float32Array(n); this.left.set(this.pose!); this.mix = 0 } }
+    if (clip !== this.clip) { leave(); this.clip = clip; this.time = how.from ?? 0 }
+    else this.time += dt * rate
     if (clip.loop) this.time %= clip.length
+    // Held where it is told to wait; or, for a clip that is not a loop but is played like one, round again softly.
+    else if (how.hold !== undefined) this.time = Math.min(this.time, how.hold)
+    else if (how.soft && this.time >= (how.to ?? clip.length)) { leave(); this.time = how.from ?? 0 }
     sample(all, clip, this.time, this.pose)
     if (this.mix < 1 && this.left) {
       this.mix = Math.min(1, this.mix + dt / mixTime)

@@ -4,7 +4,7 @@
  * (paused) step into photo mode from where the camera is. Nothing here plays the game: the world is held still.
  */
 import * as THREE from 'three'
-import { sample, type Tape } from '../look/ghost'
+import { sample, sampled, type Tape } from '../look/ghost'
 import { RunnerFigure, type RunnerLook } from '../look/runner'
 
 export type ReplayHost = {
@@ -23,7 +23,7 @@ export type ReplayHost = {
   done(): void
 }
 
-const N = 4, CAMS = ['Auto', 'Chase', 'Side', 'Fixed'] as const
+const CAMS = ['Auto', 'Chase', 'Side', 'Fixed'] as const
 const UP = new THREE.Vector3(0, 1, 0)
 
 export class Replay {
@@ -82,8 +82,9 @@ export class Replay {
     })
   }
 
-  private first(place: number) { const d = this.tape!.places[place]; return d && d.length >= N * 2 ? d[0] : Infinity }
-  private last(place: number) { const d = this.tape!.places[place]; return d && d.length >= N * 2 ? d[d.length - N] : -Infinity }
+  private get n() { return this.tape!.n === 5 ? 5 : 4 }
+  private first(place: number) { const d = this.tape!.places[place]; return d && d.length >= this.n * 2 ? d[0] : Infinity }
+  private last(place: number) { const d = this.tape!.places[place]; return d && d.length >= this.n * 2 ? d[d.length - this.n] : -Infinity }
   private after(place: number) { for (let i = place + 1; i < this.tape!.places.length; i++) if (this.first(i) < Infinity) return i; return -1 }
 
   /** Play `tape` from its start, the runner dressed as `look`. False if there is nothing on it. */
@@ -163,7 +164,7 @@ export class Replay {
     if (sample(tape, this.place, Math.max(this.t, this.first(this.place)), this.at, this.next)) {
       // A fall put back at a checkpoint is a cut, not a glide.
       if (!this.snap && this.at.distanceTo(this.was) > 14) { this.figure.hide(); this.cut(this.pick === 0 ? 0 : this.pick - 1) }
-      if (step > 0 || this.snap) this.figure.set(this.at, this.next, Math.max(step, 1e-3), null)
+      if (step > 0 || this.snap) this.figure.set(this.at, this.next, Math.max(step, 1e-3), null, sampled.act)
       const flat = this.next.clone().sub(this.at).setY(0)
       if (flat.lengthSq() > 0.01) { flat.normalize(); if (this.snap) this.dir.copy(flat); else this.dir.lerp(flat, Math.min(1, step * 5)).normalize() }
       this.was.copy(this.at)

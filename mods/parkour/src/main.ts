@@ -41,7 +41,7 @@ import { SPOTS, buildGreybox } from './world/greybox'
 import { inWater, type Sharks } from './world/setpieces'
 import type { Space } from './world/space'
 import { Sound } from './audio/sound'
-import { Recorder, ghostTimeAt, loadTape, sample, saveTape, type Tape } from './look/ghost'
+import { ACTS, Recorder, actOf, ghostTimeAt, loadTape, sample, sampled, saveTape, type Tape } from './look/ghost'
 import { RunnerFigure } from './look/runner'
 import { RunnerPage, RunnerStage } from './ui/runnerPage'
 import { Photo } from './ui/photo'
@@ -566,7 +566,7 @@ function courseStage(): Stage {
         const route = here().course.route
         let near = 0, least = Infinity
         for (let i = 0; i < route.length; i++) { const d = route[i].at.distanceToSquared(feet); if (d < least) { least = d; near = i } }
-        race.me = { place: index, x: feet.x, y: feet.y, z: feet.z, g: finished ? 99 : index + near / route.length }
+        race.me = { place: index, x: feet.x, y: feet.y, z: feet.z, g: finished ? 99 : index + near / route.length, a: doing() }
         const now = performance.now()
         for (const r of race.racers.values()) {
           if (r.id === race.id) continue
@@ -579,7 +579,7 @@ function courseStage(): Stage {
           o.to.set(r.x, r.y, r.z)
           if (!o.seen || o.at.distanceTo(o.to) > 20) o.at.copy(o.to); else o.at.lerp(o.to, Math.min(1, dt * 12))
           o.seen = true
-          o.fig.set(o.at, o.to, dt, view.camera.position)
+          o.fig.set(o.at, o.to, dt, view.camera.position, r.a)
           o.tag.visible = true; o.tag.position.set(o.at.x, o.at.y + 2.25, o.at.z)
         }
         for (const [id, o] of others) if (!race.racers.has(id)) { scene.remove(o.fig.root, o.tag); others.delete(id) }
@@ -589,8 +589,9 @@ function courseStage(): Stage {
           raceHud.innerHTML = race.standings().map((r, i) => `<div class="${r.id === race.id ? 'you' : ''}"><i style="background: #${RACER_COLOURS[r.id % 4].toString(16).padStart(6, '0')}"></i><b>${i + 1}. ${r.name.replace(/[&<>]/g, '')}</b><span>${r.time !== null ? formatTime(r.time, true) : r.g >= 99 ? '' : `${String(Math.min(PLACES.length, Math.floor(r.g) + 1)).padStart(2, '0')}`}</span></div>`).join('')
         }
       } else if (others.size || !raceHud.hidden) dropOthers()
-      if (started && !finished && !practice) recorder.add(index, time, feet)
-      if (prefs.ghost && tape && started && !finished && !practice && sample(tape, index, time, ghostAt, ghostNext)) { ghost.set(ghostAt, ghostNext, dt / Math.max(0.05, timeScale), view.camera.position); ghostHere = { x: ghostAt.x, z: ghostAt.z } }
+      // What you are doing goes on the tape and to the others: a double jump is a flip for a moment.
+      if (started && !finished && !practice) recorder.add(index, time, feet, doing())
+      if (prefs.ghost && tape && started && !finished && !practice && sample(tape, index, time, ghostAt, ghostNext)) { ghost.set(ghostAt, ghostNext, dt / Math.max(0.05, timeScale), view.camera.position, sampled.act); ghostHere = { x: ghostAt.x, z: ghostAt.z } }
       else { ghost.hide(); ghostHere = null }
       // Ahead of the ghost or behind it, where you are now (a few times a second).
       if (prefs.ghost && tape && started && !finished && !practice && (ghostTick += dt) > 0.25) {
@@ -796,6 +797,9 @@ const photoRunner = new RunnerFigure(prefs.runner)
 const photo = new Photo(renderer.domElement, () => composer.render())
 photo.onClose = () => { scene.remove(photoRunner.root); if (stage.replayer?.open) stage.replayer.figure.root.visible = true }
 photo.onRunner = shown => { photoRunner.root.visible = shown; if (stage.replayer?.open) stage.replayer.figure.root.visible = shown }
+/** A double jump just made: for this long the runner is flipping (for the tape and the race). */
+let flipUntil = 0
+const doing = () => performance.now() < flipUntil ? ACTS.indexOf('flip') : actOf(mover)
 let runnerStage: RunnerStage | null = null
 ;(window as unknown as { __runner: () => RunnerStage | null }).__runner = () => runnerStage
 document.addEventListener('mousedown', e => { if (controls.locked && e.button === 0 && !stage.strike?.()) arms.attack() })
@@ -1000,7 +1004,7 @@ function frame(now: number) {
   view.update(dt, mover, shown, carried, input.right)
   sound.moves(carried)
   stats.frame(dt, mover.speed, mover.state === 'wallrun')
-  for (const e of carried) { if (e.type === 'swing') stats.add('swings'); else if (e.type === 'doublejump') stats.add('doubleJumps'); else if (e.type === 'rush') stats.add('rushes') }
+  for (const e of carried) { if (e.type === 'swing') stats.add('swings'); else if (e.type === 'doublejump') { stats.add('doubleJumps'); flipUntil = performance.now() + 160 } else if (e.type === 'rush') stats.add('rushes') }
   sound.update({ dt: realDt, state: mover.state, speed: mover.speed, grinding: mover.grinding, side: mover.wallSide, rush: mover.rush, slow: timeScale < 0.8, paused: false, ...(stage.air?.() ?? STILL_AIR) })
   carried = []
   frameDt = dt

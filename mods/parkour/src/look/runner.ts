@@ -5,6 +5,7 @@
  */
 import * as THREE from 'three'
 import { PedRig, held, loadPed, pedReady } from './ped'
+import { ACTS } from './ghost'
 import { DEFAULT_DYE, DEFAULT_WEAR, SLOTS, cleanWear, type Slot } from './clothes'
 
 export type RunnerLook = {
@@ -24,6 +25,9 @@ export type RunnerLook = {
   /** How much light it gives off, 0 to 1. */
   aura: number
 }
+// A slide is held at its lowest for as long as the slide lasts; a wall run and a swing go round softly.
+// (Times are into Shay's clips: the slide is down from 0.3 s to 0.7 s; the wall run strides from 0.2 s to 0.72 s.)
+const SLIDE = { from: 0.12, hold: 0.5 }, WALL = { soft: true, from: 0.2, to: 0.72 }, SWING = { from: 0.1, hold: 0.7 }, STAND = { hold: 0.25 }
 export const SKIN_TONES = [0xf1c9a5, 0xe0ac86, 0xc68e6f, 0x9c6a4c, 0x6f4630, 0x4a2e20]
 export const DEFAULT_LOOK: RunnerLook = { figure: 'light', skin: 0xc68e6f, wear: { ...DEFAULT_WEAR }, dye: { ...DEFAULT_DYE }, body: 0x8fe6ff, trim: 0xffffff, style: 'light', head: 'bare', trail: 'ribbon', trailColour: 0x8fe6ff, aura: 0.6 }
 const STYLES = ['light', 'glass', 'wire', 'chrome'], HEADS = ['bare', 'hood', 'cap'], TRAILS = ['off', 'ribbon', 'sparks', 'echo']
@@ -243,20 +247,40 @@ export class RunnerFigure {
   // What the ped is doing, worked out from how it moves (and, where the caller knows, said outright).
   private airTime = 0
   private act = ''
+  private fresh = false
+  private was_ = ''
   /** Play a move once, whatever it is doing (a flip, a slide...); it goes back to running when the clip ends. */
-  show(move: string) { this.act = move }
-  private animate(moved: number, speed: number, air: boolean, dt = moved > 0 && speed > 0 ? moved / speed : 1 / 60) {
+  show(move: string) { this.act = move; this.fresh = true }
+  /**
+   * `act`: what it is doing, where the tape or the race says (an index into ACTS; -1 when all there is to go on
+   * is how it moves).
+   */
+  private animate(moved: number, speed: number, air: boolean, dt = moved > 0 && speed > 0 ? moved / speed : 1 / 60, act = -1) {
     const run = Math.min(1, speed / 9)
     this.phase += moved * 2.1
     if (this.ped && this.look.figure === 'ped' && !this.ped.broken) {
-      const ped = this.ped
+      const ped = this.ped, doing = act >= 0 ? ACTS[act] ?? 'ground' : air ? 'air' : 'ground'
       // A long fall ends in a roll if it is moving, a heavy landing if not.
-      if (air) this.airTime += dt
-      else { if (this.airTime > 0.9 && !this.act) this.act = speed > 4 ? 'land-roll' : 'land'; this.airTime = 0 }
+      if (doing === 'air') this.airTime += dt
+      else { if (this.airTime > 0.9 && !this.act && (doing === 'ground' || doing === 'slide')) this.act = speed > 4 ? 'land-roll' : 'land'; this.airTime = 0 }
+      // A flip and a vault are played once through, whatever comes after.
+      if (doing === 'flip' && this.act !== 'flip') { this.act = 'flip'; this.fresh = true }
+      if (doing === 'vault' && this.act !== 'vault' && this.was_ !== 'vault') { this.act = 'vault'; this.fresh = true }
+      this.was_ = doing
       let done = false
-      if (this.act) { done = ped.move(this.act, dt, this.act === 'land' ? 1.5 : 1.15); if (ped.over) this.act = '' }
-      else if (air) done = ped.move('fall', dt, 1, 0.22)
-      else if (speed < 0.4) done = ped.move('start', 0, 0, 0.25)
+      if (this.act) {
+        if (this.fresh && ped.playing === this.act) ped.restart()
+        this.fresh = false
+        done = ped.move(this.act, dt, this.act === 'land' ? 1.5 : this.act === 'vault' ? 1.5 : 1.15)
+        // Back to what it is doing when the clip is out, or sooner if a landing is cut short by something else.
+        if (!done || ped.over || ((this.act === 'land' || this.act === 'land-roll') && doing !== 'ground' && doing !== 'air')) this.act = ''
+      }
+      else if (doing === 'slide') done = ped.move('slide', dt, 1, 0.14, SLIDE)
+      else if (doing === 'wall-l' || doing === 'wall-r') done = ped.move(doing, dt, 1, 0.14, WALL)
+      else if (doing === 'climb' || doing === 'hang' || doing === 'zip') done = ped.move('hang', dt, 1, 0.2)
+      else if (doing === 'swing') done = ped.move('swing', dt, 1, 0.2, SWING)
+      else if (doing === 'air' || doing === 'surf') done = ped.move('fall', dt, 1, 0.22)
+      else if (speed < 0.4) done = ped.move('start-walk', dt, 1, 0.3, STAND)
       else if (speed < 3.4) done = ped.move('walk', dt, Math.max(0.7, speed / 1.75), 0.2)
       else done = ped.move('run', dt, Math.max(0.9, Math.min(1.45, speed / 6.2)), 0.2)
       if (!done) ped.animate(this.phase, run, air)
@@ -272,14 +296,14 @@ export class RunnerFigure {
   }
 
   /** Stand it at `feet`, facing where it goes next; `eye` is you (it fades as it comes close, so it never blocks your view). */
-  set(feet: THREE.Vector3, ahead: THREE.Vector3, dt: number, eye: THREE.Vector3 | null) {
+  set(feet: THREE.Vector3, ahead: THREE.Vector3, dt: number, eye: THREE.Vector3 | null, act = -1) {
     const moved = this.seen ? feet.distanceTo(this.was) : 0, flat = Math.hypot(ahead.x - feet.x, ahead.z - feet.z)
     const speed = dt > 0 ? moved / dt : 0, rise = dt > 0 && this.seen ? (feet.y - this.was.y) / dt : 0
     if (flat > 0.05) { const to = Math.atan2(-(ahead.x - feet.x), -(ahead.z - feet.z)); this.heading += Math.atan2(Math.sin(to - this.heading), Math.cos(to - this.heading)) * (this.seen ? Math.min(1, dt * 10) : 1) }
     this.pivot.position.copy(feet); this.pivot.rotation.y = this.heading
     if (moved > 12) this.trail.clear()
     this.was.copy(feet); this.seen = true; this.root.visible = true
-    this.animate(moved, speed, Math.abs(rise) > 3.5, dt)
+    this.animate(moved, speed, Math.abs(rise) > 3.5, dt, act)
     this.trail.update(this.chest.copy(feet).setY(feet.y + 1.05), feet.y, dt, speed, null)
     const fade = eye ? Math.min(1, Math.max(0, (feet.distanceTo(eye) - 1.5) / 5)) : 1
     if (fade !== this.fade) { this.fade = fade; this.shade() }
