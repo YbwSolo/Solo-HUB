@@ -514,6 +514,16 @@ hint). A first run from a clean profile was looked at page by page. No layout ch
   with a real one. The menu is not worked by the pad.
 - `prefs.invertY`, `prefs.calm` (rift and takedown flashes at a quarter, lightning at a fifth), `#fullscreen`.
 
+## Measured, and left alone (14 December 2026, night; no release)
+
+- Load: on the two-core test machine with software drawing, a reload takes about 14 s to be ready. 8.5 s of
+  that is before any place is built (the page's script, the renderer and its passes), building the nine places
+  takes 3.2 s (0.2 to 0.65 s each), and their meshes and collision 0.3 s. Building places only when needed
+  would save at most those 3 s here and about a third of that on a gaming PC, for a real risk of breaking the
+  totals and the menu, so it was not done. If Shay finds the first load slow, that is where to look next.
+- Arms up on a line: tilting the whole arm rig up shows the cut end of the forearm; a smaller tilt could not be
+  told apart from the draw clip in a still. Taken out again. It needs a made clip, not an offset.
+
 ## Where it stands, and what is next
 
 Runaway is nine places on one clock (The Monolith Gate, Neon Downpour, Whiteout, The Eye, High Harbour, The
