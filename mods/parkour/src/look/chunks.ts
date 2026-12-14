@@ -9,7 +9,7 @@ import * as THREE from 'three'
  *
  * A geometry of fewer than `least` triangles, or one in material groups, comes back as it is.
  */
-export function chunked(g: THREE.BufferGeometry, cell = 320, least = 12000): THREE.BufferGeometry[] {
+export function chunked(g: THREE.BufferGeometry, cell = 320, least = 100000): THREE.BufferGeometry[] {
   const index = g.index, at = g.attributes.position as THREE.BufferAttribute | undefined
   if (!at || g.groups.length > 1 || Object.values(g.attributes).some(a => (a as THREE.InterleavedBufferAttribute).isInterleavedBufferAttribute)) return [g]
   const corners = index ? index.count : at.count, tris = corners / 3

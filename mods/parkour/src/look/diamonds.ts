@@ -9,6 +9,11 @@ import * as THREE from 'three'
  * draw the whole place a second time, every frame one is in sight, to have something to bend. That was a
  * quarter of all the triangles drawn. And taking one makes nothing new: the shards are a few dozen made once
  * and used again, with two looks between them (they were twelve new materials a diamond, and a stutter).
+ *
+ * And however many there are in a place, they are four things to draw, not three each: the clear stones are one
+ * mesh drawn many times over, the rose stones another, and every glow and sparkle is a point in one cloud. A
+ * diamond is only a place and a few numbers (`Gem`); each time the game moves them on (`animate`, after
+ * `update`) they are set out again for the next picture.
  */
 
 function brilliant(): THREE.BufferGeometry {
@@ -49,9 +54,33 @@ function sparkleTexture() {
 
 /** How many shards there are to go round (twelve a diamond, each gone in under a second). */
 const SHARDS = 72
-const at = new THREE.Vector3()
+const at = new THREE.Vector3(), place = new THREE.Vector3(), scale = new THREE.Vector3(), turned = new THREE.Quaternion(), tilt = new THREE.Euler(), matrix = new THREE.Matrix4(), buffer = new THREE.Vector2()
 
-export type Gem = { root: THREE.Group; rare: boolean; phase: number; bonus?: boolean }
+/** A diamond: where it is (`root`, which the game puts in its scene or a section's group; nothing of it is drawn there), and how far round it has turned. */
+export type Gem = { root: THREE.Group; rare: boolean; phase: number; turn: number; bonus?: boolean }
+
+// The glows and sparkles: points that are as big on the screen as a square that many metres across would be
+// there, each with its own colour and its own turn.
+const GLOW_VERTEX = /* glsl */ `
+attribute float aSize; attribute vec4 aLook; attribute float aSpin;
+uniform float uHalf;
+varying vec4 vLook; varying vec2 vSpin;
+void main() {
+  vec4 mv = modelViewMatrix * vec4(position, 1.0);
+  gl_Position = projectionMatrix * mv;
+  gl_PointSize = aSize * uHalf * projectionMatrix[1][1] / max(0.05, -mv.z);
+  vLook = aLook; vSpin = vec2(cos(aSpin), sin(aSpin));
+}`
+const GLOW_FRAGMENT = /* glsl */ `
+uniform sampler2D map;
+varying vec4 vLook; varying vec2 vSpin;
+void main() {
+  vec2 p = gl_PointCoord - 0.5, uv = vec2(p.x * vSpin.x - p.y * vSpin.y, p.x * vSpin.y + p.y * vSpin.x) + 0.5;
+  if (uv.x < 0.0 || uv.x > 1.0 || uv.y < 0.0 || uv.y > 1.0) discard;
+  vec4 t = texture2D(map, uv);
+  gl_FragColor = vec4(vLook.rgb * t.rgb, vLook.a * t.a);
+}`
+const HALO = new THREE.Color(0x8fdcff), ROSE_HALO = new THREE.Color(0xff9cc4)
 
 export class Diamonds {
   private shape = brilliant()
@@ -60,10 +89,16 @@ export class Diamonds {
     specularIntensity: 1, envMapIntensity: 3.4, emissive: 0x2f8fb4, emissiveIntensity: 0.95, flatShading: true,
   })
   private rose = this.clear.clone()
-  private sparkle = new THREE.SpriteMaterial({ map: sparkleTexture(), blending: THREE.AdditiveBlending, depthWrite: false, fog: false, color: 0xffffff })
-  /** A soft glow round each one, so it reads from a distance against any sky. */
-  private halo = new THREE.SpriteMaterial({ map: sparkleTexture(), blending: THREE.AdditiveBlending, depthWrite: false, fog: false, opacity: 0.45 })
-  private roseHalo = this.halo.clone()
+  // The stones (clear, rose), each one mesh drawn as many times as there are of them; and the cloud of glows.
+  private room = 128
+  private stones: [THREE.InstancedMesh, THREE.InstancedMesh]
+  private counts: [number, number] = [0, 0]
+  private glows: THREE.Points
+  private glowAt!: THREE.BufferAttribute
+  private glowSize!: THREE.BufferAttribute
+  private glowLook!: THREE.BufferAttribute
+  private glowSpin!: THREE.BufferAttribute
+  private glowCount = 0
   // The shards: made once, shown when a diamond is taken and put away again (they shrink to nothing as they go).
   private shards: { mesh: THREE.Mesh; vel: THREE.Vector3; life: number; whole: number }[] = []
   private next = 0
@@ -73,39 +108,76 @@ export class Diamonds {
   /** Seconds still to go in which one shard of each look is drawn (too small to see), so their shader is made at the start of a run and not at the first diamond. */
   private prime = 0.5
 
-  constructor(scene: THREE.Scene) {
+  constructor(private scene: THREE.Scene) {
     this.rose.color.set(0xffd0e4); this.rose.emissive.set(0xc0406e)
-    this.halo.color.set(0x8fdcff); this.roseHalo.color.set(0xff9cc4)
+    this.stones = [this.stonesOf(this.clear), this.stonesOf(this.rose)]
+    const glow = new THREE.ShaderMaterial({ vertexShader: GLOW_VERTEX, fragmentShader: GLOW_FRAGMENT, uniforms: { map: { value: sparkleTexture() }, uHalf: { value: 360 } }, blending: THREE.AdditiveBlending, transparent: true, depthWrite: false, fog: false })
+    this.glows = new THREE.Points(new THREE.BufferGeometry(), glow)
+    this.glows.frustumCulled = false
+    // (As big as the picture being drawn is tall, whichever picture that is.)
+    this.glows.onBeforeRender = renderer => { const target = renderer.getRenderTarget(); glow.uniforms.uHalf.value = (target ? target.height : renderer.getDrawingBufferSize(buffer).y) / 2 }
+    this.cloud()
+    scene.add(this.glows)
     for (let i = 0; i < SHARDS; i++) {
       const mesh = new THREE.Mesh(this.shardShape, this.shardLook)
-      mesh.visible = false; mesh.frustumCulled = false; mesh.matrixAutoUpdate = true
+      mesh.visible = false; mesh.frustumCulled = false
       scene.add(mesh)
       this.shards.push({ mesh, vel: new THREE.Vector3(), life: 0, whole: 1 })
     }
   }
+  private stonesOf(material: THREE.Material) {
+    const m = new THREE.InstancedMesh(this.shape, material, this.room)
+    m.count = 0; m.frustumCulled = false; m.instanceMatrix.setUsage(THREE.DynamicDrawUsage)
+    this.scene.add(m)
+    return m
+  }
+  /** The cloud's points: two a diamond (its glow, its sparkle), room for `room` diamonds. */
+  private cloud() {
+    const g = this.glows.geometry, n = this.room * 2
+    g.dispose()
+    const attribute = (name: string, width: number) => { const a = new THREE.BufferAttribute(new Float32Array(n * width), width); a.setUsage(THREE.DynamicDrawUsage); g.setAttribute(name, a); return a }
+    this.glowAt = attribute('position', 3); this.glowSize = attribute('aSize', 1); this.glowLook = attribute('aLook', 4); this.glowSpin = attribute('aSpin', 1)
+    g.setDrawRange(0, 0)
+  }
+  /** More diamonds than there was room for: twice the room. */
+  private grow() {
+    this.room *= 2
+    for (const k of [0, 1] as const) { const old = this.stones[k]; this.scene.remove(old); old.dispose(); this.stones[k] = this.stonesOf(k ? this.rose : this.clear) }
+    this.counts = [0, 0]; this.glowCount = 0
+    this.cloud()
+  }
 
   make(at: THREE.Vector3, rare: boolean): Gem {
     const root = new THREE.Group()
-    const gem = new THREE.Mesh(this.shape, rare ? this.rose : this.clear)
-    gem.scale.setScalar(rare ? 0.48 : 0.4)
-    gem.rotation.z = 0.12
-    const glint = new THREE.Sprite(this.sparkle); glint.scale.setScalar(0); glint.position.set(0.1, 0.14, 0.12)
-    const glow = new THREE.Sprite(rare ? this.roseHalo : this.halo); glow.scale.setScalar(1.5)
-    root.add(gem, glint, glow)
     root.position.copy(at)
-    return { root, rare, phase: Math.random() * 10 }
+    return { root, rare, phase: Math.random() * 10, turn: 0 }
   }
 
-  /** Turn, bob and twinkle. */
+  /** Turn, bob and twinkle; and set it out to be drawn. (Every diamond there is, each time the game moves on, after `update`.) */
   animate(gem: Gem, clock: number, dt: number) {
-    const [mesh, glint] = gem.root.children as [THREE.Mesh, THREE.Sprite]
-    mesh.rotation.y += dt * 1.4
-    mesh.position.y = Math.sin(clock * 2 + gem.phase) * 0.09
-    // A sparkle: a quick flash every couple of seconds, at its own time.
-    const t = (clock * 0.55 + gem.phase) % 1
-    const flash = t < 0.12 ? Math.sin((t / 0.12) * Math.PI) : 0
-    glint.scale.setScalar(0.3 + flash * 1.4)
-    glint.material.rotation = clock
+    gem.turn += dt * 1.4
+    if (!gem.root.visible) return
+    const k = gem.rare ? 1 : 0, stones = this.stones[k]
+    if (this.counts[k] >= this.room || this.glowCount + 2 > this.room * 2) { this.grow(); return }
+    gem.root.getWorldPosition(at)
+    // The stone: turning, a little tipped, bobbing.
+    const s = gem.rare ? 0.48 : 0.4
+    matrix.compose(place.set(at.x, at.y + Math.sin(clock * 2 + gem.phase) * 0.09, at.z), turned.setFromEuler(tilt.set(0, gem.turn, 0.12)), scale.set(s, s, s))
+    stones.setMatrixAt(this.counts[k]++, matrix)
+    // A soft glow round it, so it reads from a distance against any sky; and a sparkle: a quick flash every
+    // couple of seconds, at its own time.
+    const t = (clock * 0.55 + gem.phase) % 1, flash = t < 0.12 ? Math.sin((t / 0.12) * Math.PI) : 0, halo = gem.rare ? ROSE_HALO : HALO
+    let i = this.glowCount++
+    this.glowAt.setXYZ(i, at.x, at.y, at.z); this.glowSize.setX(i, 1.5); this.glowLook.setXYZW(i, halo.r, halo.g, halo.b, 0.45); this.glowSpin.setX(i, 0)
+    i = this.glowCount++
+    this.glowAt.setXYZ(i, at.x + 0.1, at.y + 0.14, at.z + 0.12); this.glowSize.setX(i, 0.3 + flash * 1.4); this.glowLook.setXYZW(i, 1, 1, 1, 1); this.glowSpin.setX(i, clock)
+    this.set()
+  }
+  /** What has been set out so far is what is drawn. */
+  private set() {
+    for (const k of [0, 1] as const) { const m = this.stones[k]; m.count = this.counts[k]; m.instanceMatrix.needsUpdate = true }
+    this.glows.geometry.setDrawRange(0, this.glowCount)
+    this.glowAt.needsUpdate = this.glowSize.needsUpdate = this.glowLook.needsUpdate = this.glowSpin.needsUpdate = true
   }
 
   /** Taken: shards fly out of it. */
@@ -120,7 +192,10 @@ export class Diamonds {
     }
   }
 
+  /** The game moves on: the diamonds are set out afresh (by `animate`, one at a time, after this), the shards fly. */
   update(dt: number) {
+    this.counts[0] = this.counts[1] = 0; this.glowCount = 0
+    this.set()
     for (const s of this.shards) {
       if (s.life <= 0) continue
       s.life -= dt

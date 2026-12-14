@@ -294,3 +294,12 @@ cut into clips by `fps/arms.json`); textures from Poly Haven and ambientCG and p
   has Fastest (as Fast, and edges are not smoothed), and Screen has Frame rate (frames a second, and the
   slowest frame of the last half second). The test machine has no graphics card, so these are counts of
   work, not frame rates: nobody has yet measured this on a real one. Nothing sent between players changes.
+- 0.39.1 (14 Dec 2026): fewer things to draw. At the start of place 01 a frame is now 270 draw calls (559
+  before 0.39.0, 533 in it) and 2.25 million triangles (3.45 million before 0.39.0). A place's diamonds are
+  four draws however many there are (two stones drawn many times over, one cloud of points for every glow and
+  sparkle; they were three draws each); a place's props of a kind are one draw per part of the model (twelve
+  cement bags were twelve); only the one very large mesh of a place is cut into squares now (cutting the
+  smaller ones cost more draws than it saved). Pressing Play makes almost nothing: the place you stand in, your
+  hands, the ambient shadow, bloom and grade, the diamonds, your body and the ghost are drawn once behind
+  the menu (shaders made at Play: 23 before, 1 now). Counts from the test machine, not frame rates. Nothing
+  sent between players changes.

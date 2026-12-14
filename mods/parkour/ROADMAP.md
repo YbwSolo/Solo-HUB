@@ -1457,3 +1457,28 @@ Shay: a friend gets lag spikes, mostly on diamonds; make it as smooth as it can 
   still lighter and pinker than the body's hand next to it; the body's colour is `held()` down and lit by
   the place, the arms by their own lamps.
 
+## Draw calls: 0.39.1 (14 December 2026, night)
+
+- Diamonds (`look/diamonds.ts`): a `Gem` is now only a place (`root`, an empty group the game still adds and
+  removes, and reads the position of) and a few numbers. `update()` empties what is set out and each
+  `animate()` after it sets one diamond out again: a matrix in one of two `InstancedMesh` (clear, rose) and two
+  points in one `Points` cloud (glow, sparkle) with a small shader of its own (size in metres, colour, turn).
+  A point cannot be bigger than the graphics card allows (about a thousand pixels), so the glow of a diamond
+  right against your face is clipped; you are taking it by then.
+- Props (`look/props.ts`): `place()` makes one `InstancedMesh` per part of a model per place. They are drawn
+  whole or not at all, so the place's props far behind you are drawn too: more triangles (the 2.07 million
+  became 2.25), 120 fewer draws.
+- `chunked()` now only cuts geometries of 100,000 triangles or more (in 01 that is `dark`, the skyline,
+  395,416; `slitWarm`, `formPale` and `courseCast` at 40 to 50 thousand stay whole).
+- Warming (`warm()` in `main.ts`): its first step is the place you are in, its second one whole frame through
+  the composer behind the cover. They are two steps on purpose: as one, the page stood still long enough on
+  the test machine (two hubs drawing in software) for `test/runaway-race.mjs` to time out waiting on the
+  guest's page, twice out of four runs; as two it passed three runs in a row.
+- Where the 270 are now (`pk-census.mjs`): 53 meshes of the place itself in each of the view's two passes
+  (29 of them small unlit things: lamps, light strips, lane marks, signs, beams), about 124 in the sun's shadow
+  pass, 14 props a pass, 4 for diamonds. Next if wanted: the small unlit decor keys as one mesh with vertex
+  colours; fewer things in the shadow pass (lamps and decals cast nothing worth having); on High the ambient
+  shadow draws the whole view a second time, which Fast and Fastest do not.
+- Not done: only the scene's target needing four samples (the composer swaps its two targets; it would hang on
+  there always being an even number of swaps a frame).
+

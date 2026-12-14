@@ -446,7 +446,35 @@ function courseStage(): Stage {
    */
   const warmed = new Set<number>()
   const eye = new THREE.OrthographicCamera(-400, 400, 400, -400, 1, 2000), small = new THREE.WebGLRenderTarget(32, 32)
+  let warmedHere = 0
   const warm = () => {
+    // First the place you are standing in, so that pressing Play has nothing left to make: its own shaders,
+    // meshes and pictures (drawn once, small, from above, like the others)...
+    if (warmedHere === 0) {
+      warmedHere = 1
+      const p = here(), mid = p.course.route[Math.floor(p.course.route.length / 2)].at, unculled: THREE.Object3D[] = []
+      p.group.traverse(o => { if (o.frustumCulled) { o.frustumCulled = false; unculled.push(o) } })
+      eye.position.set(mid.x, mid.y + 600, mid.z); eye.lookAt(mid)
+      renderer.compile(scene, eye)
+      const target = renderer.getRenderTarget()
+      renderer.setRenderTarget(small); renderer.render(scene, eye); renderer.setRenderTarget(target)
+      for (const o of unculled) o.frustumCulled = true
+      return false
+    }
+    // ...then (the next time round) one whole picture as the game draws it, behind the menu's cover where it is
+    // not seen: your hands, the ambient shadow, the bloom and the grade are made by being drawn once. With the
+    // diamonds set out, a shard, your own body and the ghost in it, if they are ready to be drawn.
+    if (warmedHere === 1) {
+      warmedHere = 2
+      diamonds.update(0); for (const g of gems) diamonds.animate(g, clock, 0)
+      if (prefs.body && prefs.runner.figure === 'ped') ownBody.own(mover.feet, view.yaw, view.pitch, 0, 1 / 60, doing(), null)
+      ghostAt.copy(mover.feet).setY(mover.feet.y - 60); ghostNext.copy(ghostAt).setZ(ghostAt.z - 1); ghost.set(ghostAt, ghostNext, 1 / 60, null)
+      arms.scene.environment = scene.environment
+      worldPass.scene = scene; worldPass.camera = view.camera; armsPass.enabled = true; armsPass.scene = arms.scene; armsPass.camera = arms.camera; ao.enabled = quality === 'high'
+      composer.render()
+      ghost.hide()
+      return false
+    }
     const i = places.findIndex((_, k) => !warmed.has(k) && k !== index)
     if (i < 0) return true
     warmed.add(i)
