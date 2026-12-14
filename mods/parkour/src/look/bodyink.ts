@@ -14,6 +14,20 @@ export function hasBodyInk() {
   if (ink) return ink.made
   try { return !!localStorage.getItem(KEY) } catch { return false }
 }
+/** The ped's own parts as one shape at rest: those whose material's name passes `want` (to stand under what is being painted). */
+export function bodyShape(template: THREE.Object3D, want: (name: string) => boolean) {
+  const parts: THREE.BufferGeometry[] = []
+  template.traverse(o => {
+    const m = o as THREE.SkinnedMesh
+    if (!m.isSkinnedMesh || !want((m.material as THREE.Material).name)) return
+    const g = new THREE.BufferGeometry()
+    for (const a of ['position', 'normal', 'uv']) g.setAttribute(a, m.geometry.getAttribute(a))
+    g.setIndex(m.geometry.getIndex())
+    parts.push(g)
+  })
+  return parts.length ? mergeGeometries(parts) : null
+}
+
 /** The body's painting, made ready from the ped's own meshes if it is not yet. */
 export function bodyInk(template: THREE.Object3D, skin: number) {
   if (!ink) {

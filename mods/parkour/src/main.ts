@@ -45,8 +45,8 @@ import { ACTS, Recorder, actOf, ghostTimeAt, loadTape, sample, sampled, saveTape
 import { RunnerFigure } from './look/runner'
 import { RunnerPage, RunnerStage } from './ui/runnerPage'
 import { design } from './look/designs'
-import { bodyInk } from './look/bodyink'
-import { loadPed, pedTemplate } from './look/ped'
+import { bodyInk, bodyShape } from './look/bodyink'
+import { held, loadPed, pedTemplate } from './look/ped'
 import { piece, type Slot } from './look/clothes'
 import type { SkinPaint } from './look/skinpaint'
 import { Photo } from './ui/photo'
@@ -1088,7 +1088,8 @@ addEventListener('resize', () => {
       bodyMat ??= new THREE.MeshStandardMaterial({ roughness: 0.62, metalness: 0, envMapIntensity: 0.3 })
       bodyMat.map = d.texture; bodyMat.needsUpdate = true
       const st = stand(d, bodyMat)
-      st.use(d, bodyMat, 'body')
+      const eyes = bodyShape(template, n => n.includes('eye'))
+      st.use(d, bodyMat, 'body', '', 0xffffff, eyes ? [{ geometry: eyes, colour: held(0x1d1512), rough: 0.25 }] : [])
       st.onPart = openStudio
       afterStudio = () => { d.keep(); runnerStage?.apply(prefs.runner); stage.relook?.() }
       st.resize(innerWidth, innerHeight); st.show()
@@ -1110,7 +1111,11 @@ addEventListener('resize', () => {
     clothMat ??= new THREE.MeshStandardMaterial({ roughness: 0.9, metalness: 0, envMapIntensity: 0.3 })
     clothMat.map = d.texture; clothMat.side = about?.side === 'front' ? THREE.FrontSide : THREE.DoubleSide; clothMat.needsUpdate = true
     const st = stand(d, clothMat)
-    st.use(d, clothMat, 'cloth', about?.name ?? '', look.dye[slot])
+    // It stands on the runner's body: the parts of it this piece does not cover (not painted on here).
+    const template = pedTemplate(), hidden = about?.covers ?? []
+    const near = slot === 'top' ? ['RW_skin', 'RW_upperarms', 'RW_forearms', 'RW_hands'] : slot === 'legs' ? ['RW_shins', 'RW_feet'] : ['RW_shins']
+    const body = template ? bodyShape(template, n => near.includes(n) && !hidden.includes(n)) : null
+    st.use(d, clothMat, 'cloth', about?.name ?? '', look.dye[slot], body ? [{ geometry: body, colour: held(look.skin), rough: 0.62 }] : [])
     st.onBase = colour => page.dye(slot, colour)
     // Left: kept, and the runner (here, as your ghost, in photographs) wears it.
     afterStudio = () => { d.keep(); page.again(); stage.relook?.() }
@@ -1129,6 +1134,7 @@ addEventListener('resize', () => {
     setTimeout(() => stage.giveBests?.(), 5000)
     const runnerPage: RunnerPage = new RunnerPage(prefs.runner, look => { prefs.runner = look; savePrefs(prefs); stage.relook?.(); race.relook() }, () => runnerStage ??= new RunnerStage(prefs.runner))
     runnerPage.onDesign = slot => openClothStudio(slot, runnerPage)
+    runnerPage.onInk = () => { openStudio('body'); const was = afterStudio; afterStudio = () => { was?.(); runnerPage.again() } }
     const racePage = new RacePage(race, PLACES.map(p => p.name), sec => formatTime(sec, true), () => lock())
     const joining = racePage.joinFromLink()
     if (joining) m.show('race')

@@ -7,6 +7,7 @@ import * as THREE from 'three'
 import { RunnerFigure, SKIN_TONES, cleanLook, type RunnerLook } from '../look/runner'
 import { BARE, CLOTHES, SLOT_NAMES, type Slot } from '../look/clothes'
 import { clearDesign, hasDesign } from '../look/designs'
+import { hasBodyInk } from '../look/bodyink'
 
 const SWATCHES = [0x8fe6ff, 0xffffff, 0xff2d46, 0xff7a2a, 0xffd36a, 0x8dff9a, 0x3dff8a, 0x4a7dff, 0xb26bff, 0xff5cc0, 0x20242c]
 const hex = (c: number) => `#${c.toString(16).padStart(6, '0')}`
@@ -51,6 +52,9 @@ export class RunnerStage {
 
 export class RunnerPage {
   private root = document.querySelector<HTMLElement>('#runner-page')!
+  private tab = 'body'
+  /** The player wants to tattoo the runner's body (the tattoo studio's Full body half). */
+  onInk: () => void = () => {}
   /** Making the runner for the first time: `done` is called when the player says it is ready. */
   making: (() => void) | null = null
   constructor(private look: RunnerLook, private changed: (look: RunnerLook) => void, private stage: () => RunnerStage) {
@@ -62,6 +66,9 @@ export class RunnerPage {
       if (w) { const [slot, key] = w.dataset.wear!.split(':'); this.set({ wear: { ...this.look.wear, [slot]: key } }); return }
       const d = t.closest<HTMLElement>('[data-dye]')
       if (d) { const [slot, c] = d.dataset.dye!.split(':'); this.set({ dye: { ...this.look.dye, [slot]: Number(c) } }); return }
+      const pt = t.closest<HTMLElement>('[data-part]')
+      if (pt) { this.tab = pt.dataset.part!; this.draw(); const el = this.root.querySelector('.runner-part'); if (el) el.scrollTop = 0; return }
+      if (t.closest('[data-ink]')) { this.onInk(); return }
       const ds = t.closest<HTMLElement>('[data-design]')
       if (ds) { this.onDesign(ds.dataset.design as Slot); return }
       const pl = t.closest<HTMLElement>('[data-plain]')
@@ -117,18 +124,28 @@ export class RunnerPage {
         + (key ? `<div class="swatches cloth">${DYES.map(d => `<button data-dye="${slot}:${d}" class="${d === c ? 'on' : ''}" style="--c: ${hex(d)}" aria-label="${hex(d)}"></button>`).join('')}<input type="range" class="hue" data-dye-hue="${slot}" min="0" max="360" value="${Math.round(new THREE.Color(c).getHSL({ h: 0, s: 0, l: 0 }).h * 360)}"></div>` : '')
         + (key && slot !== 'hair' ? `<div class="design"><button data-design="${slot}" class="feature"><b>${hasDesign(slot, key) ? 'Edit your design' : 'Design it'}</b><small>Draw on it, add images and text</small></button>${hasDesign(slot, key) ? `<button data-plain="${slot}" class="quiet">Plain again</button>` : ''}</div>` : '')
     }
-    const MOVES = [['slide', 'Slide'], ['flip', 'Flip'], ['flip-twist', 'Twist'], ['wall-r', 'Wall run'], ['vault', 'Vault'], ['roll', 'Roll'], ['land-roll', 'Land']]
+    const MOVES = [['slide', 'Slide'], ['flip', 'Flip'], ['flip-twist', 'Twist'], ['flip-kick', 'Flip kick'], ['wall-r', 'Wall run'], ['wall-l', 'Wall run, left'], ['vault', 'Vault'], ['roll', 'Roll'], ['land-roll', 'Land and roll'], ['land', 'Hard landing']]
+    // The page in parts, so nothing is a long way down: who it is, what it wears, how it shows, what it does.
+    const tabs: [string, string][] = ped ? [['body', 'Body'], ['clothes', 'Clothes'], ['style', 'Style'], ['moves', 'Moves']] : [['body', 'Figure'], ['style', 'Style']]
+    if (!tabs.some(([k]) => k === this.tab)) this.tab = 'body'
+    const part: Record<string, string> = {
+      body: `<h3>Figure</h3>${pick('figure', [['ped', 'Runner'], ['light', 'Of light']])}`
+        + (ped ? `<h3>Skin</h3><div class="swatches">${SKIN_TONES.map(c => `<button data-set="skin:${c}" class="${l.skin === c ? 'on' : ''}" style="--c: ${hex(c)}" aria-label="${hex(c)}"></button>`).join('')}</div>${wear('hair')}
+          <div class="design"><button data-ink class="feature"><b>${hasBodyInk() ? 'Edit your body tattoos' : 'Tattoo your body'}</b><small>Face, neck, chest, anywhere: the others' view of you</small></button></div>`
+          : `<h3>Head</h3>${pick('head', [['bare', 'Bare'], ['hood', 'Hood'], ['cap', 'Cap']])}`),
+      clothes: `${wear('top')}${wear('legs')}${wear('feet')}`,
+      style: `<h3>${ped ? 'Your colour' : 'Colour'}</h3>${swatches('body')}${ped ? '' : `<h3>Trim</h3>${swatches('trim')}`}
+        <h3>Made of</h3>${pick('style', [['light', ped ? 'Itself' : 'Light'], ['glass', 'Glass'], ['chrome', 'Chrome'], ['wire', 'Wire']])}
+        <h3>Trail at speed</h3>${pick('trail', [['off', 'None'], ['ribbon', 'Ribbon'], ['sparks', 'Sparks'], ['echo', 'Echoes']])}${l.trail === 'off' ? '' : swatches('trailColour')}
+        <h3>Glow</h3><div class="sliders"><label><b>Aura</b><input id="runner-aura" type="range" min="0" max="100" value="${Math.round(l.aura * 100)}"><span></span></label></div>`,
+      moves: `<h3>See a move</h3><div class="picks">${MOVES.map(([m, name]) => `<button data-move="${m}">${name}</button>`).join('')}</div><p class="how">These are what the others see you do: you slide, wall-run and flip in their game, in your replays and as your ghost, where you did it.</p>`,
+    }
+    const scroll = this.root.querySelector('.runner-part')?.scrollTop ?? 0
     this.root.innerHTML = `
-      <h3>Figure</h3>${pick('figure', [['ped', 'Runner'], ['light', 'Of light']])}
-      ${ped ? `<h3>Skin</h3><div class="swatches">${SKIN_TONES.map(c => `<button data-set="skin:${c}" class="${l.skin === c ? 'on' : ''}" style="--c: ${hex(c)}" aria-label="${hex(c)}"></button>`).join('')}</div>${wear('hair')}${wear('top')}${wear('legs')}${wear('feet')}<h3>Moves</h3><div class="picks">${MOVES.map(([m, name]) => `<button data-move="${m}">${name}</button>`).join('')}</div>` : ''}
-      <h3>${ped ? 'Your colour' : 'Colour'}</h3>${swatches('body')}
-      ${ped ? '' : `<h3>Trim</h3>${swatches('trim')}`}
-      <h3>Made of</h3>${pick('style', [['light', ped ? 'Itself' : 'Light'], ['glass', 'Glass'], ['chrome', 'Chrome'], ['wire', 'Wire']])}
-      ${ped ? '' : `<h3>Head</h3>${pick('head', [['bare', 'Bare'], ['hood', 'Hood'], ['cap', 'Cap']])}`}
-      <h3>Trail at speed</h3>${pick('trail', [['off', 'None'], ['ribbon', 'Ribbon'], ['sparks', 'Sparks'], ['echo', 'Echoes']])}
-      ${l.trail === 'off' ? '' : swatches('trailColour')}
-      <h3>Glow</h3><div class="sliders"><label><b>Aura</b><input id="runner-aura" type="range" min="0" max="100" value="${Math.round(l.aura * 100)}"><span></span></label></div>
-      <p class="how">This is you to everyone you race, your ghost on your own runs, and who stands in your photographs (<kbd>P</kbd> while playing). Drag beside the panel to turn it.</p>
+      <div class="runner-tabs">${tabs.map(([k, name]) => `<button data-part="${k}" class="${k === this.tab ? 'on' : ''}">${name}</button>`).join('')}</div>
+      <div class="runner-part">${part[this.tab]}
+        <p class="how">This is you to everyone you race, your ghost on your own runs, and who stands in your photographs (<kbd>P</kbd> while playing). Drag beside the panel to turn it.</p></div>
       ${this.making ? '<button id="runner-done" class="go"><b>Done</b><small>You can change it any time on the Runner page</small></button>' : ''}`
+    const now = this.root.querySelector('.runner-part'); if (now) now.scrollTop = scroll
   }
 }

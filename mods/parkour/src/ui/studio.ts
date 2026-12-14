@@ -57,6 +57,8 @@ export class Studio {
   /** For a piece of clothing: its colour was changed here. */
   onBase: (colour: number) => void = () => {}
   private far = 2.5
+  /** What stands with it and is not painted: the body under a piece of clothing, the eyes in a face. */
+  private under: THREE.Mesh[] = []
 
   constructor(private paint: SkinPaint, material: THREE.Material, private host: { onClose(): void }) {
     this.mesh = new THREE.Mesh(paint.geometry, material)
@@ -78,8 +80,10 @@ export class Studio {
   }
 
   /** Put something else on the stand: the arms, or a piece of clothing with its own painting and material. */
-  use(paint: SkinPaint, material: THREE.Material, kind: 'arms' | 'body' | 'cloth', name = '', base = 0xffffff) {
+  use(paint: SkinPaint, material: THREE.Material, kind: 'arms' | 'body' | 'cloth', name = '', base = 0xffffff, under: { geometry: THREE.BufferGeometry; colour: THREE.Color; rough: number }[] = []) {
     this.paint = paint; this.kind = kind
+    for (const u of this.under) { u.removeFromParent(); u.geometry.dispose(); (u.material as THREE.Material).dispose() }
+    this.under = under.map(u => { const m = new THREE.Mesh(u.geometry, new THREE.MeshStandardMaterial({ color: u.colour, roughness: u.rough, metalness: 0, envMapIntensity: 0.3 })); m.scale.setScalar(1 / paint.forearm); m.frustumCulled = false; this.scene.add(m); return m })
     this.selected = null; this.placing = null
     paint.geometry.boundsTree ??= new MeshBVH(paint.geometry)
     this.mesh.geometry = paint.geometry; this.mesh.material = material

@@ -517,8 +517,6 @@ body.making .not-making, body.making #menu .rail, body.making #bests { display: 
 #runner-done small { display: block; margin-top: 5px; font-size: 11.5px; opacity: 0.75; }
 #runner-done:hover { filter: brightness(1.1); }
 
-#runner-page { padding-bottom: 8px; }
-body.making #runner-page { padding-bottom: 84px; }
 
 /* The studio with a piece of clothing on the stand. */
 #studio[data-kind="cloth"] .arms-only, #studio:not([data-kind="cloth"]) .cloth-only { display: none !important; }
@@ -542,3 +540,13 @@ body.making #runner-page { padding-bottom: 84px; }
 #st-shelf button:hover i { opacity: 1; }
 #st-lift { width: 100%; margin: 2px 0 10px; padding: 8px; font-size: 11.5px; }
 #studio:not([data-kind="body"]) .body-only { display: none !important; }
+
+/* The Runner page in parts: tabs on top, the part scrolling between them and Done. */
+#tab-runner.on { display: flex; flex-direction: column; min-height: 0; }
+#runner-page { display: flex; flex-direction: column; min-height: 0; flex: 1; }
+.runner-tabs { display: flex; gap: 4px; margin: 4px 0 6px; flex: none; }
+.runner-tabs button { flex: 1; padding: 10px 4px 9px; background: var(--plate); border: 0; border-bottom: 2px solid transparent; color: var(--dim); font: 700 13px/1 var(--display); letter-spacing: 0.14em; text-transform: uppercase; cursor: pointer; }
+.runner-tabs button:hover { color: #fff; }
+.runner-tabs button.on { color: #fff; border-bottom-color: var(--red, #ff2d46); background: linear-gradient(0deg, rgba(255, 45, 70, 0.22), var(--plate)); }
+.runner-part { overflow-y: auto; min-height: 0; flex: 1; padding-right: 6px; }
+#runner-done { position: static; flex: none; margin-top: 10px; }
