@@ -288,6 +288,8 @@ function courseStage(): Stage {
    * on Jooka's own board. `fromStart`: it began at the first place.
    */
   let asJooka = false, fromStart = false
+  /** The player's points when this run began: what the run was worth is said at its end. */
+  let pointsAt = 0
   const JBEST = 'runaway-jooka'
   const jbest = (() => { try { const b = JSON.parse(localStorage.getItem(JBEST) ?? '{}') as { layout?: number; time?: number }; return b.layout === LAYOUT ? b : {} } catch { return {} as { layout?: number; time?: number } } })()
   // The ghost: the best run's tape played back beside you, and this run written down in case it beats it.
@@ -459,7 +461,7 @@ function courseStage(): Stage {
   ;(window as unknown as { __course: unknown }).__course = { places, enter, toCheckpoint, warm, guards, ghost, replay, watch: (t: Tape) => replay.start(t, prefs.runner), strike: () => stage.strike?.(), focus: (held: boolean, dt: number) => stage.focus?.(held, dt), get index() { return index }, get course() { return here().course } }
   race.onGo = (rules, goAt) => {
     // Everybody to the start of what is raced; nothing of it counts for bests, the ghost or the boards.
-    recorder.reset(); ghost.hide(); downs = 0; meter = 1; marks = {}; gap = null; charge = 0; started = false; practice = true; asJooka = false; finished = false; time = 0; got = 0; bonusGot = 0; splits.length = 0
+    recorder.reset(); ghost.hide(); downs = 0; meter = 1; marks = {}; gap = null; charge = 0; started = false; practice = true; asJooka = false; pointsAt = Earned.standing.points; finished = false; time = 0; got = 0; bonusGot = 0; splits.length = 0
     mover.vel.set(0, 0, 0); mover.flow = 0
     enter(rules.whole ? 0 : rules.place)
     racing = { rules, goAt, counted: 99 }
@@ -490,7 +492,7 @@ function courseStage(): Stage {
       }
       focusBar.style.setProperty('--p', `${Math.round(meter * 100)}%`); focusBar.classList.toggle('on', !!locked); focusBar.classList.toggle('show', guards.list.some(g => g.state === 'stand'))
     },
-    startAt(i) { racing = null; recorder.reset(); ghost.hide(); downs = 0; meter = 1; marks = {}; gap = null; charge = 0; started = i === 0 ? false : true; practice = i > 0; asJooka = false; finished = false; time = 0; got = 0; bonusGot = 0; splits.length = 0; mover.vel.set(0, 0, 0); mover.flow = 0; enter(i) },
+    startAt(i) { racing = null; recorder.reset(); ghost.hide(); downs = 0; meter = 1; marks = {}; gap = null; charge = 0; started = i === 0 ? false : true; practice = i > 0; asJooka = false; pointsAt = Earned.standing.points; finished = false; time = 0; got = 0; bonusGot = 0; splits.length = 0; mover.vel.set(0, 0, 0); mover.flow = 0; enter(i) },
     places: () => PLACES.map((p, i) => {
       const leg = best.legs?.[i] ?? undefined, medal = medalFor(leg, PAR[i]), next = nextMedal(leg, PAR[i])
       return { key: p.key, name: p.name, weather: p.weather, colour: i === 0 ? 0xffd9a0 : p.rift, reached: i <= (best.reached ?? 0), leg, medal, feats: FEATS.filter(f => f.key !== 'guards' || places[i].posts.length > 0).map(f => ({ name: f.name, what: f.what, points: f.points, done: feats.has(featId(f.key, i)) })), next: next ? { name: next.medal.name, colour: next.medal.colour, time: next.time } : null }
@@ -500,7 +502,7 @@ function courseStage(): Stage {
     update: () => {},
     metres: () => 0,
     respawn() { toCheckpoint(checkpoint); legFalls++; return true },
-    restart() { if (racing) { enter(racing.rules.whole ? 0 : racing.rules.place); mover.vel.set(0, 0, 0); return } recorder.reset(); ghost.hide(); downs = 0; meter = 1; marks = {}; gap = null; charge = 0; started = false; practice = false; asJooka = false; finished = false; time = 0; got = 0; bonusGot = 0; splits.length = 0; mover.vel.set(0, 0, 0); mover.flow = 0; enter(0) },
+    restart() { if (racing) { enter(racing.rules.whole ? 0 : racing.rules.place); mover.vel.set(0, 0, 0); return } recorder.reset(); ghost.hide(); downs = 0; meter = 1; marks = {}; gap = null; charge = 0; started = false; practice = false; asJooka = false; pointsAt = Earned.standing.points; finished = false; time = 0; got = 0; bonusGot = 0; splits.length = 0; mover.vel.set(0, 0, 0); mover.flow = 0; enter(0) },
     running: () => started && !finished,
     legs: () => best.legs ?? [], bestRun: () => best.time, inRace: () => !!racing, feats: () => [...feats],
     /** Holding the lock: slows time while a guard is in sight and there is focus left. Returns how fast time should run. */
@@ -700,16 +702,18 @@ function courseStage(): Stage {
             return { name: PLACES[i].name, colour: i === 0 ? 0xffd9a0 : PLACES[i].rift, medal: medalFor(leg, PAR[i]), time: formatTime(leg, true), delta: practice || old === null ? '' : `${leg <= old ? '−' : '+'}${Math.abs(leg - old).toFixed(1)} s`, better: practice || old === null ? null : leg <= old }
           })
           if (!practice) lastTape = recorder.tape(LAYOUT, time)
+          if (record) { best.time = time; best.splits = [...splits]; best.marks = { ...marks }; tape = recorder.tape(LAYOUT, time); saveTape(tape) }
+          // What the run was worth: the points now (this run's best time and medals counted) less the points it began with.
+          const now = Earned.standing, worth = Math.max(0, now.points - pointsAt)
           onResults({
             kicker: jooka ? (jrecord && jwas ? 'Jooka: new best' : 'Jooka run') : practice ? 'Practice run' : record ? (wasTime ? 'New best' : 'First run in the book') : 'Run complete', time: formatTime(time, true),
             seconds: time, bar: practice ? 0 : (n => { if (!n) return 1; const have = medalFor(time, RUN_PAR), from = have ? RUN_PAR * have.factor : RUN_PAR * 2.2; return Math.max(0.03, Math.min(1, (from - time) / (from - n.time))) })(nextMedal(time, RUN_PAR)),
             medal: practice ? null : medalFor(time, RUN_PAR), next: practice ? null : (n => n ? `${n.medal.name} at ${formatTime(n.time, true)}` : 'The top medal. Nothing left but your own time.')(nextMedal(time, RUN_PAR)),
             line: jooka ? `Jooka's runs have a leaderboard of their own: they do not count for your best or your medals.${jwas && !jrecord ? ` His best is ${formatTime(jwas, true)}.` : ''}` : asJooka ? 'Part of it as Jooka: it does not count for your best.' : practice ? 'Started part-way: it does not count for your best.' : record && wasTime ? `${(wasTime - time).toFixed(1)} s off your best.` : wasTime ? `Your best is ${formatTime(wasTime, true)}.` : 'That is the time to beat.',
-            cells: [['Diamonds', `${got} / ${total}`], ['Bonus', `${bonusGot} / ${bonusTotal}`], ['Guards', `${downs} / ${guardTotal}`], ['Best', formatTime(record ? time : wasTime ?? time, true)]],
+            cells: [['Diamonds', `${got} / ${total}`], ['Bonus', `${bonusGot} / ${bonusTotal}`], ['Guards', `${downs} / ${guardTotal}`], ['Best', formatTime(record ? time : wasTime ?? time, true)], ['Points', `+${worth.toLocaleString()}`], ['Level', now.next ? `${now.level} · ${now.next.toLocaleString()} to go` : `${now.level}`]],
             splits: practice ? [] : legs,
             share: `Runaway ${jooka ? '(as Jooka) ' : practice ? '(practice) ' : ''}${formatTime(time, true)} · ◆ ${got}/${total} · bonus ${bonusGot}/${bonusTotal} · v${__VERSION__}`,
           })
-          if (record) { best.time = time; best.splits = [...splits]; best.marks = { ...marks }; tape = recorder.tape(LAYOUT, time); saveTape(tape) }
           if (!practice) {
             runs.push({ when: new Date().toISOString(), time, diamonds: got, bonus: bonusGot })
             runs.sort((a, b) => a.time - b.time); runs.length = Math.min(10, runs.length)
@@ -1088,7 +1092,7 @@ function drawFrame() {
     arms.present(realDt, room(), mode === 'show' && menu ? menu.turn : STILL)
   } else {
     arms.showAt(null)
-    if (mode === 'game') arms.update(frameDt, mover, view.yaw, view.pitch, scene.environment, ownBody.gripping)
+    if (mode === 'game') arms.update(frameDt, mover, view.yaw, view.pitch, scene.environment, ownBody.leftOnly ? 0 : ownBody.gripping, ownBody.leftOnly ? ownBody.gripping : 0)
   }
   if (onStand) studio!.update(realDt, room())
   if (mode === 'cover') return

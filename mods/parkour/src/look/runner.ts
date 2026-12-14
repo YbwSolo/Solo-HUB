@@ -367,18 +367,20 @@ export class RunnerFigure {
     // Hands on something: the body squares up to it (you may look round; your chest stays to the wall).
     this.gripK += ((grip ? 1 : 0) - this.gripK) * Math.min(1, dt * (grip ? 14 : 9))
     if (grip) { this.gripYaw = Math.atan2(grip.normal.x, grip.normal.z); this.gripKind = grip.kind; this.gripAt.copy(grip.at); this.gripNormal.copy(grip.normal) }
-    const k = this.gripK, face = k > 0.02 ? yaw + Math.atan2(Math.sin(this.gripYaw - yaw), Math.cos(this.gripYaw - yaw)) * k : yaw
+    // (A hand trailing on the wall you run along is the one case where the body stays as it runs.)
+    const trail = this.gripKind === 'wall', k = trail ? 0 : this.gripK, face = k > 0.02 ? yaw + Math.atan2(Math.sin(this.gripYaw - yaw), Math.cos(this.gripYaw - yaw)) * k : yaw
     // (With your hands on something your shoulders are nearly under your eyes, so the arms reach it; no nearer,
     // or a thick jacket's collar comes into the bottom of your view. Looking down, the body stands back as ever.)
     const down = Math.max(0, Math.min(1, (-pitch - 0.9) / 0.6)), usual = 0.24 + 0.24 * down * down * (3 - 2 * down)
     const low = Math.max(0, Math.min(1, (-pitch - 0.25) / 0.45)), held = this.gripKind === 'hang' ? 0.08 : 0.05
-    const back = usual + (held + (usual - held) * low - usual) * k
+    // (Trailing a hand on a wall: a little nearer your eyes, so the hand is at the edge of your view and not behind it.)
+    const back = trail ? usual + (0.1 - usual) * (1 - low) * this.gripK : usual + (held + (usual - held) * low - usual) * k
     this.pivot.position.set(feet.x + Math.sin(face) * back, feet.y, feet.z + Math.cos(face) * back); this.pivot.rotation.y = face; this.heading = face
     this.was.copy(feet); this.seen = true; this.root.visible = true
     this.animate(speed * dt, speed, false, dt, ACTS[act] === 'flip' ? ACTS.indexOf('air') : act)
-    const hands = k > 0.02 && !!this.ped && this.look.figure === 'ped'
-    this.ped?.firstPerson(hands)
-    if (hands) this.hands(feet, dt)
+    const hands = this.gripK > 0.02 && !!this.ped && this.look.figure === 'ped'
+    this.ped?.firstPerson(hands ? (trail ? 'L' : true) : false)
+    if (hands) this.hands(feet, dt, yaw)
     else this.handsOut = false
   }
 
@@ -394,15 +396,32 @@ export class RunnerFigure {
   /** For the checks: how far each hand's place is from its shoulder, in arm lengths. */
   get reached() { return this.ped?.reached ?? [0, 0] }
   get gripping() { return this.root.visible && this.look.figure === 'ped' && !!this.ped && !this.ped.broken ? this.gripK : 0 }
+  /** Only the left hand is out (trailing on a wall): the knife arm stays where it is. */
+  get leftOnly() { return this.gripKind === 'wall' }
   /**
    * Your own hands, where they are: on the edge you hang from, pressing on it as you come up over it, or one
    * after the other up the wall you climb. They come up from below your view and go back down there.
    */
-  private hands(feet: THREE.Vector3, dt: number) {
+  private hands(feet: THREE.Vector3, dt: number, yaw: number) {
     const ped = this.ped!, n = this.gripNormal, k = this.gripK
     const rx = n.z, rz = -n.x   // to your right, facing the wall
     this.climbPhase += dt * 9
     this.root.updateWorldMatrix(true, true)
+    if (this.gripKind === 'wall') {
+      // Along the wall the way you look, and the left hand flat on it a little ahead of the shoulder.
+      let fx = -Math.sin(yaw), fz = -Math.cos(yaw)
+      const into = fx * n.x + fz * n.z; fx -= n.x * into; fz -= n.z * into
+      const len = Math.hypot(fx, fz) || 1; fx /= len; fz /= len
+      const want = H1.set(this.gripAt.x + n.x * 0.03 + fx * 0.3, feet.y + 1.34 + Math.sin(this.climbPhase * 0.7) * 0.025, this.gripAt.z + n.z * 0.03 + fz * 0.3)
+      const low = H2.set(feet.x + fx * 0.15 - n.x * 0.1, feet.y + 0.95, feet.z + fz * 0.15 - n.z * 0.1)
+      want.lerp(low, 1 - k)
+      const at = this.handAt[0]
+      if (!this.handsOut) at.copy(low); else at.lerp(want, Math.min(1, dt * 26))
+      H3.set(fx * 0.85 - n.x * 0.1, 0.5, fz * 0.85 - n.z * 0.1); H4.set(-n.x, -0.3, -n.z); H5.set(n.x * 0.5 - fx * 0.5, -1, n.z * 0.5 - fz * 0.5)
+      ped.reach('L', at, H3, H4, H5)
+      this.handsOut = true
+      return
+    }
     for (let i = 0; i < 2; i++) {
       const s = i === 0 ? -1 : 1, want = H1, low = H2
       // Where it comes from and goes back to: low in front of the hip, out of sight.

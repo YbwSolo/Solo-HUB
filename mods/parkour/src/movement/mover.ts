@@ -73,16 +73,18 @@ export class Mover {
   private script: { from: THREE.Vector3; to: THREE.Vector3; peak: number; duration: number; exit: THREE.Vector3; then: MoveState; kind: 'vault' | 'mantle' | 'dash' } | null = null
   private hang: { normal: THREE.Vector3; top: number } | null = null
   private mantleOn: { at: THREE.Vector3; normal: THREE.Vector3 } | null = null
-  private readonly gripOut = { kind: 'hang' as 'hang' | 'mantle' | 'climb', at: new THREE.Vector3(), normal: new THREE.Vector3() }
+  private readonly gripOut = { kind: 'hang' as 'hang' | 'mantle' | 'climb' | 'wall', at: new THREE.Vector3(), normal: new THREE.Vector3() }
   /**
    * What your hands are on just now, for drawing them there: the edge you hang from or climb over (`at`: the
    * point of the edge straight ahead of you; `normal`: out of the wall towards you), or the wall you run up
-   * (`at`: on the wall, level with your feet).
+   * (`at`: on the wall, level with your feet), or (`wall`) the wall on your left that you run along: your left
+   * hand trails on it (never the right: that one has the knife in it).
    */
   get grip() {
     const g = this.gripOut
     if (this.state === 'hang' && this.hang) { g.kind = 'hang'; g.normal.copy(this.hang.normal); g.at.copy(this.feet).addScaledVector(this.hang.normal, -(BODY.radius + 0.04)).setY(this.hang.top); return g }
     if (this.state === 'mantle' && this.mantleOn) { g.kind = 'mantle'; g.normal.copy(this.mantleOn.normal); g.at.copy(this.mantleOn.at); return g }
+    if (this.state === 'wallrun' && this.wallSide < 0) { g.kind = 'wall'; g.normal.copy(this.wallNormal); g.at.copy(this.feet).addScaledVector(this.wallNormal, -BODY.radius); return g }
     if (this.state === 'wallclimb') { g.kind = 'climb'; g.normal.copy(this.wallNormal); g.at.copy(this.feet).addScaledVector(this.wallNormal, -BODY.radius); return g }
     return null
   }

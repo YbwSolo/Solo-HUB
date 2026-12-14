@@ -1362,3 +1362,21 @@ super fast like crazy speeds and pick up a lot of momentum". He agreed the plan 
 - Still to do: the wall-run hand, the thinned tops, daily or weekly challenges if Shay wants them (they need
   a clock that cannot be wound back to be fair; on one computer that is only the player's own).
 
+## A hand on the wall, three tops brought in again: 0.38.1 (14 December 2026, evening)
+
+- **The wall-run hand**: `Mover.grip` kind `wall` when the wall is on the left (`wallSide < 0`). The body is not
+  turned to it; `firstPerson('L')` unfolds the left arm only and `RunnerFigure.hands` lays that hand flat on
+  the wall 0.3 m ahead of the feet at 1.34 m, fingers along the wall the way you look. The viewmodel folds
+  its own left arm (`mixamorigLeftShoulder` and `IK_Hand_l` scaled to nothing after the clip, each frame)
+  for as long (`leftAway`). Looked at in the gym running back along the wall-run lane's wall, and the fold in
+  the course. Never the right hand: it holds the knife.
+- **The thinned tops**, piece to file (all under `C:\Users\shays\Downloads\Clothing`):
+  fitted = `Fitted Jacket\jbib_009_u.ydd` (50,681 triangles as it comes); knuckles = `Jacket Knuckles\
+  jbib_027_u.ydd` (34,023); vale = `Vale\jbib_057_u.ydd` (10,088: never thinned, its ragged hem is the
+  piece's own); track1, track2, track3 = `TrackSuitSet\jbib_012_u.ydd`, `jbib_013_u.ydd`, `jbib_014_u.ydd`
+  (98,246, 114,007 and 74,779). Brought in again with `bring2(folder, ydd, 'top', name, 0, 24000)` (no
+  un-subdividing, collapse to 24,000): fitted, knuckles and track3 are whole now and are in the game (about
+  330 KB each packed for about 250). track1 and track2 will not collapse below 29,000 and 36,000 (thousands
+  of separate shells) and are still shredded when they do: they stay out.
+- The result of a run has two more cells: the points it was worth, and the level.
+

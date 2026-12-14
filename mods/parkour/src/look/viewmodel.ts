@@ -55,6 +55,8 @@ export class Viewmodel {
   /** Shown or hidden (the player's choice). */
   set shown(on: boolean) { this.root.visible = on }
 
+  /** The left arm's bones that carry its skin from the shoulder and from the hand (folded when your own left hand is out). */
+  private leftArm: THREE.Object3D[] = []
   private busy = false
   private swing = 0
   /** Seconds until the next trick while sprinting. */
@@ -89,6 +91,7 @@ export class Viewmodel {
           const mats = (o as THREE.Mesh).material
           for (const m of Array.isArray(mats) ? mats : mats ? [mats] : []) Object.assign(m, cuts.materials![m.name] ?? {})
         })
+        for (const name of ['mixamorigLeftShoulder', 'IK_Hand_l']) { const b = gltf.scene.getObjectByName(name); if (b) this.leftArm.push(b) }
         this.adopt(gltf.scene)
         this.loaded = true
         this.draw()
@@ -363,11 +366,14 @@ export class Viewmodel {
   }
 
   /** Sway with looking, bob with running, dip in a slide, lean on a wall. */
-  update(dt: number, mover: Mover, yaw: number, pitch: number, environment: THREE.Texture | null, away = 0) {
+  update(dt: number, mover: Mover, yaw: number, pitch: number, environment: THREE.Texture | null, away = 0, leftAway = 0) {
     this.scene.environment = environment
     this.scene.environmentIntensity = 1; this.hemi.intensity = 1.6; this.key.intensity = 2.2
     if (!this.loaded) return
     this.mixer!.update(dt)
+    // `leftAway`: your own left hand is out on a wall, so this left arm is folded to nothing (after the clip has
+    // posed it, each frame).
+    for (const b of this.leftArm) b.scale.setScalar(Math.max(1e-4, 1 - leftAway))
     this.clock += dt
     this.pulse()
     const dyaw = Math.atan2(Math.sin(yaw - this.lastYaw), Math.cos(yaw - this.lastYaw)), dpitch = pitch - this.lastPitch

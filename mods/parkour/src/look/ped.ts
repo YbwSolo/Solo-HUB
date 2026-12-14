@@ -365,8 +365,8 @@ export class PedRig {
    * over the hips, so that when you look down you see your chest, your legs and your shoes, never down your
    * own collar.
    */
-  firstPerson(arms = false) {
-    for (const name of FOLDED) this.bones.get(name)?.bone.scale.setScalar(arms && name !== 'SKEL_Neck_1' ? 1 : 1e-4)
+  firstPerson(arms: boolean | 'L' = false) {
+    for (const name of FOLDED) this.bones.get(name)?.bone.scale.setScalar(arms && name !== 'SKEL_Neck_1' && (arms === true || name === 'SKEL_L_UpperArm') ? 1 : 1e-4)
     for (const name of UPRIGHT) { const b = this.bones.get(name); if (b) b.bone.quaternion.copy(b.rest) }
     // (With the arms out the shoulders rest too: the hands are put where they go from there, alike on both sides.)
     if (arms) {

@@ -258,3 +258,9 @@ cut into clips by `fps/arms.json`); textures from Poly Haven and ambientCG and p
   line, and what every level opens, with Jooka at the end. Past 16 m/s (Jooka, a rush, a cable) the view
   widens further and streaks come in at its edges (fainter with Calm on). Nothing sent between players
   changes.
+- 0.38.1 (14 Dec 2026): running along a wall on your left, your own left hand trails on it (with "Your body
+  when you look down" on); the knife arm stays, and the other first-person arm folds away for as long. A wall
+  on the right is as before: that hand has the knife in it. The fitted jacket, the knuckles jacket and Track
+  top 3 are brought in again thinned far less (24,000 triangles each for 16,000, with no un-subdividing):
+  their torn hems and the holes in them are gone; designs drawn on them still fit. A run's result says the
+  points it was worth and where your level stands. Nothing sent between players changes.
