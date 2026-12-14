@@ -29,7 +29,7 @@ import { GuardFigures } from './look/guardFigures'
 import { Menu, syncRanges, type PlaceCard, type Results } from './ui/menu'
 import { Studio } from './ui/studio'
 import { Minimap } from './ui/minimap'
-import { SKINS, loadPrefs } from './game/prefs'
+import { SKINS, loadPrefs, savePrefs } from './game/prefs'
 import { TATTOOS } from './look/tattoos'
 import { Run, DISTRICT_NAMES, formatTime, type RunEvent } from './game/run'
 import { ParkourCamera, DEFAULT_SETTINGS, saveSettings, type CameraSettings } from './camera/camera'
@@ -41,7 +41,10 @@ import { SPOTS, buildGreybox } from './world/greybox'
 import { inWater, type Sharks } from './world/setpieces'
 import type { Space } from './world/space'
 import { Sound } from './audio/sound'
-import { GhostFigure, Recorder, ghostTimeAt, loadTape, sample, saveTape } from './look/ghost'
+import { Recorder, ghostTimeAt, loadTape, sample, saveTape } from './look/ghost'
+import { RunnerFigure } from './look/runner'
+import { RunnerPage, RunnerStage } from './ui/runnerPage'
+import { Photo } from './ui/photo'
 import { Stats } from './game/stats'
 import { RACER_COLOURS, Race, type RaceRules } from './game/race'
 import { RacePage, racerName } from './ui/racePage'
@@ -110,7 +113,7 @@ const applyQuality = () => { ao.enabled = quality === 'high'; renderer.setPixelR
 applyQuality()
 
 /** One world or the other: what the body runs in, what is drawn, where the sharks are, where the light goes. */
-type Stage = { course?: boolean; begin?: () => void; warm?: () => boolean; startAt?: (index: number) => void; places?: () => PlaceCard[]; bests?: () => [string, string][]; respawn?: () => boolean; restart?: () => void; running?: () => boolean; focus?: (held: boolean, realDt: number) => number; strike?: () => boolean; rush?: () => { charge: number; left: number }; boards?: () => string[]; board?: (i: number) => Promise<import('./ui/menu').BoardView | string>; giveBests?: () => void; air?: () => { rain: number; snow: number; wind: number; embers: number; works: number }; fire?: () => void; over?: () => boolean; runs?: () => { when: string; time: string; diamonds: string }[]; hud?: () => { top: string; sub?: string; progress?: number; gap?: { text: string; better: boolean } | null; right: string }; space: Space; start: THREE.Vector3; startYaw: number; sharks: () => Sharks[]; follow(at: THREE.Vector3): void; update(at: THREE.Vector3): void; metres(at: THREE.Vector3): number; tick(dt: number): RunEvent[] }
+type Stage = { course?: boolean; begin?: () => void; warm?: () => boolean; startAt?: (index: number) => void; places?: () => PlaceCard[]; bests?: () => [string, string][]; respawn?: () => boolean; restart?: () => void; running?: () => boolean; focus?: (held: boolean, realDt: number) => number; strike?: () => boolean; rush?: () => { charge: number; left: number }; boards?: () => string[]; board?: (i: number) => Promise<import('./ui/menu').BoardView | string>; giveBests?: () => void; relook?: () => void; air?: () => { rain: number; snow: number; wind: number; embers: number; works: number }; fire?: () => void; over?: () => boolean; runs?: () => { when: string; time: string; diamonds: string }[]; hud?: () => { top: string; sub?: string; progress?: number; gap?: { text: string; better: boolean } | null; right: string }; space: Space; start: THREE.Vector3; startYaw: number; sharks: () => Sharks[]; follow(at: THREE.Vector3): void; update(at: THREE.Vector3): void; metres(at: THREE.Vector3): number; tick(dt: number): RunEvent[] }
 
 function cityStage(): Stage & { endless: Endless; goMetres(m: number): void } {
   const materials = makeMaterials(renderer)
@@ -266,12 +269,13 @@ function courseStage(): Stage {
   let practice = false
   // The ghost: the best run's tape played back beside you, and this run written down in case it beats it.
   let tape = best.time ? loadTape(LAYOUT) : null
-  const recorder = new Recorder(), ghost = new GhostFigure(), ghostAt = new THREE.Vector3(), ghostNext = new THREE.Vector3()
+  const recorder = new Recorder(), ghost = new RunnerFigure({ ...prefs.runner, trail: 'off' }), ghostAt = new THREE.Vector3(), ghostNext = new THREE.Vector3()
+  ghost.dim = 0.75
   scene.add(ghost.root)
   let ghostHere: { x: number; z: number } | null = null, ghostCursor = 0, ghostTick = 0
   // A race: the run in hand belongs to it from the count to the line; the others are runners of light.
   let racing: { rules: RaceRules; goAt: number; counted: number } | null = null
-  const others = new Map<number, { fig: GhostFigure; tag: THREE.Sprite; at: THREE.Vector3; to: THREE.Vector3; seen: boolean }>()
+  const others = new Map<number, { fig: RunnerFigure; tag: THREE.Sprite; at: THREE.Vector3; to: THREE.Vector3; seen: boolean; look: string }>()
   const raceHud = document.querySelector<HTMLElement>('#race-hud')!
   let raceHudAt = 0
   const nameTag = (name: string, colour: number) => {
@@ -493,6 +497,8 @@ function courseStage(): Stage {
     },
     /** The times kept on this computer, given to the boards again (the relay keeps the best: a new account, a new relay). */
     giveBests: () => { if (best.time) giveTime(LAYOUT, undefined, best.time, __VERSION__); (best.legs ?? []).forEach((leg, i) => { if (leg) giveTime(LAYOUT, i, leg, __VERSION__) }) },
+    /** Your runner's look changed: your ghost wears it (without the trail). */
+    relook: () => ghost.apply({ ...prefs.runner, trail: 'off' }),
     air: () => ({ rain: look.look.rain, snow: look.look.snow, wind: Math.hypot(look.look.wind[0], look.look.wind[1]), embers: PLACES[index].key === 'ember' ? 1 : 0, works: PLACES[index].key === 'deep' ? 1 : 0 }),
     fire() { if (charge >= 1 && mover.rush <= 0) { charge = 0; mover.rushNow(); say('Rush', 'Go', '', 900) } },
     over: () => finished,
@@ -544,7 +550,9 @@ function courseStage(): Stage {
         for (const r of race.racers.values()) {
           if (r.id === race.id) continue
           let o = others.get(r.id)
-          if (!o) { o = { fig: new GhostFigure(RACER_COLOURS[r.id % 4]), tag: nameTag(r.name, RACER_COLOURS[r.id % 4]), at: new THREE.Vector3(), to: new THREE.Vector3(), seen: false }; others.set(r.id, o); scene.add(o.fig.root, o.tag) }
+          const lookKey = `${r.name}|${JSON.stringify(r.look)}`
+          if (o && o.look !== lookKey) { scene.remove(o.fig.root, o.tag); others.delete(r.id); o = undefined }
+          if (!o) { o = { fig: new RunnerFigure(r.look), tag: nameTag(r.name, r.look.body), at: new THREE.Vector3(), to: new THREE.Vector3(), seen: false, look: lookKey }; others.set(r.id, o); scene.add(o.fig.root, o.tag) }
           const here_ = race.live || race.phase === 'done' ? r.place === index && now - r.heard < 3000 : false
           if (!here_) { o.fig.hide(); o.tag.visible = false; o.seen = false; continue }
           o.to.set(r.x, r.y, r.z)
@@ -701,7 +709,7 @@ const prefs = loadPrefs()
 let onResults: (r: Results) => void = () => {}
 const stats = new Stats()
 // A race with friends through the hub (off until the Race page starts or joins one).
-const race = new Race(racerName, __VERSION__)
+const race = new Race(racerName, __VERSION__, () => prefs.runner)
 addEventListener('beforeunload', () => stats.save())
 // Sound: made on the first key or click (a page may not make any before), then it follows the game.
 const sound = new Sound(prefs.volumes)
@@ -751,7 +759,22 @@ controls.onKey = code => {
   if (code === 'KeyF') arms.inspect()
   if (code === 'KeyE') stage.fire?.()
   if (code === 'PadStrike' && !stage.strike?.()) arms.attack()
+  // A photograph of where you are (only out on a run, never over the menu's pages).
+  if (code === 'KeyP' && COURSE && !photo.open && race.phase === 'off' && (controls.live || menu?.mode() === 'pause')) enterPhoto()
 }
+function enterPhoto() {
+  if (document.pointerLockElement) document.exitPointerLock()
+  controls.padDriving = false
+  photoRunner.apply({ ...prefs.runner }); photoRunner.pose(mover.feet, view.yaw)
+  scene.add(photoRunner.root)
+  photo.enter(view.camera, view.yaw, view.pitch)
+}
+;(window as unknown as { __photo: unknown }).__photo = enterPhoto
+const photoRunner = new RunnerFigure(prefs.runner)
+const photo = new Photo(renderer.domElement, () => composer.render())
+photo.onClose = () => scene.remove(photoRunner.root)
+photo.onRunner = shown => { photoRunner.root.visible = shown }
+let runnerStage: RunnerStage | null = null
 document.addEventListener('mousedown', e => { if (controls.locked && e.button === 0 && !stage.strike?.()) arms.attack() })
 
 /** After each step: the sharks, and the water. */
@@ -878,18 +901,28 @@ function drawFrame() {
   if (bannerUntil && performance.now() > bannerUntil) { hud.banner.classList.remove('on'); bannerUntil = 0 }
   if (!controls.live) showRecords()
   const open = paused()
-  hud.overlay.hidden = !open
-  document.body.classList.toggle('menu-open', open)
+  hud.overlay.hidden = !open || photo.open
+  document.body.classList.toggle('menu-open', open && !photo.open)
   // What is drawn: the game, or (behind the menu) nothing at all, the game held still, your hands, or the studio.
   const mode = open ? menu?.mode() ?? 'cover' : 'game'
   grade.uniforms.speed.value = mode === 'game' ? Math.max(0, Math.min(1, (mover.speed - 9) / 12)) : 0
   grade.uniforms.time.value = (grade.uniforms.time.value + 0.37) % 100
   arms.followFov(view.settings.fov)
-  const stand = mode === 'show' || mode === 'studio'
+  // Photo mode: the world as it stands, through the photographer's camera, nothing over it.
+  armsPass.enabled = !photo.open
+  if (photo.open) {
+    worldPass.scene = scene; worldPass.camera = photo.camera; ao.enabled = quality === 'high'; grade.uniforms.speed.value = 0
+    photo.update(realDt, innerWidth / innerHeight)
+    composer.render()
+    return
+  }
+  const stand = mode === 'show' || mode === 'studio' || mode === 'runner'
   worldPass.scene = stand ? backdrop : scene; worldPass.camera = stand ? backdropCamera : view.camera
   ao.enabled = quality === 'high' && !stand
   const onStand = mode === 'studio' && studio && !studio.hands
-  armsPass.scene = onStand ? studio!.scene : arms.scene; armsPass.camera = onStand ? studio!.camera : arms.camera
+  if (mode === 'runner') runnerStage ??= new RunnerStage(prefs.runner)
+  armsPass.scene = mode === 'runner' ? runnerStage!.scene : onStand ? studio!.scene : arms.scene; armsPass.camera = mode === 'runner' ? runnerStage!.camera : onStand ? studio!.camera : arms.camera
+  if (mode === 'runner') runnerStage!.update(realDt, room(), innerWidth, innerHeight)
   if (mode === 'show' || (mode === 'studio' && !onStand)) {
     // Your hands, shown off: clear of the menu's panel, or in the middle of the studio.
     arms.showAt(mode === 'show' ? { of: [0.7, 0.72], at: [0.74, 0.56], scale: 1.05 } : { of: [0.5, 0.7], at: [0.5 + 160 / innerWidth, 0.56], scale: 0.8 }, innerWidth, innerHeight)
@@ -1005,6 +1038,7 @@ addEventListener('resize', () => {
     menu = m
     // The times already on this computer go to the leaderboards once the hub is listening.
     setTimeout(() => stage.giveBests?.(), 5000)
+    new RunnerPage(prefs.runner, look => { prefs.runner = look; savePrefs(prefs); stage.relook?.(); race.relook() }, () => runnerStage ??= new RunnerStage(prefs.runner))
     const racePage = new RacePage(race, PLACES.map(p => p.name), sec => formatTime(sec, true), () => lock())
     if (racePage.joinFromLink()) m.show('race')
     const refresh = () => { stats.save(); m.setStats(stats.cells()); if (stage.places) m.setPlaces(stage.places(), s => formatTime(s, true)); if (stage.bests) m.setBests(stage.bests()); if (stage.runs) m.setRuns(stage.runs()) }

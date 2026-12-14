@@ -1,5 +1,6 @@
 import { FACTORY, type Finish } from '../look/viewmodel'
 import { DEFAULT_VOLUMES, type Volumes } from '../audio/sound'
+import { DEFAULT_LOOK, cleanLook, type RunnerLook } from '../look/runner'
 
 /** What the player has chosen, kept on this computer: the knife's camo and finish, their skin, what is on the screen. */
 export type Prefs = {
@@ -23,13 +24,15 @@ export type Prefs = {
   /** Looking up and down the other way round; flashes of light toned down. */
   invertY: boolean
   calm: boolean
+  /** How your runner looks: to the others in a race, as your ghost, in your photographs. */
+  runner: RunnerLook
   /** How loud: everything, effects, the weather and places, the music. 0 to 1 each. */
   volumes: Volumes
 }
-export const DEFAULT_PREFS: Prefs = { camo: '', wrap: 'handles', finish: { ...FACTORY }, finishKey: 'factory', skin: 0, tattoo: '', minimap: true, speed: true, arms: true, crosshair: true, ghost: true, hints: true, invertY: false, calm: false, volumes: { ...DEFAULT_VOLUMES } }
+export const DEFAULT_PREFS: Prefs = { camo: '', wrap: 'handles', finish: { ...FACTORY }, finishKey: 'factory', skin: 0, tattoo: '', minimap: true, speed: true, arms: true, crosshair: true, ghost: true, hints: true, invertY: false, calm: false, runner: { ...DEFAULT_LOOK }, volumes: { ...DEFAULT_VOLUMES } }
 const KEY = 'runaway-prefs'
 export function loadPrefs(): Prefs {
-  try { const kept = JSON.parse(localStorage.getItem(KEY) ?? '{}'); return { ...DEFAULT_PREFS, ...kept, finish: { ...FACTORY, ...(kept.finish ?? {}) }, volumes: { ...DEFAULT_VOLUMES, ...(kept.volumes ?? {}) } } } catch { return { ...DEFAULT_PREFS, finish: { ...FACTORY }, volumes: { ...DEFAULT_VOLUMES } } }
+  try { const kept = JSON.parse(localStorage.getItem(KEY) ?? '{}'); return { ...DEFAULT_PREFS, ...kept, finish: { ...FACTORY, ...(kept.finish ?? {}) }, volumes: { ...DEFAULT_VOLUMES, ...(kept.volumes ?? {}) }, runner: cleanLook(kept.runner) } } catch { return { ...DEFAULT_PREFS, finish: { ...FACTORY }, volumes: { ...DEFAULT_VOLUMES } } }
 }
 export function savePrefs(prefs: Prefs) { try { localStorage.setItem(KEY, JSON.stringify(prefs)) } catch { /* not kept */ } }
 

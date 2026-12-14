@@ -166,11 +166,12 @@ export class Menu {
   }
 
   /** What is behind the menu just now. */
-  mode(): 'cover' | 'pause' | 'show' | 'studio' {
-    const mode = this.host.studioOpen() ? 'studio' : this.tab === 'loadout' ? 'show' : this.host.running() ? 'pause' : 'cover'
+  mode(): 'cover' | 'pause' | 'show' | 'studio' | 'runner' {
+    const mode = this.host.studioOpen() ? 'studio' : this.tab === 'loadout' ? 'show' : this.tab === 'runner' ? 'runner' : this.host.running() ? 'pause' : 'cover'
     if (this.overlay.dataset.mode !== mode) {
       this.overlay.dataset.mode = mode
-      for (const m of ['cover', 'pause', 'show', 'studio']) this.overlay.classList.toggle(m, m === mode)
+      // The Runner studio is laid out like the loadout: the panel to one side, the stage clear.
+      for (const m of ['cover', 'pause', 'show', 'studio', 'runner']) this.overlay.classList.toggle(m, m === mode || (m === 'show' && mode === 'runner'))
       const running = this.host.running()
       $('#play-label').textContent = running ? 'Resume' : 'Play'
       const now = running ? this.host.now?.() : ''

@@ -126,3 +126,9 @@ cut into clips by `fps/arms.json`); textures from Poly Haven and ambientCG and p
   the end. No collisions. A race does not count for a best time, the ghost or the leaderboard. Racers must be
   on the same version of the game (a guest on another one is told so). `game.json` now has `coop`, `invite`
   and `nameKey`.
+- 0.25.0: A Runner page: the runner the others see in a race, and your ghost, made by you (colour, trim, made
+  of light, glass, chrome or wire, bare head, hood or cap, a ribbon, sparks or echoes behind at speed, how much
+  it glows). It is kept on the player's computer and sent in the race's `hi` and `roster` messages, so racers
+  must be on the same version to see it; an older racer shows as the plain runner. Photo mode: P on a run
+  (not in a race) stops the world and frees the camera (WASD, Q and E, drag, wheel to zoom), with six looks,
+  the runner shown or hidden, and Save picture, which downloads a PNG. Nothing new is fetched or sent.

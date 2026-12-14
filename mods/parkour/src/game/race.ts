@@ -9,10 +9,12 @@
  *
  * Never send a message of type "lobby": the relay reads that as Dead Ink's public games list.
  */
-export type Racer = { id: number; name: string; place: number; x: number; y: number; z: number; g: number; heard: number; time: number | null }
+export type Racer = { id: number; name: string; look: RunnerLook; place: number; x: number; y: number; z: number; g: number; heard: number; time: number | null }
 export type RacePhase = 'off' | 'joining' | 'room' | 'count' | 'racing' | 'done'
 /** What is raced: the whole run, or one place. */
 export type RaceRules = { whole: boolean; place: number }
+import { DEFAULT_LOOK, cleanLook, type RunnerLook } from '../look/runner'
+
 type Message = { t: string; from?: number; [key: string]: unknown }
 
 export const RACER_COLOURS = [0x8fe6ff, 0xff5c7a, 0xffd36a, 0x8dff9a]
@@ -38,7 +40,14 @@ export class Race {
   private ws: WebSocket | null = null
   private timer = 0
 
-  constructor(private name: () => string, private version: string) {}
+  constructor(private name: () => string, private version: string, private look: () => RunnerLook = () => DEFAULT_LOOK) {}
+  /** You changed how you look: the room hears of it. */
+  relook() {
+    const mine = this.racers.get(this.id)
+    if (!mine) return
+    mine.look = this.look()
+    if (this.host) this.roster(); else this.send({ t: 'hi', name: this.name(), v: this.version, look: mine.look })
+  }
 
   /** The relay's address, if this is the hub. */
   get url() { return (window as unknown as { __SOLO_COOP_URL?: string }).__SOLO_COOP_URL ?? '' }
@@ -77,12 +86,12 @@ export class Race {
   private send(m: Record<string, unknown>) { if (this.ws?.readyState === 1) this.ws.send(JSON.stringify(m)) }
   private racer(id: number, name = 'Runner'): Racer {
     let r = this.racers.get(id)
-    if (!r) this.racers.set(id, r = { id, name, place: 0, x: 0, y: 0, z: 0, g: 0, heard: 0, time: null })
+    if (!r) this.racers.set(id, r = { id, name, look: DEFAULT_LOOK, place: 0, x: 0, y: 0, z: 0, g: 0, heard: 0, time: null })
     return r
   }
   /** The host tells everyone who is here and what is to be raced. */
   private roster() {
-    if (this.host) this.send({ t: 'roster', who: [...this.racers.values()].map(r => ({ id: r.id, name: r.name, time: r.time })), whole: this.rules.whole, place: this.rules.place, phase: this.phase, left: Math.max(0, this.goAt - performance.now()) })
+    if (this.host) this.send({ t: 'roster', who: [...this.racers.values()].map(r => ({ id: r.id, name: r.name, time: r.time, look: r.look })), whole: this.rules.whole, place: this.rules.place, phase: this.phase, left: Math.max(0, this.goAt - performance.now()) })
     this.onChange()
   }
 
@@ -91,8 +100,8 @@ export class Race {
     if (m.t === 'room') {
       this.code = String(m.code ?? ''); this.host = m.you === 'host'; this.id = Number(m.id) || 0
       this.phase = 'room'
-      this.racer(this.id, this.name())
-      if (!this.host) this.send({ t: 'hi', name: this.name(), v: this.version })
+      this.racer(this.id, this.name()).look = this.look()
+      if (!this.host) this.send({ t: 'hi', name: this.name(), v: this.version, look: this.look() })
       this.onChange()
     } else if (m.t === 'error') {
       this.stop(String(m.reason ?? 'That race could not be joined.'))
@@ -102,14 +111,15 @@ export class Race {
     } else if (m.t === 'hi' && this.host && from > 0) {
       // Everyone must be on the same version: the places must be the same places.
       if (String(m.v) !== this.version) { this.send({ t: 'no', to: from, reason: `The host is on version ${this.version}. Update and try again.` }); return }
-      this.racer(from).name = String(m.name ?? 'Runner').replace(/[<>&"']/g, '').slice(0, 16) || 'Runner'
+      const r = this.racer(from)
+      r.name = String(m.name ?? 'Runner').replace(/[<>&"']/g, '').slice(0, 16) || 'Runner'; r.look = cleanLook(m.look)
       this.roster()
     } else if (m.t === 'no' && !this.host) {
       this.stop(String(m.reason ?? 'The host turned you away.'))
     } else if (m.t === 'roster' && !this.host) {
-      const who = Array.isArray(m.who) ? m.who as { id: number; name: string; time: number | null }[] : []
+      const who = Array.isArray(m.who) ? m.who as { id: number; name: string; time: number | null; look?: unknown }[] : []
       for (const id of [...this.racers.keys()]) if (!who.some(w => w.id === id)) this.racers.delete(id)
-      for (const w of who) { const r = this.racer(Number(w.id)); r.name = String(w.name ?? 'Runner').slice(0, 16); r.time = typeof w.time === 'number' ? w.time : null }
+      for (const w of who) { const r = this.racer(Number(w.id)); r.name = String(w.name ?? 'Runner').slice(0, 16); r.time = typeof w.time === 'number' ? w.time : null; if (r.id !== this.id) r.look = cleanLook(w.look) }
       this.rules = { whole: m.whole === true, place: Number(m.place) || 0 }
       // Joined while a race is on: wait in the room for the next one.
       if (this.phase === 'room' || m.phase === 'room') this.phase = 'room'

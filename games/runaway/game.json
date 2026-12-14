@@ -9,7 +9,7 @@
   "entry": "index.html",
   "credit": "Arms and knife: FPS Butterfly Knife by BURNER (CC BY 4.0); textures and props from Poly Haven and ambientCG (CC0)",
   "order": 3,
-  "version": "0.24.0",
+  "version": "0.25.0",
   "coop": "relay",
   "invite": {
     "param": "join"

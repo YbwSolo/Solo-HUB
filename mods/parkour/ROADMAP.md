@@ -561,6 +561,26 @@ so the others are there to be beaten to the line, and nobody gets in anybody's w
   count even without the mouse, so a guest sees it start.
 - Checked by `test/runaway-race.mjs` (two hubs, a local relay). Not yet played by people.
 
+## Your runner, and photographs: 0.25.0 (14 December 2026, morning)
+
+Shay: the tattoo studio is the best thing in the game, "we need more stuff like that, that just stand out".
+
+- `look/runner.ts`: `RunnerLook` (body, trim, style light / glass / chrome / wire, head bare / hood / cap,
+  trail off / ribbon / sparks / echo, trail colour, aura), `cleanLook` (anything that arrives from another
+  player goes through it), `RunnerFigure` (the figure the ghost used, now dressed) and its `Trail`.
+- `ui/runnerPage.ts`: the page (swatches, a hue slider for each colour, picks) and `RunnerStage`, the runner
+  running on the spot on a turntable beside the panel, drawn in the arms' pass like the tattoo studio's stand.
+- Kept in prefs (`runner`). The ghost wears it without the trail, dimmed. In a race it goes out in `hi` and
+  in the host's `roster`, and `race.relook()` sends a change made in the room; `test/runaway-race.mjs` checks
+  that each side sees the other's.
+- `ui/photo.ts`: P on a run (never in a race, whose clock does not stop). The world's pass is drawn through
+  the photographer's camera, the arms' pass is off, the HUD hidden; the looks are CSS filters on the canvas
+  and are put into the saved PNG through a 2D canvas with the same filter.
+- The rail has ten doors now and draws in on a window under 900 px tall.
+
+Not done: an emote or a pose picker for the photograph's runner (it stands in a running pose); a hat or a
+pack from a model (everything is built from boxes and spheres, so it is ours).
+
 ## Where it stands, and what is next
 
 Runaway is nine places on one clock (The Monolith Gate, Neon Downpour, Whiteout, The Eye, High Harbour, The
@@ -568,7 +588,8 @@ Deep, Emberfall, Golden Hour, Blue Hour), with: wall-runs and rising wall-runs, 
 speed, surf ramps, zip lines, rails, swings, vents, boost strips, rings, the big run; diamonds and rush; guards,
 slow-time lock and takedowns; two secret lines in every place; checkpoints, medals, ten best runs, all-time
 totals, the ghost of your best run with a live gap; hints; sound made in the game; the loadout (75 camos,
-finishes, skins), the tattoo studio; a minimap; nine place pictures in the menu.
+finishes, skins), the tattoo studio, the runner studio; photo mode; a leaderboard and races through the hub;
+a minimap; nine place pictures in the menu.
 
 Needs Shay (nothing here can be judged from the workspace):
 - The SOUND has never been heard by anyone. Levels and envelopes were measured, not listened to. He decides

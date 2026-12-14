@@ -410,3 +410,40 @@ body.menu-open #hint { opacity: 0; }
 #race-hud b { font: 600 13px/1 var(--display); letter-spacing: 0.06em; color: #fff; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 #race-hud span { font: 600 13px/1 var(--display); color: #bff0ff; }
 body.menu-open #race-hud { display: none; }
+
+/* The Runner studio's controls, and photo mode's bar. */
+#overlay.runner .show-acts { display: none; }
+#runner-page h3 { margin: 14px 0 7px; }
+#runner-page .swatches { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+#runner-page .swatches button { width: 30px; height: 30px; padding: 0; background: var(--c); border: 2px solid rgba(255, 255, 255, 0.18); clip-path: var(--cut-s); cursor: pointer; transition: transform 0.12s; }
+#runner-page .swatches button:hover { transform: translateY(-2px); }
+#runner-page .swatches button.on { border-color: #fff; box-shadow: 0 0 14px var(--c); }
+#runner-page .hue { flex: 1 1 150px; height: 12px; -webkit-appearance: none; appearance: none; border-radius: 6px; background: linear-gradient(90deg, #f44, #fd4, #4f6, #4ff, #46f, #f4f, #f44); }
+#runner-page .hue::-webkit-slider-thumb { -webkit-appearance: none; width: 14px; height: 20px; background: #fff; border: 2px solid #111; border-radius: 3px; cursor: pointer; }
+#runner-page .picks { display: flex; flex-wrap: wrap; gap: 6px; }
+#runner-page .picks button { padding: 9px 14px 10px; background: var(--plate); border: 0; border-bottom: 2px solid transparent; color: var(--dim); font: 600 13px/1 var(--display); letter-spacing: 0.14em; text-transform: uppercase; cursor: pointer; clip-path: var(--cut-s); }
+#runner-page .picks button:hover { color: #fff; }
+#runner-page .picks button.on { color: #fff; border-bottom-color: var(--cyan); background: linear-gradient(0deg, rgba(143, 230, 255, 0.2), var(--plate)); }
+#photo-bar { position: fixed; left: 50%; bottom: 22px; translate: -50% 0; display: none; gap: 10px; padding: 10px 14px 9px; background: rgba(8, 9, 14, 0.72); clip-path: var(--cut-s); z-index: 6; text-align: center; }
+body.photo #photo-bar { display: grid; }
+#photo-bar div { display: flex; justify-content: center; gap: 6px; }
+#photo-bar button { padding: 8px 12px 9px; background: rgba(255, 255, 255, 0.08); border: 0; color: #cfd3dc; font: 600 12px/1 var(--display); letter-spacing: 0.14em; text-transform: uppercase; cursor: pointer; }
+#photo-bar button:hover, #photo-bar button.on { background: rgba(255, 255, 255, 0.2); color: #fff; }
+#photo-bar button.go { background: var(--pink); color: #fff; }
+#photo-bar small { color: var(--dim); font: 500 11px/1.3 var(--display); letter-spacing: 0.1em; text-transform: uppercase; }
+#photo-bar kbd { padding: 0 4px; border: 1px solid rgba(255, 255, 255, 0.3); border-radius: 2px; color: #fff; }
+body.photo #hud, body.photo #hud-rush, body.photo #hud-focus, body.photo #lock, body.photo #hud-flow, body.photo #hud-distance, body.photo #hud-sparks, body.photo #banner, body.photo #crosshair, body.photo #minimap, body.photo #hint, body.photo #race-hud, body.photo #focus-fx { display: none !important; }
+body.photo canvas { cursor: grab; }
+
+/* Nine doors on the rail: on a short window they draw in so the last one is never under the footer. */
+@media (max-height: 900px) {
+  .rail { gap: 5px; }
+  .rail button { padding: 6px 16px 6px 14px; }
+  .rail button b { font-size: 18px; }
+  .rail button.play { padding: 14px 16px 14px 14px; margin-bottom: 5px; }
+  .rail button.play b { font-size: 34px; }
+}
+@media (max-height: 760px) {
+  .rail button small { display: none; }
+  .rail button::before { grid-row: 1; }
+}

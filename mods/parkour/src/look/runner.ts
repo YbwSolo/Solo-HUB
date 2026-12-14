@@ -1,0 +1,241 @@
+/**
+ * Your runner: the figure the others see when you race, the shape your ghost takes, and what stands in your
+ * photographs. Its look is yours to make in the Runner studio: two colours, what it is made of, what it wears
+ * on its head, the trail it leaves at speed, how much it glows. It is only ever drawn: nobody collides with it.
+ */
+import * as THREE from 'three'
+
+export type RunnerLook = {
+  body: number; trim: number
+  /** What it is made of. */
+  style: 'light' | 'glass' | 'wire' | 'chrome'
+  head: 'bare' | 'hood' | 'cap'
+  /** What it leaves behind it at speed. */
+  trail: 'off' | 'ribbon' | 'sparks' | 'echo'
+  trailColour: number
+  /** How much light it gives off, 0 to 1. */
+  aura: number
+}
+export const DEFAULT_LOOK: RunnerLook = { body: 0x8fe6ff, trim: 0xffffff, style: 'light', head: 'bare', trail: 'ribbon', trailColour: 0x8fe6ff, aura: 0.6 }
+const STYLES = ['light', 'glass', 'wire', 'chrome'], HEADS = ['bare', 'hood', 'cap'], TRAILS = ['off', 'ribbon', 'sparks', 'echo']
+const colour = (v: unknown, or: number) => { const n = Number(v); return Number.isFinite(n) ? Math.max(0, Math.min(0xffffff, Math.round(n))) : or }
+/** A look from anywhere (kept settings, another racer's message): only what is allowed gets through. */
+export function cleanLook(x: unknown): RunnerLook {
+  const o = (x && typeof x === 'object' ? x : {}) as Record<string, unknown>, d = DEFAULT_LOOK
+  return {
+    body: colour(o.body, d.body), trim: colour(o.trim, d.trim), trailColour: colour(o.trailColour, d.trailColour),
+    style: (STYLES.includes(o.style as string) ? o.style : d.style) as RunnerLook['style'], head: (HEADS.includes(o.head as string) ? o.head : d.head) as RunnerLook['head'],
+    trail: (TRAILS.includes(o.trail as string) ? o.trail : d.trail) as RunnerLook['trail'], aura: Math.max(0, Math.min(1, Number(o.aura ?? d.aura) || 0)),
+  }
+}
+
+let glowMap: THREE.Texture | null = null
+const glow = () => glowMap ??= (() => {
+  const c = Object.assign(document.createElement('canvas'), { width: 64, height: 64 }), g = c.getContext('2d')!
+  const r = g.createRadialGradient(32, 32, 0, 32, 32, 32); r.addColorStop(0, 'rgba(255,255,255,0.6)'); r.addColorStop(1, 'rgba(255,255,255,0)')
+  g.fillStyle = r; g.fillRect(0, 0, 64, 64)
+  return new THREE.CanvasTexture(c)
+})()
+
+const N = 22, SPARKS = 40, UP = new THREE.Vector3(0, 1, 0)
+/** What a runner leaves behind: a ribbon, sparks off the heels, or echoes of itself. Lives in the world, not on the runner. */
+class Trail {
+  readonly group = new THREE.Group()
+  private samples: THREE.Vector3[] = []
+  private ribbon: THREE.Mesh
+  private sparks: THREE.Points
+  private echoes: THREE.Sprite[] = []
+  private spark = Array.from({ length: SPARKS }, () => ({ at: new THREE.Vector3(), vel: new THREE.Vector3(), life: 0 }))
+  private next = 0
+  private kind: RunnerLook['trail'] = 'off'
+  private tint = new THREE.Color()
+  private level = 0
+
+  constructor() {
+    const geo = new THREE.BufferGeometry()
+    geo.setAttribute('position', new THREE.BufferAttribute(new Float32Array(N * 2 * 3), 3)); geo.setAttribute('color', new THREE.BufferAttribute(new Float32Array(N * 2 * 3), 3))
+    const index: number[] = []
+    for (let i = 0; i < N - 1; i++) index.push(i * 2, i * 2 + 1, i * 2 + 2, i * 2 + 1, i * 2 + 3, i * 2 + 2)
+    geo.setIndex(index)
+    this.ribbon = new THREE.Mesh(geo, new THREE.MeshBasicMaterial({ vertexColors: true, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide, fog: false }))
+    const pg = new THREE.BufferGeometry()
+    pg.setAttribute('position', new THREE.BufferAttribute(new Float32Array(SPARKS * 3), 3)); pg.setAttribute('color', new THREE.BufferAttribute(new Float32Array(SPARKS * 3), 3))
+    this.sparks = new THREE.Points(pg, new THREE.PointsMaterial({ size: 0.11, vertexColors: true, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, fog: false, map: glow() }))
+    for (let i = 0; i < 4; i++) { const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: glow(), transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, fog: false })); s.scale.set(1.1, 2.1, 1); this.echoes.push(s) }
+    for (const o of [this.ribbon, this.sparks, ...this.echoes]) { o.frustumCulled = false; o.renderOrder = 4; this.group.add(o) }
+  }
+
+  set(kind: RunnerLook['trail'], colour: number) {
+    this.kind = kind; this.tint.setHex(colour)
+    this.ribbon.visible = kind === 'ribbon'; this.sparks.visible = kind === 'sparks'
+    for (const e of this.echoes) { e.visible = kind === 'echo'; e.material.color.copy(this.tint) }
+  }
+  clear() { this.samples.length = 0; this.level = 0; for (const s of this.spark) s.life = 0; this.draw() }
+
+  /** `chest`: where the runner is; `speed`: how fast; `drift`: for a runner running on the spot, the way the world goes by. */
+  update(chest: THREE.Vector3, feetY: number, dt: number, speed: number, drift: THREE.Vector3 | null) {
+    if (this.kind === 'off') return
+    this.level += (Math.max(0, Math.min(1, (speed - 7) / 6)) - this.level) * Math.min(1, dt * 5)
+    if (drift) { for (const s of this.samples) s.addScaledVector(drift, dt); for (const s of this.spark) if (s.life > 0) s.at.addScaledVector(drift, dt) }
+    const last = this.samples[0]
+    if (!last || last.distanceToSquared(chest) > 0.09) { this.samples.unshift(chest.clone()); if (this.samples.length > N) this.samples.pop() }
+    if (this.kind === 'sparks') {
+      let spawn = this.level * 46 * dt
+      while (spawn > 0 && Math.random() < spawn--) { const s = this.spark[this.next++ % SPARKS]; s.at.set(chest.x + (Math.random() - 0.5) * 0.3, feetY + 0.08, chest.z + (Math.random() - 0.5) * 0.3); s.vel.set((Math.random() - 0.5) * 1.6, 1 + Math.random() * 2.4, (Math.random() - 0.5) * 1.6); s.life = 0.5 + Math.random() * 0.4 }
+      for (const s of this.spark) if (s.life > 0) { s.life -= dt; s.vel.y -= 7 * dt; s.at.addScaledVector(s.vel, dt) }
+    }
+    this.draw(chest)
+  }
+
+  private draw(chest?: THREE.Vector3) {
+    if (this.kind === 'ribbon') {
+      const p = this.ribbon.geometry.attributes.position as THREE.BufferAttribute, c = this.ribbon.geometry.attributes.color as THREE.BufferAttribute
+      for (let i = 0; i < N; i++) {
+        const s = this.samples[Math.min(i, this.samples.length - 1)] ?? chest ?? UP, k = Math.max(0, 1 - i / (Math.max(2, this.samples.length) - 1)), w = 0.11 * k + 0.01, f = Math.pow(k, 1.5) * 0.8 * this.level * (this.samples.length > 1 ? 1 : 0)
+        p.setXYZ(i * 2, s.x, s.y + w, s.z); p.setXYZ(i * 2 + 1, s.x, s.y - w, s.z)
+        c.setXYZ(i * 2, this.tint.r * f, this.tint.g * f, this.tint.b * f); c.setXYZ(i * 2 + 1, this.tint.r * f * 0.35, this.tint.g * f * 0.35, this.tint.b * f * 0.35)
+      }
+      p.needsUpdate = true; c.needsUpdate = true
+    } else if (this.kind === 'sparks') {
+      const p = this.sparks.geometry.attributes.position as THREE.BufferAttribute, c = this.sparks.geometry.attributes.color as THREE.BufferAttribute
+      this.spark.forEach((s, i) => { const f = Math.max(0, s.life) * 1.6; p.setXYZ(i, s.at.x, s.life > 0 ? s.at.y : -999, s.at.z); c.setXYZ(i, this.tint.r * f, this.tint.g * f, this.tint.b * f) })
+      p.needsUpdate = true; c.needsUpdate = true
+    } else if (this.kind === 'echo') {
+      this.echoes.forEach((e, i) => { const s = this.samples[(i + 1) * 4]; e.visible = !!s && this.level > 0.02; if (s) { e.position.copy(s); e.material.opacity = this.level * 0.5 * (1 - i / 4) } })
+    }
+  }
+}
+
+type Limb = { hip: THREE.Group; knee: THREE.Group; side: number; arm: boolean }
+export class RunnerFigure {
+  /** Add this to the scene: the runner and its trail are both inside it. */
+  readonly root = new THREE.Group()
+  /** The runner itself: put it where it stands. */
+  readonly pivot = new THREE.Group()
+  look: RunnerLook
+  private body = new THREE.Group()
+  private torso = new THREE.Group()
+  private limbs: Limb[] = []
+  private skin: THREE.Mesh[] = []
+  private bands: THREE.Mesh[] = []
+  private hood = new THREE.Group()
+  private cap = new THREE.Group()
+  private halo: THREE.Sprite
+  private trail = new Trail()
+  private bodyMat: THREE.Material = new THREE.MeshBasicMaterial()
+  private trimMat = new THREE.MeshBasicMaterial({ fog: false })
+  private phase = 0
+  private was = new THREE.Vector3()
+  private heading = 0
+  private seen = false
+  private chest = new THREE.Vector3()
+  private fade = 1
+  /** Ghosts are fainter than racers. */
+  dim = 1
+
+  constructor(look: RunnerLook = DEFAULT_LOOK) {
+    const part = (geo: THREE.BufferGeometry, into: THREE.Object3D, y = 0, trim = false) => { const m = new THREE.Mesh(geo, trim ? this.trimMat : this.bodyMat); m.position.y = y; m.renderOrder = 5; (trim ? this.bands : this.skin).push(m); into.add(m); return m }
+    this.torso.position.y = 0.96; this.body.add(this.torso)
+    // Hips, a chest that widens to the shoulders, a neck and a head.
+    part(new THREE.CylinderGeometry(0.15, 0.13, 0.2, 12), this.torso, 0.08)
+    part(new THREE.CylinderGeometry(0.2, 0.14, 0.4, 12), this.torso, 0.38)
+    part(new THREE.CylinderGeometry(0.05, 0.06, 0.08, 8), this.torso, 0.62)
+    part(new THREE.SphereGeometry(0.12, 14, 12), this.torso, 0.77)
+    part(new THREE.CylinderGeometry(0.203, 0.19, 0.05, 12), this.torso, 0.5, true)
+    part(new THREE.CylinderGeometry(0.152, 0.15, 0.04, 12), this.torso, 0.16, true)
+    // A hood up over the head, or a cap with its peak forward.
+    this.hood.position.y = 0.77; this.torso.add(this.hood)
+    const hoodBack = part(new THREE.SphereGeometry(0.155, 14, 12, 0, Math.PI * 2, 0, Math.PI * 0.62), this.hood, 0.01); hoodBack.rotation.x = 0.35
+    part(new THREE.CylinderGeometry(0.1, 0.19, 0.16, 12), this.hood, -0.16)
+    this.cap.position.y = 0.77; this.torso.add(this.cap)
+    part(new THREE.SphereGeometry(0.127, 14, 8, 0, Math.PI * 2, 0, Math.PI * 0.45), this.cap, 0.015)
+    const peak = part(new THREE.BoxGeometry(0.17, 0.014, 0.13), this.cap, 0.05, true); peak.position.z = -0.16
+    const limb = (x: number, y: number, into: THREE.Object3D, upper: number, lower: number, r: number, side: number, arm: boolean) => {
+      const hip = new THREE.Group(); hip.position.set(x, y, 0); into.add(hip)
+      part(new THREE.SphereGeometry(r * 1.15, 10, 8), hip)
+      part(new THREE.CapsuleGeometry(r, upper - r * 2, 2, 8), hip, -upper / 2)
+      const knee = new THREE.Group(); knee.position.y = -upper; hip.add(knee)
+      part(new THREE.CapsuleGeometry(r * 0.82, lower - r * 2, 2, 8), knee, -lower / 2)
+      part(new THREE.CylinderGeometry(r * 0.9, r * 0.86, 0.05, 10), knee, -lower * 0.62, true)
+      // A hand, or a foot with its toe forward.
+      if (arm) part(new THREE.SphereGeometry(r * 1.05, 8, 8), knee, -lower - r * 0.4)
+      else { const foot = part(new THREE.BoxGeometry(r * 1.7, 0.07, 0.24), knee, -lower - 0.02); foot.position.z = -0.06 }
+      this.limbs.push({ hip, knee, side, arm })
+    }
+    for (const s of [-1, 1]) { limb(s * 0.09, 0.96, this.body, 0.44, 0.46, 0.072, s, false); limb(s * 0.235, 0.53, this.torso, 0.29, 0.27, 0.05, s, true) }
+    this.halo = new THREE.Sprite(new THREE.SpriteMaterial({ map: glow(), transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, fog: false }))
+    this.halo.scale.set(2.2, 2.9, 1); this.halo.position.y = 1.0; this.halo.renderOrder = 4
+    this.pivot.add(this.body, this.halo)
+    this.root.add(this.pivot, this.trail.group)
+    this.root.visible = false
+    this.look = look
+    this.apply(look)
+  }
+
+  get colour() { return this.look.body }
+
+  /** Take a look on: its colours, what it is made of, its head, its trail. */
+  apply(look: RunnerLook) {
+    this.look = look
+    const c = new THREE.Color(look.body)
+    this.bodyMat.dispose()
+    this.bodyMat = look.style === 'chrome' ? new THREE.MeshStandardMaterial({ color: c, metalness: 1, roughness: 0.14, emissive: c, emissiveIntensity: 0.18, envMapIntensity: 1.6, fog: false })
+      : look.style === 'glass' ? new THREE.MeshStandardMaterial({ color: c, metalness: 0.2, roughness: 0.05, emissive: c, emissiveIntensity: 0.25, transparent: true, opacity: 0.5, depthWrite: false, envMapIntensity: 2, fog: false })
+      : look.style === 'wire' ? new THREE.MeshBasicMaterial({ color: c, wireframe: true, transparent: true, opacity: 0.95, fog: false })
+      : new THREE.MeshBasicMaterial({ color: c, transparent: true, opacity: 0.78, depthWrite: false, fog: false })
+    for (const m of this.skin) m.material = this.bodyMat
+    this.trimMat.color.setHex(look.trim)
+    this.hood.visible = look.head === 'hood'; this.cap.visible = look.head === 'cap'
+    this.halo.material.color.copy(c)
+    this.trail.set(look.trail, look.trailColour)
+    this.shade()
+  }
+  private shade() {
+    const k = this.fade * this.dim, m = this.bodyMat as THREE.MeshBasicMaterial
+    if (this.look.style !== 'chrome') m.opacity = (this.look.style === 'light' ? 0.78 : this.look.style === 'glass' ? 0.5 : 0.95) * k
+    this.trimMat.transparent = k < 1; this.trimMat.opacity = k
+    this.halo.material.opacity = 0.3 * this.look.aura * k
+  }
+
+  hide() { this.root.visible = false; this.seen = false; this.trail.clear() }
+
+  private animate(moved: number, speed: number, air: boolean) {
+    const run = Math.min(1, speed / 9)
+    this.phase += moved * 2.1
+    this.body.rotation.x = -(0.1 + 0.2 * run)
+    this.torso.rotation.y = Math.sin(this.phase) * 0.22 * run
+    for (const l of this.limbs) {
+      const swing = Math.sin(this.phase + (l.side > 0 ? 0 : Math.PI) + (l.arm ? Math.PI : 0)) * run
+      if (l.arm) { l.hip.rotation.x = air ? 0.7 + l.side * 0.3 : swing * 1.0; l.hip.rotation.z = l.side * 0.12; l.knee.rotation.x = 0.9 + 0.5 * run }
+      else { l.hip.rotation.x = air ? 0.9 + l.side * 0.25 : swing * 1.05; l.knee.rotation.x = -(air ? 1.5 : Math.max(0, -Math.sin(this.phase + (l.side > 0 ? 0 : Math.PI) - 0.9)) * 1.5 * run + 0.1) }
+    }
+  }
+
+  /** Stand it at `feet`, facing where it goes next; `eye` is you (it fades as it comes close, so it never blocks your view). */
+  set(feet: THREE.Vector3, ahead: THREE.Vector3, dt: number, eye: THREE.Vector3 | null) {
+    const moved = this.seen ? feet.distanceTo(this.was) : 0, flat = Math.hypot(ahead.x - feet.x, ahead.z - feet.z)
+    const speed = dt > 0 ? moved / dt : 0, rise = dt > 0 && this.seen ? (feet.y - this.was.y) / dt : 0
+    if (flat > 0.05) { const to = Math.atan2(-(ahead.x - feet.x), -(ahead.z - feet.z)); this.heading += Math.atan2(Math.sin(to - this.heading), Math.cos(to - this.heading)) * (this.seen ? Math.min(1, dt * 10) : 1) }
+    this.pivot.position.copy(feet); this.pivot.rotation.y = this.heading
+    if (moved > 12) this.trail.clear()
+    this.was.copy(feet); this.seen = true; this.root.visible = true
+    this.animate(moved, speed, Math.abs(rise) > 3.5)
+    this.trail.update(this.chest.copy(feet).setY(feet.y + 1.05), feet.y, dt, speed, null)
+    const fade = eye ? Math.min(1, Math.max(0, (feet.distanceTo(eye) - 1.5) / 5)) : 1
+    if (fade !== this.fade) { this.fade = fade; this.shade() }
+  }
+
+  /** Run on the spot (the studio): the legs go, and the trail streams off behind as if the ground went by. */
+  run(dt: number, speed: number, drift: THREE.Vector3) {
+    this.root.visible = true
+    this.animate(speed * dt, speed, false)
+    this.trail.update(this.pivot.getWorldPosition(this.chest).setY(this.chest.y + 1.05), this.chest.y - 1.05, dt, speed, drift)
+  }
+
+  /** Stand it somewhere, caught mid-stride (a photograph). */
+  pose(feet: THREE.Vector3, yaw: number, stride = 1.9) {
+    this.pivot.position.copy(feet); this.pivot.rotation.y = yaw
+    this.root.visible = true; this.phase = stride; this.trail.clear()
+    this.animate(0, 9, false)
+  }
+}

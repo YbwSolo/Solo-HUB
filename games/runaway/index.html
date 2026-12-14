@@ -5,8 +5,8 @@
   <meta name="viewport" content="width=device-width, initial-scale=1" />
   <title>Runaway</title>
   <meta name="claude:search" content="Runaway: first-person wall-running and parkour through nine places joined by rifts: run the walls, kick from wall to wall across chasms, jump hurdles, slide under ducts, surf steep ramps and climb terraces in one endless run that starts easy and slowly gets harder. Collect diamonds, build flow and speed, light a beacon in every district. Also a movement gym for tuning." />
-  <script type="module" crossorigin src="./assets/index-CveyjWZF.js"></script>
-  <link rel="stylesheet" crossorigin href="./assets/index-BNpoXu73.css">
+  <script type="module" crossorigin src="./assets/index-DgMjAN2O.js"></script>
+  <link rel="stylesheet" crossorigin href="./assets/index-CRL9vdMK.css">
 </head>
 <body>
   <div id="game"></div>
@@ -20,6 +20,7 @@
   <div id="lock" hidden><i></i></div>
   <div id="hint" class="course-only"></div>
   <div id="race-hud" class="course-only" hidden></div>
+  <div id="photo-bar"></div>
   <div id="banner"></div>
   <div id="flash"></div>
   <div id="crosshair"></div>
@@ -39,6 +40,7 @@
         <button data-tab="race" class="course-only"><b>Race</b><small>Up to four, one clock</small></button>
         <button data-tab="board" class="course-only"><b>Leaderboard</b><small>Every Solo Hub account</small></button>
         <button data-tab="loadout"><b>Loadout</b><small>Knife, finish, arms</small></button>
+        <button data-tab="runner" class="course-only"><b>Runner</b><small>How the others see you</small></button>
         <button data-act="studio"><b>Tattoo studio</b><small>Draw on your arms</small></button>
         <button data-tab="settings"><b>Settings</b><small>Camera, sound, screen</small></button>
         <button data-tab="how"><b>How to play</b><small>Keys and moves</small></button>
@@ -51,9 +53,10 @@
               <div class="news">
                 <p class="kicker">New in <span id="news-ver"></span></p>
                 <ul>
-                  <li><b>Race your friends.</b> The Race page: host a room, invite up to three friends from Solo Hub or give them the code, and everyone starts together on one clock. You see each other as runners of light.</li>
+                  <li><b>Your runner.</b> The Runner page: colour, trim, what it is made of (light, glass, chrome, wire), a hood or a cap, a trail at speed. It is you in a race, and your ghost.</li>
+                  <li><b>Photo mode.</b> Press P on a run: the world stops, the camera flies free, six looks, and Save keeps the picture.</li>
+                  <li><b>Race your friends.</b> The Race page: host a room, invite up to three friends from Solo Hub or give them the code, and everyone starts together on one clock.</li>
                   <li><b>Leaderboard.</b> The best time of every Solo Hub account, for the whole run and for each place (needs Solo Hub 1.0.13).</li>
-                  <li><b>Quieter feet.</b> Footsteps, slides and the wind were reworked and have their own volume in Settings.</li>
                   <li><b>Blue Hour, swings, your ghost.</b> A ninth place, lines to swing on in five places, and your best run beside you with a live gap.</li>
                 </ul>
               </div>
@@ -73,6 +76,8 @@
         <section id="tab-board" class="tab panel"><header><h2>Leaderboard</h2><p>The best time of every Solo Hub account, for the whole run and for each place. Your times go up by themselves when you finish.</p></header>
           <div id="board-picks"></div><div id="board-rows"></div><p id="board-foot" class="how"></p></section>
         <section id="tab-records" class="tab panel"><header><h2>Records</h2><p>Full runs from the first place, quickest first. While you run, the clock shows how far ahead of or behind your best run you are.</p></header><div id="runs"></div><h3>All time</h3><div id="totals" class="stats wrap"></div></section>
+        <section id="tab-runner" class="tab panel"><header><h2>Runner</h2><p>Make the runner the others see when you race. Your ghost wears it too.</p></header>
+          <div id="runner-page"></div></section>
         <section id="tab-loadout" class="tab panel">
           <header><h2>Loadout</h2><p>Drag the hands to turn them.</p></header>
           <div class="seg wide" id="lo-tabs"><button data-lo="knife" class="on">Knife</button><button data-lo="finish">Finish</button><button data-lo="arms">Arms</button></div>
@@ -114,7 +119,7 @@
         <section id="tab-how" class="tab panel">
           <header><h2>How to play</h2></header>
           <h3>Keys</h3>
-          <div class="keys"><span><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> run</span><span><kbd>Shift</kbd> sprint</span><span><kbd>Space</kbd> jump · again in the air</span><span><kbd>C</kbd> / <kbd>RMB</kbd> slide</span><span><kbd>LMB</kbd> slash</span><span><kbd>E</kbd> rush</span><span><kbd>Q</kbd> hold: lock onto a guard</span><span><kbd>F</kbd> flip the knife</span><span class="gym-only"><kbd>1</kbd>–<kbd>=</kbd> lanes</span><span><kbd>T</kbd> back to the last checkpoint</span><span><kbd>R</kbd> back to the start</span><span><kbd>Esc</kbd> this menu</span></div>
+          <div class="keys"><span><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> run</span><span><kbd>Shift</kbd> sprint</span><span><kbd>Space</kbd> jump · again in the air</span><span><kbd>C</kbd> / <kbd>RMB</kbd> slide</span><span><kbd>LMB</kbd> slash</span><span><kbd>E</kbd> rush</span><span><kbd>Q</kbd> hold: lock onto a guard</span><span><kbd>F</kbd> flip the knife</span><span class="gym-only"><kbd>1</kbd>–<kbd>=</kbd> lanes</span><span><kbd>T</kbd> back to the last checkpoint</span><span class="course-only"><kbd>P</kbd> photo mode</span><span><kbd>R</kbd> back to the start</span><span><kbd>Esc</kbd> this menu</span></div>
           <p class="how"><b>Controller.</b> Press <kbd>Start</kbd> to play and to come back to this menu (the menu itself takes the mouse). Left stick run, right stick look, <kbd>A</kbd> jump, <kbd>B</kbd> slide, <kbd>X</kbd> or the right trigger slash, <kbd>Y</kbd> rush, left trigger held to lock on, up on the pad flips the knife, <kbd>Back</kbd> is the last checkpoint. You sprint when the stick is pushed all the way.</p>
           <h3>Moves</h3>
           <p class="how course-only"><b>The basics.</b> Jump the low stuff, slide under the high stuff, run the walls. Jump again in the air for more height or to turn. <b>Look up on a wall and you run up it</b>: the spires are walls facing each other, so climb one, jump to the next and climb that. Chain moves without stopping to build <b>flow</b>, the bar under your speed, which raises your top speed.</p>

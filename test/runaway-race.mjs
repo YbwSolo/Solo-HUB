@@ -53,6 +53,12 @@ try {
   await gb.evaluate((code) => { window.__menu.menu.show("race"); document.querySelector("#race-code").value = code.toLowerCase(); document.querySelector('[data-race="join"]').click(); }, code);
   await ga.waitForFunction(() => window.__race.racers.size === 2 && [...window.__race.racers.values()].some((r) => r.name === "Jooka"), null, { timeout: 90000, polling: 250 });
   await gb.waitForFunction(() => window.__race.racers.size === 2 && [...window.__race.racers.values()].some((r) => r.name === "Shay"), null, { timeout: 90000, polling: 250 });
+  // The runner each one made travels with them: the guest changes theirs in the room, then the host.
+  await gb.evaluate(() => document.querySelector('#runner-page [data-set="style:chrome"]').click());
+  await ga.waitForFunction(() => [...window.__race.racers.values()].some((r) => r.name === "Jooka" && r.look.style === "chrome"), null, { timeout: 90000, polling: 250 });
+  await ga.evaluate(() => document.querySelector('#runner-page [data-set="head:hood"]').click());
+  await gb.waitForFunction(() => [...window.__race.racers.values()].some((r) => r.name === "Shay" && r.look.head === "hood"), null, { timeout: 90000, polling: 250 });
+  check(true, "each sees the runner the other made");
   check(true, "the guest joined with the code; both pages list both names");
   check((await gb.textContent(".race-list")).includes("Shay") && (await gb.textContent("#race-page")).includes("Waiting for the host"), "the guest waits for the host");
   // Two games drawing at once on a test machine without a graphics card: draw them very small.
