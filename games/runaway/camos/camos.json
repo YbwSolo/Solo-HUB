@@ -1,5 +1,141 @@
 [
  {
+  "key": "neon-circuit",
+  "name": "Neon Circuit"
+ },
+ {
+  "key": "molten-obsidian",
+  "name": "Molten Obsidian"
+ },
+ {
+  "key": "arctic-digital",
+  "name": "Arctic Digital"
+ },
+ {
+  "key": "toxic-grunge",
+  "name": "Toxic Grunge"
+ },
+ {
+  "key": "violet-nebula",
+  "name": "Violet Nebula"
+ },
+ {
+  "key": "desert-marble",
+  "name": "Desert Marble"
+ },
+ {
+  "key": "neon-leopard",
+  "name": "Neon Leopard"
+ },
+ {
+  "key": "toxic-leopard",
+  "name": "Toxic Leopard"
+ },
+ {
+  "key": "ice-leopard",
+  "name": "Ice Leopard"
+ },
+ {
+  "key": "gold-leopard",
+  "name": "Gold Leopard"
+ },
+ {
+  "key": "blush-leopard",
+  "name": "Blush Leopard"
+ },
+ {
+  "key": "rose-chrome",
+  "name": "Rose Chrome"
+ },
+ {
+  "key": "cobalt-chrome",
+  "name": "Cobalt Chrome"
+ },
+ {
+  "key": "pearl-oil",
+  "name": "Pearl Oil"
+ },
+ {
+  "key": "hornet",
+  "name": "Hornet"
+ },
+ {
+  "key": "miami-pour",
+  "name": "Miami Pour"
+ },
+ {
+  "key": "violet-pour",
+  "name": "Violet Pour"
+ },
+ {
+  "key": "blush-marble",
+  "name": "Blush Marble"
+ },
+ {
+  "key": "teal-ink",
+  "name": "Teal Ink"
+ },
+ {
+  "key": "hypno-burst",
+  "name": "Hypno Burst"
+ },
+ {
+  "key": "hypno-spin",
+  "name": "Hypno Spin"
+ },
+ {
+  "key": "candy-swirl",
+  "name": "Candy Swirl"
+ },
+ {
+  "key": "festive-swirl",
+  "name": "Festive Swirl"
+ },
+ {
+  "key": "julia",
+  "name": "Julia"
+ },
+ {
+  "key": "ember-julia",
+  "name": "Ember Julia"
+ },
+ {
+  "key": "black-agate",
+  "name": "Black Agate"
+ },
+ {
+  "key": "night-diamonds",
+  "name": "Night Diamonds"
+ },
+ {
+  "key": "crushed-foil",
+  "name": "Crushed Foil"
+ },
+ {
+  "key": "pink-veins",
+  "name": "Pink Veins"
+ },
+ {
+  "key": "deep-cells",
+  "name": "Deep Cells"
+ },
+ {
+  "key": "tie-dye",
+  "name": "Tie-Dye"
+ },
+ {
+  "key": "heat-map",
+  "name": "Heat Map"
+ },
+ {
+  "key": "glitch",
+  "name": "Glitch"
+ },
+ {
+  "key": "sonar",
+  "name": "Sonar"
+ },
+ {
   "key": "interstellar",
   "name": "Interstellar"
  },

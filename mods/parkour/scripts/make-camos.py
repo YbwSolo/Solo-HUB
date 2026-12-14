@@ -1,0 +1,356 @@
+# Knife camos made here, from nothing but numbers: noise, a little geometry and colour ramps.
+# No picture is read. Each one has its own seed, so a run gives the same files again.
+#
+#   python3 scripts/make-camos.py public/camos            every camo
+#   python3 scripts/make-camos.py public/camos julia      only the named ones
+#
+# The names and order for the menu are in MADE at the foot; public/camos/camos.json lists them.
+import os
+import sys
+import numpy as np
+from PIL import Image
+from scipy import ndimage
+from scipy.spatial import cKDTree
+from scipy.special import erf
+
+N = 1024
+OUT = 512
+Y, X = np.mgrid[0:N, 0:N].astype(np.float32)
+FX = np.fft.fftfreq(N) * N
+KX, KY = np.meshgrid(FX, FX)
+
+
+def raw(seed, k0, ax=1.0, ay=1.0):
+    """Smooth noise that tiles; k0 is how many features cross the square."""
+    spec = np.fft.fft2(np.random.default_rng(seed).standard_normal((N, N)))
+    f = np.real(np.fft.ifft2(spec * np.exp(-((KX / (k0 * ax)) ** 2 + (KY / (k0 * ay)) ** 2))))
+    return (f - f.mean()) / f.std()
+
+
+def even(f):
+    """Any field to 0..1 with every value as common as any other, so a threshold is an area."""
+    f = (f - f.mean()) / f.std()
+    return (0.5 + 0.5 * erf(f / np.sqrt(2))).astype(np.float32)
+
+
+def field(seed, k0, ax=1.0, ay=1.0):
+    return even(raw(seed, k0, ax, ay))
+
+
+def fbm(seed, k0, octaves=4, gain=0.5):
+    return even(sum(raw(seed + i * 17, k0 * 2 ** i) * gain ** i for i in range(octaves)))
+
+
+def sample(img, dx=0, dy=0):
+    return ndimage.map_coordinates(img, [(Y + dy) % N, (X + dx) % N], order=1, mode='grid-wrap')
+
+
+def warped(seed, k0, amount, octaves=4, twice=True):
+    a = fbm(seed, k0, octaves)
+    wx, wy = (fbm(seed + 101, k0, 3) - 0.5) * amount, (fbm(seed + 202, k0, 3) - 0.5) * amount
+    b = sample(a, wx, wy)
+    return sample(a, wx + (b - 0.5) * amount, wy + (sample(a, wy, wx) - 0.5) * amount) if twice else b
+
+
+def ss(a, b, x):
+    t = np.clip((x - a) / (b - a), 0, 1)
+    return t * t * (3 - 2 * t)
+
+
+def tri(x):
+    return 1 - np.abs(2 * (x % 1) - 1)
+
+
+def ramp(v, stops):
+    xs = [s[0] for s in stops]
+    return np.stack([np.interp(v, xs, [s[1][c] for s in stops]) for c in range(3)], -1).astype(np.float32)
+
+
+def hexc(h):
+    return ((h >> 16) & 255, (h >> 8) & 255, h & 255)
+
+
+def mix(a, b, t):
+    return a + (b - a) * t[..., None]
+
+
+def flat(colour):
+    return np.broadcast_to(np.array(colour, np.float32), (N, N, 3)).copy()
+
+
+def glitter(seed, power=7.0):
+    """Grains two pixels wide here, one in the finished file."""
+    g = np.random.default_rng(seed).random((N // 2, N // 2), dtype=np.float32) ** power
+    return np.kron(g, np.ones((2, 2), np.float32))
+
+
+def stars(seed, count, reach=22, core=1.6):
+    """Points with a four-armed glint, wrapped at the edges."""
+    r = np.random.default_rng(seed)
+    pts = np.zeros((N, N), np.float32)
+    pts[r.integers(0, N, count), r.integers(0, N, count)] = r.random(count) ** 2.5 + 0.08
+    d = np.minimum(np.arange(N), N - np.arange(N)).astype(np.float32)
+    dy, dx = np.meshgrid(d, d, indexing='ij')
+    k = np.exp(-(dx ** 2 + dy ** 2) / (2 * core ** 2)) + 0.5 * np.exp(-dx / reach * 4) * (dy < 1.5) + 0.5 * np.exp(-dy / reach * 4) * (dx < 1.5)
+    return np.clip(np.real(np.fft.ifft2(np.fft.fft2(pts) * np.fft.fft2(k))), 0, None).astype(np.float32)
+
+
+def cells(seed, count, warp=0.0):
+    """Nearest and second-nearest distance to scattered points (tiling), and which point."""
+    r = np.random.default_rng(seed)
+    p = r.random((count, 2))
+    tiled = np.concatenate([p + (i, j) for i in (-1, 0, 1) for j in (-1, 0, 1)])
+    x, y = X / N, Y / N
+    if warp:
+        x = x + (fbm(seed + 9, 4, 3) - 0.5) * warp
+        y = y + (fbm(seed + 10, 4, 3) - 0.5) * warp
+    d, i = cKDTree(tiled).query(np.stack([x.ravel() % 1, y.ravel() % 1], -1), k=2, workers=2)
+    return d[:, 0].reshape(N, N).astype(np.float32), d[:, 1].reshape(N, N).astype(np.float32), (i[:, 0] % count).reshape(N, N), p
+
+
+def polar(cx=0.5, cy=0.5):
+    x, y = X / N - cx, Y / N - cy
+    return np.hypot(x, y), np.arctan2(y, x) / (2 * np.pi)
+
+
+# --- the kinds ---------------------------------------------------------------------------------
+
+def leopard(seed, ground, centre, ring, fur=False, sparkle=0.0, grid=8):
+    """Rosettes: one to a cell, each a broken ring round a darker middle; the small ones are plain spots."""
+    r = np.random.default_rng(seed)
+    g = grid
+    pts = (np.stack(np.meshgrid(np.arange(g), np.arange(g)), -1).reshape(-1, 2) + 0.5 + (r.random((g * g, 2)) - 0.5) * 0.5) / g
+    x = (X / N + (fbm(seed + 9, 4, 3) - 0.5) * 0.05) % 1
+    y = (Y / N + (fbm(seed + 10, 4, 3) - 0.5) * 0.05) % 1
+    tiled = np.concatenate([pts + (i, j) for i in (-1, 0, 1) for j in (-1, 0, 1)])
+    d, i = cKDTree(tiled).query(np.stack([x.ravel(), y.ravel()], -1), k=2, workers=2)
+    d1, d2, who = d[:, 0].reshape(N, N), d[:, 1].reshape(N, N), (i[:, 0] % (g * g)).reshape(N, N)
+    dx, dy = ((x - pts[who, 0] + 0.5) % 1) - 0.5, ((y - pts[who, 1] + 0.5) % 1) - 0.5
+    size = (0.7 + 0.42 * r.random(g * g))[who]
+    arcs = r.integers(2, 4, g * g)[who]
+    turn = (r.random(g * g) * 6.283)[who]
+    streak = field(seed + 4, 70, 1.0, 0.06)
+    t = d1 * g / 0.4 * (0.8 + 0.4 * field(seed + 3, 14)) / size
+    if fur:
+        t = t + (streak - 0.5) * 0.36
+    gap = ss(-0.62, -0.4, np.sin(np.arctan2(dy, dx) * arcs + turn) + (field(seed + 5, 12) - 0.5) * 0.5)
+    small = size < 0.77
+    band = np.where(small, 1 - ss(0.5, 0.6, t), ss(0.5, 0.58, t) * (1 - ss(0.94, 1.04, t)) * gap)
+    middle = np.where(small, 0, 1 - ss(0.5, 0.6, t))
+    img = ramp(fbm(seed + 6, 3, 3), ground)
+    img = mix(img, flat(centre), middle * 0.9)
+    if fur:
+        img *= (0.7 + 0.6 * streak)[..., None]
+    img = mix(img, flat(ring), band)
+    if sparkle:
+        img = img * (0.6 + sparkle * 1.6 * glitter(seed + 7))[..., None] + (stars(seed + 8, 260, 16, 1.2) * 150 * sparkle)[..., None]
+    return img
+
+
+def chrome(seed, stops, k=2.0, bands=3.4, warp=200, slope=0.5):
+    h = warped(seed, k, warp, 3, twice=False)
+    gx, gy = (np.roll(h, -1, 1) - np.roll(h, 1, 1)), (np.roll(h, -1, 0) - np.roll(h, 1, 0))
+    s = slope / max(gx.std(), 1e-6)
+    nx, ny = gx * s, gy * s
+    nz = 1 / np.sqrt(1 + nx * nx + ny * ny)
+    nx, ny = nx * nz, ny * nz
+    e = 0.5 + 0.5 * np.sin(bands * (ny * 1.35 + nx * 0.55) + h * 7.0)
+    img = ramp(e, stops)
+    spec = np.clip(nx * -0.42 + ny * -0.5 + nz * 0.76, 0, 1) ** 38
+    return img + (spec * 235)[..., None]
+
+
+def marble(seed, stops, k=2.4, turns=5.0, warp=250):
+    return ramp(tri(warped(seed, k, warp) * turns), stops)
+
+
+def ink(seed, ground, line, k=2.2, turns=10.0, width=0.1, glow=0.24):
+    a = warped(seed, k, 300) * turns
+    d = np.abs((a % 1) - 0.5)
+    weight = 0.62 + 0.38 * field(seed + 7, 5)
+    v = (1 - ss(width * 0.5, width, d)) + 0.45 * np.exp(-(d / glow) ** 2)
+    return mix(flat(ground), ramp(np.clip(a / turns, 0, 1), line), np.clip(v * weight, 0, 1))
+
+
+def burst(seed, stops, spikes=22, fold=2.6):
+    r, t = polar()
+    v = tri(t * spikes + 0.5 * tri(np.log(r + 0.012) * fold))
+    return ramp(v, stops) * (0.35 + 0.65 * ss(0.0, 0.06, r))[..., None]
+
+
+def spin(seed, a, b, arms=34, twist=4.2):
+    r, t = polar()
+    u = tri(t * arms + np.log(r + 0.01) * twist)
+    w = tri(t * arms - np.log(r + 0.01) * twist * 0.8 + 0.25)
+    return ramp(u, a) * (0.55 + 0.45 * w)[..., None] + ramp(w, b) * 0.35
+
+
+def swirl(seed, colours, arms=1, wind=5.5, log=False, sparkle=1.0):
+    r, t = polar()
+    r = r + (fbm(seed, 3, 3) - 0.5) * 0.012
+    p = (t * arms + (np.log(r + 0.03) * wind * 0.22 if log else r * wind)) % 1
+    n = len(colours)
+    q = p * n
+    i = np.floor(q).astype(int) % n
+    edge = ss(0.0, 0.07, q % 1) * (1 - ss(0.93, 1.0, q % 1))
+    cols = np.array(colours, np.float32)
+    img = cols[i] * (0.55 + 0.45 * edge)[..., None]
+    g = glitter(seed + 3, 5.0)
+    return img * (0.66 + 1.25 * sparkle * g)[..., None] + (stars(seed + 4, 220, 18, 1.3) * 170 * sparkle)[..., None]
+
+
+def julia(seed, stops, c=-0.7885 + 0.1375j, span=1.55, turns=2.2):
+    z = ((X / N - 0.5) * 2 * span + 1j * (Y / N - 0.5) * 2 * span).astype(np.complex64)
+    count = np.zeros((N, N), np.float32)
+    live = np.ones((N, N), bool)
+    for _ in range(220):
+        z[live] = z[live] * z[live] + c
+        out = live & (np.abs(z) > 8)
+        count[out] = _ + 1 - np.log2(np.log(np.abs(z[out]) + 1e-9))
+        live &= ~out
+    v = np.where(live, 0, (np.sqrt(count / 220) * turns) % 1)
+    img = ramp(tri(v), stops)
+    img[live] = stops[0][1]
+    return img
+
+
+def agate(seed, stops, k=1.7, bands=10.0):
+    a = warped(seed, k, 170, 3, twice=False)
+    img = ramp((a * bands) % 1, stops)
+    dark = 1 - ss(40, 90, img.max(-1))
+    return img + (stars(seed + 5, 900, 9, 1.0) * 190 * dark)[..., None]
+
+
+def night(seed, haze):
+    img = ramp(fbm(seed, 2.2, 4) * 0.9, haze)
+    s = stars(seed + 1, 240, 34, 1.9) * 1.25 + stars(seed + 2, 2200, 6, 0.9) * 0.6
+    return img + (s * 255)[..., None]
+
+
+def foil(seed, stops, count=520):
+    d1, d2, who, pts = cells(seed, count, 0.02)
+    r = np.random.default_rng(seed + 1)
+    tilt = r.standard_normal((count, 2)).astype(np.float32)
+    lift = r.random(count).astype(np.float32)
+    px, py = pts[who, 0], pts[who, 1]
+    dx, dy = ((X / N - px + 0.5) % 1) - 0.5, ((Y / N - py + 0.5) % 1) - 0.5
+    v = lift[who] * 0.75 + (dx * tilt[who, 0] + dy * tilt[who, 1]) * 9
+    crease = np.exp(-((d2 - d1) * 190) ** 2)
+    v = ndimage.gaussian_filter(np.clip(v, 0, 1), 1.2, mode='wrap') ** 1.25
+    return ramp(np.clip(v + crease * 0.5, 0, 1), stops) + (stars(seed + 2, 420, 14, 1.1) * 200)[..., None]
+
+
+def veins(seed, ground, line, count=95, thin=95.0):
+    d1, d2, _, _ = cells(seed, count, 0.11)
+    rock = ramp(fbm(seed + 3, 9, 5), ground)
+    rock *= (0.8 + 0.4 * raw(seed + 4, 70)[..., None] * 0.25)
+    e = d2 - d1
+    glow = np.exp(-(e * thin) ** 2) + 0.35 * np.exp(-(e * thin * 0.22) ** 2)
+    glow *= 0.25 + 0.75 * field(seed + 5, 6)
+    return rock + np.array(line, np.float32) * glow[..., None]
+
+
+def deep(seed, stops, count=70):
+    d1, d2, _, _ = cells(seed, count, 0.16)
+    v = np.clip(1 - (d2 - d1) * 13, 0, 1) ** 2.2
+    inner = np.clip(d1 * 9, 0, 1)
+    return ramp(np.clip(v + 0.25 * tri(inner * 2.5 + fbm(seed + 2, 5, 3)), 0, 1), stops)
+
+
+def tiedye(seed, stops, rings=4.6):
+    r, t = polar(0.5, 0.52)
+    wob = fbm(seed, 5, 4) - 0.5
+    v = (r * rings + 0.035 * np.sin(t * 2 * np.pi * 14 + wob * 9) + wob * 0.42 - t) % 1
+    fibre = 0.86 + 0.28 * field(seed + 3, 150, 1.0, 0.2) * field(seed + 4, 150, 0.2, 1.0)
+    return ramp(v, stops) * fibre[..., None]
+
+
+def heat(seed, ground, stops, k=2.0, turns=3.2, width=0.17):
+    a = warped(seed, k, 280) * turns
+    d = np.abs((a % 1) - 0.5) / width
+    inside = np.clip(1 - d, 0, 1)
+    img = mix(ramp(fbm(seed + 5, 3, 3), ground), ramp(inside, stops), ss(0.0, 0.16, inside))
+    return img
+
+
+def glitch(seed):
+    base = marble(seed, [(0, hexc(0x1b0a3a)), (0.3, hexc(0xff2bd6)), (0.52, hexc(0xf4f4ff)), (0.7, hexc(0x19e6ff)), (1, hexc(0x2a35ff))], 2.0, 4.0, 300)
+    r = np.random.default_rng(seed + 1)
+    out = base.copy()
+    y = 0
+    while y < N:
+        h = int(r.choice([6, 10, 18, 34, 60, 96]))
+        kind = r.random()
+        rows = slice(y, min(N, y + h))
+        for c in range(3):
+            shift = int(r.normal(0, 70 if kind < 0.55 else 10)) + (c - 1) * int(r.integers(4, 26))
+            out[rows, :, c] = np.roll(base[rows, :, c], shift, axis=1)
+        if kind > 0.8:
+            out[rows] = ndimage.uniform_filter1d(out[rows], int(r.integers(60, 300)), axis=1, mode='wrap')
+        if 0.55 < kind < 0.63:
+            out[rows] = 255 - out[rows]
+        y += h
+    out[::4] *= 0.72
+    blocks = r.random((N // 32, N // 32)) > 0.955
+    tint = ramp(np.kron(r.random((N // 32, N // 32)), np.ones((32, 32))), [(0, hexc(0x19e6ff)), (0.5, hexc(0xffe14a)), (1, hexc(0xff2bd6))])
+    return mix(out, tint, np.kron(blocks, np.ones((32, 32))).astype(np.float32) * 0.85)
+
+
+def sonar(seed, ground, line, rows=44.0, lift=3.4):
+    h = fbm(seed, 2.6, 3)
+    v = (Y / N * rows + h * lift) % 1
+    gy = np.abs(np.roll(h, -1, 0) - np.roll(h, 1, 0))
+    bright = 0.25 + 0.75 * ss(0.0, 1.0, gy / (gy.mean() * 2.2))
+    lines = (1 - ss(0.05, 0.16, np.abs(v - 0.5))) * bright
+    return mix(flat(ground), flat(line), lines)
+
+
+# --- the camos ---------------------------------------------------------------------------------
+
+SILVER = [(0, hexc(0x07080b)), (0.3, hexc(0x4b5058)), (0.55, hexc(0xb9bec8)), (0.75, hexc(0xffffff)), (0.9, hexc(0x7b8290)), (1, hexc(0x15171c))]
+
+MADE = [
+    ('neon-leopard', 'Neon Leopard', lambda: leopard(11, [(0, hexc(0xd4127a)), (1, hexc(0xff4fb0))], hexc(0x8a0b52), hexc(0x070106), sparkle=1.0)),
+    ('toxic-leopard', 'Toxic Leopard', lambda: leopard(12, [(0, hexc(0x21c40a)), (1, hexc(0x86ff2e))], hexc(0x0f7a05), hexc(0x020a01), fur=True)),
+    ('ice-leopard', 'Ice Leopard', lambda: leopard(13, [(0, hexc(0x0b1c4d)), (1, hexc(0x1d49b8))], hexc(0x02040d), hexc(0xbfd9ff), sparkle=0.9, grid=9)),
+    ('gold-leopard', 'Gold Leopard', lambda: leopard(14, [(0, hexc(0x140806)), (1, hexc(0x2b100a))], hexc(0x5a0d0d), hexc(0xe2a94a), sparkle=0.8, grid=8)),
+    ('blush-leopard', 'Blush Leopard', lambda: leopard(15, [(0, hexc(0xffe9ee)), (1, hexc(0xffffff))], hexc(0xffb3c6), hexc(0xff4f86), fur=True, grid=7)),
+    ('rose-chrome', 'Rose Chrome', lambda: chrome(21, [(0, hexc(0x2a0512)), (0.35, hexc(0xc2376b)), (0.6, hexc(0xffa9c6)), (0.8, hexc(0xffffff)), (1, hexc(0x7a1038))])),
+    ('cobalt-chrome', 'Cobalt Chrome', lambda: chrome(22, [(0, hexc(0x020818)), (0.3, hexc(0x0b3bd1)), (0.55, hexc(0x9fb4c9)), (0.78, hexc(0xf2f7ff)), (1, hexc(0x06206e))], 2.6, 4.4, 220, 0.6)),
+    ('pearl-oil', 'Pearl Oil', lambda: chrome(23, [(0, hexc(0xffffff)), (0.25, hexc(0x9fe9ff)), (0.45, hexc(0xf6f1ff)), (0.62, hexc(0xb44bff)), (0.8, hexc(0xffe9fb)), (1, hexc(0x3a6bff))], 1.7, 2.6, 240, 0.45)),
+    ('hornet', 'Hornet', lambda: marble(31, [(0, hexc(0x050400)), (0.28, hexc(0x1a1400)), (0.4, hexc(0xffe600)), (0.72, hexc(0xfff36b)), (0.86, hexc(0xc58a00)), (1, hexc(0x080600))], 2.6, 4.2)),
+    ('miami-pour', 'Miami Pour', lambda: marble(32, [(0, hexc(0x12062e)), (0.25, hexc(0x7a0f73)), (0.45, hexc(0xff1fb4)), (0.62, hexc(0x2a1b6b)), (0.78, hexc(0x18d8ff)), (1, hexc(0x0b2a7a))], 2.2, 3.6)),
+    ('violet-pour', 'Violet Pour', lambda: marble(33, [(0, hexc(0x05010d)), (0.3, hexc(0x3a0ca3)), (0.5, hexc(0x8a3dff)), (0.6, hexc(0xe9d5ff)), (0.7, hexc(0x6a1fe0)), (1, hexc(0x0a0320))], 2.2, 3.8, 260)),
+    ('blush-marble', 'Blush Marble', lambda: marble(34, [(0, hexc(0xd9d6d8)), (0.35, hexc(0xa9a3a8)), (0.5, hexc(0x7a1e2c)), (0.58, hexc(0xff5a6e)), (0.66, hexc(0xffe3e6)), (1, hexc(0xc9c5c8))], 1.8, 3.0, 210)),
+    ('teal-ink', 'Teal Ink', lambda: ink(41, hexc(0x020405), [(0, hexc(0x12f0c0)), (0.5, hexc(0x26b89a)), (0.8, hexc(0x7b5cff)), (1, hexc(0x12f0c0))])),
+    ('hypno-burst', 'Hypno Burst', lambda: burst(51, SILVER)),
+    ('hypno-spin', 'Hypno Spin', lambda: spin(52, [(0, hexc(0x0a1a7a)), (0.5, hexc(0x2f6bff)), (1, hexc(0xd8e6ff))], [(0, hexc(0x000000)), (0.6, hexc(0xa86a00)), (1, hexc(0xffd24a))])),
+    ('candy-swirl', 'Candy Swirl', lambda: swirl(61, [hexc(0xd8121c), hexc(0xf1eeee)], 1, 6.0)),
+    ('festive-swirl', 'Festive Swirl', lambda: swirl(62, [hexc(0xc4101a), hexc(0xf6f3f0), hexc(0x0f7a3a), hexc(0xf6f3f0)], 2, 7.0, log=True)),
+    ('julia', 'Julia', lambda: julia(71, [(0, hexc(0x06010f)), (0.3, hexc(0x3b0f8c)), (0.55, hexc(0xd43fd0)), (0.72, hexc(0xffb3ec)), (0.85, hexc(0x4f7bff)), (1, hexc(0x0a0320))])),
+    ('ember-julia', 'Ember Julia', lambda: julia(72, [(0, hexc(0x050003)), (0.3, hexc(0x5b0508)), (0.55, hexc(0xff2a1f)), (0.7, hexc(0xffc46b)), (0.85, hexc(0x8a2be2)), (1, hexc(0x12021a))], -0.4 + 0.6j, 1.35, 2.6)),
+    ('black-agate', 'Black Agate', lambda: agate(81, [(0, hexc(0x08070a)), (0.34, hexc(0x26222b)), (0.4, hexc(0x0b0a0d)), (0.52, hexc(0x3a343f)), (0.6, hexc(0xff2e6a)), (0.66, hexc(0xffc2d4)), (0.72, hexc(0xc81e52)), (0.8, hexc(0x15131a)), (1, hexc(0x08070a))])),
+    ('night-diamonds', 'Night Diamonds', lambda: night(91, [(0, hexc(0x000000)), (0.6, hexc(0x05060c)), (1, hexc(0x101728))])),
+    ('crushed-foil', 'Crushed Foil', lambda: foil(101, [(0, hexc(0x0c0d10)), (0.35, hexc(0x5a5f69)), (0.65, hexc(0xc4c9d2)), (0.88, hexc(0xffffff)), (1, hexc(0xffffff))])),
+    ('pink-veins', 'Pink Veins', lambda: veins(111, [(0, hexc(0x050506)), (1, hexc(0x1d1c20))], hexc(0xff1f8f))),
+    ('deep-cells', 'Deep Cells', lambda: deep(121, [(0, hexc(0x020a3a)), (0.35, hexc(0x0a2bd0)), (0.6, hexc(0x0b6bff)), (0.82, hexc(0x2ff0ff)), (1, hexc(0xe9ffff))])),
+    ('tie-dye', 'Tie-Dye', lambda: tiedye(131, [(0, hexc(0x0c0a0d)), (0.18, hexc(0x3a3538)), (0.3, hexc(0xff2d86)), (0.42, hexc(0xffd5e6)), (0.55, hexc(0xc0125c)), (0.7, hexc(0x141114)), (0.85, hexc(0x8a8388)), (1, hexc(0x0c0a0d))])),
+    ('heat-map', 'Heat Map', lambda: heat(141, [(0, hexc(0x01030d)), (1, hexc(0x06123a))], [(0, hexc(0x0b3bff)), (0.3, hexc(0x12e0ff)), (0.5, hexc(0x4dff5a)), (0.7, hexc(0xffe83a)), (0.88, hexc(0xff5a1f)), (1, hexc(0xff1f1f))])),
+    ('glitch', 'Glitch', lambda: glitch(151)),
+    ('sonar', 'Sonar', lambda: sonar(161, hexc(0x030304), hexc(0xb9bcc4))),
+]
+
+
+def main():
+    out = sys.argv[1]
+    only = set(sys.argv[2:])
+    for key, _name, make in MADE:
+        if only and key not in only:
+            continue
+        img = np.clip(make(), 0, 255).astype(np.uint8)
+        Image.fromarray(img).resize((OUT, OUT), Image.LANCZOS).save(os.path.join(out, key + '.jpg'), quality=88)
+        print(key)
+
+
+if __name__ == '__main__':
+    main()

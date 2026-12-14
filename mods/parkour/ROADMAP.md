@@ -581,13 +581,24 @@ Shay: the tattoo studio is the best thing in the game, "we need more stuff like 
 Not done: an emote or a pose picker for the photograph's runner (it stands in a running pose); a hat or a
 pack from a model (everything is built from boxes and spheres, so it is ours).
 
+## More camos: 0.25.1 (14 December 2026, morning)
+
+Shay put 59 pictures in `Downloads\Camos` and asked for them in the loadout. Six are textures he made (the
+PNGs, saved together): those are in. The other 53 are pictures saved from the web (other people's art,
+photographs, a shop's product shot), which the game may not pass on, so none is in. In their place
+`scripts/make-camos.py` makes 28 camos of the same kinds from numbers alone: five leopards (rosettes on a
+jittered grid), three liquid chromes (a height field lit through a striped sky), four pours and an ink (warped
+noise through a colour ramp), two op-art bursts, two glitter swirls, two Julia sets, an agate, a night of
+glints, crushed foil, veins and cells (nearest-point distances), a tie-dye, a heat map, a glitch and sonar
+lines. Every one has a seed, so the script gives the same files again. 109 camos, new ones first.
+
 ## Where it stands, and what is next
 
 Runaway is nine places on one clock (The Monolith Gate, Neon Downpour, Whiteout, The Eye, High Harbour, The
 Deep, Emberfall, Golden Hour, Blue Hour), with: wall-runs and rising wall-runs, double jump, slides that keep
 speed, surf ramps, zip lines, rails, swings, vents, boost strips, rings, the big run; diamonds and rush; guards,
 slow-time lock and takedowns; two secret lines in every place; checkpoints, medals, ten best runs, all-time
-totals, the ghost of your best run with a live gap; hints; sound made in the game; the loadout (75 camos,
+totals, the ghost of your best run with a live gap; hints; sound made in the game; the loadout (109 camos,
 finishes, skins), the tattoo studio, the runner studio; photo mode; a leaderboard and races through the hub;
 a minimap; nine place pictures in the menu.
 

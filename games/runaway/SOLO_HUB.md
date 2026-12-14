@@ -132,3 +132,7 @@ cut into clips by `fps/arms.json`); textures from Poly Haven and ambientCG and p
   must be on the same version to see it; an older racer shows as the plain runner. Photo mode: P on a run
   (not in a race) stops the world and frees the camera (WASD, Q and E, drag, wheel to zoom), with six looks,
   the runner shown or hidden, and Save picture, which downloads a PNG. Nothing new is fetched or sent.
+- 0.25.1: 34 more knife camos (109 in all), listed first in the Loadout. Six are Shay's own new textures.
+  Twenty-eight are made by `mods/parkour/scripts/make-camos.py` from noise and geometry (no picture goes in).
+  The other pictures in the folder he pointed at were found on the web and are other people's work, so none
+  of them is in the game; the made ones cover the same kinds of look.
