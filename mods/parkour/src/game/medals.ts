@@ -3,7 +3,7 @@
  * secret routes and no rush), and a time earns bronze, silver, gold or diamond against it. The whole run is
  * marked against the sum. Diamond needs the secret lines.
  */
-export const PAR = [31, 41.5, 43.5, 47.5, 40, 53, 42.5, 43]
+export const PAR = [28.5, 37, 44, 43.5, 37.5, 43.5, 42.5, 38, 41.5]
 export const RUN_PAR = PAR.reduce((a, b) => a + b, 0)
 export type Medal = { key: 'diamond' | 'gold' | 'silver' | 'bronze'; name: string; colour: number; factor: number }
 /** Best first. */

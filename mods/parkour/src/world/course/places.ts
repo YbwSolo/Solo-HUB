@@ -18,6 +18,7 @@ const STORM: Skin = { floor: 'stormDeck', panel: 'formStorm', cast: 'stormCast',
 const DEEP: Skin = { floor: 'deepFloor', panel: 'formDeep', cast: 'formDeep', run: 'formDeep', edge: 'iceStrip', lamp: 'lampWarm', mark: 'lampWarm', wall: 'formDeep', slit: 'slitWarm', pool: 'poolAmber' }
 const EMBER: Skin = { floor: 'emberFloor', panel: 'formEmber', cast: 'emberCast', run: 'formEmber', edge: 'emberStrip', lamp: 'lampSodium', mark: 'emberStrip', wall: 'formEmber', slit: 'slitWarm', pool: 'poolEmber' }
 const HARBOUR: Skin = { floor: 'harbourDeck', panel: 'boxBlue', cast: 'harbourSteel', run: 'boxRed', edge: 'dawnStrip', lamp: 'lampWarm', mark: 'craneMark', wall: 'harbourSteel', slit: 'slitWarm', pool: 'poolDawn' }
+const BLUE: Skin = { floor: 'blueDeck', panel: 'glassTower', cast: 'whiteCast', run: 'glassRun', edge: 'iceStrip', lamp: 'lampCold', mark: 'lampWarm', wall: 'glassTower', slit: 'slitWarm', pool: 'poolBlue' }
 const RUIN: Skin = { floor: 'ruinStone', panel: 'formWarm', cast: 'ruinCast', run: 'runMoss', edge: 'gold', lamp: 'gold', mark: 'gold', wall: 'formWarm', slit: 'slitWarm', pool: 'poolGold' }
 
 /** The rift's frame at the end: two piers and a lintel round the way through. */
@@ -377,7 +378,44 @@ export function buildGolden(): Place {
   return p.finish(finish)
 }
 
+// ---- Blue Hour: glass towers at dusk, and the end of the run. A line to swing on, a canyon of glass, a hall,
+// a spire up to the top of the big run: a long slope, a vent at its foot, and out over the drop.
+function layBlueHour() {
+  const p = new Path(BLUE)
+  p.roof({ len: 42, things: ['boost'], walls: 'left', wallH: 30 })
+  p.swing(22, { things: ['guard'] })
+  p.checkpoint('The first line')
+  p.surf(1, 44, { len: 30, things: ['boost'] })
+  p.turn(-0.5)
+  p.chain(-1, 3, { then: { len: 30 } })
+  p.grind(38, 7, { len: 30, things: ['boost', 'guard'], arch: true })
+  p.checkpoint('The glass canyon')
+  p.hall(46, { over: 14 })
+  p.turn(0.9)
+  p.spire(1, 4, { rise: 4.4, then: { len: 34, things: ['guard'] } })
+  p.checkpoint('The top of the run')
+  p.skijump(72, 24, 14)
+  p.checkpoint('The landing')
+  p.turn(-0.4)
+  p.swing(24)
+  p.roof({ gap: 5, dy: -1, len: 38, hoop: true, bonus: 'right' })
+  return p
+}
+export function buildBlueHour(): Place {
+  const p = layBlueHour()
+  // The secret lines (found with scripts/secret-scout.ts: scout again if the pieces above change).
+  if (!p.secret(4, 6, -1) || !p.secret(10, 12, 1)) throw new Error('Blue Hour: a secret line would climb')
+  p.masts()
+  const finish = p.end(40)
+  frame(p, finish, 'whiteCast', 'iceStrip')
+  lamps(p, [0x9ac0ff, 0xffd0a0], 34, 16)
+  // Towers of glass, close and tall, their windows just lit; white gates and viaducts between; giants far off.
+  p.megastructures(130, ['monolith', 'slab', 'monolith', 'gate', 'slab', 'viaduct', 'drum'], { near: 26, far: 230, seed: 61, low: 14, signs: 0.3 })
+  p.megastructures(30, ['monolith', 'slab', 'monolith'], { near: 250, far: 620, seed: 62, low: 40, scale: 2.5 })
+  return p.finish(finish)
+}
+
 /** Each place's pieces as laid, before its end and scenery (for the checks and the secret-line scout). */
-export const LAYOUTS = { monolith: layMonolith, neon: layNeon, whiteout: layWhiteout, eye: layEye, harbour: layHarbour, deep: layDeep, ember: layEmber, golden: layGolden }
+export const LAYOUTS = { monolith: layMonolith, neon: layNeon, whiteout: layWhiteout, eye: layEye, harbour: layHarbour, deep: layDeep, ember: layEmber, golden: layGolden, bluehour: layBlueHour }
 /** Every place of the run, in order. */
-export const BUILDERS = [buildMonolith, buildNeon, buildWhiteout, buildEye, buildHarbour, buildDeep, buildEmber, buildGolden]
+export const BUILDERS = [buildMonolith, buildNeon, buildWhiteout, buildEye, buildHarbour, buildDeep, buildEmber, buildGolden, buildBlueHour]

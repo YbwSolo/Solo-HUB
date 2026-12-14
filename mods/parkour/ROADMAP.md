@@ -490,6 +490,15 @@ Looked at every place again from its checkpoints. The Eye was the muddiest (rust
   the secret lines; called in every builder after its secrets. Drawn only.
 - Whiteout, The Deep and Emberfall were left as they are: they read well.
 
+## Blue Hour, the big run, slides that keep speed: 0.19.0 (14 December 2026, night)
+
+- Place `bluehour` (last of nine; BLUE skin: blueDeck, glassTower (a mirror-like standard material, no map),
+  whiteCast, glassRun). `Path.skijump(len, drop, gap)`: start gate, ramp on legs, a 12 m flat, then `launch`
+  over the gap onto a 64 m roof 3 m lower. `LAYOUT` 15. `PAR` has 9.
+- FOUND: `SLIDE.maxSpeed` (18) clipped any slide, however fast you came into it: the reason slopes and beams
+  bled speed. Now a slope pulls you up to 27 and never takes away what you had. The checks' runner is 3 to 9 s
+  quicker in six places; every `PAR` was reset to its new time.
+
 Next, in this order:
 
 1. Shay's and his friend's notes from playing (13 December 2026, evening), in hand:

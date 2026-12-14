@@ -441,6 +441,12 @@ export function makeMaterials(renderer: THREE.WebGLRenderer): Materials {
   m.set('boxSand', std({ ...ribs, color: 0xe0b450, metalness: 0.25, roughness: 0.55 }))
   m.set('boxWhite', std({ ...ribs, color: 0xe6e4dc, metalness: 0.2, roughness: 0.6 }))
   m.set('dawnStrip', glow(3.4, 2.3, 1.3))
+  // Blue Hour: glass towers that hold the last of the sky, white frames, a pale deck.
+  m.set('blueDeck', std({ normalMap: cast.normalMap, roughnessMap: cast.roughnessMap, color: 0x8f9cb2, roughness: 0.9, envMapIntensity: 0.7 }))
+  m.set('glassTower', std({ color: 0x6484b4, metalness: 0.92, roughness: 0.16, envMapIntensity: 1.7 }))
+  m.set('whiteCast', std({ ...ribs, color: 0xc6d0e0, metalness: 0.15, roughness: 0.6 }))
+  m.set('glassRun', std({ color: 0x3fa8c8, metalness: 0.7, roughness: 0.2, emissive: 0x0a4458, emissiveIntensity: 0.9, envMapIntensity: 1.4 }))
+  m.set('poolBlue', pool(0.3, 0.42, 0.7))
   m.set('craneMark', glow(4, 2.6, 0.45))
   m.set('poolDawn', pool(0.6, 0.42, 0.28))
   // Golden Hour: old stone, moss, gold light.

@@ -237,7 +237,7 @@ function courseStage(): Stage {
   })
   const KEY = 'parkour-run'
   /** The places as they are laid now: a best time from an older layout is not one to race. */
-  const LAYOUT = 14
+  const LAYOUT = 15
   type Best = { time?: number; diamonds?: number; splits?: number[]; reached?: number; marks?: Record<string, number>; layout?: number; legs?: (number | null)[] }
   const best = (() => { try { return JSON.parse(localStorage.getItem(KEY) ?? '{}') as Best } catch { return {} as Best } })()
   if (best.layout !== LAYOUT) { delete best.time; delete best.splits; delete best.marks; delete best.legs; best.layout = LAYOUT }
@@ -562,7 +562,7 @@ function courseStage(): Stage {
           }
           if (!practice) best.diamonds = Math.max(best.diamonds ?? 0, got)
           keep_()
-          say(practice ? 'Practice run' : record ? 'New best' : 'Through all eight', formatTime(time, true), `◆ ${got} of ${total}${best.time ? ` · best ${formatTime(best.time, true)}` : ''} · R to run it again`, 9000)
+          say(practice ? 'Practice run' : record ? 'New best' : 'Through all nine', formatTime(time, true), `◆ ${got} of ${total}${best.time ? ` · best ${formatTime(best.time, true)}` : ''} · R to run it again`, 9000)
           enter(0, true)
         }
       }

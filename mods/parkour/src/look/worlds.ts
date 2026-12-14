@@ -93,6 +93,14 @@ export const PLACES: Place[] = [
     end: look({ skyTop: 0x241c48, skyHorizon: 0xff8a5a, glow: 0xff7a40, sunBearing: -5, sunHeight: 2, sun: 0xff8a50, sunPower: 2.6, hemiSky: 0xd8a8b8, hemiGround: 0x4a3040, hemiPower: 1.6,
       fog: 0xb8786a, fogNear: 40, fogFar: 520, seaLow: 0x5a3a4a, seaHigh: 0xff9a80, seaY: -46, exposure: 1.0, env: 1.1, bloom: 0.6, motes: 1, stars: 0.3, wind: [0.5, 0] }),
   },
+  {
+    key: 'bluehour', name: 'Blue Hour', weather: 'Dusk, the first lights coming on', rift: 0x7aa8ff,
+    // After the sun: the sky deep blue with a last warm band, the towers glass, every light just lit.
+    start: look({ skyTop: 0x0e1c4a, skyHorizon: 0x6a86d8, glow: 0xffb890, sunBearing: 0, sunHeight: 5, sun: 0x9ab4ff, sunPower: 1.7, hemiSky: 0x93aaf0, hemiGround: 0x464e74, hemiPower: 2.7,
+      fog: 0x40569a, fogNear: 40, fogFar: 720, seaLow: 0x1e2c5e, seaHigh: 0x8098e0, seaY: -50, exposure: 1.15, env: 1.5, bloom: 0.55, stars: 0.7, motes: 0.1, wind: [1, 0] }),
+    end: look({ skyTop: 0x0a1438, skyHorizon: 0x4a64c0, glow: 0xd890a0, sunBearing: 0, sunHeight: 5, sun: 0x8aa4f8, sunPower: 1.6, hemiSky: 0x889ee8, hemiGround: 0x424a70, hemiPower: 2.7,
+      fog: 0x344888, fogNear: 40, fogFar: 680, seaLow: 0x182452, seaHigh: 0x6a82d0, seaY: -50, exposure: 1.18, env: 1.5, bloom: 0.6, stars: 1, motes: 0.1, wind: [1, 0] }),
+  },
 ]
 
 const ca = new THREE.Color(), cb = new THREE.Color()

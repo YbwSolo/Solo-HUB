@@ -656,7 +656,9 @@ export class Mover {
     speed = h.length()
     h.setLength(Math.max(0, speed - SLIDE.friction * dt))
     if (wish.lengthSq() > 0.01 && h.lengthSq() > 0.1) h.lerp(wish.clone().normalize().multiplyScalar(h.length()), Math.min(1, SLIDE.steer * dt))
-    if (h.length() > SLIDE.maxSpeed) h.setLength(SLIDE.maxSpeed)
+    // A slope only pulls you up to so fast; the speed you came in with is never taken away by it.
+    const most = Math.max(SLIDE.maxSpeed, speed - JUMP.gravityDown * SLIDE.slopePull * pull.length() * dt)
+    if (h.length() > most) h.setLength(most)
     this.vel.x = h.x; this.vel.z = h.z
     if (this.jumpBuffer > 0) {
       if (this.world.fits(this.feet, BODY.stand, BODY.radius)) this.height = BODY.stand

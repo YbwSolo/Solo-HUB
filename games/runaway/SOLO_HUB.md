@@ -101,3 +101,7 @@ cut into clips by `fps/arms.json`); textures from Poly Haven and ambientCG and p
 - 0.18.0: A second pass over the look, no layout changed. The Eye is steel and storm-grey now (a dark wet
   steel deck, grey cast walls) instead of rust and olive. Golden Hour's ground is lighter. Masts with lights and
   wires run down the open sides of the long roofs in every place, in step with the way you run.
+- 0.19.0: A ninth place, Blue Hour (glass towers at dusk; it is the new end of the run), with the big run: a
+  spire up to a start gate, a 72 m slope dropping 24 m, and a vent at its foot that throws you out over the
+  drop onto a long roof. Slides no longer cut your speed to 18 m/s (a slope pulls you up to 27, and what you
+  came in with is kept), which makes every place faster. Old best times and the ghost are cleared.

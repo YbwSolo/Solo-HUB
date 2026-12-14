@@ -5,7 +5,7 @@ import assert from 'node:assert/strict'
 import { PAR } from '../src/game/medals'
 import * as THREE from 'three'
 import { CollisionWorld } from '../src/world/collision'
-import { buildDeep, buildEmber, buildEye, buildGolden, buildHarbour, buildMonolith, buildNeon, buildWhiteout } from '../src/world/course/places'
+import { buildBlueHour, buildDeep, buildEmber, buildEye, buildGolden, buildHarbour, buildMonolith, buildNeon, buildWhiteout } from '../src/world/course/places'
 import { ride } from './course-bot'
 import { Mover } from '../src/movement/mover'
 import { GUARD, Guards } from '../src/game/guards'
@@ -17,7 +17,7 @@ const trace = arg('--trace'), only = arg('--only')
 let passed = 0, total = 0
 const check = (ok: unknown, what: string, log?: string[]) => { if (!ok) { if (log) console.log(log.slice(-60).join('\n')); assert.fail(what) } passed++ }
 
-const places = [['monolith', buildMonolith], ['neon', buildNeon], ['whiteout', buildWhiteout], ['eye', buildEye], ['harbour', buildHarbour], ['deep', buildDeep], ['ember', buildEmber], ['golden', buildGolden]] as const
+const places = [['monolith', buildMonolith], ['neon', buildNeon], ['whiteout', buildWhiteout], ['eye', buildEye], ['harbour', buildHarbour], ['deep', buildDeep], ['ember', buildEmber], ['golden', buildGolden], ['bluehour', buildBlueHour]] as const
 for (const [name, build] of places) {
   if (only && only !== name) continue
   const course = build(), world = new CollisionWorld(course.geometry)

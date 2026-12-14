@@ -55,7 +55,8 @@ export const SLIDE = {
   endSpeed: 2.6,
   minTime: 0.3,
   steer: 1.6,
-  maxSpeed: 18,
+  /** As fast as a slope alone will take you. */
+  maxSpeed: 27,
   /** Jumping out of a slide: a touch lower than a normal jump, keeps the speed. */
   jumpScale: 0.92,
   /** Landing with slide held turns the fall into speed: this much, plus the boost. */

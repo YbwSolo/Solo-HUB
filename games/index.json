@@ -109,12 +109,12 @@
     {
       "id": "runaway",
       "name": "Runaway",
-      "version": "0.18.0",
+      "version": "0.19.0",
       "order": 3,
-      "hash": "c86cb3259968f4a4",
+      "hash": "7ab8514f5a665e13",
       "files": [
         "SOLO_HUB.md",
-        "assets/index-PfKQ_rGd.js",
+        "assets/index-C1WyEdWQ.js",
         "assets/index-V7dX1SZE.css",
         "camos/CREDITS.txt",
         "camos/amethyst.jpg",
@@ -200,6 +200,7 @@
         "index.html",
         "menu/OFL-Barlow.txt",
         "menu/cover.jpg",
+        "menu/places/bluehour.jpg",
         "menu/places/deep.jpg",
         "menu/places/ember.jpg",
         "menu/places/eye.jpg",

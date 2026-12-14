@@ -594,6 +594,33 @@ export class Path {
   }
 
   /**
+   * The big run: a long steep slope down from a start gate, a short flat at its foot with a vent that throws you
+   * out over a wide gap, and a long roof to come down on. Slide the slope and you leave the ground very fast.
+   */
+  skijump(len = 72, drop = 24, gap = 14, then: Parameters<Path['roof']>[0] = {}) {
+    const k = this.k.skin, x = this.x, y = this.y, z = this.z, w = Math.min(this.w, 8)
+    // The start gate over the top of the run.
+    for (const s of [-1, 1]) { this.decor.span(k.cast, x + s * (w / 2 + 0.9) - 0.35, x + s * (w / 2 + 0.9) + 0.35, y, y + 7, z - 0.6, z + 0.6); this.decor.span(k.mark, x + s * (w / 2 + 0.52), x + s * (w / 2 + 0.56), y + 0.4, y + 6.4, z - 0.08, z + 0.08) }
+    this.decor.span(k.cast, x - w / 2 - 1.6, x + w / 2 + 1.6, y + 7, y + 8.2, z - 0.8, z + 0.8)
+    this.decor.span(k.mark, x - w / 2 - 0.4, x + w / 2 + 0.4, y + 6.9, y + 6.96, z + 0.62, z + 0.66)
+    this.b.ramp(x, w, z, y, z - len, y - drop, y - drop - 6, { mat: k.floor, surface: 'concrete' })
+    for (const s of [-1, 1]) {
+      this.decor.rod(k.edge, v(x + s * w / 2, y + 0.05, z), v(x + s * w / 2, y - drop + 0.05, z - len), 0.06)
+      // A low side wall down each edge, and the legs the run stands on.
+      this.decor.rod(k.cast, v(x + s * (w / 2 + 0.25), y + 0.3, z), v(x + s * (w / 2 + 0.25), y - drop + 0.3, z - len), 0.3)
+      for (let d = 8; d < len - 2; d += 12) { const py = y - drop * d / len; this.decor.span(k.cast, x + s * (w / 2 - 0.6) - 0.4, x + s * (w / 2 - 0.6) + 0.4, py - 90, py - 5.5, z - d - 0.4, z - d + 0.4) }
+    }
+    // Chevrons of light down the middle: the way is down.
+    for (let d = 10; d < len - 6; d += 12) { const py = y - drop * d / len + 0.03, pz = z - d; for (const s of [-1, 1]) this.decor.rod(k.edge, v(x, py - 0.45 * drop / len, pz - 0.9), v(x + s * 1.5, py + 0.3 * drop / len, pz + 0.6), 0.035) }
+    this.go(x, y, z - 1.5, 'slide')
+    for (const t of [0.25, 0.5, 0.75]) this.gem(x, y - drop * t + 0.7, z - len * t)
+    this.z -= len; this.y -= drop
+    this.go(x, this.y, this.z - 1.2, 'stand')
+    this.roof({ len: 12, w, gap: 0.01, jump: false })
+    return this.launch(16, { gap, dy: -3, len: 64, ...then })
+  }
+
+  /**
    * A corridor through the inside of a great block: walls close on both sides, a ribbed ceiling, lamps down the
    * walls pooling light, pipes in the corners, the mass of the building over it. `things` as on a roof.
    */
