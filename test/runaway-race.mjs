@@ -35,7 +35,7 @@ async function launch(name) {
 const openGame = async (who) => {
   await who.page.click('#dock [data-view="games"]');
   const [game] = await Promise.all([who.app.waitForEvent("window"), who.page.click('.card[data-key="builtin:runaway"] .btn.primary')]);
-  await game.waitForFunction(() => !!window.__race && !!window.__course && !!window.__menu?.menu, null, { timeout: 90000, polling: 250 });
+  await game.waitForFunction(() => !!window.__race && !!window.__course && !!window.__menu?.menu, null, { timeout: 180000, polling: 250 }); // two hubs loading at once on the slow test machine have twice run past 90 s
   await game.waitForTimeout(3000);
   // A new player makes their runner first: Done, as it comes.
   await game.evaluate(() => document.querySelector("#runner-done")?.click());

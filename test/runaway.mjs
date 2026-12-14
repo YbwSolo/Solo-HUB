@@ -54,6 +54,9 @@ try {
   await win.evaluate(() => window.__parkour.advance(() => null, 0));
   await win.waitForFunction(() => window.__parkour.arms.loaded, null, { timeout: 60000, polling: 500 });
   assert.ok((await win.evaluate(() => window.__parkour.arms.clipNames)).includes("idle"), "the knife's clips are cut");
+  // Your own body: there when you look down, not drawn when you look ahead.
+  const own = await win.evaluate(() => { const p = window.__parkour; p.view.pitch = -1; p.advance(() => ({}), 0.1); const down = p.body.root.visible; p.view.pitch = 0; p.advance(() => ({}), 0.1); return { down, ahead: p.body.root.visible }; });
+  assert.deepEqual(own, { down: true, ahead: false }, "your own body is under you when you look down");
   const before = await win.evaluate(() => window.__parkour.mover.feet.z);
   await win.evaluate(() => window.__parkour.advance(() => ({ forward: 1, sprint: true }), 2));
   const after = await win.evaluate(() => window.__parkour.mover.feet.z);

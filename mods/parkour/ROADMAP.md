@@ -1006,3 +1006,33 @@ clothes studio, the tattoo studio in two halves with saved tattoos, the moves on
   what you are doing) is the next big step for "it is really me".
 - Outfits and designs to give to a friend (a code or a file), and the others' outfits kept from a race.
 - A running jump clip, the Saint hoodie and backpack, the Hair folder: waiting on Shay.
+
+## Your own body: 0.32.0 (14 December 2026, afternoon)
+
+- `RunnerFigure.own(feet, yaw, pitch, speed, dt, act)` (look/runner.ts) and `PedRig.firstPerson()`
+  (look/ped.ts): one more figure of the runner you made, in the world, at your feet, facing the way you look,
+  doing what the mover is doing (`doing()`, the same number the tape and the race carry).
+  - The neck and all above it and both upper arms are scaled to nothing each frame (hair, mask and sleeves go
+    with their bones): the camera is where the head would be, and the first-person arms are their own pass.
+  - The four spine bones are held as they rest, so the chest stays under you however far the run leans it.
+    Tried first: the clip's own lean (you looked down your collar) and folding everything above the waist
+    (a crumpled cone of the top). Neither looked like a body.
+  - It stands 0.24 m behind your eyes, and up to 0.48 m the steeper you look down, as your head comes forward
+    when you look at your feet. Straight down you see your belly, a leg and a shoe.
+  - It never plays the landing roll or a flip (the camera stays level), and its slide starts 0.4 s into the
+    clip (the first moments bring a knee up through your eyes).
+  - Not drawn at all while you are on the ground and looking less than 0.4 rad down: nothing of it is in
+    sight then (checked at 0.3 and 0.45), and a dressed figure is a lot of triangles. Hidden in photo mode
+    and replays (they have their own runner), and for a runner "of light".
+- Settings: "Your body when you look down" (`prefs.body`, on).
+  - From inside, a hang's tucked knees and the crouch's bent back fill the view: on a zip, a climb or a hang
+    your own legs hang as in a fall, and on a rail or a slope they stand.
+- Seen by hand-stepping the game (`__parkour.advance`): standing, running, straight down, a slide, the air,
+  a landing, in two outfits; and with the act forced (the start is flat): a wall run, a vault, a zip, a
+  swing, a rail, a slope, a climb, each looking a little down and a lot. Looking ahead nothing shows but a
+  shoe coming over in the vault. Not yet seen in a real wall run, where the camera leans.
+- `test/runaway.mjs` checks it is there looking down and gone looking ahead.
+
+### Next
+- Your own shadow on the ground; the body in a real wall run with the camera's lean.
+- Outfits and designs to give to a friend; the others' outfits kept from a race.

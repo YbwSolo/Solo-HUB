@@ -190,3 +190,7 @@ cut into clips by `fps/arms.json`); textures from Poly Haven and ambientCG and p
   slot, one quiet colour and one loud) and All white. A piece's own design comes back with the outfit. The
   arms and the props are packed too (`scripts/pack-glb.mjs`, lossless): the game is about 42 MB. Nothing sent
   between players changes.
+- 0.32.0 (14 Dec 2026): your own body. Look down and the runner you made is there: your top, your trousers,
+  your shoes, striding, sliding with your legs out ahead, hanging in the air. Its head and arms are folded
+  away (the first-person arms are drawn apart) and its back is held straight; it is not drawn at all while
+  you run looking ahead. Settings: "Your body when you look down" (on). Nothing sent between players changes.

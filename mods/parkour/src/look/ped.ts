@@ -48,6 +48,11 @@ const q = new THREE.Quaternion(), q2 = new THREE.Quaternion(), t = new THREE.Qua
 const NONE = {}
 export type PedParts = { skin: THREE.Material; eye: THREE.Material }
 
+/** Folded away on your own body: the neck and all above it, and both arms. */
+const FOLDED = ['SKEL_Neck_1', 'SKEL_L_UpperArm', 'SKEL_R_UpperArm']
+/** Held as they rest on your own body, so the chest stays under you however far a clip leans it. */
+const UPRIGHT = ['SKEL_Spine0', 'SKEL_Spine1', 'SKEL_Spine2', 'SKEL_Spine3']
+
 export class PedRig {
   /** Stands with its feet at the origin, facing -z like everything that runs here. */
   readonly root = new THREE.Group()
@@ -210,6 +215,17 @@ export class PedRig {
       if (i < 2) d.bone.position.copy(d.at).add(v.set(p[n - 3], p[n - 2], p[n - 1]).applyQuaternion(d.up))
     })
     return true
+  }
+
+  /**
+   * For your own body under your own eyes: the head and neck and both arms are folded away to nothing (the
+   * camera is where the head would be; the first-person arms are drawn apart), and the back is held straight
+   * over the hips, so that when you look down you see your chest, your legs and your shoes, never down your
+   * own collar.
+   */
+  firstPerson() {
+    for (const name of FOLDED) this.bones.get(name)?.bone.scale.setScalar(1e-4)
+    for (const name of UPRIGHT) { const b = this.bones.get(name); if (b) b.bone.quaternion.copy(b.rest) }
   }
 
   private breath = 0

@@ -29,7 +29,7 @@ export type RunnerLook = {
 }
 // A slide is held at its lowest for as long as the slide lasts; a wall run and a swing go round softly.
 // (Times are into Shay's clips: the slide is down from 0.3 s to 0.7 s; the wall run strides from 0.2 s to 0.72 s.)
-const SLIDE = { from: 0.12, hold: 0.5 }, WALL = { soft: true, from: 0.2, to: 0.72 }, SWING = { from: 0.1, hold: 0.7 }, STAND = { hold: 0.25 }, CROUCH = { from: 0.15, hold: 0.15 }
+const SLIDE = { from: 0.12, hold: 0.5 }, SLIDE_UNDER = { from: 0.4, hold: 0.5 }, WALL = { soft: true, from: 0.2, to: 0.72 }, SWING = { from: 0.1, hold: 0.7 }, STAND = { hold: 0.25 }, CROUCH = { from: 0.15, hold: 0.15 }
 export const SKIN_TONES = [0xf1c9a5, 0xe0ac86, 0xc68e6f, 0x9c6a4c, 0x6f4630, 0x4a2e20]
 export const DEFAULT_LOOK: RunnerLook = { figure: 'light', skin: 0xc68e6f, wear: { ...DEFAULT_WEAR }, dye: { ...DEFAULT_DYE }, body: 0x8fe6ff, trim: 0xffffff, style: 'light', head: 'bare', trail: 'ribbon', trailColour: 0x8fe6ff, aura: 0.6 }
 const STYLES = ['light', 'glass', 'wire', 'chrome'], HEADS = ['bare', 'hood', 'cap'], TRAILS = ['off', 'ribbon', 'sparks', 'echo']
@@ -271,7 +271,7 @@ export class RunnerFigure {
       const ped = this.ped, doing = act >= 0 ? ACTS[act] ?? 'ground' : air ? 'air' : 'ground'
       // A long fall ends in a roll if it is moving, a heavy landing if not.
       if (doing === 'air') this.airTime += dt
-      else { if (this.airTime > 0.9 && !this.act && (doing === 'ground' || doing === 'slide')) this.act = speed > 4 ? 'land-roll' : 'land'; this.airTime = 0 }
+      else { if (this.airTime > 0.9 && !this.act && !this.under && (doing === 'ground' || doing === 'slide')) this.act = speed > 4 ? 'land-roll' : 'land'; this.airTime = 0 }
       // A flip and a vault are played once through, whatever comes after.
       if (doing === 'flip' && this.act !== 'flip') { this.act = 'flip'; this.fresh = true }
       if (doing === 'vault' && this.act !== 'vault' && this.was_ !== 'vault') { this.act = 'vault'; this.fresh = true }
@@ -287,8 +287,13 @@ export class RunnerFigure {
         else if (this.act === 'land-roll' && ped.at > 1.12 && speed > 3.4) this.act = ''
         else if (this.act === 'land' && ped.at > 0.5 && speed > 3.4) this.act = ''
       }
-      else if (doing === 'slide') done = ped.move('slide', dt, 1, 0.14, SLIDE)
+      // (Your own slide starts further in: the first moments bring a knee up through where your eyes are.)
+      else if (doing === 'slide') done = ped.move('slide', dt, 1, 0.14, this.under ? SLIDE_UNDER : SLIDE)
       else if (doing === 'wall-l' || doing === 'wall-r') done = ped.move(doing, dt, 1, 0.14, WALL)
+      // (From inside, a hang's tucked knees and a crouch's bent back fill your view: your own legs hang as in a fall,
+      // and stand on a rail or a slope.)
+      else if (this.under && (doing === 'climb' || doing === 'hang' || doing === 'zip')) done = ped.move('fall', dt, 1, 0.22)
+      else if (this.under && (doing === 'grind' || doing === 'surf')) done = ped.move('start-walk', dt, 1, 0.2, STAND)
       else if (doing === 'climb' || doing === 'hang' || doing === 'zip') done = ped.move('hang', dt, 1, 0.2)
       else if (doing === 'swing') done = ped.move('swing', dt, 1, 0.2, SWING)
       // On a rail or down a slope: feet planted, knees bent, arms out ahead (the roll's first moment, held).
@@ -321,6 +326,24 @@ export class RunnerFigure {
     this.trail.update(this.chest.copy(feet).setY(feet.y + 1.05), feet.y, dt, speed, null)
     const fade = eye ? Math.min(1, Math.max(0, (feet.distanceTo(eye) - 1.5) / 5)) : 1
     if (fade !== this.fade) { this.fade = fade; this.shade() }
+  }
+
+  /** This figure is your own body under your own eyes (see `own`). */
+  private under = false
+  /**
+   * Your own body, under your own eyes: at your feet, facing the way you look, doing what you are doing. It
+   * stands a little behind your eyes, and further the steeper you look down (as your head comes forward when
+   * you look at your own feet). The head and arms are folded away and the back held straight
+   * (`PedRig.firstPerson`). It never rolls or flips: the camera does not, and a body turning over round a
+   * camera that stays level is not what you would see.
+   */
+  own(feet: THREE.Vector3, yaw: number, pitch: number, speed: number, dt: number, act: number) {
+    this.under = true
+    const down = Math.max(0, Math.min(1, (-pitch - 0.9) / 0.6)), back = 0.24 + 0.24 * down * down * (3 - 2 * down)
+    this.pivot.position.set(feet.x + Math.sin(yaw) * back, feet.y, feet.z + Math.cos(yaw) * back); this.pivot.rotation.y = yaw; this.heading = yaw
+    this.was.copy(feet); this.seen = true; this.root.visible = true
+    this.animate(speed * dt, speed, false, dt, ACTS[act] === 'flip' ? ACTS.indexOf('air') : act)
+    this.ped?.firstPerson()
   }
 
   /** Run on the spot (the studio): the legs go, and the trail streams off behind as if the ground went by. */

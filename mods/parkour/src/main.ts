@@ -810,6 +810,11 @@ function enterPhoto() {
 }
 ;(window as unknown as { __photo: unknown }).__photo = enterPhoto
 const photoRunner = new RunnerFigure(prefs.runner, true)
+// Your own body under the camera (look down): the runner you made, without its head and arms.
+const ownLook = (): typeof prefs.runner => ({ ...prefs.runner, trail: 'off', aura: 0 })
+let ownFor = prefs.runner
+const ownBody = new RunnerFigure(ownLook(), true)
+ownBody.hide(); scene.add(ownBody.root)
 const photo = new Photo(renderer.domElement, () => composer.render())
 photo.onClose = () => { scene.remove(photoRunner.root); if (stage.replayer?.open) stage.replayer.figure.root.visible = true }
 photo.onRunner = shown => { photoRunner.root.visible = shown; if (stage.replayer?.open) stage.replayer.figure.root.visible = shown }
@@ -855,7 +860,7 @@ function advance(drive: (m: Mover) => Partial<ReturnType<Controls['state']>> | n
   drawFrame()
   return { state: mover.state, speed: mover.speed, feet: mover.feet.toArray() }
 }
-const probe = { renderer, arms, mover, view, spots: SPOTS, goTo, advance, goMetres: (m: number) => city?.goMetres(m), endless: city?.endless, setInput: (input: typeof scripted) => { scripted = input } }
+const probe = { renderer, arms, body: ownBody, mover, view, spots: SPOTS, goTo, advance, goMetres: (m: number) => city?.goMetres(m), endless: city?.endless, setInput: (input: typeof scripted) => { scripted = input } }
 ;(window as unknown as { __parkour: typeof probe }).__parkour = probe
 ;(window as unknown as { __sound: unknown }).__sound = { sound, Sound }
 ;(window as unknown as { __race: unknown }).__race = race
@@ -951,6 +956,13 @@ function drawFrame() {
   grade.uniforms.speed.value = mode === 'game' ? Math.max(0, Math.min(1, (mover.speed - 9) / 12)) : 0
   grade.uniforms.time.value = (grade.uniforms.time.value + 0.37) % 100
   arms.followFov(view.settings.fov)
+  // Your own body: only in the game itself (the photographer and the replay have their own runner).
+  if (prefs.body && prefs.runner.figure === 'ped' && !photo.open && !rp && (mode === 'game' || mode === 'pause')) {
+    if (ownFor !== prefs.runner) { ownFor = prefs.runner; ownBody.apply(ownLook()) }
+    // Running and looking ahead it is never in sight, so it is not drawn at all: only when you look down, or
+    // your legs come up (a slide, a vault, the air, a wall).
+    if (mode === 'game') { if (view.pitch < -0.4 || mover.state !== 'ground') ownBody.own(mover.feet, view.yaw, view.pitch, mover.speed, frameDt, doing()); else if (ownBody.root.visible) ownBody.hide() }
+  } else if (ownBody.root.visible) ownBody.hide()
   // Photo mode: the world as it stands, through the photographer's camera, nothing over it.
   armsPass.enabled = !photo.open
   if (photo.open) {
