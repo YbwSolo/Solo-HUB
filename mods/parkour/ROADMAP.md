@@ -1211,3 +1211,18 @@ weights on the actual ped as well it should match perfectly, also some of the cl
   (`ped-parts.py`, slim, pack). Then what still shows at a cuff or a collar moves with the cloth. "The arms
   move weird" to be looked at with that: which arms (first person, or the runner's), is asked.
 - The track tops could come back from a gentler thinning (seam guard on, a higher count).
+
+## The body weighted as the clothes are: 0.34.1 (14 December 2026, afternoon)
+
+- In Shay's Blender (collection `Runaway_runner_test`, his file not saved): `RW_body_w`, a copy of `RW_body`.
+  For each of its vertices whose faces are all in the torso, upper arms, forearms, legs, shins or feet
+  (2,040 of 6,036; the head, eyes and hands and the vertices on their borders keep their own), the nearest
+  point on `RW_top_sweater`, `RW_legs_sweats` or `RW_feet_lows` was found and the cloth's weights there
+  (across the triangle) taken: wholly within 8 cm, fading to the body's own by 12 cm; the four largest kept
+  and made to sum to one. Half of them were within 1.2 cm of cloth, nine tenths within 3.6 cm.
+- Exported with `export()`, then `ped-parts.py`, `slim-glb.py`, `pack-glb.mjs` (checked the same by
+  `pack-check.mjs`); `public/runner/ped.glb` replaced. The skeleton did not change; the clips bake the same.
+- Seen: tee and shorts, hoodie and sweats, standing, walking, running, sliding, hanging, jumping, from two
+  sides: bare arms and legs bend well, no skin through.
+- The script is in this session's history, not in `scripts/` (it runs inside his Blender on his objects);
+  the steps above are what it does.

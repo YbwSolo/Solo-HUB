@@ -217,3 +217,7 @@ cut into clips by `fps/arms.json`); textures from Poly Haven and ambientCG and p
   hop; a long fall still goes over to the fall. Three pieces are out because they looked wrong: Track top
   and Track top 2 (torn to shards when they were thinned) and the Vest (an under-layer, not a top). Anyone
   wearing one is in the hoodie. Nothing sent between players changes.
+- 0.34.1 (14 Dec 2026): the body bends as the clothes do. The runner's torso, arms, legs and feet now carry
+  the weights of Shay's own clothes (copied in Blender from the nearest cloth of a sweater, sweats and shoes),
+  so skin at a cuff, a hem or a collar moves with the cloth beside it. Head and hands are as they were.
+  Nothing sent between players changes.
