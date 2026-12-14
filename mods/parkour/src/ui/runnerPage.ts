@@ -4,7 +4,7 @@
  * your ghost, and who stands in your photographs.
  */
 import * as THREE from 'three'
-import { RunnerFigure, cleanLook, type RunnerLook } from '../look/runner'
+import { RunnerFigure, SKIN_TONES, cleanLook, type RunnerLook } from '../look/runner'
 
 const SWATCHES = [0x8fe6ff, 0xffffff, 0xff2d46, 0xff7a2a, 0xffd36a, 0x8dff9a, 0x3dff8a, 0x4a7dff, 0xb26bff, 0xff5cc0, 0x20242c]
 const hex = (c: number) => `#${c.toString(16).padStart(6, '0')}`
@@ -80,12 +80,15 @@ export class RunnerPage {
   private draw() {
     const l = this.look
     const swatches = (key: 'body' | 'trim' | 'trailColour') => `<div class="swatches">${SWATCHES.map(c => `<button data-set="${key}:${c}" class="${l[key] === c ? 'on' : ''}" style="--c: ${hex(c)}" aria-label="${hex(c)}"></button>`).join('')}<input type="range" class="hue" data-hue="${key}" min="0" max="360" value="${Math.round(new THREE.Color(l[key]).getHSL({ h: 0, s: 0, l: 0 }).h * 360)}"></div>`
-    const pick = (key: 'style' | 'head' | 'trail', options: [string, string][]) => `<div class="picks">${options.map(([v, name]) => `<button data-set="${key}:${v}" class="${l[key] === v ? 'on' : ''}">${name}</button>`).join('')}</div>`
+    const ped = l.figure === 'ped'
+    const pick = (key: 'figure' | 'style' | 'head' | 'trail', options: [string, string][]) => `<div class="picks">${options.map(([v, name]) => `<button data-set="${key}:${v}" class="${l[key] === v ? 'on' : ''}">${name}</button>`).join('')}</div>`
     this.root.innerHTML = `
-      <h3>Colour</h3>${swatches('body')}
-      <h3>Trim</h3>${swatches('trim')}
-      <h3>Made of</h3>${pick('style', [['light', 'Light'], ['glass', 'Glass'], ['chrome', 'Chrome'], ['wire', 'Wire']])}
-      <h3>Head</h3>${pick('head', [['bare', 'Bare'], ['hood', 'Hood'], ['cap', 'Cap']])}
+      <h3>Figure</h3>${pick('figure', [['light', 'Of light'], ['ped', 'Ped']])}
+      ${ped ? `<h3>Skin</h3><div class="swatches">${SKIN_TONES.map(c => `<button data-set="skin:${c}" class="${l.skin === c ? 'on' : ''}" style="--c: ${hex(c)}" aria-label="${hex(c)}"></button>`).join('')}</div>` : ''}
+      <h3>${ped ? 'Shorts' : 'Colour'}</h3>${swatches('body')}
+      ${ped ? '' : `<h3>Trim</h3>${swatches('trim')}`}
+      <h3>Made of</h3>${pick('style', [['light', ped ? 'Itself' : 'Light'], ['glass', 'Glass'], ['chrome', 'Chrome'], ['wire', 'Wire']])}
+      ${ped ? '' : `<h3>Head</h3>${pick('head', [['bare', 'Bare'], ['hood', 'Hood'], ['cap', 'Cap']])}`}
       <h3>Trail at speed</h3>${pick('trail', [['off', 'None'], ['ribbon', 'Ribbon'], ['sparks', 'Sparks'], ['echo', 'Echoes']])}
       ${l.trail === 'off' ? '' : swatches('trailColour')}
       <h3>Glow</h3><div class="sliders"><label><b>Aura</b><input id="runner-aura" type="range" min="0" max="100" value="${Math.round(l.aura * 100)}"><span></span></label></div>

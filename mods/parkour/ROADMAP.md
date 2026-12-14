@@ -640,6 +640,37 @@ Next places to compose the same way, plainest first by eye: The Deep, Whiteout.
 Not done: slide, wall-run and swing poses (the tape has positions only: record the mover's state and bump the
 tape's version); sound under it; a pad.
 
+## Shay's ped as the runner: 0.29.0 (14 December 2026, morning)
+
+HELD, NOT RELEASED (Shay, 08:50: "Noone should see any place holders"). The code below is on the `parkour`
+branch only; `games/runaway` is still the 0.28.0 build and `main` has none of it. It goes out when the ped
+wears his clothes and a first-run character creator picks them: "when they first load in they have to create
+there character, they can still change there character later". His own legs, feet and the grey shorts made
+here come off under his trousers and shoes ("remove the legs and feet... the upper body u can keep", "remove
+the weird grey boxer shorts"): `ped.glb` now carries them as separate primitives (materials RW_legs, RW_feet,
+RW_shorts) so each can be hidden. He says he made every piece in `Downloads\Clothing`; pieces that carry a
+real brand's logo or signature design still stay out of the public game (CLAUDE.md). He also gave 22 Mixamo
+clips in `Downloads\RunAway Animations` (allowed in a game when baked in; never commit the FBX files).
+
+Shay sent a ped (a body a friend made for a game of his: "its mine to use/own") and asked for it to be the
+runner, with his own clothes to follow.
+
+- In his Blender (sd_full_rig.blend, never saved by us; his objects untouched) the collection
+  `Runaway_runner_test` holds `RW_body` (a copy, weighted automatically to the SKEL_ bones), `RW_shorts`
+  (the body's own hip faces pushed out 14 mm, plus a hull round the open waist and leg tops; weights from the
+  nearest body point) and `RW_skeleton`. Exported with deform bones only to
+  `Documents\SoloHubParkour\runner-ped.glb`, here `public/runner/ped.glb`. Plain materials: the skin he had
+  on it is a BlenderKit material and is not shipped.
+- `look/ped.ts`: `PedRig` clones the file per figure and turns bones from their rest by rotations given in the
+  model's space (`rest * (world^-1 * q * world)`), so no clip is needed: thighs, calves, feet, upper arms,
+  forearms, a lean and a twist, a tuck in the air. `RunnerFigure` shows it in place of the figure of light when
+  `look.figure === 'ped'` and the file has come.
+- The file faces +z with its hips at the origin; `PedRig` turns it and lifts it a metre.
+
+Next: his clothes, once he names the ones that are his own meshes with no real brand on them (Sollumz import
+in his Blender, armature modifier to `RW_skeleton`, about 15k triangles an outfit, 1024 textures); then
+slide and wall-run poses (record the mover's state on the tape); cleaner weights at the shoulders and hips.
+
 ## Where it stands, and what is next
 
 Runaway is nine places on one clock (The Monolith Gate, Neon Downpour, Whiteout, The Eye, High Harbour, The
