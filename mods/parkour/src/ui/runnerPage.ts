@@ -23,8 +23,8 @@ export class RunnerStage {
 
   constructor(look: RunnerLook) {
     this.figure = new RunnerFigure(look)
-    this.scene.add(this.figure.root, new THREE.HemisphereLight(0xdfe8ff, 0x20222a, 1.4))
-    const key = new THREE.DirectionalLight(0xffffff, 2.2); key.position.set(2, 4, 3); this.scene.add(key)
+    this.scene.add(this.figure.root, new THREE.HemisphereLight(0xdfe8ff, 0x20222a, 1.0))
+    const key = new THREE.DirectionalLight(0xffffff, 1.6); key.position.set(2, 4, 3); this.scene.add(key)
     this.ring = new THREE.Mesh(new THREE.RingGeometry(0.72, 0.78, 64), new THREE.MeshBasicMaterial({ color: look.body, transparent: true, opacity: 0.8, side: THREE.DoubleSide }))
     this.ring.rotation.x = -Math.PI / 2; this.ring.position.y = 0.005
     const disc = new THREE.Mesh(new THREE.CircleGeometry(1.5, 64), new THREE.MeshBasicMaterial({ color: 0x0b0d12, transparent: true, opacity: 0.55 }))

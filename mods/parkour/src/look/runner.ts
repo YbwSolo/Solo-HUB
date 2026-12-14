@@ -209,7 +209,11 @@ export class RunnerFigure {
       if (ped) {
         for (const m of this.pedMats) m.dispose()
         // Of light: as it is, skin and shorts. Of anything else: all of it made of that.
-        const plain = look.style === 'light', lit = (hex: number, rough: number) => new THREE.MeshStandardMaterial({ color: hex, roughness: rough, metalness: 0, envMapIntensity: 0.9 })
+        const plain = look.style === 'light', lit = (hex: number, rough: number) => {
+          // Held down, and the palest held down more, or a pale skin blows out into the bloom.
+          const c = new THREE.Color(hex), lum = 0.2126 * c.r + 0.7152 * c.g + 0.0722 * c.b
+          return new THREE.MeshStandardMaterial({ color: c.multiplyScalar(0.72 * Math.min(1, (0.32 / Math.max(lum, 0.01)) ** 0.6)), roughness: rough, metalness: 0, envMapIntensity: 0.3 })
+        }
         const parts = plain ? { skin: lit(look.skin, 0.62), cloth: lit(look.body, 0.85), eye: lit(0x1d1512, 0.25) } : { skin: this.bodyMat, cloth: this.bodyMat, eye: this.bodyMat }
         this.pedMats = plain ? [parts.skin, parts.eye] : []
         parts.cloth.dispose()

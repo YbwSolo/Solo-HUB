@@ -34,11 +34,12 @@ def put_logo(pil, box, turn=0, flip=False):
     logo = logo.resize((max(1, int(logo.width * k)), max(1, int(logo.height * k))), Image.LANCZOS)
     pil.paste(logo, ((x0 + x1 - logo.width) // 2, (y0 + y1 - logo.height) // 2), logo)
 
-def do(name, fill=(), logos=(), then=None):
+def do(name, fill=(), logos=(), then=None, dim=()):
     img = cv2.imread(os.path.join(SRC, name + '.jpg'))
     if img.shape[0] != 1024: img = cv2.resize(img, (1024, 1024), interpolation=cv2.INTER_AREA)
     if then: img = then(img)
     if fill: img = paint_out(img, fill)
+    for x0, y0, x1, y1, k in dim: img[y0:y1, x0:x1] = (img[y0:y1, x0:x1].astype(np.float32) * k).astype(np.uint8)
     pil = Image.fromarray(cv2.cvtColor(img, cv2.COLOR_BGR2RGB))
     for l in logos: put_logo(pil, *l) if isinstance(l[0], tuple) else put_logo(pil, l)
     pil.save(os.path.join(OUT, name + '.jpg'), quality=88)
@@ -57,7 +58,8 @@ for v in 'abc':
 
 # The set's trousers: a sportswear mark on the thigh, and a waistband with a name woven along it.
 for v in 'abc':
-    do('legs-set-' + v, fill=[(322, 356, 402, 406), (150, 0, 1010, 34)], logos=[(330, 352, 396, 410)])
+    # (the band itself is near white and glared at the waist: held down to a grey)
+    do('legs-set-' + v, fill=[(322, 356, 402, 406), (150, 0, 1010, 34)], logos=[(330, 352, 396, 410)], dim=[(0, 0, 1024, 118, 0.5)])
 
 # The set's top: the same sportswear mark on the chest.
 for v in 'abc':
