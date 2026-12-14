@@ -119,3 +119,62 @@ def piece(folder, slot, name, nvar=3, which=0, **how):
     return r
 
 bpy.app.driver_namespace['rw_piece'] = piece
+
+# What a piece covers of the ped's own body (the game does not draw those parts under it), from how far its
+# cloth reaches along the arm and the calf. The body's parts are material slots on RW_body: RW_skin (head),
+# RW_eye x2, RW_legs (hips and thighs), RW_feet, RW_torso, RW_forearms, RW_hands, RW_upperarms, RW_shins;
+# after exporting RW_body run scripts/ped-parts.py, which puts those names back on the file.
+B = arm2.data.bones
+def reach(mesh, a, b, r=0.13):
+    A, Bv = B[a].head_local, B[b].head_local; ab = Bv - A; L2 = ab.length_squared; best = -1.0
+    for v in mesh.vertices:
+        t = (v.co - A).dot(ab) / L2
+        if -0.1 <= t <= 1.15 and (v.co - (A + ab * max(0, min(1, t)))).length < r: best = max(best, t)
+    return best
+
+def covers(o, slot):
+    m = o.data
+    if slot == 'top':
+        fore = max(reach(m, 'SKEL_L_Forearm', 'SKEL_L_Hand'), reach(m, 'SKEL_R_Forearm', 'SKEL_R_Hand'))
+        up = max(reach(m, 'SKEL_L_UpperArm', 'SKEL_L_Forearm'), reach(m, 'SKEL_R_UpperArm', 'SKEL_R_Forearm'))
+        return ['RW_torso'] + (['RW_upperarms'] if up > 0.8 or fore > 0.2 else []) + (['RW_forearms'] if fore > 0.6 else [])
+    if slot == 'legs':
+        calf = max(reach(m, 'SKEL_L_Calf', 'SKEL_L_Foot'), reach(m, 'SKEL_R_Calf', 'SKEL_R_Foot'))
+        return ['RW_legs'] + (['RW_shins'] if calf > 0.55 else [])
+    return ['RW_feet'] if slot == 'feet' else []
+
+# One piece by its file: one('Set', 'lowr_008_r.ydd', 'legs', 'set') -> clothes\legs-set.glb and what it covers
+# (which goes in src/look/clothes.json). No texture is taken: every piece is plain in the game.
+# A very heavy piece (hundreds of thousands of triangles) wants factor=0.0 or it will not thin enough.
+def one(folder, ydd, slot, key, **how):
+    o, tris = bring(folder, ydd, slot, key, **how)
+    return {"covers": covers(o, slot), "tris": [tris, sum(len(p.vertices) - 2 for p in o.data.polygons)], "glb": export(o, os.path.join(OUT, f'{slot}-{key}.glb'))}
+
+# Hair made here, from the ped's own scalp (nothing from the Hair folder, which is not all Shay's own): the
+# faces of the head above a hairline, pushed out along their normals by grow(h), h being 0 at the hairline
+# and 1 well above it, with some bump. hair('buzz', lambda h: 0.004 + 0.002 * h); crop: 0.004 + 0.014 h,
+# bump 0.004, sub 1; curls: 0.006 + 0.034 h, bump 0.012, sub 2; top: 0.003 + 0.06 * max(0, h - 0.55) / 0.45.
+def hair(key, grow, bump=0.0, sub=0):
+    from mathutils import noise
+    body = bpy.data.objects['RW_body']; hi = body.vertex_groups['SKEL_Head'].index
+    def line(co):
+        zf = -co.y
+        return 0.722 + (zf * 0.5 if zf > 0 else zf * 0.67)
+    bm = bmesh.new(); bm.from_mesh(body.data); bm.verts.ensure_lookup_table()
+    dl = bm.verts.layers.deform.verify()
+    keep = set(f for f in bm.faces if all(v.co.z > line(v.co) for v in f.verts) and all(v[dl].get(hi, 0) > 0.5 for v in f.verts))
+    bmesh.ops.delete(bm, geom=[f for f in bm.faces if f not in keep], context='FACES')
+    if sub: bmesh.ops.subdivide_edges(bm, edges=bm.edges[:], cuts=sub, use_grid_fill=True, smooth=0.6)
+    bm.normal_update()
+    for v in bm.verts:
+        h = max(0.0, min(1.0, (v.co.z - line(v.co)) / 0.07))
+        v.co += v.normal * max(0.0015, grow(h) + (noise.noise(v.co * 55.0) * 0.5 + noise.noise(v.co * 23.0)) * bump * h)
+        v[dl].clear(); v[dl][hi] = 1.0
+    me = bpy.data.meshes.new('RW_hair_' + key); bm.to_mesh(me); bm.free()
+    for p in me.polygons: p.use_smooth = True
+    me.materials.append(bpy.data.materials.new('RW_hair_' + key))
+    ob = bpy.data.objects.new('RW_hair_' + key, me); col.objects.link(ob)
+    ob.vertex_groups.new(name='SKEL_Head').add(list(range(len(me.vertices))), 1.0, 'REPLACE')
+    ob.parent = arm2; ob.matrix_parent_inverse = Matrix.Identity(4)
+    ob.modifiers.new('Armature', 'ARMATURE').object = arm2
+    return export(ob, os.path.join(OUT, f'hair-{key}.glb'))

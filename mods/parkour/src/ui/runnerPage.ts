@@ -5,7 +5,7 @@
  */
 import * as THREE from 'three'
 import { RunnerFigure, SKIN_TONES, cleanLook, type RunnerLook } from '../look/runner'
-import { CLOTHES, type Slot } from '../look/clothes'
+import { BARE, CLOTHES, SLOT_NAMES, type Slot } from '../look/clothes'
 
 const SWATCHES = [0x8fe6ff, 0xffffff, 0xff2d46, 0xff7a2a, 0xffd36a, 0x8dff9a, 0x3dff8a, 0x4a7dff, 0xb26bff, 0xff5cc0, 0x20242c]
 const hex = (c: number) => `#${c.toString(16).padStart(6, '0')}`
@@ -58,7 +58,11 @@ export class RunnerPage {
       const t = e.target as HTMLElement
       if (t.closest('#runner-done')) { const done = this.making; this.making = null; this.draw(); done?.(); return }
       const w = t.closest<HTMLElement>('[data-wear]')
-      if (w) { const [slot, key, variant] = w.dataset.wear!.split(':'); this.set({ [slot]: `${key}:${variant}` } as Partial<RunnerLook>); return }
+      if (w) { const [slot, key] = w.dataset.wear!.split(':'); this.set({ wear: { ...this.look.wear, [slot]: key } }); return }
+      const d = t.closest<HTMLElement>('[data-dye]')
+      if (d) { const [slot, c] = d.dataset.dye!.split(':'); this.set({ dye: { ...this.look.dye, [slot]: Number(c) } }); return }
+      const mv = t.closest<HTMLElement>('[data-move]')
+      if (mv) { this.stage().figure.show(mv.dataset.move!); return }
       const b = t.closest<HTMLElement>('[data-set]')
       if (!b) return
       const [key, value] = b.dataset.set!.split(':')
@@ -66,6 +70,7 @@ export class RunnerPage {
     })
     this.root.addEventListener('input', e => {
       const t = e.target as HTMLInputElement
+      if (t.dataset.dyeHue) { this.set({ dye: { ...this.look.dye, [t.dataset.dyeHue]: new THREE.Color().setHSL(Number(t.value) / 360, 0.85, 0.5).getHex() } }, false); return }
       if (t.dataset.hue) this.set({ [t.dataset.hue]: new THREE.Color().setHSL(Number(t.value) / 360, 0.95, 0.62).getHex() } as Partial<RunnerLook>, false)
       if (t.id === 'runner-aura') this.set({ aura: Number(t.value) / 100 }, false)
     })
@@ -92,14 +97,16 @@ export class RunnerPage {
     const swatches = (key: 'body' | 'trim' | 'trailColour') => `<div class="swatches">${SWATCHES.map(c => `<button data-set="${key}:${c}" class="${l[key] === c ? 'on' : ''}" style="--c: ${hex(c)}" aria-label="${hex(c)}"></button>`).join('')}<input type="range" class="hue" data-hue="${key}" min="0" max="360" value="${Math.round(new THREE.Color(l[key]).getHSL({ h: 0, s: 0, l: 0 }).h * 360)}"></div>`
     const ped = l.figure === 'ped'
     const pick = (key: 'figure' | 'style' | 'head' | 'trail', options: [string, string][]) => `<div class="picks">${options.map(([v, name]) => `<button data-set="${key}:${v}" class="${l[key] === v ? 'on' : ''}">${name}</button>`).join('')}</div>`
-    const wear = (slot: Slot, title: string) => {
-      const [key, variant] = l[slot].split(':'), piece = CLOTHES[slot].find(p => p.key === key) ?? CLOTHES[slot][0]
-      return `<h3>${title}</h3><div class="picks">${CLOTHES[slot].map(p => `<button data-wear="${slot}:${p.key}:${p.key === key ? variant : p.variants[0]}" class="${p.key === key ? 'on' : ''}">${p.name}</button>`).join('')}</div>`
-        + (piece.variants.length > 1 ? `<div class="swatches cloth">${piece.variants.map((v, i) => `<button data-wear="${slot}:${piece.key}:${v}" class="${v === variant ? 'on' : ''}" style="--c: ${hex(piece.tints[i])}" aria-label="${piece.name} ${i + 1}"></button>`).join('')}</div>` : '')
+    const DYES = [0xffffff, 0xc9ccd1, 0x6c7078, 0x17181b, 0xb01030, 0xff7a2a, 0xffd36a, 0x2f8f4e, 0x1f6fff, 0x16207a, 0x7a3cff, 0xff5cc0, 0x6b4a2f]
+    const wear = (slot: Slot) => {
+      const key = l.wear[slot], c = l.dye[slot]
+      return `<h3>${SLOT_NAMES[slot]}</h3><div class="picks">${BARE[slot] ? `<button data-wear="${slot}:" class="${key ? '' : 'on'}">None</button>` : ''}${CLOTHES[slot].map(p => `<button data-wear="${slot}:${p.key}" class="${p.key === key ? 'on' : ''}">${p.name}</button>`).join('')}</div>`
+        + (key ? `<div class="swatches cloth">${DYES.map(d => `<button data-dye="${slot}:${d}" class="${d === c ? 'on' : ''}" style="--c: ${hex(d)}" aria-label="${hex(d)}"></button>`).join('')}<input type="range" class="hue" data-dye-hue="${slot}" min="0" max="360" value="${Math.round(new THREE.Color(c).getHSL({ h: 0, s: 0, l: 0 }).h * 360)}"></div>` : '')
     }
+    const MOVES = [['slide', 'Slide'], ['flip', 'Flip'], ['flip-twist', 'Twist'], ['wall-r', 'Wall run'], ['vault', 'Vault'], ['roll', 'Roll'], ['land-roll', 'Land']]
     this.root.innerHTML = `
       <h3>Figure</h3>${pick('figure', [['ped', 'Runner'], ['light', 'Of light']])}
-      ${ped ? `<h3>Skin</h3><div class="swatches">${SKIN_TONES.map(c => `<button data-set="skin:${c}" class="${l.skin === c ? 'on' : ''}" style="--c: ${hex(c)}" aria-label="${hex(c)}"></button>`).join('')}</div>${wear('top', 'Top')}${wear('legs', 'Trousers')}${wear('feet', 'Shoes')}` : ''}
+      ${ped ? `<h3>Skin</h3><div class="swatches">${SKIN_TONES.map(c => `<button data-set="skin:${c}" class="${l.skin === c ? 'on' : ''}" style="--c: ${hex(c)}" aria-label="${hex(c)}"></button>`).join('')}</div>${wear('hair')}${wear('top')}${wear('legs')}${wear('feet')}<h3>Moves</h3><div class="picks">${MOVES.map(([m, name]) => `<button data-move="${m}">${name}</button>`).join('')}</div>` : ''}
       <h3>${ped ? 'Your colour' : 'Colour'}</h3>${swatches('body')}
       ${ped ? '' : `<h3>Trim</h3>${swatches('trim')}`}
       <h3>Made of</h3>${pick('style', [['light', ped ? 'Itself' : 'Light'], ['glass', 'Glass'], ['chrome', 'Chrome'], ['wire', 'Wire']])}

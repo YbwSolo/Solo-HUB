@@ -1,22 +1,25 @@
 /**
- * What the ped can wear: Shay's own clothes, brought in from his FiveM pieces (ROADMAP: "The ped's clothes").
- * Each piece is a skinned mesh on the ped's own bones (`runner/clothes/<slot>-<key>.glb`) with one texture a
- * variant (`...-<variant>.jpg`). A look names a piece and a variant as "key:variant".
+ * What the ped can wear: Shay's own pieces, brought in from his FiveM clothes as plain models (ROADMAP: "The
+ * ped's clothes"). None of their textures come with them: every piece starts white and the player makes it
+ * theirs. A piece is a skinned mesh on the ped's own bones, `runner/clothes/<slot>-<key>.glb`.
  */
-export type Slot = 'top' | 'legs' | 'feet'
-export type Piece = { key: string; name: string; variants: string[]; /** A colour to stand for each variant on its button. */ tints: number[] }
-export const CLOTHES: Record<Slot, Piece[]> = {
-  top: [{ key: 'hoodie', name: 'Hoodie', variants: ['a'], tints: [0x1c1c1e] }, { key: 'hoodie2', name: 'Pullover', variants: ['a', 'b', 'c'], tints: [0x3a2c45, 0x77767a, 0x141416] }, { key: 'settop', name: 'Zip top', variants: ['a', 'b', 'c'], tints: [0x77777a, 0x151517, 0x141a2a] }],
-  legs: [{ key: 'sweats', name: 'Sweats', variants: ['a'], tints: [0xacadb3] }, { key: 'set', name: 'Joggers', variants: ['a', 'b', 'c'], tints: [0x6a6a6c, 0x151517, 0x141a2a] }, { key: 'chrome', name: 'Sweatpants', variants: ['a', 'b', 'c'], tints: [0x8a8a8c, 0xb01030, 0x16207a] }],
-  feet: [{ key: 'lows', name: 'Lows', variants: ['a'], tints: [0x161616] }],
-}
-export const SLOTS: Slot[] = ['top', 'legs', 'feet']
-/** The parts of the ped's own body (by material name) that a worn piece covers, and so are not drawn. */
-export const COVERS: Record<Slot, string[]> = { top: ['RW_torso', 'RW_forearms'], legs: ['RW_legs'], feet: ['RW_feet'] }
-export const DEFAULT_WEAR: Record<Slot, string> = { top: 'hoodie:a', legs: 'sweats:a', feet: 'lows:a' }
-/** A wearable from anywhere, made safe: a piece and variant that exist, or the default. Never nothing. */
+import list from './clothes.json'
+
+export type Slot = 'hair' | 'top' | 'legs' | 'feet'
+/** `covers`: the parts of the ped's own body (by material name) the piece hides, worked out from where its cloth reaches. */
+export type Piece = { key: string; name: string; covers: string[]; /** 'front': drawn one-sided (a piece with an inner layer on the same points as its outer). */ side?: string }
+export const SLOTS: Slot[] = ['hair', 'top', 'legs', 'feet']
+export const SLOT_NAMES: Record<Slot, string> = { hair: 'Hair', top: 'Top', legs: 'Trousers', feet: 'Shoes' }
+export const CLOTHES = list as Record<Slot, Piece[]>
+export const piece = (slot: Slot, key: string) => CLOTHES[slot].find(p => p.key === key)
+export const covers = (slot: Slot, key: string) => piece(slot, key)?.covers ?? []
+/** Slots that may be left empty. The others always have something on: the body under them is never shown. */
+export const BARE: Record<Slot, boolean> = { hair: true, top: false, legs: false, feet: false }
+export const DEFAULT_WEAR: Record<Slot, string> = { hair: CLOTHES.hair[0]?.key ?? '', top: 'hoodie', legs: 'sweats', feet: 'lows' }
+export const DEFAULT_DYE: Record<Slot, number> = { hair: 0x1a1512, top: 0xffffff, legs: 0xffffff, feet: 0xffffff }
+/** A piece's key from anywhere, made safe: one that exists, or the default ('' only where the slot may be bare). */
 export function cleanWear(slot: Slot, v: unknown): string {
-  const [key, variant] = String(v ?? '').split(':')
-  const piece = CLOTHES[slot].find(p => p.key === key)
-  return piece ? `${piece.key}:${piece.variants.includes(variant) ? variant : piece.variants[0]}` : DEFAULT_WEAR[slot]
+  const key = String(v ?? '').split(':')[0]
+  if (key === '' && BARE[slot] && v === '') return ''
+  return CLOTHES[slot].some(p => p.key === key) ? key : DEFAULT_WEAR[slot]
 }

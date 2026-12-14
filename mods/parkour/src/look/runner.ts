@@ -4,16 +4,17 @@
  * on its head, the trail it leaves at speed, how much it glows. It is only ever drawn: nobody collides with it.
  */
 import * as THREE from 'three'
-import { PedRig, loadPed, pedReady } from './ped'
-import { DEFAULT_WEAR, cleanWear, type Slot } from './clothes'
+import { PedRig, held, loadPed, pedReady } from './ped'
+import { DEFAULT_DYE, DEFAULT_WEAR, SLOTS, cleanWear, type Slot } from './clothes'
 
 export type RunnerLook = {
   body: number; trim: number
   /** A figure of light, or the ped: a real body in shorts (its skin is `skin`, its shorts `body`). */
   figure: 'light' | 'ped'
   skin: number
-  /** What the ped wears: a piece and its variant, "key:variant" (look/clothes.ts). */
-  top: string; legs: string; feet: string
+  /** What the ped wears in each slot (a piece's key, '' for none) and the colour of each (look/clothes.ts). */
+  wear: Record<Slot, string>
+  dye: Record<Slot, number>
   /** What it is made of. */
   style: 'light' | 'glass' | 'wire' | 'chrome'
   head: 'bare' | 'hood' | 'cap'
@@ -24,7 +25,7 @@ export type RunnerLook = {
   aura: number
 }
 export const SKIN_TONES = [0xf1c9a5, 0xe0ac86, 0xc68e6f, 0x9c6a4c, 0x6f4630, 0x4a2e20]
-export const DEFAULT_LOOK: RunnerLook = { figure: 'light', skin: 0xc68e6f, ...DEFAULT_WEAR, body: 0x8fe6ff, trim: 0xffffff, style: 'light', head: 'bare', trail: 'ribbon', trailColour: 0x8fe6ff, aura: 0.6 }
+export const DEFAULT_LOOK: RunnerLook = { figure: 'light', skin: 0xc68e6f, wear: { ...DEFAULT_WEAR }, dye: { ...DEFAULT_DYE }, body: 0x8fe6ff, trim: 0xffffff, style: 'light', head: 'bare', trail: 'ribbon', trailColour: 0x8fe6ff, aura: 0.6 }
 const STYLES = ['light', 'glass', 'wire', 'chrome'], HEADS = ['bare', 'hood', 'cap'], TRAILS = ['off', 'ribbon', 'sparks', 'echo']
 const colour = (v: unknown, or: number) => { const n = Number(v); return Number.isFinite(n) ? Math.max(0, Math.min(0xffffff, Math.round(n))) : or }
 /** A look from anywhere (kept settings, another racer's message): only what is allowed gets through. */
@@ -32,7 +33,8 @@ export function cleanLook(x: unknown): RunnerLook {
   const o = (x && typeof x === 'object' ? x : {}) as Record<string, unknown>, d = DEFAULT_LOOK
   return {
     figure: o.figure === 'ped' ? 'ped' : 'light', skin: colour(o.skin, d.skin),
-    top: cleanWear('top', o.top), legs: cleanWear('legs', o.legs), feet: cleanWear('feet', o.feet),
+    wear: Object.fromEntries(SLOTS.map(s => [s, cleanWear(s, (o.wear as Record<string, unknown> | undefined)?.[s] ?? (o as Record<string, unknown>)[s])])) as Record<Slot, string>,
+    dye: Object.fromEntries(SLOTS.map(s => [s, colour((o.dye as Record<string, unknown> | undefined)?.[s], d.dye[s])])) as Record<Slot, number>,
     body: colour(o.body, d.body), trim: colour(o.trim, d.trim), trailColour: colour(o.trailColour, d.trailColour),
     style: (STYLES.includes(o.style as string) ? o.style : d.style) as RunnerLook['style'], head: (HEADS.includes(o.head as string) ? o.head : d.head) as RunnerLook['head'],
     trail: (TRAILS.includes(o.trail as string) ? o.trail : d.trail) as RunnerLook['trail'], aura: Math.max(0, Math.min(1, Number(o.aura ?? d.aura) || 0)),
@@ -208,18 +210,12 @@ export class RunnerFigure {
       this.ped.root.visible = ped
       if (ped) {
         for (const m of this.pedMats) m.dispose()
-        // Of light: as it is, skin and shorts. Of anything else: all of it made of that.
-        const plain = look.style === 'light', lit = (hex: number, rough: number) => {
-          // Held down, and the palest held down more, or a pale skin blows out into the bloom.
-          const c = new THREE.Color(hex), lum = 0.2126 * c.r + 0.7152 * c.g + 0.0722 * c.b
-          return new THREE.MeshStandardMaterial({ color: c.multiplyScalar(0.72 * Math.min(1, (0.32 / Math.max(lum, 0.01)) ** 0.6)), roughness: rough, metalness: 0, envMapIntensity: 0.3 })
-        }
-        const parts = plain ? { skin: lit(look.skin, 0.62), cloth: lit(look.body, 0.85), eye: lit(0x1d1512, 0.25) } : { skin: this.bodyMat, cloth: this.bodyMat, eye: this.bodyMat }
+        // Of light: as it is, skin and clothes. Of anything else: all of it made of that.
+        const plain = look.style === 'light', lit = (hex: number, rough: number) => new THREE.MeshStandardMaterial({ color: held(hex), roughness: rough, metalness: 0, envMapIntensity: 0.3 })
+        const parts = plain ? { skin: lit(look.skin, 0.62), eye: lit(0x1d1512, 0.25) } : { skin: this.bodyMat, eye: this.bodyMat }
         this.pedMats = plain ? [parts.skin, parts.eye] : []
-        parts.cloth.dispose()
         this.ped.wear(parts)
-        const wear: Record<Slot, string> = { top: look.top, legs: look.legs, feet: look.feet }
-        this.ped.dress(wear, plain ? null : this.bodyMat, () => this.showFigure())
+        this.ped.dress(look.wear, look.dye, plain ? null : this.bodyMat, () => this.showFigure())
       }
     }
     this.showFigure()
@@ -244,10 +240,28 @@ export class RunnerFigure {
 
   hide() { this.root.visible = false; this.seen = false; this.trail.clear() }
 
-  private animate(moved: number, speed: number, air: boolean) {
+  // What the ped is doing, worked out from how it moves (and, where the caller knows, said outright).
+  private airTime = 0
+  private act = ''
+  /** Play a move once, whatever it is doing (a flip, a slide...); it goes back to running when the clip ends. */
+  show(move: string) { this.act = move }
+  private animate(moved: number, speed: number, air: boolean, dt = moved > 0 && speed > 0 ? moved / speed : 1 / 60) {
     const run = Math.min(1, speed / 9)
     this.phase += moved * 2.1
-    if (this.ped && this.look.figure === 'ped' && !this.ped.broken) { this.ped.animate(this.phase, run, air); return }
+    if (this.ped && this.look.figure === 'ped' && !this.ped.broken) {
+      const ped = this.ped
+      // A long fall ends in a roll if it is moving, a heavy landing if not.
+      if (air) this.airTime += dt
+      else { if (this.airTime > 0.9 && !this.act) this.act = speed > 4 ? 'land-roll' : 'land'; this.airTime = 0 }
+      let done = false
+      if (this.act) { done = ped.move(this.act, dt, this.act === 'land' ? 1.5 : 1.15); if (ped.over) this.act = '' }
+      else if (air) done = ped.move('fall', dt, 1, 0.22)
+      else if (speed < 0.4) done = ped.move('start', 0, 0, 0.25)
+      else if (speed < 3.4) done = ped.move('walk', dt, Math.max(0.7, speed / 1.75), 0.2)
+      else done = ped.move('run', dt, Math.max(0.9, Math.min(1.45, speed / 6.2)), 0.2)
+      if (!done) ped.animate(this.phase, run, air)
+      return
+    }
     this.body.rotation.x = -(0.1 + 0.2 * run)
     this.torso.rotation.y = Math.sin(this.phase) * 0.22 * run
     for (const l of this.limbs) {
@@ -265,7 +279,7 @@ export class RunnerFigure {
     this.pivot.position.copy(feet); this.pivot.rotation.y = this.heading
     if (moved > 12) this.trail.clear()
     this.was.copy(feet); this.seen = true; this.root.visible = true
-    this.animate(moved, speed, Math.abs(rise) > 3.5)
+    this.animate(moved, speed, Math.abs(rise) > 3.5, dt)
     this.trail.update(this.chest.copy(feet).setY(feet.y + 1.05), feet.y, dt, speed, null)
     const fade = eye ? Math.min(1, Math.max(0, (feet.distanceTo(eye) - 1.5) / 5)) : 1
     if (fade !== this.fade) { this.fade = fade; this.shade() }
@@ -274,7 +288,7 @@ export class RunnerFigure {
   /** Run on the spot (the studio): the legs go, and the trail streams off behind as if the ground went by. */
   run(dt: number, speed: number, drift: THREE.Vector3) {
     this.root.visible = true
-    this.animate(speed * dt, speed, false)
+    this.animate(speed * dt, speed, false, dt)
     this.trail.update(this.pivot.getWorldPosition(this.chest).setY(this.chest.y + 1.05), this.chest.y - 1.05, dt, speed, drift)
   }
 
@@ -282,6 +296,8 @@ export class RunnerFigure {
   pose(feet: THREE.Vector3, yaw: number, stride = 1.9) {
     this.pivot.position.copy(feet); this.pivot.rotation.y = yaw
     this.root.visible = true; this.phase = stride; this.trail.clear()
-    this.animate(0, 9, false)
+    this.act = ''; this.animate(0, 9, false, 0)
+    // Mid-stride: a quarter of the way round the run.
+    if (this.ped && this.look.figure === 'ped') { this.ped.move('run', 0.16 * stride, 1, 0.0001); this.ped.move('run', 0, 1, 0.0001) }
   }
 }

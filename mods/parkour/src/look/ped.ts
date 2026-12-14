@@ -1,12 +1,13 @@
 /**
  * The ped: a real body for the runner (runner/ped.glb: made for Shay by a friend, his to use; rigged here to
- * 54 SKEL_ bones, with a pair of shorts made here). There are no animation files: the bones are turned in code
- * by the same stride the figure of light runs with.
+ * 54 SKEL_ bones). It moves by Shay's Mixamo clips (look/clips.ts); until that file is here, or if it cannot be
+ * had, by a stride worked out in code. Its clothes are plain models in the player's colours (look/clothes.ts).
  */
 import * as THREE from 'three'
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js'
 import { clone } from 'three/addons/utils/SkeletonUtils.js'
-import { COVERS, SLOTS, type Slot } from './clothes'
+import { BARE, SLOTS, covers, piece, type Slot } from './clothes'
+import { clipsReady, loadClips, sample, type Clip } from './clips'
 
 let template: THREE.Object3D | null = null
 let loading: Promise<THREE.Object3D | null> | null = null
@@ -30,18 +31,16 @@ function loadCut(slot: Slot, key: string) {
   }, () => null))
   return c
 }
-const cloths = new Map<string, THREE.Texture>()
-function cloth(slot: Slot, key: string, variant: string) {
-  const id = `${slot}-${key}-${variant}`
-  let t = cloths.get(id)
-  if (!t) { t = new THREE.TextureLoader().load(`${import.meta.env.BASE_URL}runner/clothes/${id}.jpg`); t.flipY = false; t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4; t.wrapS = t.wrapT = THREE.RepeatWrapping /* GTA pieces lay islands outside the square */; cloths.set(id, t) }
-  return t
+/** A colour held under the bloom: the paler it is the more it is held, or white cloth and pale skin blow out. */
+export function held(hex: number) {
+  const c = new THREE.Color(hex), lum = 0.2126 * c.r + 0.7152 * c.g + 0.0722 * c.b
+  return c.multiplyScalar(0.72 * Math.min(1, (0.32 / Math.max(lum, 0.01)) ** 0.9))
 }
 
-type Driven = { bone: THREE.Bone; rest: THREE.Quaternion; world: THREE.Quaternion; inv: THREE.Quaternion }
+type Driven = { bone: THREE.Bone; rest: THREE.Quaternion; at: THREE.Vector3; world: THREE.Quaternion; inv: THREE.Quaternion; up: THREE.Quaternion }
 const X = new THREE.Vector3(1, 0, 0), Y = new THREE.Vector3(0, 1, 0), Z = new THREE.Vector3(0, 0, 1)
-const q = new THREE.Quaternion(), q2 = new THREE.Quaternion(), t = new THREE.Quaternion()
-export type PedParts = { skin: THREE.Material; cloth: THREE.Material; eye: THREE.Material }
+const q = new THREE.Quaternion(), q2 = new THREE.Quaternion(), t = new THREE.Quaternion(), v = new THREE.Vector3()
+export type PedParts = { skin: THREE.Material; eye: THREE.Material }
 
 export class PedRig {
   /** Stands with its feet at the origin, facing -z like everything that runs here. */
@@ -51,7 +50,7 @@ export class PedRig {
   private worn = new Map<Slot, { id: string; mesh: THREE.SkinnedMesh; material: THREE.MeshStandardMaterial }>()
   private want = new Map<Slot, string>()
   /** Dressed: a piece is on in every slot. Until then the ped is not shown at all. */
-  get dressed() { return SLOTS.every(s => this.worn.has(s)) }
+  get dressed() { return SLOTS.every(s => this.worn.has(s) || (BARE[s] && !this.want.get(s))) }
   /** A piece could not be had: the ped cannot be shown dressed, so it is not shown. */
   broken = false
 
@@ -69,7 +68,7 @@ export class PedRig {
       if (b.isBone) {
         // Its rest, here and in the model's own space (the root's half turn taken back off).
         const world = b.getWorldQuaternion(new THREE.Quaternion()).premultiply(turn)
-        this.bones.set(b.name, { bone: b, rest: b.quaternion.clone(), world, inv: world.clone().invert() })
+        this.bones.set(b.name, { bone: b, rest: b.quaternion.clone(), at: b.position.clone(), world, inv: world.clone().invert(), up: b.parent!.getWorldQuaternion(new THREE.Quaternion()).premultiply(turn).invert() })
       }
     })
   }
@@ -84,34 +83,36 @@ export class PedRig {
   }
   private cover() {
     const hidden = new Set<string>()
-    for (const s of SLOTS) if (this.worn.has(s)) for (const n of COVERS[s]) hidden.add(n)
+    for (const s of SLOTS) { const w = this.worn.get(s); if (w) for (const n of covers(s, w.id)) hidden.add(n) }
     for (const m of this.meshes) m.visible = !hidden.has(m.userData.was as string)
   }
 
   /**
-   * Put on a top, trousers and shoes ("key:variant" each). Pieces come in as they load; `changed` is called
-   * each time one goes on. `over`: a material to make every piece of (glass, chrome...), or null for its own cloth.
+   * Put on what `wear` names in each slot ('' for none, where a slot may be bare), each in its colour. Pieces
+   * come in as they load; `changed` is called each time one goes on. `over`: a material to make every piece
+   * of (glass, chrome...), or null for its own cloth.
    */
-  dress(wear: Record<Slot, string>, over: THREE.Material | null, changed: () => void) {
+  dress(wear: Record<Slot, string>, dye: Record<Slot, number>, over: THREE.Material | null, changed: () => void) {
     for (const slot of SLOTS) {
-      const id = wear[slot], [key, variant] = id.split(':')
-      this.want.set(slot, id)
+      const key = wear[slot]
+      this.want.set(slot, key)
       const have = this.worn.get(slot)
-      if (have?.id === id) { have.mesh.material = over ?? have.material; continue }
+      if (!key) { if (have) { have.mesh.removeFromParent(); have.material.dispose(); this.worn.delete(slot); this.cover() } continue }
+      if (have?.id === key) { have.material.color.copy(held(dye[slot])); have.mesh.material = over ?? have.material; continue }
       void loadCut(slot, key).then(cut => {
         if (!cut) { this.broken = true; changed(); return }
-        if (this.want.get(slot) !== id) return
+        if (this.want.get(slot) !== key) return
         const old = this.worn.get(slot)
         if (old) { old.mesh.removeFromParent(); old.material.dispose() }
-        const material = new THREE.MeshStandardMaterial({ map: cloth(slot, key, variant), color: 0xc4c4c4, roughness: 0.9, metalness: 0, envMapIntensity: 0.3, side: THREE.DoubleSide })
+        const material = new THREE.MeshStandardMaterial({ color: held(dye[slot]), roughness: slot === 'hair' ? 0.6 : 0.9, metalness: 0, envMapIntensity: 0.3, side: piece(slot, key)?.side === 'front' ? THREE.FrontSide : THREE.DoubleSide })
         const mesh = new THREE.SkinnedMesh(cut.geometry, over ?? material)
         const bones = cut.bones.map(n => this.bones.get(n)?.bone).filter((b): b is THREE.Bone => !!b)
         if (bones.length !== cut.bones.length) { this.broken = true; changed(); return }
-        // On the ped's own bones, beside its own body, so one stride moves both.
+        // On the ped's own bones, beside its own body, so one move moves both.
         this.meshes[0].parent!.add(mesh)
         mesh.bind(new THREE.Skeleton(bones, cut.inverses), this.meshes[0].bindMatrix)
         mesh.frustumCulled = false; mesh.renderOrder = 5
-        this.worn.set(slot, { id, mesh, material })
+        this.worn.set(slot, { id: key, mesh, material })
         this.cover(); changed()
       })
     }
@@ -123,6 +124,56 @@ export class PedRig {
   private turn(name: string, by: THREE.Quaternion) {
     const b = this.bones.get(name)
     if (b) b.bone.quaternion.copy(b.rest).multiply(t.copy(b.inv).multiply(by).multiply(b.world))
+  }
+
+  // The clip being played, and the pose it is leaving (for a moment the two are mixed).
+  private clip: Clip | null = null
+  private time = 0
+  private pose: Float32Array | null = null
+  private left: Float32Array | null = null
+  private mix = 1
+  private driven: (Driven | undefined)[] | null = null
+  /** The clip being played, and whether a clip that does not loop has run out. */
+  get playing() { return this.clip?.name ?? '' }
+  get over() { return !!this.clip && !this.clip.loop && this.time >= this.clip.length }
+
+  /**
+   * Play a move by name for `dt` more seconds at `rate`. A new name starts that clip (over a short mix from
+   * the pose it was in); the same name carries on. False if the clips are not here (the stride in code is used).
+   */
+  move(name: string, dt: number, rate = 1, mixTime = 0.16) {
+    const all = clipsReady()
+    if (!all) { void loadClips(); return false }
+    const clip = all.clips.get(name)
+    if (!clip) return false
+    const n = all.bones.length * 4 + 3
+    this.driven ??= all.bones.map(b => this.bones.get(b))
+    this.pose ??= new Float32Array(n)
+    if (clip !== this.clip) {
+      if (this.clip) { this.left ??= new Float32Array(n); this.left.set(this.pose); this.mix = 0 }
+      this.clip = clip; this.time = 0
+    } else this.time += dt * rate
+    if (clip.loop) this.time %= clip.length
+    sample(all, clip, this.time, this.pose)
+    if (this.mix < 1 && this.left) {
+      this.mix = Math.min(1, this.mix + dt / mixTime)
+      const u = this.mix * this.mix * (3 - 2 * this.mix), p = this.pose, l = this.left
+      for (let i = 0; i < n - 3; i += 4) {
+        const s = l[i] * p[i] + l[i + 1] * p[i + 1] + l[i + 2] * p[i + 2] + l[i + 3] * p[i + 3] < 0 ? -u : u
+        let x = l[i] * (1 - u) + p[i] * s, y = l[i + 1] * (1 - u) + p[i + 1] * s, z = l[i + 2] * (1 - u) + p[i + 2] * s, w = l[i + 3] * (1 - u) + p[i + 3] * s
+        const len = Math.hypot(x, y, z, w) || 1; x /= len; y /= len; z /= len; w /= len
+        p[i] = x; p[i + 1] = y; p[i + 2] = z; p[i + 3] = w
+      }
+      for (let i = n - 3; i < n; i++) p[i] = l[i] * (1 - u) + p[i] * u
+    }
+    const p = this.pose
+    this.driven.forEach((d, i) => {
+      if (!d) return
+      d.bone.quaternion.set(p[i * 4], p[i * 4 + 1], p[i * 4 + 2], p[i * 4 + 3])
+      // The hips' travel goes on the two bones the whole body hangs from.
+      if (i < 2) d.bone.position.copy(d.at).add(v.set(p[n - 3], p[n - 2], p[n - 1]).applyQuaternion(d.up))
+    })
+    return true
   }
 
   /**

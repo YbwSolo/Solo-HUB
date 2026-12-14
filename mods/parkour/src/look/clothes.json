@@ -1,0 +1,256 @@
+{
+ "hair": [
+  {
+   "key": "buzz",
+   "name": "Buzz cut",
+   "covers": []
+  },
+  {
+   "key": "crop",
+   "name": "Crop",
+   "covers": []
+  },
+  {
+   "key": "curls",
+   "name": "Curls",
+   "covers": []
+  },
+  {
+   "key": "top",
+   "name": "High top",
+   "covers": []
+  }
+ ],
+ "top": [
+  {
+   "key": "hoodie",
+   "name": "Hoodie",
+   "covers": [
+    "RW_torso",
+    "RW_upperarms",
+    "RW_forearms"
+   ],
+   "side": "front"
+  },
+  {
+   "key": "hoodie2",
+   "name": "Pullover",
+   "covers": [
+    "RW_torso",
+    "RW_upperarms",
+    "RW_forearms"
+   ]
+  },
+  {
+   "key": "settop",
+   "name": "Zip top",
+   "covers": [
+    "RW_torso",
+    "RW_upperarms",
+    "RW_forearms"
+   ]
+  },
+  {
+   "key": "quarterzip",
+   "name": "Quarter zip",
+   "covers": [
+    "RW_torso",
+    "RW_upperarms",
+    "RW_forearms"
+   ]
+  },
+  {
+   "key": "zipup",
+   "name": "Zip-up",
+   "covers": [
+    "RW_torso",
+    "RW_upperarms",
+    "RW_forearms"
+   ]
+  },
+  {
+   "key": "sweater",
+   "name": "Sweater",
+   "covers": [
+    "RW_torso",
+    "RW_upperarms",
+    "RW_forearms"
+   ]
+  },
+  {
+   "key": "puffer",
+   "name": "Puffer",
+   "covers": [
+    "RW_torso",
+    "RW_upperarms",
+    "RW_forearms"
+   ]
+  },
+  {
+   "key": "knuckles",
+   "name": "Jacket",
+   "covers": [
+    "RW_torso",
+    "RW_upperarms",
+    "RW_forearms"
+   ]
+  },
+  {
+   "key": "fitted",
+   "name": "Fitted jacket",
+   "covers": [
+    "RW_torso",
+    "RW_upperarms",
+    "RW_forearms"
+   ]
+  },
+  {
+   "key": "jean",
+   "name": "Jean jacket",
+   "covers": [
+    "RW_torso",
+    "RW_upperarms",
+    "RW_forearms"
+   ]
+  },
+  {
+   "key": "dreanch",
+   "name": "Long coat",
+   "covers": [
+    "RW_torso",
+    "RW_upperarms",
+    "RW_forearms"
+   ]
+  },
+  {
+   "key": "vale",
+   "name": "Half sleeve",
+   "covers": [
+    "RW_torso",
+    "RW_upperarms"
+   ]
+  },
+  {
+   "key": "tee",
+   "name": "Tee",
+   "covers": [
+    "RW_torso"
+   ]
+  },
+  {
+   "key": "loosetee",
+   "name": "Loose tee",
+   "covers": [
+    "RW_torso"
+   ]
+  },
+  {
+   "key": "global",
+   "name": "Boxy tee",
+   "covers": [
+    "RW_torso"
+   ]
+  },
+  {
+   "key": "imback",
+   "name": "Heavy tee",
+   "covers": [
+    "RW_torso"
+   ]
+  },
+  {
+   "key": "workshirt",
+   "name": "Work shirt",
+   "covers": [
+    "RW_torso"
+   ]
+  }
+ ],
+ "legs": [
+  {
+   "key": "sweats",
+   "name": "Sweats",
+   "covers": [
+    "RW_legs",
+    "RW_shins"
+   ]
+  },
+  {
+   "key": "sweats2",
+   "name": "Stacked sweats",
+   "covers": [
+    "RW_legs",
+    "RW_shins"
+   ]
+  },
+  {
+   "key": "set",
+   "name": "Joggers",
+   "covers": [
+    "RW_legs",
+    "RW_shins"
+   ]
+  },
+  {
+   "key": "chrome",
+   "name": "Sweatpants",
+   "covers": [
+    "RW_legs",
+    "RW_shins"
+   ]
+  },
+  {
+   "key": "flared",
+   "name": "Flared",
+   "covers": [
+    "RW_legs",
+    "RW_shins"
+   ]
+  },
+  {
+   "key": "essentials",
+   "name": "Straight",
+   "covers": [
+    "RW_legs",
+    "RW_shins"
+   ]
+  },
+  {
+   "key": "jshorts",
+   "name": "Shorts",
+   "covers": [
+    "RW_legs"
+   ]
+  }
+ ],
+ "feet": [
+  {
+   "key": "lows",
+   "name": "Lows",
+   "covers": [
+    "RW_feet"
+   ]
+  },
+  {
+   "key": "court",
+   "name": "Court lows",
+   "covers": [
+    "RW_feet"
+   ]
+  },
+  {
+   "key": "highs",
+   "name": "Highs",
+   "covers": [
+    "RW_feet"
+   ]
+  },
+  {
+   "key": "loose",
+   "name": "Loose mids",
+   "covers": [
+    "RW_feet"
+   ]
+  }
+ ]
+}

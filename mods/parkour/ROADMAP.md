@@ -766,3 +766,57 @@ Ideas not built:
 - **Before this can be released** (0.29.0): `test/runaway.mjs` and `test/runaway-race.mjs` in the hub start
   from a fresh profile and will meet the creator first; they must press Done. Then step 3 (the Mixamo clips).
 
+### Shay's word, 14 Dec 09:49 to 09:56 (he is at work; no go-aheads needed, one-minute timers)
+
+In his words: "We need to really fix the animations and make it look exactly like the Mixamo animations, make
+sure u add every clothing item in"; "Instead of using any of the textures from the clothes just make plain
+colors and let people customise them for example have every clothing piece fully white to begin with then they
+can change color, add images, text, draw etc"; "I want the tattoo section to have 2 different parts ... the fps
+hands ... and another one called full body where they can add face tattoos etc to the model people see ... they
+should be able to save tattoos they make so they can transfer them right from the fps hands over to the full
+body model"; "u don't need my go aheads u just work on making it look perfect and all work together perfectly".
+
+So, in this order:
+1. **The Mixamo clips on the ped** (done, below).
+2. **Every piece in, white, a colour each** (done for 18 tops, 7 trousers, 4 shoes, below). No texture of any
+   piece is used or shipped any more: `scripts/clothes-marks.py` and every `.jpg` are gone.
+3. **The clothes studio**: on a piece, colour, images, text, free drawing; saved like the tattoos; worn.
+4. **The tattoo studio in two parts**: FPS hands (as now) and Full body (the ped: face, neck, anywhere), with a
+   shelf of saved tattoos that can be stamped on either. The ped's body keeps its UV map for this.
+
+### The moves: Shay's Mixamo clips (done on `parkour`, 14 Dec; held with 0.29.0)
+
+- `scripts/bake-clips.mjs "<folder of the 22 .fbx>"` reads the FBX with three's loader in Node, carries each
+  clip onto the ped's skeleton and writes `public/runner/clips.bin` (220 KB, 23 clips with the mirrored wall
+  run). **The FBX are never committed or shipped**, only this baked file (Mixamo's terms).
+- Carrying over: both face +z with x to their left. Each ped bone takes the Mixamo bone's turn from rest *in
+  the world*, after the ped's limbs are lined up with Mixamo's T (the ped rests arms down): shortest turn from
+  the ped's bone direction to Mixamo's, by the child bone. Spine, neck, head, hips: no lining up. Pelvis and
+  Spine_Root (siblings in this skeleton) both follow Mixamo's Hips, turn and travel; travel is scaled by leg
+  length. `ground: 'drift'` takes a loop's steady travel out, `'pin'` holds it on the spot (the game moves the
+  body); `height: 'flat'` for the flips (the game makes the jump); `land` starts a landing where it meets the
+  ground. No fingers yet.
+- In the game: `look/clips.ts` (load, `sample`), `PedRig.move(name, dt, rate, mix)` (plays, mixes from the pose
+  it was in over 0.16 s, puts the hips' travel on both root bones), and `RunnerFigure.animate` picks: a move
+  asked for by `show()`, `fall` in the air, a `land-roll` or `land` after 0.9 s of air, `start` held at its
+  first frame standing, `walk` under 3.4 m/s, `run` above (rate from speed). The stride in code is still there
+  for when the clips cannot be had. The Runner page has a Moves row that plays slide, flips, wall run, vault,
+  roll, land.
+- Next for the moves: the tape and the race carry what the mover is doing (slide, wall side, swing, zip,
+  double jump), so replays and other racers slide and wall-run and flip where you did; fingers; a breathing idle.
+
+### Every piece, plain (done on `parkour`, 14 Dec; held with 0.29.0)
+
+- A look is now `wear: {hair, top, legs, feet}` (a piece's key; '' for no hair) and `dye: {...}` (a colour
+  each, white to start). `cleanLook` still reads this morning's `top: 'hoodie:a'`.
+- `look/clothes.json` is the list: key, name, and `covers`, the body parts the piece hides. The body is now in
+  finer parts (head, torso, upper arms, forearms, hands, legs, shins, feet) so a tee shows the arms and shorts
+  show the shins. `covers` is worked out in Blender from how far the cloth reaches along the arm and the calf
+  (`covers()` in the session; the rule is in `scripts/blender-piece.py`).
+- Not in yet, and why: the three track tops and the 4s (Sollumz cannot read a texture embedded in those files:
+  "Mip has invalid layer size"); the extras that are not a top, trousers or shoes (arm cast, backpack, masks,
+  socks, chains, watch, sagged, knees, strap): they need slots of their own.
+- **Hair is not in.** One of the hair textures (hair_043) carries another maker's notice ("NO STEALING ...
+  DMCA"), so that folder is not all Shay's own. Nothing from it is shipped until he says which are his; a
+  plain cut made here from the ped's own scalp is the way to have hair meanwhile.
+
