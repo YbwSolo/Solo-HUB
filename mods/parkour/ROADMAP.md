@@ -1335,3 +1335,18 @@ super fast like crazy speeds and pick up a lot of momentum". He agreed the plan 
 - **Next**: the places have not been run at 28 m/s by anything but hand; a bot run as Jooka would show where
   he flies off them. The hair, masks and chain levels are a first guess. Per-place boards for Jooka.
 
+## Jooka on the nine places: 0.37.1 (14 December 2026, evening)
+
+- **At his speed** (`scripts/jooka-checks.ts`, now in `npm test`, 8 s): the checks' bot with `JOOKA_GIFT`, from
+  the start and from every checkpoint of every place: 42 of 42 through with no fall, top speeds 28 to 33 m/s.
+  The bot jumps where the route says, as the plain runner does, and still lands everything; its times are
+  only 5 to 20 per cent under the pars because it steers the plain line. Nothing in the places needed changing.
+- Seen from outside (a replay of the bot's run wearing him): the run, the jump and the roll all read; the crow
+  trailed up to two metres at speed, so it is now held within 0.7 m of its place over his head.
+- The level plate says what the next level opens. The leaderboard has Runners / As Jooka, and his runs from
+  the start give each place's time to `runaway:jp<place>-<LAYOUT>`.
+- **Looked at and left**: a hand on the wall in a wall run (the knife arms are both arms: the wall-side one
+  would have to be folded away in the viewmodel first, or there are two left hands); hands on a zip line or a
+  rope (overhead, so only seen looking up, and the knife arms would have to go for it). `New Animations` is
+  still empty. The thinned tops are still to bring in again.
+

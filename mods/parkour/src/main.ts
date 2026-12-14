@@ -123,7 +123,7 @@ const applyQuality = () => { ao.enabled = quality === 'high'; renderer.setPixelR
 applyQuality()
 
 /** One world or the other: what the body runs in, what is drawn, where the sharks are, where the light goes. */
-type Stage = { course?: boolean; legs?: () => (number | null | undefined)[]; bestRun?: () => number | undefined; inRace?: () => boolean; begin?: () => void; warm?: () => boolean; startAt?: (index: number) => void; places?: () => PlaceCard[]; bests?: () => [string, string][]; respawn?: () => boolean; restart?: () => void; running?: () => boolean; focus?: (held: boolean, realDt: number) => number; strike?: () => boolean; rush?: () => { charge: number; left: number }; boards?: () => string[]; board?: (i: number) => Promise<import('./ui/menu').BoardView | string>; giveBests?: () => void; relook?: () => void; replayer?: Replay; canReplay?: (which: 'last' | 'best') => boolean; replay?: (which: 'last' | 'best') => boolean; air?: () => { rain: number; snow: number; wind: number; embers: number; works: number }; fire?: () => void; over?: () => boolean; runs?: () => { when: string; time: string; diamonds: string }[]; hud?: () => { top: string; sub?: string; progress?: number; gap?: { text: string; better: boolean } | null; right: string }; space: Space; start: THREE.Vector3; startYaw: number; sharks: () => Sharks[]; follow(at: THREE.Vector3): void; update(at: THREE.Vector3): void; metres(at: THREE.Vector3): number; tick(dt: number): RunEvent[] }
+type Stage = { course?: boolean; legs?: () => (number | null | undefined)[]; bestRun?: () => number | undefined; inRace?: () => boolean; begin?: () => void; warm?: () => boolean; startAt?: (index: number) => void; places?: () => PlaceCard[]; bests?: () => [string, string][]; respawn?: () => boolean; restart?: () => void; running?: () => boolean; focus?: (held: boolean, realDt: number) => number; strike?: () => boolean; rush?: () => { charge: number; left: number }; boards?: () => string[]; board?: (i: number, jooka?: boolean) => Promise<import('./ui/menu').BoardView | string>; giveBests?: () => void; relook?: () => void; replayer?: Replay; canReplay?: (which: 'last' | 'best') => boolean; replay?: (which: 'last' | 'best') => boolean; air?: () => { rain: number; snow: number; wind: number; embers: number; works: number }; fire?: () => void; over?: () => boolean; runs?: () => { when: string; time: string; diamonds: string }[]; hud?: () => { top: string; sub?: string; progress?: number; gap?: { text: string; better: boolean } | null; right: string }; space: Space; start: THREE.Vector3; startYaw: number; sharks: () => Sharks[]; follow(at: THREE.Vector3): void; update(at: THREE.Vector3): void; metres(at: THREE.Vector3): number; tick(dt: number): RunEvent[] }
 
 function cityStage(): Stage & { endless: Endless; goMetres(m: number): void } {
   const materials = makeMaterials(renderer)
@@ -523,11 +523,11 @@ function courseStage(): Stage {
     },
     rush: () => ({ charge, left: mover.rush }),
     // The leaderboards: the whole run, then each place.
-    boards: () => ['Whole run', ...PLACES.map(p => p.name), 'As Jooka'],
-    board: async (i: number) => {
+    boards: () => ['Whole run', ...PLACES.map(p => p.name)],
+    board: async (i: number, jooka = false) => {
       if (!boardsHere()) return 'The leaderboard lives on Solo Hub: open Runaway from Solo Hub 1.0.13 or newer to see everyone\'s times.'
-      // (The last board is Jooka's whole run: no medals there, he is too fast for the pars.)
-      const jooka = i === PLACES.length + 1, place = i === 0 || jooka ? undefined : i - 1, got = await readBoard(LAYOUT, place, jooka), par = jooka ? 0 : place === undefined ? RUN_PAR : PAR[place]
+      // (Jooka's boards have no medals: he is too fast for the pars.)
+      const place = i === 0 ? undefined : i - 1, got = await readBoard(LAYOUT, place, jooka), par = jooka ? 0 : place === undefined ? RUN_PAR : PAR[place]
       if (!got) return 'The leaderboard did not answer. Check that Solo Hub is online and try again.'
       const when = (at: number) => at ? new Date(at).toLocaleDateString(undefined, { day: 'numeric', month: 'short' }) : ''
       return { rows: got.rows.map(r => ({ rank: r.rank, name: r.name, time: formatTime(r.v, true), when: when(r.at), you: r.you, friend: r.friend, medal: medalFor(r.v, par) })), you: got.you ? { rank: got.you.rank, time: formatTime(got.you.v, true) } : null, with: got.with, accounts: got.accounts }
@@ -666,6 +666,8 @@ function courseStage(): Stage {
         // This place's own time: a medal for it, and your best ever kept.
         const legTime = time - (splits.length > 1 ? splits[splits.length - 2] : 0), legMedal = practice ? null : medalFor(legTime, PAR[index])
         if (!practice) { best.legs ??= []; const was = best.legs[index]; if (was == null || legTime < was) { best.legs[index] = legTime; keep_() }; giveTime(LAYOUT, index, legTime, __VERSION__) }
+        // (As Jooka, in a whole run from the start: the place's time goes on his board for it.)
+        else if (asJooka && fromStart) giveTime(LAYOUT, index, legTime, __VERSION__, true)
         flashThrough(PLACES[(index + 1) % PLACES.length].rift)
         if (index < places.length - 1) sound.rift()
         stats.add('rifts')
@@ -1255,7 +1257,9 @@ addEventListener('resize', () => {
     const level = document.querySelector<HTMLElement>('#level')
     const refresh = () => {
       const st = Earned.standing
-      if (level) level.innerHTML = `<b>Level ${st.level}</b><i><u style="width: ${Math.round(st.into * 100)}%"></u></i><small>${st.next ? `${st.next} to level ${st.level + 1}` : 'The top level'}</small>`
+      // Your level, how far to the next, and what the next one opens.
+      const opens = st.next ? Earned.opens(st.level + 1) : []
+      if (level) level.innerHTML = `<b>Level ${st.level}</b><i><u style="width: ${Math.round(st.into * 100)}%"></u></i><small>${st.next ? `${st.next} to level ${st.level + 1}` : 'The top level'}</small>${opens.length ? `<em>Next: ${opens.slice(0, 2).join(', ')}${opens.length > 2 ? ` and ${opens.length - 2} more` : ''}</em>` : ''}`
       m.locks(); stats.save(); m.setStats(stats.cells()); if (stage.places) m.setPlaces(stage.places(), s => formatTime(s, true)); if (stage.bests) m.setBests(stage.bests()); if (stage.runs) m.setRuns(stage.runs())
     }
     refresh()

@@ -29,7 +29,7 @@ export type BoardView = { rows: { rank: number; name: string; time: string; when
 export type MenuHost = {
   /** The leaderboards: their names (the whole run first, then each place), and one of them read (null: none to be had; a string: why). */
   boards?: () => string[]
-  board?: (index: number) => Promise<BoardView | string>
+  board?: (index: number, jooka?: boolean) => Promise<BoardView | string>
   prefs: Prefs
   camos: { key: string; name: string }[]
   base: string
@@ -380,18 +380,23 @@ export class Menu {
   private boardAt = 0
   private boardAsk = 0
   /** The leaderboard page: pick a board, see everyone on it. */
+  private boardJooka = false
   private async showBoard(index: number) {
     const names = this.host.boards?.() ?? [], picks = $('#board-picks'), rows = $('#board-rows'), foot = $('#board-foot')
     this.boardAt = index
-    picks.innerHTML = names.map((n, i) => `<button class="${i === index ? 'on' : ''}" data-board="${i}">${i ? `<i>${String(i).padStart(2, '0')}</i>` : ''}${n}</button>`).join('')
-    picks.querySelectorAll<HTMLButtonElement>('button').forEach(b => b.addEventListener('click', () => void this.showBoard(Number(b.dataset.board))))
+    // Whose times: every runner's, or the ones made as Jooka (far faster, so they are kept apart).
+    const jooka = this.boardJooka
+    picks.innerHTML = `<span class="board-who"><button class="${jooka ? '' : 'on'}" data-who="">Runners</button><button class="${jooka ? 'on' : ''}" data-who="jooka">As Jooka</button></span>`
+      + names.map((n, i) => `<button class="${i === index ? 'on' : ''}" data-board="${i}">${i ? `<i>${String(i).padStart(2, '0')}</i>` : ''}${n}</button>`).join('')
+    picks.querySelectorAll<HTMLButtonElement>('button[data-board]').forEach(b => b.addEventListener('click', () => void this.showBoard(Number(b.dataset.board))))
+    picks.querySelectorAll<HTMLButtonElement>('button[data-who]').forEach(b => b.addEventListener('click', () => { this.boardJooka = b.dataset.who === 'jooka'; void this.showBoard(this.boardAt) }))
     rows.innerHTML = '<p class="how">Asking the hub…</p>'; foot.textContent = ''
-    const ask = ++this.boardAsk, got = await (this.host.board?.(index) ?? Promise.resolve('No leaderboard here.'))
+    const ask = ++this.boardAsk, got = await (this.host.board?.(index, jooka) ?? Promise.resolve('No leaderboard here.'))
     if (ask !== this.boardAsk) return
     if (typeof got === 'string') { rows.innerHTML = `<p class="how">${got}</p>`; return }
     rows.innerHTML = got.rows.length
       ? got.rows.map(r => `<div class="${r.rank === 1 ? 'first ' : ''}${r.you ? 'you' : ''}"><i>${String(r.rank).padStart(2, '0')}</i><b>${escape(r.name)}${r.you ? ' <u>you</u>' : r.friend ? ' <u class="friend">friend</u>' : ''}</b><span>${r.time}${r.medal ? ` <u class="medal" style="--m: ${hex(r.medal.colour)}" title="${r.medal.name}">◆</u>` : ''}</span><em>${r.when}</em></div>`).join('')
-      : '<p class="how">Nobody has a time here yet. Finish it and you are first.</p>'
+      : `<p class="how">${jooka ? 'Nobody has a time here as Jooka yet. He is the rarest runner: level 20 and gold on every place.' : 'Nobody has a time here yet. Finish it and you are first.'}</p>`
     foot.textContent = `${got.with} of ${got.accounts} Solo Hub ${got.accounts === 1 ? 'account has' : 'accounts have'} a time here.${got.you && got.you.rank > 100 ? ` You are ${got.you.rank}th with ${got.you.time}.` : ''}`
   }
 

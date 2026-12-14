@@ -59,6 +59,9 @@ export class Crow {
     else {
       const k = 1 - Math.exp(-dt * 11)
       this.at.x += (wantX - this.at.x) * k; this.at.y += (wantY - this.at.y) * Math.min(1, k * 1.6); this.at.z += (wantZ - this.at.z) * k
+      // (However fast he goes it is never left more than a wing's length behind.)
+      const behind = Math.hypot(wantX - this.at.x, wantZ - this.at.z)
+      if (behind > 0.7) { this.at.x = wantX + (this.at.x - wantX) * 0.7 / behind; this.at.z = wantZ + (this.at.z - wantZ) * 0.7 / behind }
       this.heading += Math.atan2(Math.sin(yaw - this.heading), Math.cos(yaw - this.heading)) * Math.min(1, dt * 7)
     }
     this.root.position.copy(this.at)

@@ -248,3 +248,7 @@ cut into clips by `fps/arms.json`); textures from Poly Haven and ambientCG and p
   made as Jooka does not count for the player's best, medals or the usual boards; a whole one goes on his own
   board (Leaderboard, As Jooka). In a race he runs like everyone else. Racers should be on this version to
   see him (an older one shows the runner he replaced).
+- 0.37.1 (14 Dec 2026): the level at the top of the menu also says what the next level opens, and sits on a
+  plate of its own over the cover. The leaderboard has a switch, Runners or As Jooka, and Jooka has a board
+  for each place as well as the whole run. His crow keeps within a wing's length of him however fast he
+  goes. Every place is now checked at his speed from every checkpoint. Nothing sent between players changes.
