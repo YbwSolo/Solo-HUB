@@ -24,8 +24,95 @@ const templates = new Map<Who, THREE.Object3D>(), loadings = new Map<Who, Promis
 /** A body's file, fetched once; null if it cannot be had (the figure of light stays). */
 export function loadPed(who: Who = ''): Promise<THREE.Object3D | null> {
   let l = loadings.get(who)
-  if (!l) loadings.set(who, l = assetUrl(`${import.meta.env.BASE_URL}${FILES[who]}`).then(url => gltfLoader().loadAsync(url)).then(g => { templates.set(who, g.scene); return g.scene }, () => null))
+  if (!l) loadings.set(who, l = Promise.all([assetUrl(`${import.meta.env.BASE_URL}${FILES[who]}`).then(url => gltfLoader().loadAsync(url)), who === 'jooka' ? loadPed('') : null]).then(([g, runner]) => {
+    if (who === 'jooka' && runner) handsFor(g.scene, runner)
+    templates.set(who, g.scene); return g.scene
+  }, () => null))
   return l
+}
+
+/**
+ * Jooka's hands. As he was made (by a picture-to-model tool) his fingers are a rough lump, and hung on the
+ * runner's finger bones they pulled into spikes. So his own hands are taken off at the cuff and the runner's
+ * hands are put on in their place, on his bones (the two have the same skeleton): real fingers, which the
+ * moves can close and open. They are his own skin's colour, read from his face in his picture.
+ */
+const JOOKA_HANDS = 'jooka_hands'
+/** Where his skin is read from in his picture (his face). */
+let jookaHandAt: Float32Array | null = null, jookaSkin: THREE.Color | null = null
+function handsFor(jooka: THREE.Object3D, runner: THREE.Object3D) {
+  let his: THREE.SkinnedMesh | null = null, hands: THREE.SkinnedMesh | null = null
+  jooka.traverse(o => { if (!his && (o as THREE.SkinnedMesh).isSkinnedMesh) his = o as THREE.SkinnedMesh })
+  runner.traverse(o => { const m = o as THREE.SkinnedMesh; if (!hands && m.isSkinnedMesh && (m.material as THREE.Material).name === 'RW_hands') hands = m })
+  const j = his as THREE.SkinnedMesh | null, h = hands as THREE.SkinnedMesh | null
+  if (!j || !h) return
+  const g = j.geometry, index = g.index, joints = g.attributes.skinIndex, weights = g.attributes.skinWeight, uv = g.attributes.uv
+  const byName = new Map(j.skeleton.bones.map(b => [b.name, b])), bones = h.skeleton.bones.map(b => byName.get(b.name))
+  if (!index || !joints || !weights || bones.some(b => !b)) return
+  // Which of his points are hand: past the wrist (the hand bone's own place, along the line from the elbow), on
+  // a hand's or a finger's bone. His cuffs hang on the hand's bone too, a little, and they stay.
+  const names = j.skeleton.bones.map(b => b.name), kind = names.map(n => /_Finger/.test(n) ? 2 : /_Hand$/.test(n) ? 1 : 0), of = new Uint8Array(joints.count)
+  const toMesh = new THREE.Matrix4().copy(j.bindMatrix).invert(), place = (name: string) => { const i = names.indexOf(name); return i < 0 ? null : new THREE.Vector3().setFromMatrixPosition(new THREE.Matrix4().copy(j.skeleton.boneInverses[i]).invert()).applyMatrix4(toMesh) }
+  const wrists = (['L', 'R'] as const).map(side => { const wrist = place(`SKEL_${side}_Hand`), elbow = place(`SKEL_${side}_Forearm`); return wrist && elbow ? { side, wrist, along: wrist.clone().sub(elbow).normalize() } : null })
+  if (wrists.some(w => !w)) return
+  const pos = g.attributes.position, p = new THREE.Vector3(), at: number[] = [], face: number[] = [], head = names.indexOf('SKEL_Head')
+  for (let i = 0; i < joints.count; i++) {
+    let best = 0, most = -1
+    for (let c = 0; c < 4; c++) { const w = weights.getComponent(i, c); if (w > most) { most = w; best = joints.getComponent(i, c) } }
+    if (best === head && uv) face.push(uv.getX(i), uv.getY(i))
+    if (!kind[best]) continue
+    const w = wrists[names[best].includes('_L_') ? 0 : 1]!
+    if (p.fromBufferAttribute(pos, i).sub(w.wrist).dot(w.along) < 0.012) continue
+    of[i] = kind[best]
+    if (uv) at.push(uv.getX(i), uv.getY(i))
+  }
+  // His own hands off: every triangle with any of it past the wrist.
+  const kept: number[] = []
+  for (let t = 0; t < index.count; t += 3) {
+    const a = index.getX(t), b = index.getX(t + 1), c = index.getX(t + 2)
+    if (of[a] || of[b] || of[c]) continue
+    kept.push(a, b, c)
+  }
+  if (kept.length === index.count) return
+  g.setIndex(kept)
+  jookaHandAt = new Float32Array(face.length ? face : at)
+  // The runner's on, on his bones.
+  // (Only the hands and a little of the wrist: the runner's hands come with half the forearm, which would stand
+  // out through his sleeves.)
+  const hg = h.geometry.clone(), hi = h.geometry.index, hp = h.geometry.attributes.position, hNames = h.skeleton.bones.map(b => b.name), hToMesh = new THREE.Matrix4().copy(h.bindMatrix).invert()
+  const hPlace = (name: string) => { const i = hNames.indexOf(name); return i < 0 ? null : new THREE.Vector3().setFromMatrixPosition(new THREE.Matrix4().copy(h.skeleton.boneInverses[i]).invert()).applyMatrix4(hToMesh) }
+  const hWrists = (['L', 'R'] as const).map(side => { const wrist = hPlace(`SKEL_${side}_Hand`), elbow = hPlace(`SKEL_${side}_Forearm`); return wrist && elbow ? { wrist, along: wrist.clone().sub(elbow).normalize() } : null })
+  if (hi && hWrists.every(w => w)) {
+    const far = (i: number) => { p.fromBufferAttribute(hp, i); const w = hWrists[p.distanceToSquared(hWrists[0]!.wrist) < p.distanceToSquared(hWrists[1]!.wrist) ? 0 : 1]!; return p.sub(w.wrist).dot(w.along) > -0.035 }
+    const on: number[] = []
+    for (let t = 0; t < hi.count; t += 3) { const a = hi.getX(t), b = hi.getX(t + 1), c = hi.getX(t + 2); if (far(a) && far(b) && far(c)) on.push(a, b, c) }
+    hg.setIndex(on)
+  }
+  const mesh = new THREE.SkinnedMesh(hg, new THREE.MeshStandardMaterial({ name: JOOKA_HANDS, color: 0x8a6248, roughness: 0.82, metalness: 0, envMapIntensity: 0.35 }))
+  mesh.name = JOOKA_HANDS
+  j.parent!.add(mesh)
+  mesh.bind(new THREE.Skeleton(bones as THREE.Bone[], h.skeleton.boneInverses), h.bindMatrix)
+}
+/** The skin of Jooka's hands: one for each of him (so one can fade), its colour his own once his picture is in. */
+export function jookaHandsMaterial() {
+  const m = new THREE.MeshStandardMaterial({ name: JOOKA_HANDS, color: jookaSkin ?? 0x8a6248, roughness: 0.82, metalness: 0, envMapIntensity: 0.35 })
+  if (!jookaSkin) void picture('colour.jpg', true).then(t => {
+    if (t && !jookaSkin && jookaHandAt?.length) {
+      const img = t.image as CanvasImageSource & { width: number; height: number }, c = document.createElement('canvas'); c.width = 256; c.height = 256
+      const g = c.getContext('2d', { willReadFrequently: true })!
+      g.drawImage(img, 0, 0, 256, 256)
+      const d = g.getImageData(0, 0, 256, 256).data, lin = (v: number) => { const x = v / 255; return x <= 0.04045 ? x / 12.92 : ((x + 0.055) / 1.055) ** 2.4 }
+      // (His face's skin: the middle of what is skin among the places his head is in the picture, colour by
+      // colour. His hat, hair and beard are there too, and are not skin; the hands he came with were painted
+      // far paler than his face.)
+      const r: number[] = [], gr: number[] = [], b: number[] = []
+      for (let i = 0; i < jookaHandAt.length; i += 2) { const x = Math.min(255, Math.max(0, Math.floor(((jookaHandAt[i] % 1) + 1) % 1 * 256))), y = Math.min(255, Math.max(0, Math.floor(((jookaHandAt[i + 1] % 1) + 1) % 1 * 256))), k = (y * 256 + x) * 4; if (d[k] > 70 && d[k] > d[k + 1] * 1.1 && d[k + 1] > d[k + 2]) { r.push(d[k]); gr.push(d[k + 1]); b.push(d[k + 2]) } }
+      const mid = (a: number[]) => a.sort((p, q) => p - q)[a.length >> 1] ?? 128
+      if (r.length > 8) jookaSkin = new THREE.Color(lin(mid(r)), lin(mid(gr)), lin(mid(b)))
+    }
+    if (jookaSkin) m.color.copy(jookaSkin)
+  })
+  return m
 }
 export const pedReady = (who: Who = '') => templates.has(who)
 /** The dress-up runner's own file (the studios work on it). */
@@ -330,7 +417,7 @@ const m1 = new THREE.Matrix4(), m2 = new THREE.Matrix4(), qh = new THREE.Quatern
 /** The model's half turn in the root (it faces +z in its file), put back on a rest kept without it. */
 const HALF = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), Math.PI)
 const NONE = {}
-export type PedParts = { skin: THREE.Material; eye: THREE.Material }
+export type PedParts = { skin: THREE.Material; eye: THREE.Material; /** A whole figure's own hands (Jooka's), if it has them apart from its picture. */ hands?: THREE.Material }
 
 /** Folded away on your own body: the neck and all above it, and both arms. */
 const FOLDED = ['SKEL_Neck_1', 'SKEL_L_UpperArm', 'SKEL_R_UpperArm']
@@ -374,7 +461,7 @@ export class PedRig {
   wear(parts: PedParts) {
     for (const m of this.meshes) {
       const name = ((m.userData.was ??= (m.material as THREE.Material).name) as string)
-      m.material = name.includes('eye') ? parts.eye : parts.skin
+      m.material = name === JOOKA_HANDS ? parts.hands ?? parts.skin : name.includes('eye') ? parts.eye : parts.skin
     }
     this.cover()
   }

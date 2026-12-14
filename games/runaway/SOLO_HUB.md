@@ -315,3 +315,9 @@ cut into clips by `fps/arms.json`); textures from Poly Haven and ambientCG and p
   (21), Solar flare (25), Void (29). Window slits, strips and pools of light, lane marks and pads no longer
   cast shadows (264 draw calls at the start of 01). The frame rate readout is hidden in the menu. Nothing
   sent between players changes.
+- 0.40.1 (14 Dec 2026): Jooka's hands. As he was made his fingers were a rough lump, and on the runner's
+  finger bones they pulled into spikes. His own hands are taken off just past the cuff and the runner's
+  hands (the friend's body's, real fingers the moves can close) are put on his bones in their place, cut
+  down to the hand and a little wrist so nothing stands out through his sleeves, in his own skin's colour
+  (read from his face in his picture; the hands he came with were painted far paler). Done when he is
+  fetched (`handsFor` in `look/ped.ts`); his file is not changed. Nothing sent between players changes.

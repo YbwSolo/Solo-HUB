@@ -1508,3 +1508,17 @@ Shay: a friend gets lag spikes, mostly on diamonds; make it as smooth as it can 
   with features that make sense to the game". Taken as leave to choose what goes in next without asking each
   time; not taken as an answer about running the game uncapped in a process of its own (left as it is).
 
+## Jooka's hands: 0.40.1 (14 December 2026, late)
+
+- Shay, 23:11: "jookas hands are really messed up u need to make them normal".
+- `handsFor()` in `look/ped.ts`, when his file is fetched (it waits for the runner's own file): triangles of
+  his with any point past the wrist (the hand bone's place, 12 mm along the line from the elbow, among points
+  that hang most on a hand or finger bone) are dropped from his index; the runner's `RW_hands` geometry, cut
+  to what lies no more than 35 mm before the wrist, is added as a skinned mesh on his bones (material
+  `jooka_hands`, one for each of him so a ghost of him fades whole: `PedParts.hands`).
+- Looked at on the stage from four sides running, and from inside hanging on an edge.
+- Shay in the same message: packed with new features that make sense, new game modes, new online modes (a map
+  that is only surf ramps like CS:GO surfing, tag), new customisation; "come up with what ever u can".
+  Order taken: 1 a Surf mode (its own maps of ramps only, its own times and boards), 2 Tag online (over the
+  race relay's room), 3 daily and weekly challenges, 4 more to wear and show (emotes at the finish, titles).
+

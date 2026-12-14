@@ -4,7 +4,7 @@
  * on its head, the trail it leaves at speed, how much it glows. It is only ever drawn: nobody collides with it.
  */
 import * as THREE from 'three'
-import { PedRig, held, jookaMaterial, loadPed, pedReady, pedTemplate, type Who } from './ped'
+import { PedRig, held, jookaHandsMaterial, jookaMaterial, loadPed, pedReady, pedTemplate, type Who } from './ped'
 import { Crow } from './crow'
 import { bodyInk, hasBodyInk } from './bodyink'
 import { ACTS } from './ghost'
@@ -241,8 +241,9 @@ export class RunnerFigure {
         const theirs = plain && !inked && this.art?.body ? new THREE.MeshStandardMaterial({ map: artTexture(this.art.body), roughness: 0.62, metalness: 0, envMapIntensity: 0.3 }) : null
         // (A whole figure comes in its own picture.)
         const own = this.ped.who && plain ? jookaMaterial() : null
-        const parts = own ? { skin: own, eye: own } : plain ? { skin: inked ?? theirs ?? lit(look.skin, 0.62), eye: lit(0x1d1512, 0.25) } : { skin: this.bodyMat, eye: this.bodyMat }
-        this.pedMats = own ? [own] : plain ? [parts.skin, parts.eye] : []
+        const hands = own ? jookaHandsMaterial() : null
+        const parts = own ? { skin: own, eye: own, hands: hands! } : plain ? { skin: inked ?? theirs ?? lit(look.skin, 0.62), eye: lit(0x1d1512, 0.25) } : { skin: this.bodyMat, eye: this.bodyMat }
+        this.pedMats = own ? [own, hands!] : plain ? [parts.skin, parts.eye] : []
         this.ped.wear(parts)
         this.ped.dress(look.wear, look.dye, plain ? null : this.bodyMat, () => this.showFigure(), this.mine, this.art)
       }
