@@ -51,20 +51,170 @@ const cuts = new Map<string, Promise<Cut | null>>()
 function loadCut(slot: Slot, key: string) {
   const id = `${slot}-${key}`
   let c = cuts.get(id)
-  if (!c) cuts.set(id, c = assetUrl(`${import.meta.env.BASE_URL}runner/clothes/${id}.glb`).then(url => gltfLoader().loadAsync(url)).then(g => {
+  if (!c) cuts.set(id, c = Promise.all([assetUrl(`${import.meta.env.BASE_URL}runner/clothes/${id}.glb`).then(url => gltfLoader().loadAsync(url)), piece(slot, key)?.pit ? loadPed('') : null]).then(([g, body]) => {
     let found: THREE.SkinnedMesh | null = null
     g.scene.traverse(o => { if (!found && (o as THREE.SkinnedMesh).isSkinnedMesh) found = o as THREE.SkinnedMesh })
     const m = found as THREE.SkinnedMesh | null
-    return m ? { geometry: m.geometry, bones: m.skeleton.bones.map(b => b.name), inverses: m.skeleton.boneInverses } : null
+    if (!m) return null
+    const bones = m.skeleton.bones.map(b => b.name)
+    if (body) soften(m.geometry, bones, body)
+    return { geometry: m.geometry, bones, inverses: m.skeleton.boneInverses }
   }, () => null))
   return c
 }
-// What is under the clothes is not drawn. A piece hides whole parts of the body by name (`covers`), and of the
-// parts left showing, every triangle that lies inside a worn piece as the ped rests: the body and the clothes do
-// not bend alike (the clothes were cut for another body's weights), so skin left under cloth comes through it
-// when the runner moves. "Inside": from each corner, level rays to the four sides, and at least three meet the
-// piece within arm's reach; or the piece is within 8 cm straight out from the skin. Worked out once for each part
-// and set of pieces.
+
+/**
+ * A top's sleeves and its body meet at the armpit, and on some pieces the change there from "moves with the
+ * arm" to "moves with the chest" is sudden: arms overhead (hanging from an edge), the cloth between tore into
+ * shards, while the skin under it (the body's own weights) drew out evenly. So round each shoulder such a piece
+ * takes the body's weights: each of its points moves as the skin nearest it does, more so the nearer the
+ * shoulder, and far from it the piece keeps its own. Done once, when the piece is fetched, and only for a piece
+ * marked `pit` in clothes.json: it was looked at piece by piece, and the ones that hung well as they came
+ * (the zip top, the loose tee) were worse for it.
+ */
+const FLESH = ['RW_torso', 'RW_upperarms', 'RW_skin'], NEAR = 0.2, FAR = 0.34, OVER = 0.07, SPREAD = 0.055, CLEAR = 0.01
+type Flesh = { at: Float32Array; bones: string[]; weights: Float32Array; joints: Uint16Array; shoulders: THREE.Vector3[] }
+let flesh: Flesh | null | undefined
+function fleshOf(body: THREE.Object3D): Flesh | null {
+  if (flesh !== undefined) return flesh
+  const at: number[] = [], weights: number[] = [], joints: number[] = [], names: string[] = [], shoulders: THREE.Vector3[] = [], p = new THREE.Vector3()
+  body.traverse(o => {
+    const m = o as THREE.SkinnedMesh
+    if (!m.isSkinnedMesh || !FLESH.includes((m.material as THREE.Material).name) && !FLESH.includes(m.userData.was as string)) return
+    const g = m.geometry, pos = g.attributes.position, ji = g.attributes.skinIndex, jw = g.attributes.skinWeight
+    if (!ji || !jw) return
+    const map = m.skeleton.bones.map(b => { let i = names.indexOf(b.name); if (i < 0) i = names.push(b.name) - 1; return i })
+    if (!shoulders.length) {
+      const back = new THREE.Matrix4().copy(m.bindMatrix).invert()
+      for (const n of ['SKEL_L_UpperArm', 'SKEL_R_UpperArm']) {
+        const i = m.skeleton.bones.findIndex(b => b.name === n)
+        if (i >= 0) shoulders.push(new THREE.Vector3().setFromMatrixPosition(new THREE.Matrix4().copy(m.skeleton.boneInverses[i]).invert()).applyMatrix4(back))
+      }
+    }
+    for (let i = 0; i < pos.count; i++) {
+      p.fromBufferAttribute(pos, i)
+      if (!shoulders.some(s => s.distanceTo(p) < FAR + 0.12)) continue
+      at.push(p.x, p.y, p.z)
+      for (let c = 0; c < 4; c++) { joints.push(map[ji.getComponent(i, c)]); weights.push(jw.getComponent(i, c)) }
+    }
+  })
+  return flesh = shoulders.length && at.length ? { at: new Float32Array(at), bones: names, weights: new Float32Array(weights), joints: new Uint16Array(joints), shoulders } : null
+}
+/** Points kept in boxes of a size, to find those near a place without going through them all. */
+class Boxes {
+  private boxes = new Map<number, number[]>()
+  constructor(at: Float32Array, private size: number) {
+    for (let i = 0; i < at.length / 3; i++) { const k = this.key(at[i * 3], at[i * 3 + 1], at[i * 3 + 2]); let l = this.boxes.get(k); if (!l) this.boxes.set(k, l = []); l.push(i) }
+  }
+  private key(x: number, y: number, z: number) { return (Math.floor(x / this.size) + 512) + (Math.floor(y / this.size) + 512) * 1024 + (Math.floor(z / this.size) + 512) * 1048576 }
+  /** Every point in the boxes within `reach` boxes of a place (some of them further off than that). */
+  round(x: number, y: number, z: number, reach: number, each: (i: number) => void) {
+    for (let dx = -reach; dx <= reach; dx++) for (let dy = -reach; dy <= reach; dy++) for (let dz = -reach; dz <= reach; dz++) {
+      const l = this.boxes.get(this.key(x + dx * this.size, y + dy * this.size, z + dz * this.size))
+      if (l) for (const i of l) each(i)
+    }
+  }
+}
+let fleshBoxes: Boxes | null = null
+function soften(geometry: THREE.BufferGeometry, bones: string[], body: THREE.Object3D | null) {
+  const f = body && fleshOf(body)
+  const at = geometry.attributes.position, joints = geometry.attributes.skinIndex as THREE.BufferAttribute | undefined, weights = geometry.attributes.skinWeight as THREE.BufferAttribute | undefined
+  if (!f || !joints || !weights) return
+  const skin = fleshBoxes ??= new Boxes(f.at, 0.05)
+  const p = new THREE.Vector3()
+  // The points in it, and how much each is in it.
+  const ids: number[] = [], shares: number[] = []
+  for (let i = 0; i < at.count; i++) {
+    p.fromBufferAttribute(at, i)
+    let share = 0
+    for (const s of f.shoulders) {
+      const d = s.distanceTo(p), over = p.y - s.y
+      // (Not what stands over the shoulder: a hood, a high collar.)
+      const k = (d <= NEAR ? 1 : d >= FAR ? 0 : 1 - (d - NEAR) / (FAR - NEAR)) * (over <= OVER ? 1 : over >= OVER * 2 ? 0 : 2 - over / OVER)
+      if (k > share) share = k
+    }
+    if (share > 0) { ids.push(i); shares.push(share) }
+  }
+  const N = ids.length
+  if (!N) return
+  // The bones that come into it, numbered for here: the piece's own on these points, and the skin's.
+  const slot = new Map<number, number>(), back: number[] = []
+  const numbered = (bone: number) => { let c = slot.get(bone); if (c === undefined) { slot.set(bone, c = back.length); back.push(bone) } return c }
+  for (const i of ids) for (let c = 0; c < 4; c++) if (weights.getComponent(i, c) > 0) numbered(joints.getComponent(i, c))
+  // (A bone of the body's that the piece does not hang on is left out.)
+  const mine = f.bones.map(n => { const b = bones.indexOf(n); return b < 0 ? -1 : numbered(b) }), B = back.length
+  const place = new Float32Array(N * 3), off = new Float32Array(N), dense = new Float32Array(N * B), w = new Float32Array(B)
+  const K = 8, near = new Int32Array(K), dist = new Float32Array(K)
+  const nearer = (j: number) => {
+    const dx = f.at[j * 3] - p.x, dy = f.at[j * 3 + 1] - p.y, dz = f.at[j * 3 + 2] - p.z, d = dx * dx + dy * dy + dz * dz
+    if (d >= dist[K - 1]) return
+    let q = K - 1
+    while (q > 0 && dist[q - 1] > d) { dist[q] = dist[q - 1]; near[q] = near[q - 1]; q-- }
+    dist[q] = d; near[q] = j
+  }
+  for (let k = 0; k < N; k++) {
+    const i = ids[k], share = shares[k]
+    p.fromBufferAttribute(at, i)
+    place[k * 3] = p.x; place[k * 3 + 1] = p.y; place[k * 3 + 2] = p.z
+    // The skin's points nearest it, the nearest counting most (looked for close by, then further out).
+    dist.fill(Infinity)
+    skin.round(p.x, p.y, p.z, 1, nearer)
+    if (dist[K - 1] > 0.05 * 0.05) { dist.fill(Infinity); skin.round(p.x, p.y, p.z, 3, nearer) }
+    off[k] = Math.sqrt(dist[0])
+    w.fill(0)
+    let all = 0
+    for (let q = 0; q < K && dist[q] < Infinity; q++) {
+      const g = Math.exp(-(dist[q] - dist[0]) / (2 * 0.03 * 0.03))
+      for (let c = 0; c < 4; c++) { const b = mine[f.joints[near[q] * 4 + c]], v = f.weights[near[q] * 4 + c] * g; if (b >= 0 && v > 0) { w[b] += v; all += v } }
+    }
+    const take = all > 0 ? share : 0
+    if (all > 0) for (let b = 0; b < B; b++) dense[k * B + b] = w[b] * take / all
+    for (let c = 0; c < 4; c++) { const v = weights.getComponent(i, c); if (v > 0) dense[k * B + slot.get(joints.getComponent(i, c))!] += v * (1 - take) }
+  }
+  // Then, where the cloth stands off the skin, each point's weights are spread among the cloth round it (in
+  // space, not along the cloth: a piece can be in several skins and scraps, and they must go on moving as one).
+  // The skin's change across the armpit is a quick one, and cloth hanging clear of it still broke there. Cloth
+  // lying on the skin is left moving exactly as the skin does (a short sleeve's hem must stay on the arm: the
+  // skin under a piece is not drawn). The cloth is gathered into small lumps first, so this is quick.
+  const LUMP = 0.02, lumps = new Map<number, number>(), sums: number[] = [], counts: number[] = []
+  for (let k = 0; k < N; k++) {
+    const key = (Math.floor(place[k * 3] / LUMP) + 512) + (Math.floor(place[k * 3 + 1] / LUMP) + 512) * 1024 + (Math.floor(place[k * 3 + 2] / LUMP) + 512) * 1048576
+    let l = lumps.get(key)
+    if (l === undefined) { lumps.set(key, l = counts.length); counts.push(0); for (let c = 0; c < 3 + B; c++) sums.push(0) }
+    counts[l]++
+    const o = l * (3 + B)
+    sums[o] += place[k * 3]; sums[o + 1] += place[k * 3 + 1]; sums[o + 2] += place[k * 3 + 2]
+    for (let b = 0; b < B; b++) sums[o + 3 + b] += dense[k * B + b]
+  }
+  const L = counts.length, lumpAt = new Float32Array(L * 3)
+  for (let l = 0; l < L; l++) for (let c = 0; c < 3; c++) lumpAt[l * 3 + c] = sums[l * (3 + B) + c] / counts[l]
+  const cloth = new Boxes(lumpAt, SPREAD * 2.5), best: [number, number][] = []
+  for (let k = 0; k < N; k++) {
+    const i = ids[k], x = place[k * 3], y = place[k * 3 + 1], z = place[k * 3 + 2], o = k * B
+    const share = shares[k] * Math.min(1, Math.max(0, (off[k] - CLEAR) / (CLEAR * 1.5)))
+    if (share > 0) {
+      w.fill(0)
+      let all = 0
+      cloth.round(x, y, z, 1, l => {
+        const ex = lumpAt[l * 3] - x, ey = lumpAt[l * 3 + 1] - y, ez = lumpAt[l * 3 + 2] - z, d = ex * ex + ey * ey + ez * ez
+        if (d > SPREAD * SPREAD * 6.25) return
+        // (A lump's sum counts each of its points once.)
+        const g = Math.exp(-d / (2 * SPREAD * SPREAD)), from = l * (3 + B) + 3
+        for (let b = 0; b < B; b++) w[b] += sums[from + b] * g
+        all += g * counts[l]
+      })
+      if (all > 0) for (let b = 0; b < B; b++) dense[o + b] = dense[o + b] * (1 - share) + w[b] / all * share
+    }
+    // Back onto the piece (each point's four heaviest bones).
+    best.length = 0
+    for (let b = 0; b < B; b++) if (dense[o + b] > 1e-4) best.push([back[b], dense[o + b]])
+    best.sort((u, v) => v[1] - u[1]); best.length = Math.min(4, best.length)
+    const total = best.reduce((t, u) => t + u[1], 0) || 1
+    for (let c = 0; c < 4; c++) { joints.setComponent(i, c, best[c]?.[0] ?? 0); weights.setComponent(i, c, (best[c]?.[1] ?? 0) / total) }
+  }
+  joints.needsUpdate = true; weights.needsUpdate = true
+}
+
 const TUCKS: Slot[] = ['top', 'legs', 'feet', 'socks'], TUCKED = new Set(['RW_torso', 'RW_upperarms', 'RW_forearms', 'RW_hands', 'RW_legs', 'RW_shins', 'RW_feet', 'RW_skin'])
 // The head's part comes down over the shoulders and the top of the chest: that much of it can be under a collar.
 // Nothing of it above the base of the neck is ever hidden (a hood up must not take the face).

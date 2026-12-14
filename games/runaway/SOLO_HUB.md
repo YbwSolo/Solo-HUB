@@ -274,3 +274,9 @@ cut into clips by `fps/arms.json`); textures from Poly Haven and ambientCG and p
   the layers cut through each other. Only the outer layer is kept now (the one facing away from the body),
   then thinned to 24,000 triangles. Nothing sent between players changes; a racer on an older version sees
   these two as the hoodie.
+- 0.38.4 (14 Dec 2026): five tops no longer break into shards under the arm when the runner hangs from an
+  edge (Hoodie, Pullover, Puffer, Track top, Track top 2). Round each shoulder those pieces now move as the
+  skin under them does, spread wider where the cloth stands off the body. It is done when the piece is
+  fetched (a third of a second at most on the test machine) and only for pieces marked `pit` in
+  `clothes.json`: every top was tried, and the others were as good or better as they came. Nothing sent
+  between players changes.

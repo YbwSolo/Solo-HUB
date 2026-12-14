@@ -40,7 +40,8 @@
     "RW_upperarms",
     "RW_forearms"
    ],
-   "side": "front"
+   "side": "front",
+   "pit": true
   },
   {
    "key": "hoodie2",
@@ -49,7 +50,8 @@
     "RW_torso",
     "RW_upperarms",
     "RW_forearms"
-   ]
+   ],
+   "pit": true
   },
   {
    "key": "settop",
@@ -94,7 +96,8 @@
     "RW_torso",
     "RW_upperarms",
     "RW_forearms"
-   ]
+   ],
+   "pit": true
   },
   {
    "key": "knuckles",
@@ -182,7 +185,8 @@
     "RW_torso",
     "RW_upperarms",
     "RW_forearms"
-   ]
+   ],
+   "pit": true
   },
   {
    "key": "track2",
@@ -191,7 +195,8 @@
     "RW_torso",
     "RW_upperarms",
     "RW_forearms"
-   ]
+   ],
+   "pit": true
   },
   {
    "key": "track3",

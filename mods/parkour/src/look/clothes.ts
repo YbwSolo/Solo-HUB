@@ -7,7 +7,7 @@ import list from './clothes.json'
 
 export type Slot = 'hair' | 'top' | 'legs' | 'feet' | 'socks' | 'mask' | 'neck' | 'wrist'
 /** `covers`: the parts of the ped's own body (by material name) the piece hides, worked out from where its cloth reaches. */
-export type Piece = { key: string; name: string; covers: string[]; /** Metal, not cloth (a chain, a watch). */ metal?: boolean; /** 'front': drawn one-sided (a piece with an inner layer on the same points as its outer). */ side?: string }
+export type Piece = { key: string; name: string; covers: string[]; /** Metal, not cloth (a chain, a watch). */ metal?: boolean; /** 'front': drawn one-sided (a piece with an inner layer on the same points as its outer). */ side?: string; /** Its armpits are eased so that it does not break with the arms overhead (`soften` in ped.ts). */ pit?: boolean }
 export const SLOTS: Slot[] = ['hair', 'top', 'legs', 'feet', 'socks', 'mask', 'neck', 'wrist']
 /** The slots on the Runner page's Clothes part, in its order (hair is with the body). */
 export const WORN: Slot[] = ['top', 'legs', 'feet', 'socks', 'mask', 'neck', 'wrist']

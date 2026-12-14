@@ -1408,3 +1408,23 @@ super fast like crazy speeds and pick up a lot of momentum". He agreed the plan 
 - The same two-layer build may be why other heavy pieces thin badly: try this on hair 053 only if it is
   layers and not cards (it is thousands of separate pieces, so probably cards).
 
+## Armpits: 0.38.4 (14 December 2026, night)
+
+- What it was: with the arms overhead (the hang) the cloth between sleeve and chest tore into shards on the
+  baggy tops. Not on every top, as the last note said: the zip top, loose tee, jean jacket and others hang
+  clean as they come.
+- Tried and dropped: smoothing a top's own weights along its triangles (the track tops are scraps, and the
+  scraps came apart: holes), and giving every top the body's weights (the short sleeves' hems left the arm
+  and the tight tops got slits on the back).
+- What is in (`soften` in `look/ped.ts`): within 20 cm of a shoulder joint (fading out by 34 cm, and not above
+  the shoulder: hoods), a point takes the weights of the eight nearest points of the body's skin; then,
+  where the cloth stands more than a centimetre off the skin, those are spread over the cloth within about
+  5 cm in space (gathered into 2 cm lumps first, so a 20,000 point top takes a third of a second rather than
+  four). Only for a piece marked `pit` in `clothes.json`.
+- Marked after looking at every top before and after, hanging, both sides: hoodie, hoodie2, puffer, track1,
+  track2. Running and standing they look as before. Left as they came: settop, zipup, sweater, loosetee,
+  quarterzip, jean, knuckles, fitted, vale, dreanch, imback, global, workshirt, tee, track3 (each no better
+  or worse with it). Still torn at the armpit hanging, with or without: zipup, sweater, track3, workshirt.
+  Those want their weights done by hand in Blender, piece by piece.
+- `New Animations` was empty at 20:40.
+
