@@ -119,3 +119,10 @@ cut into clips by `fps/arms.json`); textures from Poly Haven and ambientCG and p
   with medals, you and your friends marked. Times go up by themselves at each rift and at the finish (and the
   ones already on this computer when the game opens). Needs Solo Hub 1.0.13 or newer and a relay that has
   restarted since; older hubs see a line saying so. A layout change starts fresh boards.
+- 0.24.0: Races. The Race page hosts a room on the hub's co-op relay (up to four) or joins one with a code;
+  online Solo Hub friends can be invited from the page, and a copied link gives the party a Join button. The
+  host picks the whole run or one place and starts: a count for everyone, one clock (the wall clock from GO),
+  the others shown as runners of light with their names and on the minimap, standings on screen, a result at
+  the end. No collisions. A race does not count for a best time, the ghost or the leaderboard. Racers must be
+  on the same version of the game (a guest on another one is told so). `game.json` now has `coop`, `invite`
+  and `nameKey`.

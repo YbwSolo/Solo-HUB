@@ -43,6 +43,8 @@ import type { Space } from './world/space'
 import { Sound } from './audio/sound'
 import { GhostFigure, Recorder, ghostTimeAt, loadTape, sample, saveTape } from './look/ghost'
 import { Stats } from './game/stats'
+import { RACER_COLOURS, Race, type RaceRules } from './game/race'
+import { RacePage, racerName } from './ui/racePage'
 import { boardsHere, giveTime, readBoard } from './game/board'
 import { PAR, RUN_PAR, medalFor, nextMedal } from './game/medals'
 import './style.css'
@@ -267,6 +269,21 @@ function courseStage(): Stage {
   const recorder = new Recorder(), ghost = new GhostFigure(), ghostAt = new THREE.Vector3(), ghostNext = new THREE.Vector3()
   scene.add(ghost.root)
   let ghostHere: { x: number; z: number } | null = null, ghostCursor = 0, ghostTick = 0
+  // A race: the run in hand belongs to it from the count to the line; the others are runners of light.
+  let racing: { rules: RaceRules; goAt: number; counted: number } | null = null
+  const others = new Map<number, { fig: GhostFigure; tag: THREE.Sprite; at: THREE.Vector3; to: THREE.Vector3; seen: boolean }>()
+  const raceHud = document.querySelector<HTMLElement>('#race-hud')!
+  let raceHudAt = 0
+  const nameTag = (name: string, colour: number) => {
+    const c = Object.assign(document.createElement('canvas'), { width: 256, height: 64 }), g = c.getContext('2d')!
+    g.font = '600 34px "Barlow Condensed", "Arial Narrow", sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle'
+    g.fillStyle = 'rgba(6,8,12,0.55)'; const w = Math.min(240, g.measureText(name).width + 28); g.fillRect(128 - w / 2, 12, w, 40)
+    g.fillStyle = `#${colour.toString(16).padStart(6, '0')}`; g.fillRect(128 - w / 2, 48, w, 4); g.fillStyle = '#fff'; g.fillText(name, 128, 32)
+    const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: new THREE.CanvasTexture(c), transparent: true, depthWrite: false, fog: false }))
+    s.scale.set(2.2, 0.55, 1); s.renderOrder = 6
+    return s
+  }
+  const dropOthers = () => { for (const o of others.values()) { scene.remove(o.fig.root, o.tag) } others.clear(); raceHud.hidden = true }
   // The hanging lines you swing on.
   const ropes = new Ropes()
   scene.add(ropes.group)
@@ -395,6 +412,14 @@ function courseStage(): Stage {
   }
   const progressOf = (feet: THREE.Vector3) => { const p = here(); return THREE.MathUtils.clamp((p.z0 - feet.z) / (p.z0 - p.course.finish.z), 0, 1) }
   ;(window as unknown as { __course: unknown }).__course = { places, enter, toCheckpoint, warm, guards, ghost, strike: () => stage.strike?.(), focus: (held: boolean, dt: number) => stage.focus?.(held, dt), get index() { return index }, get course() { return here().course } }
+  race.onGo = (rules, goAt) => {
+    // Everybody to the start of what is raced; nothing of it counts for bests, the ghost or the boards.
+    recorder.reset(); ghost.hide(); downs = 0; meter = 1; marks = {}; gap = null; charge = 0; started = false; practice = true; finished = false; time = 0; got = 0; bonusGot = 0; splits.length = 0
+    mover.vel.set(0, 0, 0); mover.flow = 0
+    enter(rules.whole ? 0 : rules.place)
+    racing = { rules, goAt, counted: 99 }
+  }
+
   return {
     course: true,
     begin: () => enter(0),
@@ -406,7 +431,7 @@ function courseStage(): Stage {
       if (prefs.minimap) {
         const cps = here().course.checkpoints, n = cps.indexOf(checkpoint) + 1, f = here().course.finish
         const next = n < cps.length ? cps[n].at : new THREE.Vector3((f.x0 + f.x1) / 2, f.y, f.z)
-        minimap.draw(mover.feet, view.yaw, gems.map(g => ({ x: g.root.position.x, z: g.root.position.z, rare: g.rare, bonus: g.bonus })), next, guards.list.filter(g => g.state === 'stand').map(g => g.at), ghostHere)
+        minimap.draw(mover.feet, view.yaw, gems.map(g => ({ x: g.root.position.x, z: g.root.position.z, rare: g.rare, bonus: g.bonus })), next, guards.list.filter(g => g.state === 'stand').map(g => g.at), ghostHere, [...others.values()].filter(o => o.seen).map(o => ({ x: o.at.x, z: o.at.z, colour: `#${o.fig.colour.toString(16).padStart(6, '0')}` })))
       }
       // The mark on the guard you are locked onto (or one close enough to strike): where he is on the screen.
       view.camera.getWorldDirection(sight)
@@ -420,7 +445,7 @@ function courseStage(): Stage {
       }
       focusBar.style.setProperty('--p', `${Math.round(meter * 100)}%`); focusBar.classList.toggle('on', !!locked); focusBar.classList.toggle('show', guards.list.some(g => g.state === 'stand'))
     },
-    startAt(i) { recorder.reset(); ghost.hide(); downs = 0; meter = 1; marks = {}; gap = null; charge = 0; started = i === 0 ? false : true; practice = i > 0; finished = false; time = 0; got = 0; bonusGot = 0; splits.length = 0; mover.vel.set(0, 0, 0); mover.flow = 0; enter(i) },
+    startAt(i) { racing = null; recorder.reset(); ghost.hide(); downs = 0; meter = 1; marks = {}; gap = null; charge = 0; started = i === 0 ? false : true; practice = i > 0; finished = false; time = 0; got = 0; bonusGot = 0; splits.length = 0; mover.vel.set(0, 0, 0); mover.flow = 0; enter(i) },
     places: () => PLACES.map((p, i) => {
       const leg = best.legs?.[i] ?? undefined, medal = medalFor(leg, PAR[i]), next = nextMedal(leg, PAR[i])
       return { key: p.key, name: p.name, weather: p.weather, colour: i === 0 ? 0xffd9a0 : p.rift, reached: i <= (best.reached ?? 0), leg, medal, next: next ? { name: next.medal.name, colour: next.medal.colour, time: next.time } : null }
@@ -430,7 +455,7 @@ function courseStage(): Stage {
     update: () => {},
     metres: () => 0,
     respawn() { toCheckpoint(checkpoint); return true },
-    restart() { recorder.reset(); ghost.hide(); downs = 0; meter = 1; marks = {}; gap = null; charge = 0; started = false; practice = false; finished = false; time = 0; got = 0; bonusGot = 0; splits.length = 0; mover.vel.set(0, 0, 0); mover.flow = 0; enter(0) },
+    restart() { if (racing) { enter(racing.rules.whole ? 0 : racing.rules.place); mover.vel.set(0, 0, 0); return } recorder.reset(); ghost.hide(); downs = 0; meter = 1; marks = {}; gap = null; charge = 0; started = false; practice = false; finished = false; time = 0; got = 0; bonusGot = 0; splits.length = 0; mover.vel.set(0, 0, 0); mover.flow = 0; enter(0) },
     running: () => started && !finished,
     /** Holding the lock: slows time while a guard is in sight and there is focus left. Returns how fast time should run. */
     focus(held, realDt) {
@@ -495,6 +520,46 @@ function courseStage(): Stage {
       if (!started && index === 0 && feet.z < courses[0].checkpoints[0].at.z - 2) { started = true; stats.add('runs') }
       // The clock is not slowed with the world.
       if (started && !finished) time += dt / Math.max(0.05, timeScale)
+      // In a race: held at the start through the count, then the clock is the one everybody shares.
+      if (racing && !race.on) { racing = null; dropOthers() }
+      if (racing) {
+        const left = (racing.goAt - performance.now()) / 1000
+        if (left > 0) {
+          const c = here().course.checkpoints[0]
+          mover.feet.copy(c.at); mover.vel.set(0, 0, 0)
+          const n = Math.ceil(left)
+          if (n !== racing.counted) { racing.counted = n; if (n <= 3) { say('Race', String(n), racing.rules.whole ? 'The whole run' : PLACES[racing.rules.place].name, 950); sound.menu('tab') } else say('Race', 'Get ready', controls.live ? '' : 'Click the game to take control', 1900) }
+        } else {
+          if (!started) { started = true; say('Race', 'Go', '', 1100); sound.checkpoint() }
+          if (!finished) time = -left
+        }
+      }
+      if (race.on) {
+        // Where you are, for the others; where they are, for you.
+        const route = here().course.route
+        let near = 0, least = Infinity
+        for (let i = 0; i < route.length; i++) { const d = route[i].at.distanceToSquared(feet); if (d < least) { least = d; near = i } }
+        race.me = { place: index, x: feet.x, y: feet.y, z: feet.z, g: finished ? 99 : index + near / route.length }
+        const now = performance.now()
+        for (const r of race.racers.values()) {
+          if (r.id === race.id) continue
+          let o = others.get(r.id)
+          if (!o) { o = { fig: new GhostFigure(RACER_COLOURS[r.id % 4]), tag: nameTag(r.name, RACER_COLOURS[r.id % 4]), at: new THREE.Vector3(), to: new THREE.Vector3(), seen: false }; others.set(r.id, o); scene.add(o.fig.root, o.tag) }
+          const here_ = race.live || race.phase === 'done' ? r.place === index && now - r.heard < 3000 : false
+          if (!here_) { o.fig.hide(); o.tag.visible = false; o.seen = false; continue }
+          o.to.set(r.x, r.y, r.z)
+          if (!o.seen || o.at.distanceTo(o.to) > 20) o.at.copy(o.to); else o.at.lerp(o.to, Math.min(1, dt * 12))
+          o.seen = true
+          o.fig.set(o.at, o.to, dt, view.camera.position)
+          o.tag.visible = true; o.tag.position.set(o.at.x, o.at.y + 2.25, o.at.z)
+        }
+        for (const [id, o] of others) if (!race.racers.has(id)) { scene.remove(o.fig.root, o.tag); others.delete(id) }
+        if ((raceHudAt -= dt) <= 0) {
+          raceHudAt = 0.3
+          raceHud.hidden = !(race.live || race.phase === 'done')
+          raceHud.innerHTML = race.standings().map((r, i) => `<div class="${r.id === race.id ? 'you' : ''}"><i style="background: #${RACER_COLOURS[r.id % 4].toString(16).padStart(6, '0')}"></i><b>${i + 1}. ${r.name.replace(/[&<>]/g, '')}</b><span>${r.time !== null ? formatTime(r.time, true) : r.g >= 99 ? '' : `${String(Math.min(PLACES.length, Math.floor(r.g) + 1)).padStart(2, '0')}`}</span></div>`).join('')
+        }
+      } else if (others.size || !raceHud.hidden) dropOthers()
       if (started && !finished && !practice) recorder.add(index, time, feet)
       if (prefs.ghost && tape && started && !finished && !practice && sample(tape, index, time, ghostAt, ghostNext)) { ghost.set(ghostAt, ghostNext, dt / Math.max(0.05, timeScale), view.camera.position); ghostHere = { x: ghostAt.x, z: ghostAt.z } }
       else { ghost.hide(); ghostHere = null }
@@ -537,6 +602,15 @@ function courseStage(): Stage {
       const f = p.course.finish
       if (!finished && feet.z < f.z && feet.x > f.x0 && feet.x < f.x1 && feet.y > f.y - 1) {
         splits.push(time)
+        // The line of a race: your time by the shared clock, and you stop here.
+        if (racing && (!racing.rules.whole || index === places.length - 1)) {
+          finished = true
+          const t = race.finish() || time
+          sound.finish(false); flashThrough(0xffffff)
+          say('Race', formatTime(t, true), 'You are through. Esc for the standings.', 8000)
+          racing = null
+          return []
+        }
         // This place's own time: a medal for it, and your best ever kept.
         const legTime = time - (splits.length > 1 ? splits[splits.length - 2] : 0), legMedal = practice ? null : medalFor(legTime, PAR[index])
         if (!practice) { best.legs ??= []; const was = best.legs[index]; if (was == null || legTime < was) { best.legs[index] = legTime; keep_() }; giveTime(LAYOUT, index, legTime, __VERSION__) }
@@ -626,6 +700,8 @@ const prefs = loadPrefs()
 /** Set once the menu is up: a run has ended. */
 let onResults: (r: Results) => void = () => {}
 const stats = new Stats()
+// A race with friends through the hub (off until the Race page starts or joins one).
+const race = new Race(racerName, __VERSION__)
 addEventListener('beforeunload', () => stats.save())
 // Sound: made on the first key or click (a page may not make any before), then it follows the game.
 const sound = new Sound(prefs.volumes)
@@ -716,6 +792,7 @@ function advance(drive: (m: Mover) => Partial<ReturnType<Controls['state']>> | n
 const probe = { renderer, arms, mover, view, spots: SPOTS, goTo, advance, goMetres: (m: number) => city?.goMetres(m), endless: city?.endless, setInput: (input: typeof scripted) => { scripted = input } }
 ;(window as unknown as { __parkour: typeof probe }).__parkour = probe
 ;(window as unknown as { __sound: unknown }).__sound = { sound, Sound }
+;(window as unknown as { __race: unknown }).__race = race
 
 const hud = {
   state: document.querySelector<HTMLElement>('#hud-state')!, speed: document.querySelector<HTMLElement>('#hud-speed')!,
@@ -764,7 +841,7 @@ THREE.DefaultLoadingManager.onStart = () => { loading = true }
 THREE.DefaultLoadingManager.onLoad = () => { loading = false }
 const STILL = { x: 0, y: 0 }
 /** The menu is up: the game waits. */
-const paused = () => !controls.live && !scripted && !manual
+const paused = () => !controls.live && !scripted && !manual && race.phase !== 'count'
 const STILL_AIR = { rain: 0, snow: 0, wind: 1.5, embers: 0, works: 0 }
 arms.onPlay = (name, seconds) => {
   if (name.startsWith('attack')) sound.swish()
@@ -928,6 +1005,8 @@ addEventListener('resize', () => {
     menu = m
     // The times already on this computer go to the leaderboards once the hub is listening.
     setTimeout(() => stage.giveBests?.(), 5000)
+    const racePage = new RacePage(race, PLACES.map(p => p.name), sec => formatTime(sec, true), () => lock())
+    if (racePage.joinFromLink()) m.show('race')
     const refresh = () => { stats.save(); m.setStats(stats.cells()); if (stage.places) m.setPlaces(stage.places(), s => formatTime(s, true)); if (stage.bests) m.setBests(stage.bests()); if (stage.runs) m.setRuns(stage.runs()) }
     refresh()
     document.addEventListener('pointerlockchange', () => { if (!document.pointerLockElement) refresh() })

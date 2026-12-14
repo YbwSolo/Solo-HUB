@@ -55,7 +55,7 @@ These are listed under `more` in `games/index.json`, which hubs older than 1.0.6
 
 ## Runaway
 
-`games/runaway/` is a build, our own game: first-person parkour (three.js, Vite). Single player, with a leaderboard through the hub (`mods/parkour/src/game/board.ts`: boards `runaway:run-<LAYOUT>` and `runaway:p<place>-<LAYOUT>`, so a layout change starts fresh boards). Its source is `mods/parkour/`; `mods/parkour/ROADMAP.md` says what it is to become and what is done.
+`games/runaway/` is a build, our own game: first-person parkour (three.js, Vite). Single player, with races for up to four over the co-op relay (`coop: "relay"`; `mods/parkour/src/game/race.ts` is the whole protocol, `test/runaway-race.mjs` runs one between two hubs; it must never send a `lobby` message, which is Dead Ink's public list; racers must be on the same version) and a leaderboard through the hub (`mods/parkour/src/game/board.ts`: boards `runaway:run-<LAYOUT>` and `runaway:p<place>-<LAYOUT>`, so a layout change starts fresh boards). Its source is `mods/parkour/`; `mods/parkour/ROADMAP.md` says what it is to become and what is done.
 
 - It is live: Shay said on 13 December 2026 to put it on the hub. Work in progress is done on the `parkour` branch; `main` is moved up to it only when a version has passed its checks.
 - To change it: edit `mods/parkour/src`, `npm test` in `mods/parkour` (the movement, every place's route run by a bot, the endless city; about four minutes), run `mods/parkour/solo-build.sh`, then from the hub `node test/runaway.mjs` (its card opens it, it loads, the arms load, the runner runs). Bump `version` in `games/runaway/game.json`, add a line to its `SOLO_HUB.md`, rebuild the index.

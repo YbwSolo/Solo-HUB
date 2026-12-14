@@ -5,8 +5,8 @@
   <meta name="viewport" content="width=device-width, initial-scale=1" />
   <title>Runaway</title>
   <meta name="claude:search" content="Runaway: first-person wall-running and parkour through nine places joined by rifts: run the walls, kick from wall to wall across chasms, jump hurdles, slide under ducts, surf steep ramps and climb terraces in one endless run that starts easy and slowly gets harder. Collect diamonds, build flow and speed, light a beacon in every district. Also a movement gym for tuning." />
-  <script type="module" crossorigin src="./assets/index-DLCXltsw.js"></script>
-  <link rel="stylesheet" crossorigin href="./assets/index-9KtBkXOE.css">
+  <script type="module" crossorigin src="./assets/index-CveyjWZF.js"></script>
+  <link rel="stylesheet" crossorigin href="./assets/index-BNpoXu73.css">
 </head>
 <body>
   <div id="game"></div>
@@ -19,6 +19,7 @@
   <div id="hud-focus" class="course-only"><b>Lock</b><kbd>Q</kbd></div>
   <div id="lock" hidden><i></i></div>
   <div id="hint" class="course-only"></div>
+  <div id="race-hud" class="course-only" hidden></div>
   <div id="banner"></div>
   <div id="flash"></div>
   <div id="crosshair"></div>
@@ -35,6 +36,7 @@
         <button class="play" data-act="play"><b id="play-label">Play</b><small id="play-sub">Start the run</small></button>
         <button data-tab="places" class="course-only"><b>Places</b><small>Pick where to start</small></button>
         <button data-tab="records" class="course-only"><b>Records</b><small>Best runs and totals</small></button>
+        <button data-tab="race" class="course-only"><b>Race</b><small>Up to four, one clock</small></button>
         <button data-tab="board" class="course-only"><b>Leaderboard</b><small>Every Solo Hub account</small></button>
         <button data-tab="loadout"><b>Loadout</b><small>Knife, finish, arms</small></button>
         <button data-act="studio"><b>Tattoo studio</b><small>Draw on your arms</small></button>
@@ -49,10 +51,10 @@
               <div class="news">
                 <p class="kicker">New in <span id="news-ver"></span></p>
                 <ul>
-                  <li><b>A ninth place: Blue Hour.</b> Glass towers at dusk, and the big run: climb the spire, slide the long slope and a vent throws you out over the drop. It is the new end of the run.</li>
-                  <li><b>Lines to swing on.</b> In High Harbour, Blue Hour, Neon Downpour, Whiteout and The Eye: jump out at a hanging line, swoop under its hook and it throws you on, faster than you came.</li>
-                  <li><b>Slides keep your speed.</b> A slide no longer slows you to 18 m/s, and slopes pull you faster than before.</li>
-                  <li><b>Race your ghost.</b> Your best run runs beside you, and the clock shows live how far ahead or behind you are. Records has your all-time totals.</li>
+                  <li><b>Race your friends.</b> The Race page: host a room, invite up to three friends from Solo Hub or give them the code, and everyone starts together on one clock. You see each other as runners of light.</li>
+                  <li><b>Leaderboard.</b> The best time of every Solo Hub account, for the whole run and for each place (needs Solo Hub 1.0.13).</li>
+                  <li><b>Quieter feet.</b> Footsteps, slides and the wind were reworked and have their own volume in Settings.</li>
+                  <li><b>Blue Hour, swings, your ghost.</b> A ninth place, lines to swing on in five places, and your best run beside you with a live gap.</li>
                 </ul>
               </div>
               <button id="resume" class="next" hidden></button>
@@ -66,6 +68,8 @@
           </div>
         </section>
         <section id="tab-places" class="tab panel"><header><h2>Places</h2><p>Start a run from any place you have reached. Only a run from the first place counts for your best time.</p></header><div id="place-view"><i class="a"></i><i class="b"></i><button class="pv-arrow prev" aria-label="Previous place">‹</button><button class="pv-arrow next" aria-label="Next place">›</button><div class="pv-info"><u id="pv-num"></u><div><b id="pv-name"></b><small id="pv-weather"></small></div><em id="pv-best"></em><button class="go" id="pv-go">Run from here</button></div></div><div id="places"></div></section>
+        <section id="tab-race" class="tab panel"><header><h2>Race</h2><p>Run it against your friends: up to four in a room, everyone started together, each of you a runner of light to the others.</p></header>
+          <div id="race-page"></div></section>
         <section id="tab-board" class="tab panel"><header><h2>Leaderboard</h2><p>The best time of every Solo Hub account, for the whole run and for each place. Your times go up by themselves when you finish.</p></header>
           <div id="board-picks"></div><div id="board-rows"></div><p id="board-foot" class="how"></p></section>
         <section id="tab-records" class="tab panel"><header><h2>Records</h2><p>Full runs from the first place, quickest first. While you run, the clock shows how far ahead of or behind your best run you are.</p></header><div id="runs"></div><h3>All time</h3><div id="totals" class="stats wrap"></div></section>

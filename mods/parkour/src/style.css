@@ -373,3 +373,40 @@ body.menu-open #hint { opacity: 0; }
 #board-rows span { font: italic 800 22px/1 var(--display); }
 #board-rows em { font: 500 12px/1 var(--display); font-style: normal; letter-spacing: 0.1em; text-transform: uppercase; color: var(--dim); text-align: right; }
 #board-foot { margin-top: 12px; }
+
+/* The Race page and the standings while racing. */
+.race-note { margin: 0 0 12px; padding: 9px 14px; background: rgba(255, 45, 70, 0.16); border-left: 3px solid var(--pink); font: 600 14px/1.3 var(--display); letter-spacing: 0.06em; }
+.race-start { display: grid; gap: 16px; max-width: 520px; }
+.race-start label, .race-what { display: grid; gap: 6px; font: 600 12px/1 var(--display); letter-spacing: 0.18em; text-transform: uppercase; color: var(--dim); }
+.race-start input, .race-what select { padding: 10px 12px; background: var(--plate); border: 1px solid rgba(255, 255, 255, 0.16); color: #fff; font: 600 18px/1 var(--display); letter-spacing: 0.08em; outline: none; }
+.race-start input:focus, .race-what select:focus { border-color: var(--cyan); }
+.race-start > div { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; }
+.race-start small { color: var(--dim); font: 400 13px/1.3 var(--body, inherit); }
+.race-join input { width: 130px; text-transform: uppercase; text-align: center; letter-spacing: 0.3em; }
+#race-page button { padding: 11px 18px 12px; background: var(--plate); border: 0; color: #fff; font: 700 14px/1 var(--display); letter-spacing: 0.14em; text-transform: uppercase; cursor: pointer; clip-path: var(--cut-s); }
+#race-page button:hover:not(:disabled) { background: rgba(255, 255, 255, 0.16); }
+#race-page button:disabled { opacity: 0.45; cursor: default; }
+#race-page button.go { background: var(--pink); }
+#race-page button.go:hover:not(:disabled) { background: #ff4a60; }
+.race-room { display: grid; gap: 14px; max-width: 620px; }
+.race-code { display: flex; align-items: baseline; gap: 16px; }
+.race-code small { font: 600 12px/1 var(--display); letter-spacing: 0.2em; text-transform: uppercase; color: var(--dim); }
+.race-code b { font: italic 800 46px/1 var(--display); letter-spacing: 0.14em; color: var(--cyan); }
+.race-list, #race-hud { display: grid; gap: 4px; }
+.race-list div, #race-hud div { display: grid; grid-template-columns: 10px 1fr auto; align-items: center; gap: 12px; padding: 8px 12px; background: var(--plate); font-variant-numeric: tabular-nums; }
+.race-list div.you, #race-hud div.you { background: linear-gradient(90deg, rgba(143, 230, 255, 0.18), var(--plate)); }
+.race-list i, #race-hud i { width: 10px; height: 10px; rotate: 45deg; }
+.race-list b { font: 600 18px/1 var(--display); letter-spacing: 0.04em; }
+.race-list b u { margin-left: 8px; padding: 1px 6px 2px; font: 600 10px/1 var(--display); letter-spacing: 0.16em; text-transform: uppercase; text-decoration: none; color: #06080c; background: rgba(255, 255, 255, 0.5); }
+.race-list b u.me { background: var(--cyan); }
+.race-list span { font: italic 800 20px/1 var(--display); }
+.race-list.done div:first-child { border-left: 3px solid var(--gold); }
+.race-rules b { color: #fff; }
+.race-friends { display: flex; flex-wrap: wrap; gap: 6px; }
+.race-friends button small { margin-left: 8px; color: var(--cyan); font: 600 10px/1 var(--display); letter-spacing: 0.14em; }
+.race-acts { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; }
+#race-hud { position: fixed; left: 18px; top: 188px; width: 190px; z-index: 3; pointer-events: none; }
+#race-hud div { padding: 5px 9px; background: rgba(8, 9, 14, 0.62); }
+#race-hud b { font: 600 13px/1 var(--display); letter-spacing: 0.06em; color: #fff; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+#race-hud span { font: 600 13px/1 var(--display); color: #bff0ff; }
+body.menu-open #race-hud { display: none; }

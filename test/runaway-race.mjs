@@ -1,0 +1,100 @@
+// A race in Runaway between two hubs through a local relay: one hosts, the other joins with the code, the
+// host starts, both are counted in on one clock, each sees the other, both cross the line and both get the
+// same standings. A race never touches the best time.
+// Run with: xvfb-run -a -s "-screen 0 1400x950x24" node test/runaway-race.mjs
+import { spawn } from "node:child_process";
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
+import { _electron as electron } from "playwright-core";
+
+const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
+const PORT = "7799";
+const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "solohub-race-"));
+const relay = spawn("node", [path.join(root, "relay/server.mjs")], { env: { ...process.env, PORT, SOCIAL_FILE: path.join(tmp, "social.json") }, stdio: "ignore" });
+await new Promise((r) => setTimeout(r, 1200));
+const apps = [];
+let failed = false;
+const check = (ok, what) => { console.log(ok ? "ok  " : "FAIL", what); if (!ok) failed = true; };
+const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+
+async function launch(name) {
+  const app = await electron.launch({ args: [root, "--no-sandbox"], env: { ...process.env, SOLO_USER_DATA: path.join(tmp, name, "data"), SOLO_GAMES_DIR: path.join(tmp, name, "games"), SOLO_CATALOG_URL: "http://127.0.0.1:9/" } });
+  apps.push(app);
+  const page = await app.firstWindow();
+  await page.waitForSelector("#firstName");
+  await page.keyboard.type(name);
+  await page.keyboard.press("Enter");
+  await page.waitForFunction(() => document.querySelector("#modal").hidden);
+  await page.evaluate((port) => window.hub.settings.set({ relay: "127.0.0.1:" + port }), PORT);
+  await page.reload();
+  await page.waitForSelector("#dock");
+  return { app, page, name };
+}
+const openGame = async (who) => {
+  await who.page.click('#dock [data-view="games"]');
+  const [game] = await Promise.all([who.app.waitForEvent("window"), who.page.click('.card[data-key="builtin:runaway"] .btn.primary')]);
+  await game.waitForFunction(() => !!window.__race && !!window.__course && !!window.__menu?.menu, null, { timeout: 90000, polling: 250 });
+  await game.waitForTimeout(3000);
+  return game;
+};
+const state = (game) => game.evaluate(() => { const r = window.__race; return { phase: r.phase, host: r.host, code: r.code, racers: [...r.racers.values()].map((x) => ({ id: x.id, name: x.name, time: x.time, heard: x.heard > 0, place: x.place })) }; });
+
+try {
+  const a = await launch("Shay"), b = await launch("Jooka");
+  const ga = await openGame(a), gb = await openGame(b);
+  for (const [n, g] of [['host', ga], ['guest', gb]]) { g.on('pageerror', (e) => console.log(n, 'page error:', String(e).slice(0, 300))); g.on('console', (m) => { if (m.type() === 'error') console.log(n, 'console error:', m.text().slice(0, 300)); }); }
+  check(await ga.evaluate(() => !!window.__SOLO_COOP_URL && localStorage.getItem("runaway-name") === "Shay"), "the hub gives the game the relay and the player's name");
+  await ga.evaluate(() => { window.__menu.menu.show("race"); document.querySelector('[data-race="host"]').click(); });
+  await ga.waitForFunction(() => window.__race.phase === "room" && window.__race.code.length === 5, null, { timeout: 90000, polling: 250 });
+  const code = (await state(ga)).code;
+  check(/^[A-Z0-9]{5}$/.test(code) && (await ga.textContent(".race-code b")) === code, `the host has a room and its code is on the page (${code})`);
+  await gb.evaluate((code) => { window.__menu.menu.show("race"); document.querySelector("#race-code").value = code.toLowerCase(); document.querySelector('[data-race="join"]').click(); }, code);
+  await ga.waitForFunction(() => window.__race.racers.size === 2 && [...window.__race.racers.values()].some((r) => r.name === "Jooka"), null, { timeout: 90000, polling: 250 });
+  await gb.waitForFunction(() => window.__race.racers.size === 2 && [...window.__race.racers.values()].some((r) => r.name === "Shay"), null, { timeout: 90000, polling: 250 });
+  check(true, "the guest joined with the code; both pages list both names");
+  check((await gb.textContent(".race-list")).includes("Shay") && (await gb.textContent("#race-page")).includes("Waiting for the host"), "the guest waits for the host");
+  // Two games drawing at once on a test machine without a graphics card: draw them very small.
+  for (const g of [ga, gb]) await g.setViewportSize({ width: 320, height: 200 }).catch(() => {});
+  const bestBefore = await ga.evaluate(() => localStorage.getItem("parkour-run"));
+  // The host picks one place (the first) and starts. Both run it under a script (no mouse here).
+  await ga.evaluate(() => { const s = document.querySelector("#race-what"); s.value = "0"; s.dispatchEvent(new Event("change", { bubbles: true })); });
+  await wait(300);
+  await ga.evaluate(() => document.querySelector('[data-race="start"]').click());
+  for (const g of [ga, gb]) await g.waitForFunction(() => window.__race.phase === "count" || window.__race.phase === "racing", null, { timeout: 90000, polling: 250 });
+  check(true, "the host started it and both are in the count");
+  for (const g of [ga, gb]) await g.evaluate(() => window.__parkour.setInput({ forward: 0 }));
+  for (const g of [ga, gb]) await g.waitForFunction(() => window.__race.phase === "racing", null, { timeout: 90000, polling: 250 });
+  await wait(1500);
+  const sa = await state(ga), sb = await state(gb);
+  check(sa.racers.find((r) => r.id !== 0)?.heard && sb.racers.find((r) => r.id === 0)?.heard, `each hears where the other is (${JSON.stringify(sa.racers)} / ${JSON.stringify(sb.racers)})`);
+  check(await gb.evaluate(() => window.__course && [...document.querySelectorAll("#race-hud div")].length === 2), "the standings are on screen while racing");
+  // To the line: the guest first, then the host.
+  const cross = (g) => g.evaluate(() => { const f = window.__course.course.finish, m = window.__parkour.mover; m.teleport(m.feet.clone().set((f.x0 + f.x1) / 2, f.y + 0.1, f.z - 1.5)); });
+  await cross(gb);
+  await gb.waitForFunction(() => window.__race.racers.get(window.__race.id).time !== null, null, { timeout: 90000, polling: 250 });
+  await ga.waitForFunction(() => [...window.__race.racers.values()].some((r) => r.id !== 0 && r.time !== null), null, { timeout: 90000, polling: 250 });
+  check((await state(ga)).phase === "racing", "the guest is through and the host is told; the race goes on until everyone is");
+  await wait(1200);
+  await cross(ga);
+  for (const g of [ga, gb]) await g.waitForFunction(() => window.__race.phase === "done", null, { timeout: 90000, polling: 250 });
+  const ra = await ga.evaluate(() => window.__race.standings().map((r) => [r.name, r.time])), rb = await gb.evaluate(() => window.__race.standings().map((r) => [r.name, r.time]));
+  check(JSON.stringify(ra) === JSON.stringify(rb) && ra[0][0] === "Jooka" && ra[1][0] === "Shay" && ra[0][1] < ra[1][1], `both have the same result, the guest first (${JSON.stringify(ra)})`);
+  check((await ga.evaluate(() => localStorage.getItem("parkour-run"))) === bestBefore, "the race did not touch the best time");
+  // Again, then the host leaves: the guest is told.
+  await ga.evaluate(() => { window.__parkour.setInput(null); window.__menu.menu.show("race"); document.querySelector('[data-race="again"]').click(); });
+  await gb.waitForFunction(() => window.__race.phase === "room" && [...window.__race.racers.values()].every((r) => r.time === null), null, { timeout: 90000, polling: 250 });
+  check(true, "race again: both are back in the room");
+  await ga.evaluate(() => document.querySelector('[data-race="leave"]').click());
+  await gb.waitForFunction(() => window.__race.phase === "off" && /host left/i.test(window.__race.note), null, { timeout: 90000, polling: 250 });
+  check(true, "the host left and the guest is told");
+} catch (error) {
+  failed = true;
+  console.log("FAIL", String(error?.stack ?? error).slice(0, 700));
+} finally {
+  for (const app of apps) await app.close().catch(() => {});
+  relay.kill();
+}
+console.log(failed ? "runaway race: FAILED" : "runaway race: ok");
+process.exit(failed ? 1 : 0);

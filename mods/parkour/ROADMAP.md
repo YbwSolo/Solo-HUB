@@ -548,6 +548,19 @@ relay and the hub app and a hub release, and answered "i give u approval to do w
 - Game: `game/board.ts`; times given at each rift and the finish, and the kept bests when the game opens; the
   Leaderboard tab (`Menu.showBoard`). Nothing stops a made-up time: it is a board among friends.
 
+## Races: 0.24.0 (14 December 2026, morning)
+
+"i want a way we can implement multiplayer and make it make sense": races, not co-op. It is a time-trial game,
+so the others are there to be beaten to the line, and nobody gets in anybody's way.
+- `game/race.ts`: the room (host or guest on `/coop`), the roster, rules (whole run or one place), GO after a
+  5 s count, positions 12 times a second through the host, finishes, the end, again. Wall-clock times.
+- Course stage: `race.onGo` puts you at the start; `racing` holds you through the count and sets the clock;
+  the line ends your race (`race.finish`); other racers are `GhostFigure`s with name tags (`others`), on the
+  minimap too; `#race-hud` is the standings. A race runs as `practice`, so nothing of it is kept.
+- `ui/racePage.ts`: the Race tab. `?join=CODE` goes straight into a room. The game is not paused during the
+  count even without the mouse, so a guest sees it start.
+- Checked by `test/runaway-race.mjs` (two hubs, a local relay). Not yet played by people.
+
 ## Where it stands, and what is next
 
 Runaway is nine places on one clock (The Monolith Gate, Neon Downpour, Whiteout, The Eye, High Harbour, The

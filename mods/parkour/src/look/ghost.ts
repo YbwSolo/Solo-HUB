@@ -70,7 +70,7 @@ export class GhostFigure {
   private heading = 0
   private seen = false
 
-  constructor(colour = 0x8fe6ff) {
+  constructor(readonly colour = 0x8fe6ff) {
     this.material = new THREE.MeshBasicMaterial({ color: colour, transparent: true, opacity: 0.6, depthWrite: false, fog: false })
     const part = (geo: THREE.BufferGeometry, into: THREE.Object3D, y = 0) => { const m = new THREE.Mesh(geo, this.material); m.position.y = y; m.renderOrder = 5; into.add(m); return m }
     const torso = new THREE.Group(); torso.position.y = 0.98; this.body.add(torso)
