@@ -592,6 +592,23 @@ noise through a colour ramp), two op-art bursts, two glitter swirls, two Julia s
 glints, crushed foil, veins and cells (nearest-point distances), a tie-dye, a heat map, a glitch and sonar
 lines. Every one has a seed, so the script gives the same files again. 109 camos, new ones first.
 
+## The menu and the HUD, one system: 0.26.0 (14 December 2026, morning)
+
+Shay: "keep upgrading the uis making them more modern".
+
+- Scale: `fitUi()` in `main.ts` sets `--ui` (1 at 1440 x 860, never under 1, up to 1.6) and the body classes
+  `short` / `tiny` from the room left once scaled; `#menu` and every HUD piece take `zoom: var(--ui)`. The
+  cover's left edge follows it. The lock brackets and the tattoo studio are not scaled (they place themselves
+  in screen pixels).
+- The rail: ten boxed plates became one glass sheet with group labels; the sub-line opens on hover, focus or
+  when the door is the open one. Tests click `[data-tab]` and `[data-act]` as before.
+- News: four title lines with a short gloss each. Keep it to four.
+- Focus rings everywhere (`:focus-visible`), one easing (`--ease`), reduced-motion respected.
+- Looked at on 1280 x 800 and 1920 x 1080 with `/tmp/tools/pk-ui.mjs` (every page, a results card, the HUD).
+
+Not done: the tattoo studio's own chrome; a pad-first focus order for the loadout grid; the pause page was
+not looked at by eye this round.
+
 ## Where it stands, and what is next
 
 Runaway is nine places on one clock (The Monolith Gate, Neon Downpour, Whiteout, The Eye, High Harbour, The

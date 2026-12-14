@@ -136,3 +136,8 @@ cut into clips by `fps/arms.json`); textures from Poly Haven and ambientCG and p
   Twenty-eight are made by `mods/parkour/scripts/make-camos.py` from noise and geometry (no picture goes in).
   The other pictures in the folder he pointed at were found on the web and are other people's work, so none
   of them is in the game; the made ones cover the same kinds of look.
+- 0.26.0: A pass over the menu and the HUD. Both scale with the window (as drawn at 1440 x 860, up to 1.6
+  times on a bigger one). The rail is one sheet in three groups (The run, You, Game) and shows what a door is
+  for when you are on it; the front page's news is four short lines; panels are a little wider; every button
+  has a focus ring for keyboard and pad; the results card keeps its buttons in view. The mover's state label
+  is off the HUD on a run. No change to play.

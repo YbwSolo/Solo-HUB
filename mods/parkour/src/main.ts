@@ -977,6 +977,15 @@ function frame(now: number) {
 }
 requestAnimationFrame(frame)
 
+// The menu and the HUD scale with the window: 1 at 1440 x 860, never smaller, up to 1.6.
+function fitUi() {
+  const s = Math.max(1, Math.min(1.6, innerWidth / 1440, innerHeight / 860))
+  document.documentElement.style.setProperty('--ui', s.toFixed(3))
+  document.body.classList.toggle('short', innerHeight / s < 790)
+  document.body.classList.toggle('tiny', innerHeight / s < 680)
+}
+fitUi()
+addEventListener('resize', fitUi)
 addEventListener('resize', () => {
   renderer.setSize(innerWidth, innerHeight)
   composer.setSize(innerWidth, innerHeight)

@@ -5,8 +5,8 @@
   <meta name="viewport" content="width=device-width, initial-scale=1" />
   <title>Runaway</title>
   <meta name="claude:search" content="Runaway: first-person wall-running and parkour through nine places joined by rifts: run the walls, kick from wall to wall across chasms, jump hurdles, slide under ducts, surf steep ramps and climb terraces in one endless run that starts easy and slowly gets harder. Collect diamonds, build flow and speed, light a beacon in every district. Also a movement gym for tuning." />
-  <script type="module" crossorigin src="./assets/index-B-wq-b_s.js"></script>
-  <link rel="stylesheet" crossorigin href="./assets/index-CRL9vdMK.css">
+  <script type="module" crossorigin src="./assets/index-BJn8G4tF.js"></script>
+  <link rel="stylesheet" crossorigin href="./assets/index-B9fOgy9Y.css">
 </head>
 <body>
   <div id="game"></div>
@@ -35,13 +35,16 @@
       </header>
       <nav class="rail">
         <button class="play" data-act="play"><b id="play-label">Play</b><small id="play-sub">Start the run</small></button>
+        <span class="group course-only">The run</span>
         <button data-tab="places" class="course-only"><b>Places</b><small>Pick where to start</small></button>
         <button data-tab="records" class="course-only"><b>Records</b><small>Best runs and totals</small></button>
         <button data-tab="race" class="course-only"><b>Race</b><small>Up to four, one clock</small></button>
         <button data-tab="board" class="course-only"><b>Leaderboard</b><small>Every Solo Hub account</small></button>
+        <span class="group">You</span>
         <button data-tab="loadout"><b>Loadout</b><small>Knife, finish, arms</small></button>
         <button data-tab="runner" class="course-only"><b>Runner</b><small>How the others see you</small></button>
         <button data-act="studio"><b>Tattoo studio</b><small>Draw on your arms</small></button>
+        <span class="group">Game</span>
         <button data-tab="settings"><b>Settings</b><small>Camera, sound, screen</small></button>
         <button data-tab="how"><b>How to play</b><small>Keys and moves</small></button>
         <p id="records" class="endless-only"></p>
@@ -53,11 +56,10 @@
               <div class="news">
                 <p class="kicker">New in <span id="news-ver"></span></p>
                 <ul>
-                  <li><b>Your runner.</b> The Runner page: colour, trim, what it is made of (light, glass, chrome, wire), a hood or a cap, a trail at speed. It is you in a race, and your ghost.</li>
-                  <li><b>34 new camos.</b> At the top of the Loadout: leopards, liquid chrome, pours, swirls, fractals and six of Shay's new textures.</li>
-                  <li><b>Photo mode.</b> Press P on a run: the world stops, the camera flies free, six looks, and Save keeps the picture.</li>
-                  <li><b>Race your friends.</b> The Race page: host a room, invite up to three friends from Solo Hub or give them the code, and everyone starts together on one clock.</li>
-                  <li><b>Leaderboard.</b> The best time of every Solo Hub account, for the whole run and for each place (needs Solo Hub 1.0.13).</li>
+                  <li><b>A cleaner menu</b><span>Grouped, bigger on big screens, easier with a pad</span></li>
+                  <li><b>34 new camos</b><span>Leopards, liquid chrome, pours, swirls, fractals</span></li>
+                  <li><b>Your runner</b><span>Build how friends see you in a race</span></li>
+                  <li><b>Photo mode</b><span>Press P on a run, fly the camera, save it</span></li>
                 </ul>
               </div>
               <button id="resume" class="next" hidden></button>

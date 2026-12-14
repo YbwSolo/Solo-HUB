@@ -93,7 +93,7 @@ body.menu-open #hud, body.menu-open #hud-flow, body.menu-open #hud-distance, bod
 #overlay { position: fixed; inset: 0; z-index: 6; }
 /* The cover: the game's own art, framed to the right of the menu, its left and foot melting into the dark. It
    leans a little with the pointer, and snow falls over it. */
-#cover { position: absolute; left: 330px; top: 0; right: 0; height: min(100%, calc((100vw - 330px) * 0.5628)); background: var(--cover) center top / cover no-repeat; opacity: 0; transition: opacity 0.3s, transform 0.25s ease-out; transform: translate(var(--mx, 0px), var(--my, 0px)) scale(1.035);
+#cover { position: absolute; left: calc(330px * var(--ui, 1)); top: 0; right: 0; height: min(100%, calc((100vw - 330px * var(--ui, 1)) * 0.5628)); background: var(--cover) center top / cover no-repeat; opacity: 0; transition: opacity 0.3s, transform 0.25s ease-out; transform: translate(var(--mx, 0px), var(--my, 0px)) scale(1.035);
   -webkit-mask-image: linear-gradient(90deg, transparent 0, #000 16%), linear-gradient(0deg, transparent 0, #000 24%); -webkit-mask-composite: source-in; mask-image: linear-gradient(90deg, transparent 0, #000 16%), linear-gradient(0deg, transparent 0, #000 24%); mask-composite: intersect; }
 #overlay.cover #cover { opacity: 1; }
 body:not(.course) #overlay.cover #cover { opacity: 0.35; }
@@ -435,15 +435,55 @@ body.photo #photo-bar { display: grid; }
 body.photo #hud, body.photo #hud-rush, body.photo #hud-focus, body.photo #lock, body.photo #hud-flow, body.photo #hud-distance, body.photo #hud-sparks, body.photo #banner, body.photo #crosshair, body.photo #minimap, body.photo #hint, body.photo #race-hud, body.photo #focus-fx { display: none !important; }
 body.photo canvas { cursor: grab; }
 
-/* Nine doors on the rail: on a short window they draw in so the last one is never under the footer. */
-@media (max-height: 900px) {
-  .rail { gap: 5px; }
-  .rail button { padding: 6px 16px 6px 14px; }
-  .rail button b { font-size: 18px; }
-  .rail button.play { padding: 14px 16px 14px 14px; margin-bottom: 5px; }
-  .rail button.play b { font-size: 34px; }
-}
-@media (max-height: 760px) {
-  .rail button small { display: none; }
-  .rail button::before { grid-row: 1; }
-}
+/* ---- 0.26.0: one system for the menu and the HUD.
+   Scale: --ui is set from the window (1 at 1440 x 860, up to 1.6), so nothing is small on a big screen.
+   Body classes `short` and `tiny` say how much room there is once scaled. */
+#menu, #hud, #hud-flow, #hud-rush, #hud-focus, #hud-distance, #hud-sparks, #banner, #minimap, #hint, #race-hud, #photo-bar { zoom: var(--ui, 1); }
+:root { --ease: cubic-bezier(0.2, 0.8, 0.2, 1); --glass: rgba(10, 10, 16, 0.72); }
+button, a, input, [tabindex] { outline: none; }
+button:focus-visible, a:focus-visible, input:focus-visible, [tabindex]:focus-visible { outline: 2px solid var(--cyan); outline-offset: 2px; }
+
+/* The rail: one sheet of glass, three groups, a line each. What a door is for shows when you are on it. */
+.rail { gap: 2px; padding: 10px 10px 12px; background: linear-gradient(180deg, var(--glass), rgba(10, 10, 16, 0.5)); border: 1px solid var(--line); clip-path: var(--cut); backdrop-filter: blur(12px); align-self: start; }
+#overlay.show .rail { background: none; border-color: transparent; backdrop-filter: none; }
+.rail .group { margin: 12px 0 4px 14px; font: 600 10.5px/1 var(--display); letter-spacing: 0.34em; text-transform: uppercase; color: var(--faint); display: flex; align-items: center; gap: 10px; }
+.rail .group::after { content: ""; flex: 1; height: 1px; margin-right: 6px; background: var(--line); }
+.rail button { grid-template-columns: 1fr; row-gap: 0; padding: 10px 14px 10px 14px; background: linear-gradient(90deg, rgba(255, 45, 70, 0.95), rgba(255, 45, 70, 0.55)) 0 0 / 0% 100% no-repeat; border-left: 2px solid transparent; clip-path: none; transition: background-size 0.2s var(--ease), transform 0.2s var(--ease), border-color 0.2s; }
+.rail button::before { content: none; }
+.rail button b { font-size: 20px; letter-spacing: 0.12em; }
+.rail button small { max-height: 0; opacity: 0; overflow: hidden; font-size: 12px; transition: max-height 0.2s var(--ease), opacity 0.2s; }
+.rail button:hover small, .rail button.on small, .rail button:focus-visible small { max-height: 18px; opacity: 1; color: rgba(255, 255, 255, 0.85); }
+.rail button:hover, .rail button:focus-visible { background-size: 100% 100%; background-image: linear-gradient(90deg, rgba(255, 255, 255, 0.1), rgba(255, 255, 255, 0.02)); border-left-color: rgba(255, 255, 255, 0.5); transform: translateX(4px); }
+.rail button.on { background-size: 100% 100%; border-left-color: #fff; transform: translateX(4px); }
+.rail button.play { padding: 15px 16px 15px 16px; margin-bottom: 2px; clip-path: var(--cut-s); border-left: 2px solid #fff; box-shadow: none; background: linear-gradient(100deg, #e8112d 0%, var(--pink) 55%, #ff6a4a 120%); }
+.rail button.play small { max-height: 18px; opacity: 1; }
+.rail button.play:hover, .rail button.play:focus-visible { background-image: linear-gradient(100deg, #e8112d 0%, var(--pink) 55%, #ff6a4a 120%); transform: translateX(4px); filter: brightness(1.12); }
+body.short .rail { padding: 8px 8px 10px; }
+body.short .rail button { padding: 6px 14px; }
+body.short .rail button b { font-size: 17px; }
+body.short .rail .group { margin-top: 8px; }
+body.short .rail button.play { padding: 11px 16px; }
+body.short .rail button.play b { font-size: 32px; }
+body.tiny .rail button:not(.play) small { display: none; }
+
+/* The front page's news: four short lines, not a wall. */
+.news { flex: 0 1 400px; max-width: 400px; padding: 14px 18px 14px; background: var(--glass); }
+.news ul { gap: 7px; }
+.news li { padding-left: 16px; font-size: 13px; line-height: 1.25; color: var(--dim); }
+.news li b { display: block; font: 600 16px/1.15 var(--display); letter-spacing: 0.1em; text-transform: uppercase; color: #fff; }
+.news li span { display: block; }
+.news li::before { top: 5px; }
+body.tiny .news li span { display: none; }
+
+/* Panels and the pieces in them: a little more room, the same glass. */
+.panel { width: min(600px, 100%); background: var(--glass); backdrop-filter: blur(14px); }
+.tab.on { animation: rise 0.24s var(--ease); }
+.stats div { background: rgba(10, 10, 16, 0.55); backdrop-filter: blur(8px); }
+
+/* The HUD: the mover's state is for the gym, not for a run. */
+body.course #hud-state { display: none; }
+#hud b { font-size: 52px; }
+#hud .spd { padding: 6px 14px 4px 0; }
+@media (prefers-reduced-motion: reduce) { .tab.on { animation: none; } .rail button, .rail button small { transition: none; } }
+#res-splits div { padding-top: 5px; padding-bottom: 5px; }
+#tab-results .row.gap { position: sticky; bottom: -26px; margin: 14px -28px -26px; padding: 12px 28px 18px; background: linear-gradient(180deg, transparent, rgba(10, 10, 16, 0.96) 35%); }
