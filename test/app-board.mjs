@@ -55,7 +55,10 @@ try {
   // The game's own page: Runaway's Leaderboard tab shows the whole-run board for the layout it is on.
   const layout = await ga.evaluate(() => { const b = (window.__menu?.menu?.host?.boards?.() ?? []).length; return b; });
   check(layout === 10, `Runaway offers the whole run and its nine places as boards (${layout})`);
-  await ga.evaluate(() => window.__SOLO_HUB.score("runaway:run-15", 301.25, "t")); await gb.evaluate(() => window.__SOLO_HUB.score("runaway:run-15", 288.5, "t"));
+  // The whole run's board is named for the layout the game is on: read it from the game's source, not a number kept here
+  // (it was 15 here when the game had moved to 16, and this check failed for that alone).
+  const whole = `runaway:run-${/const LAYOUT = (\d+)/.exec(fs.readFileSync(new URL("../mods/parkour/src/main.ts", import.meta.url), "utf8"))[1]}`;
+  await ga.evaluate((b) => window.__SOLO_HUB.score(b, 301.25, "t"), whole); await gb.evaluate((b) => window.__SOLO_HUB.score(b, 288.5, "t"), whole);
   await new Promise((r) => setTimeout(r, 700));
   await ga.evaluate(() => window.__menu.menu.show("board"));
   const rows = await ga.waitForFunction(() => { const r = [...document.querySelectorAll("#board-rows div")].map((d) => d.textContent.replace(/\s+/g, " ").trim()); return r.length >= 2 ? r : null; }, null, { timeout: 15000 }).then((h) => h.jsonValue(), () => null);
