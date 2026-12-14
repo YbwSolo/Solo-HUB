@@ -1088,3 +1088,33 @@ clothes studio, the tattoo studio in two halves with saved tattoos, the moves on
 ### Next: one of the big ones
 - The others' outfits kept from a race (wear theirs, with a nod to whose it is).
 - The shadow sliding and hanging as you do (the caster as the whole ped with its clips).
+
+## The sided clips, measured (14 December 2026, afternoon; nothing to release)
+
+Posed from `clips.bin` on the ped and measured against the ped's own right (as the wall run was):
+- `wall-r`: feet 0.28 m right of the hips, head 0.23 m left. `wall-l` the mirror. Right, since 0.32.3.
+- `strafe-l` / `strafe-r`: the head leans 0.17 m the way the name says. Not played anywhere yet (your own body
+  and the others always use `run` / `walk`, facing the way they go).
+- `wall-jump`: no side to speak of (0.1 m). Not played anywhere yet. Nor are `flip-run`, `swing-run`, `back`.
+- `swing` (held at 0.7 s) hangs 0.25 m to one side: it is a swing caught mid-way, and a swing has no side.
+- A clip whose name does not say its side (as "Wall Run" did not) is measured before it is named.
+
+## Plan: the others' outfits kept from a race (next to build)
+
+- **What is already there.** Every racer's look (`RunnerLook`: `wear`, `dye`, skin, style) reaches every
+  player in the race's own messages and is cleaned on arrival (`cleanLook`); their designs come as pictures
+  in `art` messages (`look/art.ts`) and are only ever shown on their figure. `race.racers` holds each one's
+  `name` and `look`.
+- **What to keep.** Only what an outfit code holds: the pieces and colours of the Clothes slots
+  (`outfitCode(look.wear, look.dye)` already makes it from a look). Never their designs: those are their
+  drawings, and stay theirs.
+- **Where.** In `runaway-outfits` like any saved outfit, with one more field, `from` (the name, cleaned and
+  cut to 16 characters); `clean` in `look/outfits.ts` keeps it; the chip shows "from Jooka" under the top's
+  name. Still ten in all.
+- **The way in.** On the race's result card and in the room list, beside each other racer: "Keep their
+  outfit" (`saveOutfit(look.wear, look.dye, name)`), which turns to "Kept" (and is "Kept" already if
+  `outfitIs` finds it). Nothing new is sent between players.
+- **Checks.** `test/runaway-race.mjs`: the guest keeps the host's outfit and it is in the guest's
+  `runaway-outfits` with the host's name; a look with a piece that does not exist is kept as the usual piece.
+- **Not in this step.** Asking the other player first (an outfit is pieces from the same wardrobe everyone
+  has, in colours anyone can pick; if Shay wants a "let others keep my outfit" switch it goes in Settings).
