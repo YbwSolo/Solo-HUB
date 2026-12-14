@@ -108,3 +108,6 @@ cut into clips by `fps/arms.json`); textures from Poly Haven and ambientCG and p
 - 0.20.0: A pass over everything the player reads: How to play rewritten (the basics, what carries you,
   diamonds and guards, the clock), the front page's list cut to four, T in the keys, clearer small print in the
   menu. No layout changed.
+- 0.21.0: A controller works (standard layout: Start to play and for the menu, sticks to run and look, A jump,
+  B slide, X or right trigger slash, Y rush, left trigger lock on, Back for the last checkpoint); the menu
+  itself still takes the mouse. Settings: invert looking up and down, softer flashes, fullscreen.

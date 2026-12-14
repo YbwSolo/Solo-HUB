@@ -400,7 +400,7 @@ function courseStage(): Stage {
     warm,
     space: places[0].world, start: courses[0].checkpoints[0].at.clone(), startYaw: 0, sharks: () => [],
     follow: at => {
-      look.flash = weather.flash
+      look.flash = weather.flash * (prefs.calm ? 0.2 : 1)
       look.follow(at, clock)
       if (prefs.minimap) {
         const cps = here().course.checkpoints, n = cps.indexOf(checkpoint) + 1, f = here().course.finish
@@ -642,7 +642,8 @@ const mover = new Mover(stage.space, stage.start.clone())
 view.yaw = stage.startYaw
 stage.begin?.()
 const controls = new Controls(renderer.domElement)
-controls.onLook = (dx, dy) => view.look(dx, dy)
+controls.onLook = (dx, dy) => view.look(dx, prefs.invertY ? -dy : dy)
+controls.onPadStart = () => { if (stage.over?.()) restart(); sound.unlock() }
 const goTo = (index: number) => {
   const spot = SPOTS[index]
   if (!spot || !GYM) return
@@ -661,6 +662,7 @@ controls.onKey = code => {
   if (code === 'KeyT') stage.respawn?.()
   if (code === 'KeyF') arms.inspect()
   if (code === 'KeyE') stage.fire?.()
+  if (code === 'PadStrike' && !stage.strike?.()) arms.attack()
 }
 document.addEventListener('mousedown', e => { if (controls.locked && e.button === 0 && !stage.strike?.()) arms.attack() })
 
@@ -718,6 +720,7 @@ function say(small: string, big: string, under: string, ms: number) {
 /** Coming through a rift: the screen fills with its colour and clears. */
 function flashThrough(colour: number) {
   const el = document.querySelector<HTMLElement>('#flash')!
+  el.style.setProperty('--most', prefs.calm ? '0.25' : '1')
   el.style.background = `radial-gradient(circle, #fff 0%, #${colour.toString(16).padStart(6, '0')} 45%, #000 120%)`
   el.classList.remove('on'); void el.offsetWidth; el.classList.add('on')
 }
@@ -749,7 +752,7 @@ THREE.DefaultLoadingManager.onStart = () => { loading = true }
 THREE.DefaultLoadingManager.onLoad = () => { loading = false }
 const STILL = { x: 0, y: 0 }
 /** The menu is up: the game waits. */
-const paused = () => !controls.locked && !scripted && !manual
+const paused = () => !controls.live && !scripted && !manual
 const STILL_AIR = { rain: 0, snow: 0, wind: 1.5, embers: 0, works: 0 }
 arms.onPlay = (name, seconds) => {
   if (name.startsWith('attack')) sound.swish()
@@ -784,7 +787,7 @@ function drawFrame() {
   const rush = stage.rush?.()
   if (rush) { hud.rush.style.setProperty('--p', `${Math.round((rush.left > 0 ? rush.left / 3.2 : rush.charge) * 100)}%`); hud.rush.classList.toggle('full', rush.charge >= 1 && rush.left <= 0); hud.rush.classList.toggle('on', rush.left > 0) }
   if (bannerUntil && performance.now() > bannerUntil) { hud.banner.classList.remove('on'); bannerUntil = 0 }
-  if (!controls.locked) showRecords()
+  if (!controls.live) showRecords()
   const open = paused()
   hud.overlay.hidden = !open
   document.body.classList.toggle('menu-open', open)
@@ -816,6 +819,7 @@ function frame(now: number) {
   last = now
   realDt = dt
   if (manual) { requestAnimationFrame(frame); return }
+  controls.poll(dt)
   // Behind the menu, and in the first moments of a run, the places still to come are made ready one at a time.
   if (!allWarm && arms.loaded && !loading && ++warmTick % 4 === 0) allWarm = stage.warm?.() ?? true
   if (paused()) { accumulator = 0; frameDt = 0; sound.update({ dt, state: 'ground', speed: 0, grinding: false, side: 0, rush: 0, slow: false, paused: true, ...(stage.air?.() ?? STILL_AIR) }); drawFrame(); requestAnimationFrame(frame); return }

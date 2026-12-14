@@ -20,10 +20,13 @@ export type Prefs = {
   /** Your best run, run beside you; and the lines that teach the moves the first time you meet them. */
   ghost: boolean
   hints: boolean
+  /** Looking up and down the other way round; flashes of light toned down. */
+  invertY: boolean
+  calm: boolean
   /** How loud: everything, effects, the weather and places, the music. 0 to 1 each. */
   volumes: Volumes
 }
-export const DEFAULT_PREFS: Prefs = { camo: '', wrap: 'handles', finish: { ...FACTORY }, finishKey: 'factory', skin: 0, tattoo: '', minimap: true, speed: true, arms: true, crosshair: true, ghost: true, hints: true, volumes: { ...DEFAULT_VOLUMES } }
+export const DEFAULT_PREFS: Prefs = { camo: '', wrap: 'handles', finish: { ...FACTORY }, finishKey: 'factory', skin: 0, tattoo: '', minimap: true, speed: true, arms: true, crosshair: true, ghost: true, hints: true, invertY: false, calm: false, volumes: { ...DEFAULT_VOLUMES } }
 const KEY = 'runaway-prefs'
 export function loadPrefs(): Prefs {
   try { const kept = JSON.parse(localStorage.getItem(KEY) ?? '{}'); return { ...DEFAULT_PREFS, ...kept, finish: { ...FACTORY, ...(kept.finish ?? {}) }, volumes: { ...DEFAULT_VOLUMES, ...(kept.volumes ?? {}) } } } catch { return { ...DEFAULT_PREFS, finish: { ...FACTORY }, volumes: { ...DEFAULT_VOLUMES } } }

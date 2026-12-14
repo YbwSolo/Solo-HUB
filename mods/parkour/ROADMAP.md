@@ -505,6 +505,15 @@ Every text the player reads was gone over (How to play rewritten in four short p
 carries you, diamonds and guards, the clock; the news list cut to four; the rail's small lines; the slide
 hint). A first run from a clean profile was looked at page by page. No layout changed.
 
+## A controller, three options: 0.21.0 (14 December 2026, night)
+
+- `Controls.poll(dt)` reads the first standard gamepad each frame; `padDriving` (Start toggles it) lets the
+  game run without the pointer locked (`controls.live` is what `paused()` asks now). Buttons that are keys
+  elsewhere go through `onKey` ('PadStrike', 'KeyE', 'KeyF', 'KeyT'); the left trigger answers `held('KeyQ')`.
+  Checked with a made-up pad in Electron (`/tmp/tools`-style: override `navigator.getGamepads`). Not tried
+  with a real one. The menu is not worked by the pad.
+- `prefs.invertY`, `prefs.calm` (rift and takedown flashes at a quarter, lightning at a fifth), `#fullscreen`.
+
 ## Where it stands, and what is next
 
 Runaway is nine places on one clock (The Monolith Gate, Neon Downpour, Whiteout, The Eye, High Harbour, The

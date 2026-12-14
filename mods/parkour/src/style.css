@@ -87,7 +87,7 @@ body.menu-open #hud, body.menu-open #hud-flow, body.menu-open #hud-distance, bod
 /* Coming through a rift: a flash of the next place's colour. */
 #flash { position: fixed; inset: 0; pointer-events: none; opacity: 0; z-index: 4; mix-blend-mode: screen; }
 #flash.on { animation: rift 0.9s ease-out; }
-@keyframes rift { 0% { opacity: 0; } 12% { opacity: 1; } 100% { opacity: 0; } }
+@keyframes rift { 0% { opacity: 0; } 12% { opacity: var(--most, 1); } 100% { opacity: 0; } }
 
 /* ---- The menu. */
 #overlay { position: fixed; inset: 0; z-index: 6; }

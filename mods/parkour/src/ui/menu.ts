@@ -103,14 +103,15 @@ export class Menu {
 
     // Screen toggles.
     const prefs = host.prefs, toggles = $('#toggles')
-    const toggle = (key: 'minimap' | 'speed' | 'crosshair' | 'arms' | 'ghost' | 'hints', label: string) => {
+    const toggle = (key: 'minimap' | 'speed' | 'crosshair' | 'arms' | 'ghost' | 'hints' | 'invertY' | 'calm', label: string) => {
       const row = Object.assign(document.createElement('label'), { className: 'switch-row' })
       const input = Object.assign(document.createElement('input'), { type: 'checkbox', checked: prefs[key] })
       input.addEventListener('change', () => { prefs[key] = input.checked; savePrefs(prefs); host.onPrefs() })
       row.append(input, document.createElement('i'), label)
       toggles.append(row)
     }
-    toggle('minimap', 'Minimap'); toggle('speed', 'Speed and flow'); toggle('crosshair', 'Crosshair'); toggle('arms', 'Arms and knife'); toggle('ghost', 'Ghost of your best run'); toggle('hints', 'Hints for new moves')
+    toggle('minimap', 'Minimap'); toggle('speed', 'Speed and flow'); toggle('crosshair', 'Crosshair'); toggle('arms', 'Arms and knife'); toggle('ghost', 'Ghost of your best run'); toggle('hints', 'Hints for new moves'); toggle('invertY', 'Invert looking up and down'); toggle('calm', 'Softer flashes')
+    $('#fullscreen').addEventListener('click', () => { try { if (document.fullscreenElement) void document.exitFullscreen(); else void document.documentElement.requestFullscreen().catch(() => {}) } catch { /* not allowed here */ } })
     // How loud.
     const volumes = $('#volumes')
     for (const [key, label] of [['master', 'Everything'], ['sfx', 'Effects'], ['air', 'Weather and places'], ['music', 'Music']] as const) {
