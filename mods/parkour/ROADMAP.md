@@ -499,42 +499,33 @@ Looked at every place again from its checkpoints. The Eye was the muddiest (rust
   bled speed. Now a slope pulls you up to 27 and never takes away what you had. The checks' runner is 3 to 9 s
   quicker in six places; every `PAR` was reset to its new time.
 
-Next, in this order:
+## Finish pass: 0.20.0 (14 December 2026, night)
 
-1. Shay's and his friend's notes from playing (13 December 2026, evening), in hand:
-   - DONE in 0.8.0: the big steps are out; rifts are instant; night is lit; first pass on momentum, rising
-     wall-runs, boost strips, a use for diamonds (rush). Still to do from this list, in this order:
-     (a) DONE in 0.9.0. (b) DONE in 0.9.0 (The Monolith Gate, handwritten, still has its red marker blocks).
-     (c), (d), (e) DONE in 0.10.0.
-   From 0.11.0 on, by Shay's word, the work is: more levels (a seventh place and on: each with its own look,
-   weather and one new kind of piece), higher quality in the ones there are (bigger set pieces, better
-   materials, more to look at near the line that is never in the way), more momentum, a richer menu, new
-   features of our own. Ideas not yet built: a ghost of your own best run to race; speed gates that score a
-   place; a daily seed of the endless city; places that move (lifts, cranes swinging a beam you run along,
-   doors that close); rails to grind; a slow-motion replay of the run's best moment at the results.
-   Also still open, and needing Shay: what he and his friend make of it all when they
-     play (speeds, the surf ramps, the guards, the secret lines); better guard models and takedown animations
-     if he has or finds ones he may pass on (the knife pack has two attack moves, and the guards are built from
-     simple solids); his own tattoo art; whether he wants friends' ghosts through the hub's relay.
-   - Much more that builds and keeps speed: more zip lines and bounce pads, and new things of that kind (boost
-     strips, speed gates, long downhill runs). You should be able to hold your speed through a whole place.
-   - More wall-running, more jumping through things (gaps, windows, hoops), more ramps down, and real surfing
-     like CS surf maps (banked ramps you ride along).
-   - Wall-runs and jumps must feel seamless and reactive: look again at how a wall-run starts and ends, the
-     jump off it, and coyote time.
-   - Going through a rift hitches badly: it must be instant (build and warm every place before it is needed:
-     shaders compiled, the sky's environment baked, the minimap drawn).
-   - A timer you cannot miss, and "fastest to finish wins": times to compare between friends.
-   - The diamonds need a purpose (spend them: camos, finishes, inks; or time off the clock).
-   - More knife animations.
-   - Night places are far too black: you must be able to see everywhere.
-   - He does not like the city look ("too AI"): every place should look like the reference pictures he sent
-     (brutalist megastructures in haze, as The Deep and The Monolith Gate try to), more real, with better rifts.
-   - (Later the same evening) The tall wall-runs you run up (the spires) are too hard to make and bleed speed:
-     running up a wall must keep good momentum and be forgiving.
-   - Secret shortcuts: hidden lines and jumps that people who learn a place can take to go far faster.
-   - Guards to take out, as in Mirror's Edge, but never hard enough to break your flow: a button that slows
-     time and locks onto the nearest one with a good animation, and takedowns with the knife that hit hard and
-     look good (his friend said "brutal, like Mortal Kombat"). Guards are invented people in invented kit.
-2. Ghosts of friends' runs through the hub's relay (needs the relay's co-op protocol: read `relay/server.mjs`
-   first, change nothing there).
+Every text the player reads was gone over (How to play rewritten in four short parts: the basics, what
+carries you, diamonds and guards, the clock; the news list cut to four; the rail's small lines; the slide
+hint). A first run from a clean profile was looked at page by page. No layout changed.
+
+## Where it stands, and what is next
+
+Runaway is nine places on one clock (The Monolith Gate, Neon Downpour, Whiteout, The Eye, High Harbour, The
+Deep, Emberfall, Golden Hour, Blue Hour), with: wall-runs and rising wall-runs, double jump, slides that keep
+speed, surf ramps, zip lines, rails, swings, vents, boost strips, rings, the big run; diamonds and rush; guards,
+slow-time lock and takedowns; two secret lines in every place; checkpoints, medals, ten best runs, all-time
+totals, the ghost of your best run with a live gap; hints; sound made in the game; the loadout (75 camos,
+finishes, skins), the tattoo studio; a minimap; nine place pictures in the menu.
+
+Needs Shay (nothing here can be judged from the workspace):
+- The SOUND has never been heard by anyone. Levels and envelopes were measured, not listened to. He decides
+  what stays; the music is a quiet pad and has its own slider.
+- The looks made overnight: High Harbour (white, clean), The Eye (steel grey), Blue Hour (very blue glass).
+- How the swing feels (catch, arc, let-go), and whether slides at full speed (no more cut to 18 m/s) feel right.
+- The masts down the roofs' sides: do they read at speed, are they ever in the way of the eye.
+- What he and his friend make of the guards, the secret lines and the medals' times once they have played.
+- Better guard models and takedown animations if he has ones he may pass on; his own tattoo art.
+
+Ideas not built:
+- Arms reaching up on a line and on a zip (the pack has no such clip; it would be a pose made by hand).
+- Things that move (lifts, a crane that swings a beam): the collision world is static, so this is a real job.
+- Friends' ghosts through the hub (must not change `relay/`; a tape is about 100 KB).
+- A tenth place; a daily seed of the endless city; a slow-motion replay of a run's best moment.
+- The endless city and the movement gym are still reachable from the menu's foot and have had none of this.

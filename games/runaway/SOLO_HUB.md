@@ -105,3 +105,6 @@ cut into clips by `fps/arms.json`); textures from Poly Haven and ambientCG and p
   spire up to a start gate, a 72 m slope dropping 24 m, and a vent at its foot that throws you out over the
   drop onto a long roof. Slides no longer cut your speed to 18 m/s (a slope pulls you up to 27, and what you
   came in with is kept), which makes every place faster. Old best times and the ghost are cleared.
+- 0.20.0: A pass over everything the player reads: How to play rewritten (the basics, what carries you,
+  diamonds and guards, the clock), the front page's list cut to four, T in the keys, clearer small print in the
+  menu. No layout changed.

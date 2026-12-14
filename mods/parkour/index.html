@@ -32,10 +32,10 @@
       <nav class="rail">
         <button class="play" data-act="play"><b id="play-label">Play</b><small id="play-sub">Start the run</small></button>
         <button data-tab="places" class="course-only"><b>Places</b><small>Pick where to start</small></button>
-        <button data-tab="records" class="course-only"><b>Records</b><small>Your ten best runs</small></button>
+        <button data-tab="records" class="course-only"><b>Records</b><small>Best runs and totals</small></button>
         <button data-tab="loadout"><b>Loadout</b><small>Knife, finish, arms</small></button>
         <button data-act="studio"><b>Tattoo studio</b><small>Draw on your arms</small></button>
-        <button data-tab="settings"><b>Settings</b><small>Camera, screen, graphics</small></button>
+        <button data-tab="settings"><b>Settings</b><small>Camera, sound, screen</small></button>
         <button data-tab="how"><b>How to play</b><small>Keys and moves</small></button>
         <p id="records" class="endless-only"></p>
       </nav>
@@ -46,12 +46,10 @@
               <div class="news">
                 <p class="kicker">New in <span id="news-ver"></span></p>
                 <ul>
-                  <li><b>An eighth place: High Harbour.</b> A white quay in the morning sun, cranes and stacks of boxes, and <b>lines to swing on</b>: jump out at one, swoop under the hook and it throws you on, faster than you came.</li>
                   <li><b>A ninth place: Blue Hour.</b> Glass towers at dusk, and the big run: climb the spire, slide the long slope and a vent throws you out over the drop. It is the new end of the run.</li>
+                  <li><b>Lines to swing on.</b> In High Harbour, Blue Hour, Neon Downpour, Whiteout and The Eye: jump out at a hanging line, swoop under its hook and it throws you on, faster than you came.</li>
                   <li><b>Slides keep your speed.</b> A slide no longer slows you to 18 m/s, and slopes pull you faster than before.</li>
-                  <li><b>Swings everywhere.</b> Neon Downpour, Whiteout and The Eye each have a line to swing on where the small slabs used to break your stride. The view follows the arc.</li>
-                  <li><b>Your ghost.</b> Finish a run and your best one runs beside you next time: a runner of light to chase, and a mark on the minimap.</li>
-                  <li><b>Race the ghost, live.</b> The clock shows how far ahead of or behind your best run you are right now. Records has your all-time totals; <kbd>T</kbd> takes you back to the last checkpoint.</li>
+                  <li><b>Race your ghost.</b> Your best run runs beside you, and the clock shows live how far ahead or behind you are. Records has your all-time totals.</li>
                 </ul>
               </div>
               <button id="resume" class="next" hidden></button>
@@ -65,7 +63,7 @@
           </div>
         </section>
         <section id="tab-places" class="tab panel"><header><h2>Places</h2><p>Start a run from any place you have reached. Only a run from the first place counts for your best time.</p></header><div id="place-view"><i class="a"></i><i class="b"></i><button class="pv-arrow prev" aria-label="Previous place">‹</button><button class="pv-arrow next" aria-label="Next place">›</button><div class="pv-info"><u id="pv-num"></u><div><b id="pv-name"></b><small id="pv-weather"></small></div><em id="pv-best"></em><button class="go" id="pv-go">Run from here</button></div></div><div id="places"></div></section>
-        <section id="tab-records" class="tab panel"><header><h2>Records</h2><p>Full runs from the first place, quickest first. At every checkpoint the clock shows how far ahead of or behind your best run you are.</p></header><div id="runs"></div><h3>All time</h3><div id="totals" class="stats wrap"></div></section>
+        <section id="tab-records" class="tab panel"><header><h2>Records</h2><p>Full runs from the first place, quickest first. While you run, the clock shows how far ahead of or behind your best run you are.</p></header><div id="runs"></div><h3>All time</h3><div id="totals" class="stats wrap"></div></section>
         <section id="tab-loadout" class="tab panel">
           <header><h2>Loadout</h2><p>Drag the hands to turn them.</p></header>
           <div class="seg wide" id="lo-tabs"><button data-lo="knife" class="on">Knife</button><button data-lo="finish">Finish</button><button data-lo="arms">Arms</button></div>
@@ -106,9 +104,12 @@
         <section id="tab-how" class="tab panel">
           <header><h2>How to play</h2></header>
           <h3>Keys</h3>
-          <div class="keys"><span><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> run</span><span><kbd>Shift</kbd> sprint</span><span><kbd>Space</kbd> jump · again in the air</span><span><kbd>C</kbd> / <kbd>RMB</kbd> slide</span><span><kbd>LMB</kbd> slash</span><span><kbd>E</kbd> rush</span><span><kbd>Q</kbd> hold: lock onto a guard</span><span><kbd>F</kbd> flip the knife</span><span class="gym-only"><kbd>1</kbd>–<kbd>=</kbd> lanes</span><span><kbd>R</kbd> back to the start</span><span><kbd>Esc</kbd> this menu</span></div>
+          <div class="keys"><span><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> run</span><span><kbd>Shift</kbd> sprint</span><span><kbd>Space</kbd> jump · again in the air</span><span><kbd>C</kbd> / <kbd>RMB</kbd> slide</span><span><kbd>LMB</kbd> slash</span><span><kbd>E</kbd> rush</span><span><kbd>Q</kbd> hold: lock onto a guard</span><span><kbd>F</kbd> flip the knife</span><span class="gym-only"><kbd>1</kbd>–<kbd>=</kbd> lanes</span><span><kbd>T</kbd> back to the last checkpoint</span><span><kbd>R</kbd> back to the start</span><span><kbd>Esc</kbd> this menu</span></div>
           <h3>Moves</h3>
-          <p class="how course-only">Jump the low stuff, slide under the high stuff, run the walls. <b>Look up on a wall and you run up it</b>: the spires are walls facing each other, so climb one, jump to the next and climb that. Jump at a <b>zip line</b>'s cable and you ride it; jump again to let go. Grates in the floor throw you up. Slide down the slopes. Chain moves to build <b>flow</b>, the bar under your speed, which raises your top speed. <b>Diamonds charge your rush</b>: when the bar is full, press E for a burst of speed that nothing slows. Strips of arrows on the floor throw you forward, and a frame hanging over a gap gives you a little more if you jump through it. A <b>rail</b> running down from a roof's edge is there to grind: jump onto it and ride it on your feet. Past a gate with a light over it is a <b>surf ramp</b>: jump onto its slanted face and hold towards it (A or D) to ride it down, faster and faster. <b>Guards</b> stand on some roofs: run into one and he shoves you and your speed is gone. Click when one is right in front of you and you go through him; or hold Q to slow time and lock onto one further off, then click to dash to him. Every place has two <b>secret lines</b>: a pair of blocks to climb at the side of a roof, and from the top a fast cable to somewhere far ahead.</p>
+          <p class="how course-only"><b>The basics.</b> Jump the low stuff, slide under the high stuff, run the walls. Jump again in the air for more height or to turn. <b>Look up on a wall and you run up it</b>: the spires are walls facing each other, so climb one, jump to the next and climb that. Chain moves without stopping to build <b>flow</b>, the bar under your speed, which raises your top speed.</p>
+          <p class="how course-only"><b>What carries you.</b> Jump at a <b>zip line</b>'s cable and you ride it. A <b>rail</b> running down from a roof's edge is there to grind: jump onto it and ride it on your feet. A <b>hanging line</b> under a gantry is there to swing on: jump out towards it (or just run off the edge), you swoop under the hook and it throws you on. Space lets go of any of them early. Grates in the floor throw you up, strips of arrows throw you forward, and a frame over a gap gives a little more if you go through it. Slide down the <b>slopes</b>: they pull you faster. On a <b>surf ramp</b>, land on its slanted face and hold towards it (A or D) to ride it down, faster and faster.</p>
+          <p class="how course-only"><b>Diamonds and guards.</b> Diamonds charge your <b>rush</b>: when the bar is full, press E for a kick and a higher top speed for a few seconds. <b>Guards</b> stand on some roofs: run into one and he shoves you and your speed is gone. Click when one is right in front of you and you go through him; or hold Q to slow time and lock onto one further off, then click to dash to him.</p>
+          <p class="how course-only"><b>The clock.</b> It starts at the first line and stops at the last rift. Every place and the whole run earn a <b>medal</b>, bronze to diamond; diamond takes the <b>secret lines</b> (two in every place: a pair of blocks to climb at the side of a roof, and from the top a fast cable to somewhere far ahead). Once you have finished a run, your best one runs beside you as a <b>ghost</b>, and the clock shows how far ahead of it or behind you are. A fall puts you back at the last checkpoint; T does the same when you want another go at a piece; R starts the run again.</p>
           <p class="how endless-only">Jump over the low stuff, slide under the high stuff, and run the walls. Wall-runs, wall jumps, clean jumps over obstacles, slide-hops and surfing all build <b>flow</b> (the bar under your speed), and flow raises your top speed. On a surf ramp, hold towards the ramp to keep your line; let go to slip down it. Big walls: run at them and jump.</p>
           <p class="how gym-only">Run at a wall beside you with W held and you run along it. Jump into a wall you are facing and you run up it. Sprint for the long gaps and the wall-runs. Hold slide as you land to dive into a slide. Jump at a ledge to climb it, or catch it if it is high. Low things you jump over; high ones you slide under.</p>
           <h3>Credits</h3>

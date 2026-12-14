@@ -278,7 +278,7 @@ function courseStage(): Stage {
     wall: ['Wall-run', 'Jump at the wall and keep <kbd>W</kbd> held. You run along it. <kbd>Space</kbd> kicks you off.'],
     wallup: ['Run up it', 'On a wall, <b>look up</b>: you run up it. Jump across to the next and climb that.'],
     walljump: ['Wall to wall', '<kbd>Space</kbd> on a wall throws you to the one facing it. You keep your speed.'],
-    slide: ['Slide', 'Hold <kbd>C</kbd> to slide under it. Jump out of a slide to keep the speed.'],
+    slide: ['Slide', 'Hold <kbd>C</kbd> to slide: under a beam, or down a slope, where it pulls you faster. Jump out of it to keep the speed.'],
     surf: ['Surf', 'Land on the slope and steer <b>into</b> it. It carries you, faster and faster.'],
     zip: ['Zip line', 'Jump at the cable. You catch it and ride it down. <kbd>Space</kbd> lets go early.'],
     swing: ['Hanging line', 'Jump out towards the line. You catch it, swing under the hook and it throws you on. <kbd>Space</kbd> lets go early.'],
