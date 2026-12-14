@@ -1,9 +1,9 @@
 import * as THREE from 'three'
-import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js'
 import type { Mover } from '../movement/mover'
 import { assetUrl } from './asset'
 import type { Tattoo } from './tattoos'
 import { SkinPaint } from './skinpaint'
+import { gltfLoader } from './gltf'
 
 /** How the knife is finished. */
 export type Finish = {
@@ -70,7 +70,7 @@ export class Viewmodel {
     this.key.position.set(0.6, 1, 0.4)
     this.camera.add(this.key)
     this.root.rotation.y = Math.PI
-    assetUrl(url).then(where => new GLTFLoader().load(where, gltf => {
+    assetUrl(url).then(where => gltfLoader().load(where, gltf => {
       this.root.add(gltf.scene)
       gltf.scene.traverse(o => {
         const mesh = o as THREE.SkinnedMesh

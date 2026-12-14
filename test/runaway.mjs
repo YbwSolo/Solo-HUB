@@ -38,6 +38,18 @@ try {
   await win.evaluate(() => { document.querySelector('#runner-page [data-part="clothes"]').click(); document.querySelector('#runner-page [data-dye="top:11538480"]').click(); document.querySelector("#runner-done").click(); });
   const made = await win.evaluate(() => { const p = JSON.parse(localStorage.getItem(Object.keys(localStorage).find((k) => /prefs/.test(k)))); return { making: document.body.classList.contains("making"), made: p.made, figure: p.runner.figure, top: p.runner.wear.top, dye: p.runner.dye.top }; });
   assert.deepEqual(made, { making: false, made: true, figure: "ped", top: "hoodie", dye: 11538480 }, "Done keeps the runner and gives the menu back");
+  // An outfit: saved, changed for a surprise, and worn again from its chip.
+  const fit = await win.evaluate(() => {
+    const q = (sel) => document.querySelector("#runner-page " + sel), look = () => JSON.parse(localStorage.getItem(Object.keys(localStorage).find((k) => /prefs/.test(k)))).runner;
+    document.querySelector('#menu .rail [data-tab="runner"]').click(); q('[data-part="clothes"]').click(); q('[data-outfit="save"]').click();
+    const saved = { chips: document.querySelectorAll("#runner-page .fit").length, lit: !!q(".fit.on"), save: !!q('[data-outfit="save"]') };
+    q('[data-wear="top:tee"]').click(); q('[data-dye="top:2060287"]').click();
+    const changed = { top: look().wear.top, lit: !!q(".fit.on"), save: !!q('[data-outfit="save"]') };
+    q('[data-outfit="random"]').click(); const any = look();
+    q('[data-outfit="0"]').click();
+    return { saved, changed, random: !!any.wear.top && !!any.wear.legs && !!any.wear.feet, back: { top: look().wear.top, dye: look().dye.top, lit: !!q(".fit.on") }, kept: JSON.parse(localStorage.getItem("runaway-outfits")).length };
+  });
+  assert.deepEqual(fit, { saved: { chips: 1, lit: true, save: false }, changed: { top: "tee", lit: false, save: true }, random: true, back: { top: "hoodie", dye: 11538480, lit: true }, kept: 1 }, "an outfit is saved, and worn again from its chip");
   // Step the game by hand from here: the test machine draws slowly, and the loop would starve the loading.
   await win.evaluate(() => window.__parkour.advance(() => null, 0));
   await win.waitForFunction(() => window.__parkour.arms.loaded, null, { timeout: 60000, polling: 500 });

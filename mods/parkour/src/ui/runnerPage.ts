@@ -5,7 +5,8 @@
  */
 import * as THREE from 'three'
 import { RunnerFigure, SKIN_TONES, cleanLook, type RunnerLook } from '../look/runner'
-import { BARE, CLOTHES, SLOT_NAMES, WORN, type Slot } from '../look/clothes'
+import { BARE, CLOTHES, DEFAULT_DYE, SLOT_NAMES, WORN, piece, type Slot } from '../look/clothes'
+import { OUTFITS_MOST, outfitIs, outfits, randomOutfit, removeOutfit, saveOutfit } from '../look/outfits'
 import { clearDesign, hasDesign } from '../look/designs'
 import { hasBodyInk } from '../look/bodyink'
 
@@ -75,6 +76,16 @@ export class RunnerPage {
       if (sl) { this.slot = sl.dataset.slot as Slot; this.draw(); return }
       const ds = t.closest<HTMLElement>('[data-design]')
       if (ds) { this.onDesign(ds.dataset.design as Slot); return }
+      const of = t.closest<HTMLElement>('[data-outfit]')
+      if (of) {
+        const what = of.dataset.outfit!
+        if (what === 'save') { saveOutfit(this.look.wear, this.look.dye); this.draw() }
+        else if (what === 'random') { const o = randomOutfit(); this.set({ wear: { ...this.look.wear, ...o.wear }, dye: { ...this.look.dye, ...o.dye } }) }
+        else if (what === 'white') this.set({ dye: { ...this.look.dye, ...Object.fromEntries(WORN.map(sl => [sl, piece(sl, this.look.wear[sl])?.metal ? DEFAULT_DYE[sl] : 0xffffff])) } })
+        else if (what.startsWith('x')) { removeOutfit(Number(what.slice(1))); this.draw() }
+        else { const o = outfits()[Number(what)]; if (o) this.set({ wear: { ...this.look.wear, ...o.wear }, dye: { ...this.look.dye, ...o.dye } }) }
+        return
+      }
       const pl = t.closest<HTMLElement>('[data-plain]')
       if (pl) { const slot = pl.dataset.plain as Slot; clearDesign(slot, this.look.wear[slot]); this.set({}); return }
       const mv = t.closest<HTMLElement>('[data-move]')
@@ -128,6 +139,12 @@ export class RunnerPage {
         + (key ? `<div class="swatches cloth">${DYES.map(d => `<button data-dye="${slot}:${d}" class="${d === c ? 'on' : ''}" style="--c: ${hex(d)}" aria-label="${hex(d)}"></button>`).join('')}<input type="range" class="hue" data-dye-hue="${slot}" min="0" max="360" value="${Math.round(new THREE.Color(c).getHSL({ h: 0, s: 0, l: 0 }).h * 360)}"></div>` : '')
         + (key && slot !== 'hair' ? `<div class="design"><button data-design="${slot}" class="feature"><b>${hasDesign(slot, key) ? 'Edit your design' : 'Design it'}</b><small>Draw on it, add images and text</small></button>${hasDesign(slot, key) ? `<button data-plain="${slot}" class="quiet">Plain again</button>` : ''}</div>` : '')
     }
+    // The saved outfits: a chip each (its top's name, and the colours of the top, trousers and shoes), and the ways to start one.
+    const fits = () => {
+      const list = outfits(), on = outfitIs(l.wear, l.dye)
+      const chip = (o: (typeof list)[number], i: number) => `<span class="fit${i === on ? ' on' : ''}"><button data-outfit="${i}" title="Wear this outfit">${(['top', 'legs', 'feet'] as Slot[]).map(sl => `<i style="--c: ${hex(o.dye[sl] ?? 0xffffff)}"></i>`).join('')}<b>${piece('top', o.wear.top ?? '')?.name ?? 'Outfit'}</b></button><button data-outfit="x${i}" class="x" aria-label="Forget this outfit" title="Forget this outfit">×</button></span>`
+      return `<h3>Outfits</h3><div class="fits">${list.map(chip).join('')}${on < 0 && list.length < OUTFITS_MOST ? '<button data-outfit="save" class="add">Save this outfit</button>' : ''}<button data-outfit="random" class="quiet">Surprise me</button><button data-outfit="white" class="quiet">All white</button></div>`
+    }
     const MOVES = [['slide', 'Slide'], ['flip', 'Flip'], ['flip-twist', 'Twist'], ['flip-kick', 'Flip kick'], ['wall-r', 'Wall run'], ['wall-l', 'Wall run, left'], ['vault', 'Vault'], ['roll', 'Roll'], ['land-roll', 'Land and roll'], ['land', 'Hard landing']]
     // The page in parts, so nothing is a long way down: who it is, what it wears, how it shows, what it does.
     const tabs: [string, string][] = ped ? [['body', 'Body'], ['clothes', 'Clothes'], ['style', 'Style'], ['moves', 'Moves']] : [['body', 'Figure'], ['style', 'Style']]
@@ -137,7 +154,7 @@ export class RunnerPage {
         + (ped ? `<h3>Skin</h3><div class="swatches">${SKIN_TONES.map(c => `<button data-set="skin:${c}" class="${l.skin === c ? 'on' : ''}" style="--c: ${hex(c)}" aria-label="${hex(c)}"></button>`).join('')}</div>${wear('hair')}
           <div class="design"><button data-ink class="feature"><b>${hasBodyInk() ? 'Edit your body tattoos' : 'Tattoo your body'}</b><small>Face, neck, chest, anywhere: the others' view of you</small></button></div>`
           : `<h3>Head</h3>${pick('head', [['bare', 'Bare'], ['hood', 'Hood'], ['cap', 'Cap']])}`),
-      clothes: `<div class="slots">${WORN.map(sl => `<button data-slot="${sl}" class="${sl === this.slot ? 'on' : ''}${l.wear[sl] ? '' : ' none'}">${SLOT_NAMES[sl]}</button>`).join('')}</div>${wear(this.slot)}`,
+      clothes: `${fits()}<div class="slots">${WORN.map(sl => `<button data-slot="${sl}" class="${sl === this.slot ? 'on' : ''}${l.wear[sl] ? '' : ' none'}">${SLOT_NAMES[sl]}</button>`).join('')}</div>${wear(this.slot)}`,
       style: `<h3>${ped ? 'Your colour' : 'Colour'}</h3>${swatches('body')}${ped ? '' : `<h3>Trim</h3>${swatches('trim')}`}
         <h3>Made of</h3>${pick('style', [['light', ped ? 'Itself' : 'Light'], ['glass', 'Glass'], ['chrome', 'Chrome'], ['wire', 'Wire']])}
         <h3>Trail at speed</h3>${pick('trail', [['off', 'None'], ['ribbon', 'Ribbon'], ['sparks', 'Sparks'], ['echo', 'Echoes']])}${l.trail === 'off' ? '' : swatches('trailColour')}

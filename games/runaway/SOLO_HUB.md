@@ -185,3 +185,8 @@ cut into clips by `fps/arms.json`); textures from Poly Haven and ambientCG and p
   open side of a wall run instead of pressing against the wall. The runner's files are packed with meshopt
   (`scripts/pack-glb.mjs`, read by meshoptimizer's plain JavaScript decoder, MIT): 18 MB to 9.5 MB, the same
   triangles byte for byte (`scripts/pack-check.mjs`). Nothing sent between players changes.
+- 0.31.0 (14 Dec 2026): outfits. On the Runner page's Clothes part: Save this outfit (up to ten, kept on this
+  computer like the saved tattoos; a chip each, click to wear, x to forget), Surprise me (a piece in every
+  slot, one quiet colour and one loud) and All white. A piece's own design comes back with the outfit. The
+  arms and the props are packed too (`scripts/pack-glb.mjs`, lossless): the game is about 42 MB. Nothing sent
+  between players changes.

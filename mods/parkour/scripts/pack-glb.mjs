@@ -27,7 +27,8 @@ export function pack(file) {
     const isz = SIZE[ia.componentType], ib = data[ia.bufferView]
     const indices = new Uint32Array(ia.count); for (let k = 0; k < ia.count; k++) indices[k] = isz === 2 ? ib.readUInt16LE(k * 2) : ib.readUInt32LE(k * 4)
     const verts = attrs[0].count
-    if (own && attrs.every(a => a.count === verts)) {
+    // (A primitive with morph targets keeps its order: the targets' numbers go by vertex.)
+    if (own && !p.targets && attrs.every(a => a.count === verts)) {
       // Triangles in an order that is kind to the cache, then the vertices in the order they are first used.
       const [remap, unique] = MeshoptEncoder.reorderMesh(indices, true, false)
       if (unique === verts) {
@@ -38,10 +39,14 @@ export function pack(file) {
         for (let k = 0; k < ia.count; k++) isz === 2 ? ib.writeUInt16LE(indices[k], k * 2) : ib.writeUInt32LE(indices[k], k * 4)
       }
     }
-    kind.set(ia.bufferView, { mode: 'TRIANGLES', stride: isz, count: ia.count })
+    // An index view all one primitive's is packed as triangles; one shared between primitives as a plain run of
+    // numbers (which keeps every one where it was).
+    const whole = uses.get(ia.bufferView) === 1 && !ia.byteOffset && data[ia.bufferView].length === ia.count * isz && ia.count % 3 === 0
+    if (whole) kind.set(ia.bufferView, { mode: 'TRIANGLES', stride: isz, count: ia.count })
+    else if (data[ia.bufferView].length % isz === 0 && kind.get(ia.bufferView)?.mode !== 'INDICES') kind.set(ia.bufferView, { mode: 'INDICES', stride: isz, count: data[ia.bufferView].length / isz })
     for (const a of attrs) {
       const stride = json.bufferViews[a.bufferView].byteStride ?? SIZE[a.componentType] * COUNT[a.type]
-      if (stride % 4 === 0 && stride <= 256 && data[a.bufferView].length === stride * a.count) kind.set(a.bufferView, { mode: 'ATTRIBUTES', stride, count: a.count })
+      if (stride % 4 === 0 && stride <= 256 && data[a.bufferView].length % stride === 0 && data[a.bufferView].length >= stride * a.count) kind.set(a.bufferView, { mode: 'ATTRIBUTES', stride, count: data[a.bufferView].length / stride })
     }
   }
   // Write: buffer 0 holds what is packed (and whatever is not), buffer 1 is the stand-in the unpacked views point at.
@@ -50,7 +55,7 @@ export function pack(file) {
     const k = kind.get(i), raw = data[i]
     let bytes = raw
     if (k) {
-      bytes = Buffer.from(k.mode === 'TRIANGLES' ? MeshoptEncoder.encodeIndexBuffer(new Uint8Array(raw.buffer, raw.byteOffset, raw.length), k.count, k.stride) : MeshoptEncoder.encodeVertexBuffer(new Uint8Array(raw.buffer, raw.byteOffset, raw.length), k.count, k.stride))
+      bytes = Buffer.from(k.mode === 'TRIANGLES' ? MeshoptEncoder.encodeIndexBuffer(new Uint8Array(raw.buffer, raw.byteOffset, raw.length), k.count, k.stride) : k.mode === 'INDICES' ? MeshoptEncoder.encodeIndexSequence(new Uint8Array(raw.buffer, raw.byteOffset, raw.length), k.count, k.stride) : MeshoptEncoder.encodeVertexBuffer(new Uint8Array(raw.buffer, raw.byteOffset, raw.length), k.count, k.stride))
       v.extensions = { EXT_meshopt_compression: { buffer: 0, byteOffset: at, byteLength: bytes.length, byteStride: k.stride, count: k.count, mode: k.mode } }
       v.buffer = 1; v.byteOffset = fallback; fallback += pad4(raw.length)
     } else { v.buffer = 0; v.byteOffset = at }

@@ -8,11 +8,13 @@ const SIZE = { 5120: 1, 5121: 1, 5122: 2, 5123: 2, 5125: 4, 5126: 4 }, COUNT = {
 function read(file) {
   const glb = fs.readFileSync(file), n = glb.readUInt32LE(12), json = JSON.parse(glb.subarray(20, 20 + n).toString())
   const bin = glb.subarray(20 + n + 8)
-  const view = i => {
+  // Each view is unpacked once (as the game's loader does), whatever number of accessors read it.
+  const seen = new Map(), view = i => { if (!seen.has(i)) seen.set(i, unpack(i)); return seen.get(i) }
+  const unpack = i => {
     const v = json.bufferViews[i], e = v.extensions?.EXT_meshopt_compression
     if (!e) return bin.subarray(v.byteOffset ?? 0, (v.byteOffset ?? 0) + v.byteLength)
     const out = new Uint8Array(e.count * e.byteStride)
-    MeshoptDecoder.decodeGltfBuffer(out, e.count, e.byteStride, bin.subarray(e.byteOffset, e.byteOffset + e.byteLength), e.mode, e.filter)
+    MeshoptDecoder.decodeGltfBuffer(out, e.count, e.byteStride, new Uint8Array(bin.buffer, bin.byteOffset + e.byteOffset, e.byteLength), e.mode, e.filter)
     return Buffer.from(out.buffer)
   }
   const tris = []
@@ -23,8 +25,8 @@ function read(file) {
     const off = ia.byteOffset ?? 0
     for (let k = 0; k < ia.count; k += 3) {
       const t = [0, 1, 2].map(c => vert(isz === 2 ? ib.readUInt16LE(off + (k + c) * 2) : ib.readUInt32LE(off + (k + c) * 4)))
-      const f = t.indexOf([...t].sort()[0])
-      tris.push(pi + ':' + t[f] + t[(f + 1) % 3] + t[(f + 2) % 3])
+      // The packing may turn a triangle round (never over): take the first of its three turns.
+      tris.push(pi + ':' + [t[0] + t[1] + t[2], t[1] + t[2] + t[0], t[2] + t[0] + t[1]].sort()[0])
     }
   }
   const skins = JSON.stringify([json.skins, json.nodes, json.materials?.map(m => m.name)])

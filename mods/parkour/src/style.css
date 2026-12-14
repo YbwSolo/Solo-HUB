@@ -552,6 +552,20 @@ body.making .not-making, body.making #menu .rail, body.making #bests { display: 
 #runner-done { position: static; flex: none; margin-top: 10px; }
 
 /* The Clothes part: one slot at a time. */
+#runner-page .fits { display: flex; flex-wrap: wrap; gap: 6px; align-items: stretch; margin-bottom: 12px; }
+#runner-page .fits button { border: 0; cursor: pointer; font: 600 12px/1 var(--display); letter-spacing: 0.12em; text-transform: uppercase; color: var(--dim); background: var(--plate); padding: 8px 10px; }
+#runner-page .fits button:hover { color: #fff; }
+#runner-page .fits .fit { display: inline-flex; border-bottom: 2px solid transparent; }
+#runner-page .fits .fit.on { border-bottom-color: var(--cyan); }
+#runner-page .fits .fit.on button { color: #fff; }
+#runner-page .fits .fit button:first-child { display: inline-flex; align-items: center; gap: 4px; }
+#runner-page .fits .fit i { width: 10px; height: 14px; background: var(--c); border: 1px solid rgba(255, 255, 255, 0.3); }
+#runner-page .fits .fit b { margin-left: 5px; font-weight: 600; }
+#runner-page .fits .fit .x { padding: 8px 8px; opacity: 0.55; border-left: 1px solid rgba(255, 255, 255, 0.08); }
+#runner-page .fits .fit .x:hover { opacity: 1; color: var(--red, #ff3b5c); }
+#runner-page .fits .add { color: #06090d; background: var(--cyan); }
+#runner-page .fits .add:hover { color: #06090d; filter: brightness(1.1); }
+#runner-page .fits .quiet { margin-top: 0; opacity: 1; background: transparent; border: 1px solid rgba(255, 255, 255, 0.16); }
 #runner-page .slots { display: flex; flex-wrap: wrap; gap: 4px; margin: 2px 0 4px; }
 #runner-page .slots button { padding: 7px 10px 6px; background: transparent; border: 1px solid rgba(255, 255, 255, 0.16); color: var(--dim); font: 600 12px/1 var(--display); letter-spacing: 0.12em; text-transform: uppercase; cursor: pointer; }
 #runner-page .slots button.none { opacity: 0.6; }

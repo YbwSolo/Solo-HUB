@@ -982,3 +982,27 @@ clothes studio, the tattoo studio in two halves with saved tattoos, the moves on
 - A smaller sky (4.6 MB) would bring the game under 40 MB.
 - A running jump of its own (short hops use the fall), if Shay adds a Mixamo jump to his folder.
 - The Saint hoodie and the backpack, the Hair folder question: waiting on Shay.
+
+## Outfits: 0.31.0 (14 December 2026, afternoon)
+
+- `look/outfits.ts`: a saved outfit is what is worn in each Clothes slot and each one's colour (hair and skin
+  stay with the body), up to ten, in `runaway-outfits`. `outfitIs` says which saved outfit is on (its chip is
+  lit and Save is hidden); `randomOutfit` puts a piece in every slot that must have one and some of the
+  others, in one quiet colour and one loud (metal stays metal). The Runner page's Clothes part shows them
+  above the slots: chips (the top's name and the colours of top, trousers, shoes), Save this outfit, Surprise
+  me, All white. A design belongs to its piece (`look/designs.ts`), so it comes back with any outfit that
+  wears the piece.
+- `scripts/pack-glb.mjs` now also packs models whose vertex data is interleaved or whose index view is shared
+  (those as a plain run of numbers), and leaves a primitive with morph targets in its order. The arms and the
+  eighteen props are packed: 10.0 MB to 7.7 MB, checked the same by `scripts/pack-check.mjs` (which now
+  unpacks each view once, as the loader does, and takes the first of a triangle's three turns). All the game's
+  models load through `look/gltf.ts`.
+- The sky stays as it is (2K, 4.6 MB): it is the sky you see, and halving it would show. The game is about
+  42 MB.
+
+### Next: the big ones
+- **Your own body in first person.** Looking down you see the arms and knife only; the runner you made is not
+  there. Legs and torso of your own runner under the camera (the ped without its head, the clips driven by
+  what you are doing) is the next big step for "it is really me".
+- Outfits and designs to give to a friend (a code or a file), and the others' outfits kept from a race.
+- A running jump clip, the Saint hoodie and backpack, the Hair folder: waiting on Shay.

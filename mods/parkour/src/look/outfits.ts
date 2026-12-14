@@ -1,0 +1,47 @@
+/**
+ * Whole outfits the player has saved: what is worn in each of the Clothes slots and the colour of each (hair and
+ * skin stay with the body). Kept on this computer, like the saved tattoos. A piece's own design is kept with the
+ * piece (look/designs.ts), so an outfit that has a designed piece in it brings the design back with it.
+ */
+import { BARE, CLOTHES, WORN, cleanWear, type Slot } from './clothes'
+
+export type Outfit = { wear: Partial<Record<Slot, string>>; dye: Partial<Record<Slot, number>> }
+const KEY = 'runaway-outfits'
+export const OUTFITS_MOST = 10
+
+const clean = (o: unknown): Outfit | null => {
+  if (!o || typeof o !== 'object') return null
+  const from = o as { wear?: Record<string, unknown>; dye?: Record<string, unknown> }, out: Outfit = { wear: {}, dye: {} }
+  for (const slot of WORN) {
+    out.wear[slot] = cleanWear(slot, from.wear?.[slot] ?? '')
+    const c = Number(from.dye?.[slot]); out.dye[slot] = Number.isFinite(c) ? Math.max(0, Math.min(0xffffff, Math.round(c))) : 0xffffff
+  }
+  return out
+}
+export function outfits(): Outfit[] {
+  try { const list = JSON.parse(localStorage.getItem(KEY) ?? '[]') as unknown[]; return Array.isArray(list) ? list.map(clean).filter((o): o is Outfit => !!o).slice(0, OUTFITS_MOST) : [] } catch { return [] }
+}
+const keep = (list: Outfit[]) => { try { localStorage.setItem(KEY, JSON.stringify(list)) } catch { /* not allowed: nothing is kept */ } }
+const same = (a: Outfit, b: Outfit) => WORN.every(s => a.wear[s] === b.wear[s] && (!a.wear[s] || a.dye[s] === b.dye[s]))
+/** Which saved outfit this is, or -1. */
+export function outfitIs(wear: Record<Slot, string>, dye: Record<Slot, number>) { const now = clean({ wear, dye })!; return outfits().findIndex(o => same(o, now)) }
+/** Save what is worn now (the newest first); false if it is already there or the shelf is full. */
+export function saveOutfit(wear: Record<Slot, string>, dye: Record<Slot, number>) {
+  const list = outfits(), now = clean({ wear, dye })!
+  if (list.length >= OUTFITS_MOST || list.some(o => same(o, now))) return false
+  keep([now, ...list]); return true
+}
+export function removeOutfit(i: number) { const list = outfits(); list.splice(i, 1); keep(list) }
+
+const NEUTRAL = [0xffffff, 0xc9ccd1, 0x6c7078, 0x17181b], ACCENT = [0xb01030, 0xff7a2a, 0xffd36a, 0x2f8f4e, 0x1f6fff, 0x16207a, 0x7a3cff, 0xff5cc0, 0x6b4a2f]
+/** Something to start from: a piece in every slot that must have one, some of the others, in one quiet colour and one loud. */
+export function randomOutfit(rand: () => number = Math.random): Outfit {
+  const of = <T>(list: T[]) => list[Math.floor(rand() * list.length)]
+  const quiet = of(NEUTRAL), loud = of(ACCENT), out: Outfit = { wear: {}, dye: {} }
+  for (const slot of WORN) {
+    out.wear[slot] = BARE[slot] && rand() < 0.6 ? '' : of(CLOTHES[slot])?.key ?? ''
+    const metal = CLOTHES[slot].find(p => p.key === out.wear[slot])?.metal
+    out.dye[slot] = metal ? of([0xc9ccd1, 0xffd36a]) : slot === 'top' ? (rand() < 0.6 ? loud : quiet) : slot === 'legs' ? (rand() < 0.75 ? quiet : loud) : slot === 'feet' ? of([0xffffff, 0x17181b, loud]) : rand() < 0.5 ? quiet : loud
+  }
+  return out
+}

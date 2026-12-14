@@ -21,3 +21,6 @@ The runner's clothes (public/runner/clothes)
 Reading the runner's packed files (src/vendor/meshopt-decoder.js)
   meshoptimizer's reference decoder, MIT, (c) Arseny Kapoulkine; the decoder by Jasper St. Pierre.
   The licence is in runner/LICENSE-meshoptimizer.txt.
+
+Changes to the files
+  arms.glb and the props are stored packed (meshopt, scripts/pack-glb.mjs): the same models, nothing rounded.

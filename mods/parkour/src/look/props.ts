@@ -1,7 +1,7 @@
 import * as THREE from 'three'
-import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js'
 import type { Prop } from '../world/endless/decor'
 import { assetUrl } from './asset'
+import { gltfLoader } from './gltf'
 
 /**
  * The 3D models (CC0, from Poly Haven; public/props): loaded once, then each placement is a copy of the model
@@ -16,7 +16,7 @@ export class Props {
   private waiting: { prop: Prop; into: THREE.Group }[] = []
 
   constructor() {
-    const loader = new GLTFLoader()
+    const loader = gltfLoader()
     for (const name of NAMES) {
       assetUrl(`${import.meta.env.BASE_URL}props/${name}.glb`).then(url => loader.load(url, gltf => {
         const model = gltf.scene
