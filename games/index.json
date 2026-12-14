@@ -109,12 +109,12 @@
     {
       "id": "runaway",
       "name": "Runaway",
-      "version": "0.30.1",
+      "version": "0.30.2",
       "order": 3,
-      "hash": "4f55110cc9971554",
+      "hash": "148435fe944ea1c3",
       "files": [
         "SOLO_HUB.md",
-        "assets/index-DtcKO65S.js",
+        "assets/index-CfQ9zcdy.js",
         "assets/index-eelTbtbi.css",
         "camos/CREDITS.txt",
         "camos/amethyst.jpg",

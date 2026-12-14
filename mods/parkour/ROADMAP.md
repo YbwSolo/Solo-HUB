@@ -944,3 +944,12 @@ clothes studio, the tattoo studio in two halves with saved tattoos, the moves on
 - The Saint hoodie and the backpack are still out: un-subdividing does nothing for them and Decimate shreds
   the hoodie. They need a lighter export from Shay, or a remesh by hand.
 - Fingers on the clips, a real run's replay seen by eye, the pictures in IndexedDB if localStorage gets tight.
+
+## Fingers: 0.30.2 (14 December 2026, early afternoon)
+
+- `scripts/bake-clips.mjs` maps the ped's thirty finger bones (`SKEL_<S>_Finger<0-4><0-2>`: thumb, index,
+  middle, ring, little) to Mixamo's (`<Side>Hand<Thumb|Index|Middle|Ring|Pinky><1-3>`), the first two joints
+  of each lined up by the joint after them. All 23 clips baked again from Shay's folder: `clips.bin` is 486 KB.
+  The game reads the bone list from the file, so nothing else changed.
+- Seen on the Runner page: a loose fist running, closed hands on the hang, open hands in the fall and swing.
+- Still to see by eye: a real run's replay end to end, and a race with two made runners.

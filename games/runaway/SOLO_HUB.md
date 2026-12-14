@@ -176,3 +176,6 @@ cut into clips by `fps/arms.json`); textures from Poly Haven and ambientCG and p
   heavy pieces were brought in again with fewer triangles (the track tops, the Mids, the Loose shoes, Chunky,
   the Ski and Skull masks, the chain set): the runner's files go from 28 MB to 18 MB. A standing runner
   breathes. Nothing sent between players changes.
+- 0.30.2 (14 Dec 2026): the runner's fingers move with the clips (a loose fist running, closed hands hanging,
+  open hands falling): `scripts/bake-clips.mjs` now carries all thirty finger bones from the Mixamo clips
+  (`clips.bin` 220 KB to 486 KB). Nothing sent between players changes.

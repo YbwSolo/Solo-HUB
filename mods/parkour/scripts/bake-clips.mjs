@@ -24,6 +24,10 @@ const buffer = f => { const b = fs.readFileSync(f); return b.buffer.slice(b.byte
 const side = (S, s) => [
   [`SKEL_${S}_Clavicle`, `${s}Shoulder`], [`SKEL_${S}_UpperArm`, `${s}Arm`, `SKEL_${S}_Forearm`, `${s}ForeArm`], [`SKEL_${S}_Forearm`, `${s}ForeArm`, `SKEL_${S}_Hand`, `${s}Hand`],
   [`SKEL_${S}_Hand`, `${s}Hand`, `SKEL_${S}_Finger20`, `${s}HandMiddle1`],
+  // The fingers: thumb, index, middle, ring, little; three joints each (the last has nothing to aim at).
+  ...['Thumb', 'Index', 'Middle', 'Ring', 'Pinky'].flatMap((f, i) => [0, 1, 2].map(j => j < 2
+    ? [`SKEL_${S}_Finger${i}${j}`, `${s}Hand${f}${j + 1}`, `SKEL_${S}_Finger${i}${j + 1}`, `${s}Hand${f}${j + 2}`]
+    : [`SKEL_${S}_Finger${i}${j}`, `${s}Hand${f}${j + 1}`])),
   [`SKEL_${S}_Thigh`, `${s}UpLeg`, `SKEL_${S}_Calf`, `${s}Leg`], [`SKEL_${S}_Calf`, `${s}Leg`, `SKEL_${S}_Foot`, `${s}Foot`], [`SKEL_${S}_Foot`, `${s}Foot`, `SKEL_${S}_Toe0`, `${s}ToeBase`], [`SKEL_${S}_Toe0`, `${s}ToeBase`],
 ]
 const MAP = [['SKEL_Pelvis', 'Hips'], ['SKEL_Spine_Root', 'Hips'], ['SKEL_Spine0', 'Spine'], ['SKEL_Spine1', 'Spine1'], ['SKEL_Spine2', 'Spine2'], ['SKEL_Spine3', 'Spine2'], ['SKEL_Neck_1', 'Neck'], ['SKEL_Head', 'Head'], ...side('L', 'Left'), ...side('R', 'Right')]
