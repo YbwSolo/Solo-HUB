@@ -104,6 +104,15 @@ export class Social {
     } else if (m.t === "invite") {
       this.store(m.from, { from: m.from, invite: m.party, game: m.game, at: Date.now() }, true);
       this.onEvent({ kind: "invite", friend: this.friends.get(m.from), party: m.party, game: m.game });
+    } else if (m.t === "board") {
+      const waiting = this.asked?.get(m.ask);
+      if (waiting) {
+        this.asked.delete(m.ask);
+        waiting({ board: m.board, rows: m.rows ?? [], you: m.you ?? null, with: m.with ?? 0, accounts: m.accounts ?? 0 });
+      }
+      return;
+    } else if (m.t === "scored") {
+      return;
     } else if (m.t === "error") {
       this.onEvent({ kind: "error", code: m.code });
     }
@@ -152,6 +161,28 @@ export class Social {
     this.send({ t: "invite", to: code, party: `app:${id}:${rel}`, game: name });
     this.store(code, { from: "me", text: `Invited to your ${name} game`, at: Date.now() }, false);
     this.onChange();
+  }
+
+  /** A game's time for one of its leaderboards (the relay keeps the best). */
+  score(board, value, detail) {
+    this.send({ t: "score", board, value, detail });
+  }
+
+  /** A leaderboard: everyone with a time on it. Resolves to null if the relay does not answer. */
+  board(board) {
+    this.asked ||= new Map();
+    const ask = (this.asks = (this.asks ?? 0) + 1);
+    return new Promise((resolve) => {
+      const timer = setTimeout(() => {
+        this.asked.delete(ask);
+        resolve(null);
+      }, 6000);
+      this.asked.set(ask, (result) => {
+        clearTimeout(timer);
+        resolve(result);
+      });
+      this.send({ t: "board", board, ask });
+    });
   }
 
   setStatus(status) {

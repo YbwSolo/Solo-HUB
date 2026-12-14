@@ -536,6 +536,18 @@ His list for the day (in his words: keep working through the day): better runnin
 (this); more things that stand out like the tattoo studio (customisation, maps, graphics); better map design;
 multiplayer that makes sense; a time leaderboard of every Solo Hub account; more modern UI everywhere.
 
+## The leaderboard, through the hub: 0.23.0 and Solo Hub 1.0.13 (14 December 2026, morning)
+
+Shay asked for "a time leaderboard that has every account made on solo hub", was told it means changing the
+relay and the hub app and a hub release, and answered "i give u approval to do what u think is best".
+- Relay (`relay/social.mjs`): `score` keeps an account's best time per board in the social file; `board`
+  answers with everyone who has one, quickest first, names only. The relay picks this up from `main` when it
+  next restarts (`relay/update.mjs`); until then boards do not answer and the page says so.
+- Hub: `Social.score/board` (app/social.js), passed through `main/main.js` (a game may only use boards under
+  its own id) to `window.__SOLO_HUB.score/board` (version 2). Hub 1.0.13.
+- Game: `game/board.ts`; times given at each rift and the finish, and the kept bests when the game opens; the
+  Leaderboard tab (`Menu.showBoard`). Nothing stops a made-up time: it is a board among friends.
+
 ## Where it stands, and what is next
 
 Runaway is nine places on one clock (The Monolith Gate, Neon Downpour, Whiteout, The Eye, High Harbour, The

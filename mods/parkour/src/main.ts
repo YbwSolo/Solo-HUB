@@ -43,6 +43,7 @@ import type { Space } from './world/space'
 import { Sound } from './audio/sound'
 import { GhostFigure, Recorder, ghostTimeAt, loadTape, sample, saveTape } from './look/ghost'
 import { Stats } from './game/stats'
+import { boardsHere, giveTime, readBoard } from './game/board'
 import { PAR, RUN_PAR, medalFor, nextMedal } from './game/medals'
 import './style.css'
 
@@ -107,7 +108,7 @@ const applyQuality = () => { ao.enabled = quality === 'high'; renderer.setPixelR
 applyQuality()
 
 /** One world or the other: what the body runs in, what is drawn, where the sharks are, where the light goes. */
-type Stage = { course?: boolean; begin?: () => void; warm?: () => boolean; startAt?: (index: number) => void; places?: () => PlaceCard[]; bests?: () => [string, string][]; respawn?: () => boolean; restart?: () => void; running?: () => boolean; focus?: (held: boolean, realDt: number) => number; strike?: () => boolean; rush?: () => { charge: number; left: number }; air?: () => { rain: number; snow: number; wind: number; embers: number; works: number }; fire?: () => void; over?: () => boolean; runs?: () => { when: string; time: string; diamonds: string }[]; hud?: () => { top: string; sub?: string; progress?: number; gap?: { text: string; better: boolean } | null; right: string }; space: Space; start: THREE.Vector3; startYaw: number; sharks: () => Sharks[]; follow(at: THREE.Vector3): void; update(at: THREE.Vector3): void; metres(at: THREE.Vector3): number; tick(dt: number): RunEvent[] }
+type Stage = { course?: boolean; begin?: () => void; warm?: () => boolean; startAt?: (index: number) => void; places?: () => PlaceCard[]; bests?: () => [string, string][]; respawn?: () => boolean; restart?: () => void; running?: () => boolean; focus?: (held: boolean, realDt: number) => number; strike?: () => boolean; rush?: () => { charge: number; left: number }; boards?: () => string[]; board?: (i: number) => Promise<import('./ui/menu').BoardView | string>; giveBests?: () => void; air?: () => { rain: number; snow: number; wind: number; embers: number; works: number }; fire?: () => void; over?: () => boolean; runs?: () => { when: string; time: string; diamonds: string }[]; hud?: () => { top: string; sub?: string; progress?: number; gap?: { text: string; better: boolean } | null; right: string }; space: Space; start: THREE.Vector3; startYaw: number; sharks: () => Sharks[]; follow(at: THREE.Vector3): void; update(at: THREE.Vector3): void; metres(at: THREE.Vector3): number; tick(dt: number): RunEvent[] }
 
 function cityStage(): Stage & { endless: Endless; goMetres(m: number): void } {
   const materials = makeMaterials(renderer)
@@ -456,6 +457,17 @@ function courseStage(): Stage {
       return true
     },
     rush: () => ({ charge, left: mover.rush }),
+    // The leaderboards: the whole run, then each place.
+    boards: () => ['Whole run', ...PLACES.map(p => p.name)],
+    board: async (i: number) => {
+      if (!boardsHere()) return 'The leaderboard lives on Solo Hub: open Runaway from Solo Hub 1.0.13 or newer to see everyone\'s times.'
+      const place = i === 0 ? undefined : i - 1, got = await readBoard(LAYOUT, place), par = place === undefined ? RUN_PAR : PAR[place]
+      if (!got) return 'The leaderboard did not answer. Check that Solo Hub is online and try again.'
+      const when = (at: number) => at ? new Date(at).toLocaleDateString(undefined, { day: 'numeric', month: 'short' }) : ''
+      return { rows: got.rows.map(r => ({ rank: r.rank, name: r.name, time: formatTime(r.v, true), when: when(r.at), you: r.you, friend: r.friend, medal: medalFor(r.v, par) })), you: got.you ? { rank: got.you.rank, time: formatTime(got.you.v, true) } : null, with: got.with, accounts: got.accounts }
+    },
+    /** The times kept on this computer, given to the boards again (the relay keeps the best: a new account, a new relay). */
+    giveBests: () => { if (best.time) giveTime(LAYOUT, undefined, best.time, __VERSION__); (best.legs ?? []).forEach((leg, i) => { if (leg) giveTime(LAYOUT, i, leg, __VERSION__) }) },
     air: () => ({ rain: look.look.rain, snow: look.look.snow, wind: Math.hypot(look.look.wind[0], look.look.wind[1]), embers: PLACES[index].key === 'ember' ? 1 : 0, works: PLACES[index].key === 'deep' ? 1 : 0 }),
     fire() { if (charge >= 1 && mover.rush <= 0) { charge = 0; mover.rushNow(); say('Rush', 'Go', '', 900) } },
     over: () => finished,
@@ -527,7 +539,7 @@ function courseStage(): Stage {
         splits.push(time)
         // This place's own time: a medal for it, and your best ever kept.
         const legTime = time - (splits.length > 1 ? splits[splits.length - 2] : 0), legMedal = practice ? null : medalFor(legTime, PAR[index])
-        if (!practice) { best.legs ??= []; const was = best.legs[index]; if (was == null || legTime < was) { best.legs[index] = legTime; keep_() } }
+        if (!practice) { best.legs ??= []; const was = best.legs[index]; if (was == null || legTime < was) { best.legs[index] = legTime; keep_() }; giveTime(LAYOUT, index, legTime, __VERSION__) }
         flashThrough(PLACES[(index + 1) % PLACES.length].rift)
         if (index < places.length - 1) sound.rift()
         stats.add('rifts')
@@ -539,7 +551,7 @@ function courseStage(): Stage {
           finished = true
           const record = !practice && (!best.time || time < best.time), was = best.splits ? [...best.splits] : null, wasTime = best.time
           sound.finish(record)
-          if (!practice) stats.add('finished')
+          if (!practice) { stats.add('finished'); giveTime(LAYOUT, undefined, time, __VERSION__) }
           // Each place's own time, against the same place in the best run.
           const legs = splits.map((t, i) => {
             const leg = t - (i ? splits[i - 1] : 0), old = was && was.length === splits.length ? was[i] - (i ? was[i - 1] : 0) : null
@@ -908,12 +920,14 @@ addEventListener('resize', () => {
   }
   fetch(`${import.meta.env.BASE_URL}camos/camos.json`).then(r => r.ok ? r.json() : []).catch(() => []).then((camos: { key: string; name: string }[]) => {
     const m = new Menu({
-      prefs, camos, base: import.meta.env.BASE_URL, version: __VERSION__,
+      prefs, camos, base: import.meta.env.BASE_URL, version: __VERSION__, boards: stage.boards, board: stage.board,
       onPlay: () => { if (stage.over?.()) restart(); lock() }, onPlace: i => { stage.startAt?.(i); lock() }, onPrefs: applyPrefs, onAgain: () => { restart(); lock() },
       onMove: name => { if (name === 'attack') arms.attack(); else if (name === 'draw') arms.draw(); else arms.inspect() },
       onStudio: openStudio, running: () => stage.running?.() ?? furthest > 5, now: () => { const h = stage.hud?.(); return h?.sub ? `${h.sub} · ${h.top}` : '' }, studioOpen: () => !!studio?.open,
     })
     menu = m
+    // The times already on this computer go to the leaderboards once the hub is listening.
+    setTimeout(() => stage.giveBests?.(), 5000)
     const refresh = () => { stats.save(); m.setStats(stats.cells()); if (stage.places) m.setPlaces(stage.places(), s => formatTime(s, true)); if (stage.bests) m.setBests(stage.bests()); if (stage.runs) m.setRuns(stage.runs()) }
     refresh()
     document.addEventListener('pointerlockchange', () => { if (!document.pointerLockElement) refresh() })

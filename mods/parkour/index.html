@@ -33,6 +33,7 @@
         <button class="play" data-act="play"><b id="play-label">Play</b><small id="play-sub">Start the run</small></button>
         <button data-tab="places" class="course-only"><b>Places</b><small>Pick where to start</small></button>
         <button data-tab="records" class="course-only"><b>Records</b><small>Best runs and totals</small></button>
+        <button data-tab="board" class="course-only"><b>Leaderboard</b><small>Every Solo Hub account</small></button>
         <button data-tab="loadout"><b>Loadout</b><small>Knife, finish, arms</small></button>
         <button data-act="studio"><b>Tattoo studio</b><small>Draw on your arms</small></button>
         <button data-tab="settings"><b>Settings</b><small>Camera, sound, screen</small></button>
@@ -63,6 +64,8 @@
           </div>
         </section>
         <section id="tab-places" class="tab panel"><header><h2>Places</h2><p>Start a run from any place you have reached. Only a run from the first place counts for your best time.</p></header><div id="place-view"><i class="a"></i><i class="b"></i><button class="pv-arrow prev" aria-label="Previous place">‹</button><button class="pv-arrow next" aria-label="Next place">›</button><div class="pv-info"><u id="pv-num"></u><div><b id="pv-name"></b><small id="pv-weather"></small></div><em id="pv-best"></em><button class="go" id="pv-go">Run from here</button></div></div><div id="places"></div></section>
+        <section id="tab-board" class="tab panel"><header><h2>Leaderboard</h2><p>The best time of every Solo Hub account, for the whole run and for each place. Your times go up by themselves when you finish.</p></header>
+          <div id="board-picks"></div><div id="board-rows"></div><p id="board-foot" class="how"></p></section>
         <section id="tab-records" class="tab panel"><header><h2>Records</h2><p>Full runs from the first place, quickest first. While you run, the clock shows how far ahead of or behind your best run you are.</p></header><div id="runs"></div><h3>All time</h3><div id="totals" class="stats wrap"></div></section>
         <section id="tab-loadout" class="tab panel">
           <header><h2>Loadout</h2><p>Drag the hands to turn them.</p></header>

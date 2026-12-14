@@ -354,3 +354,22 @@ body.menu-open #hint { opacity: 0; }
 #res-medal span { display: grid; gap: 6px; justify-items: end; }
 #res-medal span u { display: block; width: 180px; height: 4px; background: rgba(255, 255, 255, 0.12); text-decoration: none; }
 #res-medal span u em { display: block; height: 100%; background: var(--m); box-shadow: 0 0 10px var(--m); transition: width 0.9s 0.5s cubic-bezier(0.2, 0.8, 0.2, 1); }
+
+/* The leaderboard: boards to pick along the top, then everyone, quickest first. */
+#board-picks { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 14px; }
+#board-picks button { padding: 7px 12px 8px; background: var(--plate); border: 0; border-bottom: 2px solid transparent; color: var(--dim); font: 600 13px/1 var(--display); letter-spacing: 0.1em; text-transform: uppercase; cursor: pointer; clip-path: var(--cut-s); }
+#board-picks button i { margin-right: 6px; font-style: italic; color: rgba(255, 255, 255, 0.35); }
+#board-picks button:hover { color: #fff; }
+#board-picks button.on { color: #fff; border-bottom-color: var(--pink); background: linear-gradient(0deg, rgba(255, 45, 70, 0.2), var(--plate)); }
+#board-rows { display: grid; gap: 4px; max-height: 46vh; overflow-y: auto; padding-right: 4px; }
+#board-rows div { display: grid; grid-template-columns: 38px 1fr auto 64px; align-items: baseline; gap: 12px; padding: 8px 12px; background: var(--plate); border-left: 2px solid rgba(255, 255, 255, 0.2); font-variant-numeric: tabular-nums; }
+#board-rows div.first { border-left-color: var(--gold); background: linear-gradient(90deg, rgba(255, 211, 106, 0.14), var(--plate)); }
+#board-rows div.you { border-left-color: var(--cyan); background: linear-gradient(90deg, rgba(143, 230, 255, 0.16), var(--plate)); }
+#board-rows i { font: italic 800 17px/1 var(--display); color: var(--dim); }
+#board-rows div.first i { color: var(--gold); }
+#board-rows b { font: 600 18px/1 var(--display); letter-spacing: 0.04em; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+#board-rows b u { margin-left: 8px; padding: 1px 6px 2px; font: 600 10px/1 var(--display); letter-spacing: 0.16em; text-transform: uppercase; text-decoration: none; color: #06080c; background: var(--cyan); }
+#board-rows b u.friend { background: rgba(255, 255, 255, 0.5); }
+#board-rows span { font: italic 800 22px/1 var(--display); }
+#board-rows em { font: 500 12px/1 var(--display); font-style: normal; letter-spacing: 0.1em; text-transform: uppercase; color: var(--dim); text-align: right; }
+#board-foot { margin-top: 12px; }

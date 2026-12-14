@@ -22,7 +22,12 @@ export type Results = {
   share: string
   splits: { name: string; colour: number; medal?: MedalMark | null; time: string; delta: string; better: boolean | null }[]
 }
+/** A leaderboard as the page shows it. */
+export type BoardView = { rows: { rank: number; name: string; time: string; when: string; you: boolean; friend: boolean; medal: { name: string; colour: number } | null }[]; you: { rank: number; time: string } | null; with: number; accounts: number }
 export type MenuHost = {
+  /** The leaderboards: their names (the whole run first, then each place), and one of them read (null: none to be had; a string: why). */
+  boards?: () => string[]
+  board?: (index: number) => Promise<BoardView | string>
   prefs: Prefs
   camos: { key: string; name: string }[]
   base: string
@@ -44,6 +49,7 @@ export type MenuHost = {
 
 const $ = <T extends HTMLElement>(q: string) => document.querySelector<T>(q)!
 const hex = (c: number) => `#${c.toString(16).padStart(6, '0')}`
+const escape = (text: string) => text.replace(/[&<>"']/g, ch => `&#${ch.charCodeAt(0)};`)
 
 /** Fill a slider's track up to its thumb. */
 export function syncRanges(root: ParentNode = document) {
@@ -153,6 +159,7 @@ export class Menu {
 
   show(name: string) {
     this.tab = name
+    if (name === 'board') this.showBoard(this.boardAt)
     document.querySelectorAll('.tab').forEach(t => t.classList.toggle('on', t.id === `tab-${name}`))
     document.querySelectorAll<HTMLButtonElement>('.rail [data-tab]').forEach(b => b.classList.toggle('on', b.dataset.tab === name))
     syncRanges()
@@ -345,6 +352,24 @@ export class Menu {
 
   /** Everything added up. */
   setStats(cells: [string, string][]) { $('#totals').innerHTML = cells.map(([label, value]) => `<div><small>${label}</small><b>${value}</b></div>`).join('') }
+
+  private boardAt = 0
+  private boardAsk = 0
+  /** The leaderboard page: pick a board, see everyone on it. */
+  private async showBoard(index: number) {
+    const names = this.host.boards?.() ?? [], picks = $('#board-picks'), rows = $('#board-rows'), foot = $('#board-foot')
+    this.boardAt = index
+    picks.innerHTML = names.map((n, i) => `<button class="${i === index ? 'on' : ''}" data-board="${i}">${i ? `<i>${String(i).padStart(2, '0')}</i>` : ''}${n}</button>`).join('')
+    picks.querySelectorAll<HTMLButtonElement>('button').forEach(b => b.addEventListener('click', () => void this.showBoard(Number(b.dataset.board))))
+    rows.innerHTML = '<p class="how">Asking the hub…</p>'; foot.textContent = ''
+    const ask = ++this.boardAsk, got = await (this.host.board?.(index) ?? Promise.resolve('No leaderboard here.'))
+    if (ask !== this.boardAsk) return
+    if (typeof got === 'string') { rows.innerHTML = `<p class="how">${got}</p>`; return }
+    rows.innerHTML = got.rows.length
+      ? got.rows.map(r => `<div class="${r.rank === 1 ? 'first ' : ''}${r.you ? 'you' : ''}"><i>${String(r.rank).padStart(2, '0')}</i><b>${escape(r.name)}${r.you ? ' <u>you</u>' : r.friend ? ' <u class="friend">friend</u>' : ''}</b><span>${r.time}${r.medal ? ` <u class="medal" style="--m: ${hex(r.medal.colour)}" title="${r.medal.name}">◆</u>` : ''}</span><em>${r.when}</em></div>`).join('')
+      : '<p class="how">Nobody has a time here yet. Finish it and you are first.</p>'
+    foot.textContent = `${got.with} of ${got.accounts} Solo Hub ${got.accounts === 1 ? 'account has' : 'accounts have'} a time here.${got.you && got.you.rank > 100 ? ` You are ${got.you.rank}th with ${got.you.time}.` : ''}`
+  }
 
   /** Your ten best runs. */
   setRuns(runs: { when: string; time: string; diamonds: string }[]) {

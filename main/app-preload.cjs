@@ -25,7 +25,10 @@ const { ipcRenderer } = require("electron");
   ipcRenderer.on("app:invited", (event, payload) => tell(heard.invite, payload));
   ipcRenderer.on("app:friends", (event, payload) => tell(heard.friends, payload));
   window.__SOLO_HUB = {
-    version: 1,
+    version: 2,
+    // Leaderboards (hubs from 1.0.13): boards are "<this game's id>:<what>", a score is a time in seconds.
+    score: (board, value, detail) => ipcRenderer.invoke("app:score", { board: String(board), value: Number(value), detail: String(detail ?? "") }),
+    board: (board) => ipcRenderer.invoke("app:board", { board: String(board) }),
     friends: () => ipcRenderer.invoke("app:friends"),
     invite: (code, rel) => ipcRenderer.invoke("app:invite-friend", { code: String(code), rel: String(rel) }),
     onInvite: (fn) => void (typeof fn === "function" && heard.invite.push(fn)),

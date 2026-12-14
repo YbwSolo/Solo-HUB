@@ -896,6 +896,52 @@ app.whenReady().then(() => {
     win.webContents.send("apps:invite-friend", { id: owner.soloConfig.id, code, rel: payload.rel });
     return true;
   });
+  // Leaderboards: a game's window gives a time or asks for a board; the hub window (which holds the account) does it.
+  // A game may only use boards under its own id ("<id>:<what>").
+  const boardOk = (owner, board) => typeof board === "string" && /^[a-z0-9-]{1,24}:[a-z0-9-]{1,24}$/.test(board) && board.startsWith(`${owner.soloConfig.id}:`);
+  const boardAsks = new Map();
+  let boardAsk = 0;
+  ipcMain.handle("app:score", (event, payload) => {
+    const owner = appOwner(event);
+    const value = Number(payload?.value);
+    if (!owner || !win || win.isDestroyed() || !boardOk(owner, payload?.board) || !Number.isFinite(value) || value < 1 || value > 86400) return false;
+    win.webContents.send("apps:score", { board: payload.board, value, detail: String(payload.detail ?? "").slice(0, 60) });
+    return true;
+  });
+  ipcMain.handle("app:board", (event, payload) => {
+    const owner = appOwner(event);
+    if (!owner || !win || win.isDestroyed() || !boardOk(owner, payload?.board)) return null;
+    const ask = ++boardAsk;
+    return new Promise((resolve) => {
+      const timer = setTimeout(() => {
+        boardAsks.delete(ask);
+        resolve(null);
+      }, 8000);
+      boardAsks.set(ask, (result) => {
+        clearTimeout(timer);
+        resolve(result);
+      });
+      win.webContents.send("apps:board", { ask, board: payload.board });
+    });
+  });
+  ipcMain.on("apps:board-answer", (event, answer) => {
+    if (event.sender !== win?.webContents) return;
+    const waiting = boardAsks.get(Number(answer?.ask));
+    if (!waiting) return;
+    boardAsks.delete(Number(answer.ask));
+    const r = answer.result;
+    waiting(
+      r && Array.isArray(r.rows)
+        ? {
+            board: String(r.board ?? ""),
+            rows: r.rows.slice(0, 100).map((x) => ({ rank: Number(x.rank) || 0, name: String(x.name ?? "").slice(0, 24), v: Number(x.v) || 0, at: Number(x.at) || 0, d: String(x.d ?? "").slice(0, 60), you: x.you === true, friend: x.friend === true })),
+            you: r.you ? { rank: Number(r.you.rank) || 0, v: Number(r.you.v) || 0 } : null,
+            with: Number(r.with) || 0,
+            accounts: Number(r.accounts) || 0,
+          }
+        : null,
+    );
+  });
   ipcMain.on("apps:invited", (event, invite) => {
     if (event.sender !== win?.webContents || !relOk(invite?.rel)) return;
     const target = appWins.get(String(invite?.id ?? ""));

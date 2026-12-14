@@ -1520,6 +1520,11 @@ hub.games.onChanged(async () => {
   }
 });
 
+// Leaderboards for games in their own windows: the game's times go to the relay under this account, and a
+// board comes back with everyone's.
+hub.apps.onScore(({ board, value, detail }) => social.score(board, value, detail));
+hub.apps.onBoard(async ({ ask, board }) => hub.apps.board({ ask, result: await social.board(board) }));
+
 hub.apps.onInviteFriend(({ id, code, rel }) => {
   const game = S.games.find((g) => g.id === id && g.window);
   const friend = social.friends.get(code);
@@ -1647,6 +1652,10 @@ setInterval(() => {
 }, 10000);
 
 const NOTES = {
+  "1.0.13": [
+    "Leaderboards: Runaway has a Leaderboard page with the best time of every Solo Hub account, for the whole run and for each place.",
+    "Your times go up under your name by themselves when you finish a run.",
+  ],
   "1.0.12": [
     "Invite friends from inside Dead Ink: your friends list is on its Multiplayer page, each with an Invite button.",
     "An invite to a game pops up here with a Join button, and inside the game if you already have it open.",

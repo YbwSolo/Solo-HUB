@@ -115,3 +115,7 @@ cut into clips by `fps/arms.json`); textures from Poly Haven and ambientCG and p
   now a short tap (a knock with a little body, no breath of noise) at about a third of the level; the wind at
   speed is low and soft and starts later; a slide is a low dry scrape; jumps lost their hiss. They have their
   own volume in Settings ("Footsteps, slides and wind").
+- 0.23.0: A Leaderboard page: the best time of every Solo Hub account, for the whole run and for each place,
+  with medals, you and your friends marked. Times go up by themselves at each rift and at the finish (and the
+  ones already on this computer when the game opens). Needs Solo Hub 1.0.13 or newer and a relay that has
+  restarted since; older hubs see a line saying so. A layout change starts fresh boards.
