@@ -111,3 +111,7 @@ cut into clips by `fps/arms.json`); textures from Poly Haven and ambientCG and p
 - 0.21.0: A controller works (standard layout: Start to play and for the menu, sticks to run and look, A jump,
   B slide, X or right trigger slash, Y rush, left trigger lock on, Back for the last checkpoint); the menu
   itself still takes the mouse. Settings: invert looking up and down, softer flashes, fullscreen.
+- 0.22.0: Shay's ears, first note: running, walking and sliding were too loud and all whoosh. Footsteps are
+  now a short tap (a knock with a little body, no breath of noise) at about a third of the level; the wind at
+  speed is low and soft and starts later; a slide is a low dry scrape; jumps lost their hiss. They have their
+  own volume in Settings ("Footsteps, slides and wind").

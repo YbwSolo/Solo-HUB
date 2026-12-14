@@ -114,7 +114,7 @@ export class Menu {
     $('#fullscreen').addEventListener('click', () => { try { if (document.fullscreenElement) void document.exitFullscreen(); else void document.documentElement.requestFullscreen().catch(() => {}) } catch { /* not allowed here */ } })
     // How loud.
     const volumes = $('#volumes')
-    for (const [key, label] of [['master', 'Everything'], ['sfx', 'Effects'], ['air', 'Weather and places'], ['music', 'Music']] as const) {
+    for (const [key, label] of [['master', 'Everything'], ['move', 'Footsteps, slides and wind'], ['sfx', 'Effects'], ['air', 'Weather and places'], ['music', 'Music']] as const) {
       const row = document.createElement('label')
       const input = Object.assign(document.createElement('input'), { type: 'range', min: '0', max: '100', step: '1', value: String(Math.round(prefs.volumes[key] * 100)) })
       const value = Object.assign(document.createElement('span'), { textContent: input.value })

@@ -524,6 +524,18 @@ hint). A first run from a clean profile was looked at page by page. No layout ch
 - Arms up on a line: tilting the whole arm rig up shows the cut end of the forearm; a smaller tilt could not be
   told apart from the draw clip in a still. Taken out again. It needs a made clip, not an offset.
 
+## Shay's first notes on the sound: 0.22.0 (14 December 2026, morning)
+
+He played it: "running sounds, walking sounds, and sliding sounds are a little too loud and it's like whooshing
+sounds". Cause: every footstep carried a burst of filtered noise, the wind loop sat at 0.3 to 1.2 kHz, the slide
+was white noise. Now: `step` is two short tones and a 12 ms tick; `wind` is pink noise at 150 to 500 Hz, later
+and lower; `slide`/`surf`/`scuff` are low pink bands at a fraction of the level; a `move` bus and volume
+(`Volumes.move`, default 0.7) carries feet, slide and wind. Still made blind: his ears decide again.
+
+His list for the day (in his words: keep working through the day): better running/walking/sliding sounds
+(this); more things that stand out like the tattoo studio (customisation, maps, graphics); better map design;
+multiplayer that makes sense; a time leaderboard of every Solo Hub account; more modern UI everywhere.
+
 ## Where it stands, and what is next
 
 Runaway is nine places on one clock (The Monolith Gate, Neon Downpour, Whiteout, The Eye, High Harbour, The

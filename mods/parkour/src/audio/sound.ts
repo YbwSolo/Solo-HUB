@@ -8,8 +8,8 @@
  */
 import type { MoveEvent, MoveState } from '../movement/mover'
 
-export type Volumes = { master: number; sfx: number; air: number; music: number }
-export const DEFAULT_VOLUMES: Volumes = { master: 0.8, sfx: 1, air: 0.8, music: 0.45 }
+export type Volumes = { master: number; sfx: number; air: number; music: number; move: number }
+export const DEFAULT_VOLUMES: Volumes = { master: 0.8, sfx: 1, air: 0.8, music: 0.45, move: 0.7 }
 
 /** What the loops follow, given each frame. */
 export type Frame = {
@@ -23,8 +23,9 @@ export type Frame = {
 }
 type Surface = 'concrete' | 'snow' | 'wet' | 'metal'
 
-type Tone = { wave?: OscillatorType; f: number; to?: number; glide?: number; at?: number; a?: number; d: number; gain: number; pan?: number; wet?: number; lp?: number; bus?: 'sfx' | 'ui' | 'air' }
-type Hiss = { pink?: boolean; type?: BiquadFilterType; f: number; to?: number; q?: number; at?: number; a?: number; d: number; gain: number; pan?: number; wet?: number; bus?: 'sfx' | 'ui' | 'air' }
+type Bus = 'sfx' | 'ui' | 'air' | 'move'
+type Tone = { wave?: OscillatorType; f: number; to?: number; glide?: number; at?: number; a?: number; d: number; gain: number; pan?: number; wet?: number; lp?: number; bus?: Bus }
+type Hiss = { pink?: boolean; type?: BiquadFilterType; f: number; to?: number; q?: number; at?: number; a?: number; d: number; gain: number; pan?: number; wet?: number; bus?: Bus }
 type Loop = { gain: GainNode; filter: BiquadFilterNode }
 
 /** The diamonds climb this scale as you chain them (E minor pentatonic, E5 up). */
@@ -43,6 +44,8 @@ export class Sound {
   /** The last output stage, for the checks to listen at. */
   master: GainNode | null = null
   private sfx!: GainNode; private air!: GainNode; private ui!: GainNode; private music!: GainNode
+  /** Your own feet, the slide under you and the air going past: one volume of their own. */
+  private move!: GainNode
   private world!: BiquadFilterNode; private send!: GainNode
   private white!: AudioBuffer; private pink!: AudioBuffer
   private loops: Record<string, Loop> = {}
@@ -78,7 +81,8 @@ export class Sound {
     this.world = ctx.createBiquadFilter(); this.world.type = 'lowpass'; this.world.frequency.value = 20000; this.world.Q.value = 0.3
     this.world.connect(squash)
     this.sfx = ctx.createGain(); this.air = ctx.createGain(); this.ui = ctx.createGain(); this.music = ctx.createGain()
-    this.sfx.connect(this.world); this.air.connect(this.world); this.ui.connect(squash)
+    this.move = ctx.createGain()
+    this.sfx.connect(this.world); this.air.connect(this.world); this.move.connect(this.world); this.ui.connect(squash)
     const soft = ctx.createBiquadFilter(); soft.type = 'lowpass'; soft.frequency.value = 1300; soft.Q.value = 0.2
     this.music.connect(soft).connect(squash)
     this.white = this.noise(2, false); this.pink = this.noise(4, true)
@@ -97,11 +101,11 @@ export class Sound {
       this.loops[name] = { gain, filter }
       return this.loops[name]
     }
-    loop('wind', true, 'bandpass', 400, 0.5, this.sfx)
-    loop('rushing', false, 'bandpass', 2600, 0.7, this.sfx, 0.9)
-    loop('slide', false, 'bandpass', 1200, 0.9, this.sfx, 0.8)
-    loop('surf', true, 'bandpass', 700, 0.7, this.sfx, 1.2)
-    loop('scuff', false, 'bandpass', 1900, 1.1, this.sfx, 0.7)
+    loop('wind', true, 'bandpass', 220, 0.45, this.move, 0.7)
+    loop('rushing', true, 'bandpass', 900, 0.6, this.move, 1.3)
+    loop('slide', true, 'bandpass', 420, 1.2, this.move, 0.9)
+    loop('surf', true, 'bandpass', 500, 0.7, this.move, 1.1)
+    loop('scuff', true, 'bandpass', 1100, 1, this.move, 1.5)
     loop('grind', false, 'bandpass', 3300, 5, this.sfx)
     loop('grindHigh', false, 'bandpass', 5200, 9, this.sfx, 1.1)
     loop('zip', false, 'bandpass', 2400, 2.5, this.sfx, 0.6)
@@ -135,6 +139,7 @@ export class Sound {
     this.sfx.gain.setTargetAtTime(v.sfx * 0.9, t, 0.03)
     this.ui.gain.setTargetAtTime(v.sfx * 0.8, t, 0.03)
     this.air.gain.setTargetAtTime(v.air, t, 0.03)
+    this.move.gain.setTargetAtTime(v.move ?? 0.7, t, 0.03)
     this.music.gain.setTargetAtTime(v.music * (this.wasPaused ? 1 : 0.55), t, 0.4)
   }
 
@@ -170,11 +175,11 @@ export class Sound {
     return buffer
   }
 
-  private out(node: AudioNode, o: { pan?: number; wet?: number; bus?: 'sfx' | 'ui' | 'air' }) {
+  private out(node: AudioNode, o: { pan?: number; wet?: number; bus?: Bus }) {
     const ctx = this.ctx!
     let last = node
     if (o.pan) { const p = ctx.createStereoPanner(); p.pan.value = clamp(o.pan, -1, 1); last.connect(p); last = p }
-    last.connect(o.bus === 'ui' ? this.ui : o.bus === 'air' ? this.air : this.sfx)
+    last.connect(o.bus === 'ui' ? this.ui : o.bus === 'air' ? this.air : o.bus === 'move' ? this.move : this.sfx)
     if (o.wet) { const w = ctx.createGain(); w.gain.value = o.wet; last.connect(w).connect(this.send) }
   }
   private shape(g: GainNode, t: number, o: { a?: number; d: number; gain: number }) {
@@ -213,27 +218,30 @@ export class Sound {
   /** A footfall: a soft thump and the grit of whatever is underfoot. */
   step(speed: number, wall = 0) {
     this.foot = -this.foot
-    const level = clamp(0.09 + speed * 0.011, 0.09, 0.26) * (speed > 16 ? 0.8 : 1), pan = wall ? wall * 0.35 : this.foot * 0.12, s = wall ? 'concrete' : this.surface
-    this.tone({ f: (wall ? 128 : 92) + rand(-10, 10), to: 50, glide: 0.07, d: 0.09, gain: level * 0.85, pan })
-    if (s === 'snow') { this.hiss({ f: rand(2000, 2800), q: 0.7, d: 0.14, a: 0.006, gain: level * 0.5, pan }); this.hiss({ f: rand(4500, 6000), q: 1.2, d: 0.06, at: 0.02, gain: level * 0.22, pan }) }
-    else this.hiss({ pink: true, f: (wall ? 1500 : 850) + rand(-180, 180), q: 0.9, d: 0.07, gain: level * 0.6, pan })
-    if (s === 'wet') this.hiss({ type: 'highpass', f: 3400, d: 0.09, a: 0.004, gain: level * 0.3, pan })
-    if (s === 'metal') this.tone({ wave: 'triangle', f: rand(360, 470), d: 0.13, gain: level * 0.16, pan, wet: 0.3 })
+    // A tap, not a breath: a short knock of the sole with a little body under it, quiet, and quieter still at a walk.
+    const level = clamp(0.042 + speed * 0.005, 0.045, 0.125), pan = wall ? wall * 0.35 : this.foot * 0.12, s = wall ? 'concrete' : this.surface, b = 'move' as const
+    const pitch = (wall ? 1.25 : 1) * rand(0.92, 1.08)
+    this.tone({ f: 150 * pitch, to: 92 * pitch, glide: 0.035, a: 0.002, d: 0.05, gain: level * 0.55, pan, bus: b })
+    this.tone({ wave: 'triangle', f: 310 * pitch, to: 240 * pitch, glide: 0.02, a: 0.001, d: 0.028, gain: level * 0.14, pan, bus: b })
+    this.hiss({ type: 'highpass', f: 2200, a: 0.001, d: 0.012, gain: level * 0.2, pan, bus: b })
+    if (s === 'snow') this.hiss({ f: rand(2000, 2600), q: 0.7, d: 0.07, a: 0.004, gain: level * 0.45, pan, bus: b })
+    if (s === 'wet') this.hiss({ type: 'highpass', f: 3600, d: 0.03, a: 0.002, gain: level * 0.22, pan, bus: b })
+    if (s === 'metal') this.tone({ wave: 'triangle', f: rand(380, 450), d: 0.07, gain: level * 0.1, pan, wet: 0.2, bus: b })
   }
 
   /** What the mover did this frame. */
   moves(events: MoveEvent[]) {
     if (!this.ctx) return
     for (const e of events) {
-      const s = e.strength ?? 0, side = (e.side ?? 0) * 0.35
+      const s = e.strength ?? 0
       switch (e.type) {
         case 'jump': case 'longjump':
-          this.hiss({ f: 520, to: 1500, d: 0.12, a: 0.01, gain: e.type === 'longjump' ? 0.12 : 0.09 }); this.tone({ f: 135, to: 215, glide: 0.07, d: 0.08, gain: 0.08 }); break
+          this.tone({ f: 135, to: 215, glide: 0.07, d: 0.08, gain: 0.07, bus: 'move' }); this.hiss({ pink: true, f: 420, d: 0.05, a: 0.004, gain: e.type === 'longjump' ? 0.05 : 0.035, bus: 'move' }); break
         case 'doublejump':
           this.hiss({ f: 480, to: 3200, q: 1.2, d: 0.26, a: 0.015, gain: 0.16, wet: 0.3 })
           this.tone({ wave: 'triangle', f: 392, to: 784, glide: 0.12, d: 0.22, gain: 0.07, wet: 0.5 }); this.tone({ f: 1567.98, d: 0.3, at: 0.06, gain: 0.03, wet: 0.6 }); break
         case 'walljump':
-          this.hiss({ f: 700, to: 1700, d: 0.11, a: 0.008, gain: 0.1 }); this.tone({ f: 175, to: 105, glide: 0.06, d: 0.09, gain: 0.15 }); break
+          this.tone({ f: 175, to: 105, glide: 0.06, d: 0.09, gain: 0.13, bus: 'move' }); this.hiss({ pink: true, f: 600, d: 0.05, a: 0.004, gain: 0.04, bus: 'move' }); break
         case 'land': case 'hardland': case 'dive': {
           const k = clamp(s / 14, 0.25, 1), hard = e.type === 'hardland'
           this.tone({ f: 118, to: 42, glide: 0.1, d: 0.16 + 0.1 * k, gain: 0.22 + 0.3 * k }); this.hiss({ pink: true, type: 'lowpass', f: 700, d: 0.12, gain: 0.08 + 0.2 * k })
@@ -241,8 +249,8 @@ export class Sound {
           if (hard) { this.hiss({ f: 1700, q: 0.8, d: 0.08, gain: 0.12 }); this.tone({ f: 62, to: 30, d: 0.35, gain: 0.32 }) }
           break
         }
-        case 'slide': this.hiss({ f: 1700, to: 700, d: 0.22, a: 0.01, gain: 0.13 }); break
-        case 'wallrun': this.hiss({ f: 2000, d: 0.09, gain: 0.09, pan: side }); this.step(8, e.side ?? 0); break
+        case 'slide': this.tone({ f: 110, to: 70, glide: 0.08, d: 0.1, gain: 0.08, bus: 'move' }); this.hiss({ pink: true, f: 500, to: 320, d: 0.14, a: 0.008, gain: 0.05, bus: 'move' }); break
+        case 'wallrun': this.step(8, e.side ?? 0); break
         case 'wallclimb': this.hiss({ pink: true, f: 900, d: 0.1, gain: 0.1 }); break
         case 'vault': this.hiss({ f: 700, to: 3600, d: 0.2, a: 0.02, gain: 0.2 }); break
         case 'mantle': this.hiss({ pink: true, f: 520, d: 0.16, a: 0.01, gain: 0.13 }); this.tone({ f: 150, to: 90, d: 0.07, gain: 0.1 }); break
@@ -362,13 +370,15 @@ export class Sound {
     if (f.paused !== this.wasPaused) { this.wasPaused = f.paused; this.music.gain.setTargetAtTime(this.volumes.music * (f.paused ? 1 : 0.55), now, 0.6) }
 
     // The air going past: nothing at a jog, a roar flat out.
-    const fast = live ? clamp((f.speed - 6) / 20) : 0, flying = f.state === 'air' ? 1.2 : 1
-    set('wind', Math.pow(fast, 1.4) * 0.4 * flying, 260 + f.speed * 38, 0.12)
-    set('rushing', live ? Math.pow(clamp((f.speed - 15) / 14), 2) * 0.1 : 0, 2000 + f.speed * 90, 0.15)
+    const fast = live ? clamp((f.speed - 10) / 22) : 0, flying = f.state === 'air' ? 1.2 : 1
+    // Low and soft: a body of air, not a hiss, and only once you are properly moving.
+    set('wind', Math.pow(fast, 1.6) * 0.11 * flying, 150 + f.speed * 13, 0.2)
+    set('rushing', live ? Math.pow(clamp((f.speed - 20) / 14), 2) * 0.012 : 0, 700 + f.speed * 20, 0.25)
     set('boosted', live && f.rush > 0 ? 0.09 : 0, 1500, 0.2)
-    set('slide', live && f.state === 'slide' ? 0.06 + f.speed * 0.007 : 0, 700 + f.speed * 45, 0.04)
-    set('surf', live && f.state === 'surf' ? 0.12 + f.speed * 0.007 : 0, 400 + f.speed * 30)
-    set('scuff', live && (f.state === 'wallrun' || f.state === 'wallclimb') ? 0.04 : 0, undefined, 0.05)
+    // A slide is grit under you: low, dry, and it never drowns anything.
+    set('slide', live && f.state === 'slide' ? 0.012 + f.speed * 0.0007 : 0, 300 + f.speed * 9, 0.05)
+    set('surf', live && f.state === 'surf' ? 0.02 + f.speed * 0.001 : 0, 380 + f.speed * 10)
+    set('scuff', live && (f.state === 'wallrun' || f.state === 'wallclimb') ? 0.012 : 0, undefined, 0.05)
     const onLine = live && f.state === 'zip'
     set('grind', onLine && f.grinding ? 0.11 : 0, 3000 + f.speed * 25, 0.04); set('grindHigh', onLine && f.grinding ? 0.06 : 0, undefined, 0.04)
     set('zip', onLine && !f.grinding ? 0.08 : 0, 2000 + f.speed * 30, 0.05); set('zipTone', onLine && !f.grinding ? 0.05 : 0, 500 + f.speed * 20, 0.05)
