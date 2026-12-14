@@ -68,6 +68,9 @@ try {
   // Your own body: there when you look down, not drawn when you look ahead.
   const own = await win.evaluate(() => { const p = window.__parkour; p.view.pitch = -1; p.advance(() => ({}), 0.1); const down = p.body.root.visible; p.view.pitch = 0; p.advance(() => ({}), 0.1); return { down, ahead: p.body.root.visible }; });
   assert.deepEqual(own, { down: true, ahead: false }, "your own body is under you when you look down");
+  // Your shadow is cast by a figure that is never seen: up the sun's line from you, a long way off.
+  const shade = await win.evaluate(() => { const p = window.__parkour, s = p.shadow.root; return { there: s.visible, far: s.position.length() > 50, up: s.position.y > 10 }; });
+  assert.deepEqual(shade, { there: true, far: true, up: true }, "your shadow's caster stands far up the sun's line");
   const before = await win.evaluate(() => window.__parkour.mover.feet.z);
   await win.evaluate(() => window.__parkour.advance(() => ({ forward: 1, sprint: true }), 2));
   const after = await win.evaluate(() => window.__parkour.mover.feet.z);

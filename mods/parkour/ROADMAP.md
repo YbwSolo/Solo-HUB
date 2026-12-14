@@ -1053,3 +1053,21 @@ clothes studio, the tattoo studio in two halves with saved tattoos, the moves on
   unpacking every prop, the arms, the ped and a first outfit takes about 70 ms in all (measured in Node with
   the game's own decoder). It is two Electron hubs starting at once on a two-core machine with no GPU; the
   wait is 180 s now.
+
+## Your shadow: 0.32.2 (14 December 2026, afternoon)
+
+- `shadowMan` (main.ts): a plain figure (the runner "of light", bare head) whose meshes cast shadows and write
+  nothing to the picture, stood up the sun's line from your feet (100 m, or four fifths of the way to the
+  light if that is nearer). The sun's rays are parallel, so its shadow falls exactly where yours would, and at
+  that distance none of the later passes can show its shape (what spoiled the first try, when it stood where
+  you are). `theSun()` finds the stage's shadow-casting light (each stage has its own) and looks again now
+  and then if it has gone.
+- It strides with your speed and leaves the ground with you; it does not slide, hang or lean. Under a roof its
+  shadow falls on the roof, not on you: right for you, wrong for the top of the roof, where nobody looks.
+- Seen at the Monolith start: a soft person's shadow on the ground away from the sun, apart from the feet in
+  a jump, nothing else in the view from any side. That place's light is hazy, so it is faint there.
+  `test/runaway.mjs` checks the caster is there and far up.
+
+### Next
+- A real wall run from inside, with the camera's lean (only seen with the move forced on flat ground).
+- The shadow sliding and hanging as you do (the caster could be the ped itself, whole, with its clips).

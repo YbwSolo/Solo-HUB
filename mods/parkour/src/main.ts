@@ -815,6 +815,26 @@ const ownLook = (): typeof prefs.runner => ({ ...prefs.runner, trail: 'off', aur
 let ownFor = prefs.runner
 const ownBody = new RunnerFigure(ownLook(), true)
 ownBody.hide(); scene.add(ownBody.root)
+// Your shadow. The body above is mostly not drawn and has no head, so the shadow is cast by a plain figure that
+// is never seen itself: it writes nothing to the picture, and it stands a hundred metres up the sun's line from
+// you, where the same shadow falls from (the sun's rays are parallel) and nothing of it can cross your view.
+const shadowMan = new RunnerFigure({ ...prefs.runner, figure: 'light', head: 'bare', trail: 'off', aura: 0 })
+{
+  const unseen = new THREE.MeshBasicMaterial({ colorWrite: false, depthWrite: false })
+  shadowMan.root.traverse(o => { const m = o as THREE.Mesh; if (m.isMesh) { m.material = unseen; m.castShadow = true; m.frustumCulled = false } else if ((o as THREE.Sprite).isSprite) o.visible = false })
+  shadowMan.hide(); scene.add(shadowMan.root)
+}
+const shadowAhead = new THREE.Vector3()
+let sunLight: THREE.DirectionalLight | null = null, sunLooked = 0
+/** The light that casts the shadows where you are now (each stage has its own), looked for again now and then. */
+function theSun() {
+  if (sunLight?.parent && sunLight.castShadow && sunLight.visible) return sunLight
+  sunLight = null
+  if (sunLooked-- > 0) return null
+  sunLooked = 90
+  scene.traverse(o => { const l = o as THREE.DirectionalLight; if (!sunLight && l.isDirectionalLight && l.castShadow && l.visible) sunLight = l })
+  return sunLight
+}
 const photo = new Photo(renderer.domElement, () => composer.render())
 photo.onClose = () => { scene.remove(photoRunner.root); if (stage.replayer?.open) stage.replayer.figure.root.visible = true }
 photo.onRunner = shown => { photoRunner.root.visible = shown; if (stage.replayer?.open) stage.replayer.figure.root.visible = shown }
@@ -860,7 +880,7 @@ function advance(drive: (m: Mover) => Partial<ReturnType<Controls['state']>> | n
   drawFrame()
   return { state: mover.state, speed: mover.speed, feet: mover.feet.toArray() }
 }
-const probe = { renderer, arms, body: ownBody, mover, view, spots: SPOTS, goTo, advance, goMetres: (m: number) => city?.goMetres(m), endless: city?.endless, setInput: (input: typeof scripted) => { scripted = input } }
+const probe = { renderer, arms, body: ownBody, shadow: shadowMan, mover, view, spots: SPOTS, goTo, advance, goMetres: (m: number) => city?.goMetres(m), endless: city?.endless, setInput: (input: typeof scripted) => { scripted = input } }
 ;(window as unknown as { __parkour: typeof probe }).__parkour = probe
 ;(window as unknown as { __sound: unknown }).__sound = { sound, Sound }
 ;(window as unknown as { __race: unknown }).__race = race
@@ -956,6 +976,12 @@ function drawFrame() {
   grade.uniforms.speed.value = mode === 'game' ? Math.max(0, Math.min(1, (mover.speed - 9) / 12)) : 0
   grade.uniforms.time.value = (grade.uniforms.time.value + 0.37) % 100
   arms.followFov(view.settings.fov)
+  const sunNow = mode === 'game' && !photo.open && !rp ? theSun() : null
+  if (sunNow) {
+    const up = shadowMan.root.position.subVectors(sunNow.position, sunNow.target.position), far = up.length()
+    up.multiplyScalar(Math.min(100, far * 0.8) / Math.max(far, 1e-3))
+    shadowMan.set(mover.feet, shadowAhead.set(mover.feet.x - Math.sin(view.yaw), mover.feet.y, mover.feet.z - Math.cos(view.yaw)), Math.max(frameDt, 1e-3), null, mover.state === 'ground' || mover.state === 'slide' ? 0 : 1)
+  } else if (mode !== 'pause' && shadowMan.root.visible) shadowMan.hide()
   // Your own body: only in the game itself (the photographer and the replay have their own runner).
   if (prefs.body && prefs.runner.figure === 'ped' && !photo.open && !rp && (mode === 'game' || mode === 'pause')) {
     if (ownFor !== prefs.runner) { ownFor = prefs.runner; ownBody.apply(ownLook()) }

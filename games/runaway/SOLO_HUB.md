@@ -197,3 +197,5 @@ cut into clips by `fps/arms.json`); textures from Poly Haven and ambientCG and p
 - 0.32.1 (14 Dec 2026): an outfit as a code to give to a friend. Runner, Clothes: "Copy this outfit's code"
   (it starts RW1.), and a box to paste a friend's into and wear it. Only the pieces and colours are in it;
   designs stay with whoever drew them. Nothing sent between players changes.
+- 0.32.2 (14 Dec 2026): your shadow. You cast one now, on the ground and the walls, soft or sharp as the
+  place's light is; it leaves your feet when you jump. Nothing sent between players changes.
