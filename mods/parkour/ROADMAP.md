@@ -757,7 +757,7 @@ Ideas not built:
 - **Left out, and why** (told to Shay once): the Puffer (its whole pattern is a fashion house's monogram), the
   12s and the Loose4s (each is a famous trainer's whole design, not a mark that can be swapped). His call.
 - **The pipeline, as it stands** (it lives in his Blender session as `bpy.app.driver_namespace['rw_piece']`
-  and is lost when Blender closes; the text is in this section's history): import beside the skeleton; weld;
+  and is lost when Blender closes; the text is `scripts/blender-piece.py`): import beside the skeleton; weld;
   mark the points on a UV seam or open edge and, if over 24,000 triangles, decimate to 16,000 *sparing those
   points* (plain decimation tore the UVs: black speckle down the sweats); one UV set, no colour layers, all
   smooth; fold non-skeleton groups into their bone; export with the placeholder material. Do not weld a piece
