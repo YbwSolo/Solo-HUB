@@ -652,6 +652,13 @@ RW_shorts) so each can be hidden. He says he made every piece in `Downloads\Clot
 real brand's logo or signature design still stay out of the public game (CLAUDE.md). He also gave 22 Mixamo
 clips in `Downloads\RunAway Animations` (allowed in a game when baked in; never commit the FBX files).
 
+THE LOGO (Shay, 08:54): he made a mark for the game, a purple and silver lightning R (`art/logo-r.png`, his
+own file with its own transparency, cropped; 512 px at `public/runner/logo-r.png`), and said: "if there is any
+brand at all u can put this logo on it instead still keeping the texture". So a piece of his with a real
+brand's mark on it is NOT left out: paint the mark out of its texture (the cloth's own colour and weave under
+it) and put the R there. That replaces the rule above about leaving such pieces out. A piece whose whole
+pattern is a brand's (an all-over monogram) still takes another variant or stays out.
+
 Shay sent a ped (a body a friend made for a game of his: "its mine to use/own") and asked for it to be the
 runner, with his own clothes to follow.
 
