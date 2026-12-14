@@ -62,6 +62,12 @@ try {
   await ga.evaluate(() => { document.querySelector('#runner-page [data-part="clothes"]').click(); document.querySelector('#runner-page [data-wear="top:tee"]').click(); document.querySelector('#runner-page [data-dye="top:11538480"]').click(); });
   await gb.waitForFunction(() => [...window.__race.racers.values()].some((r) => r.name === "Shay" && r.look.figure === "ped" && r.look.wear.top === "tee" && r.look.dye.top === 11538480), null, { timeout: 90000, polling: 250 });
   check(true, "each sees the runner the other made");
+  // What a runner made rides with them: a picture for a piece crosses; one for a piece that does not exist, or
+  // that is not a picture at all, does not.
+  const pic = await gb.evaluate(() => { const c = document.createElement("canvas"); c.width = c.height = 32; c.getContext("2d").fillRect(0, 0, 16, 16); return c.toDataURL("image/jpeg", 0.7); });
+  await gb.evaluate((pic) => { window.__race.myArt = () => ({ "top:hoodie": pic, "top:nope": pic, body: "javascript:alert(1)" }); window.__race.tellArt(); }, pic);
+  await ga.waitForFunction((pic) => [...window.__race.racers.values()].some((r) => r.name === "Jooka" && r.art["top:hoodie"] === pic), pic, { timeout: 90000, polling: 250 });
+  check(await ga.evaluate(() => Object.keys([...window.__race.racers.values()].find((r) => r.name === "Jooka").art).join()) === "top:hoodie", "a picture of what one made on a piece crosses; an unknown piece and a thing that is not a picture do not");
   check(true, "the guest joined with the code; both pages list both names");
   check((await gb.textContent(".race-list")).includes("Shay") && (await gb.textContent("#race-page")).includes("Waiting for the host"), "the guest waits for the host");
   // Two games drawing at once on a test machine without a graphics card: draw them very small.

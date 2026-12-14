@@ -7,6 +7,7 @@ import * as THREE from 'three'
 import { PedRig, held, loadPed, pedReady, pedTemplate } from './ped'
 import { bodyInk, hasBodyInk } from './bodyink'
 import { ACTS } from './ghost'
+import { artTexture, type Art } from './art'
 import { DEFAULT_DYE, DEFAULT_WEAR, SLOTS, cleanWear, type Slot } from './clothes'
 
 export type RunnerLook = {
@@ -154,7 +155,8 @@ export class RunnerFigure {
   private noPed = false
 
   /** `mine`: the player's own runner, which wears what they have made on their clothes (look/designs.ts). */
-  constructor(look: RunnerLook = DEFAULT_LOOK, private mine = false) {
+  /** `art`: for another runner, the pictures they sent of what they made (look/art.ts). */
+  constructor(look: RunnerLook = DEFAULT_LOOK, private mine = false, private art: Art | null = null) {
     const part = (geo: THREE.BufferGeometry, into: THREE.Object3D, y = 0, trim = false) => { const m = new THREE.Mesh(geo, trim ? this.trimMat : this.bodyMat); m.position.y = y; m.renderOrder = 5; (trim ? this.bands : this.skin).push(m); into.add(m); return m }
     this.torso.position.y = 0.96; this.body.add(this.torso)
     // Hips, a chest that widens to the shoulders, a neck and a head.
@@ -220,10 +222,11 @@ export class RunnerFigure {
         const plain = look.style === 'light', lit = (hex: number, rough: number) => new THREE.MeshStandardMaterial({ color: held(hex), roughness: rough, metalness: 0, envMapIntensity: 0.3 })
         // The player's own runner wears the tattoos made on it (the full body half of the tattoo studio).
         const inked = plain && this.mine && hasBodyInk() && pedTemplate() ? new THREE.MeshStandardMaterial({ map: bodyInk(pedTemplate()!, look.skin).texture, roughness: 0.62, metalness: 0, envMapIntensity: 0.3 }) : null
-        const parts = plain ? { skin: inked ?? lit(look.skin, 0.62), eye: lit(0x1d1512, 0.25) } : { skin: this.bodyMat, eye: this.bodyMat }
+        const theirs = plain && !inked && this.art?.body ? new THREE.MeshStandardMaterial({ map: artTexture(this.art.body), roughness: 0.62, metalness: 0, envMapIntensity: 0.3 }) : null
+        const parts = plain ? { skin: inked ?? theirs ?? lit(look.skin, 0.62), eye: lit(0x1d1512, 0.25) } : { skin: this.bodyMat, eye: this.bodyMat }
         this.pedMats = plain ? [parts.skin, parts.eye] : []
         this.ped.wear(parts)
-        this.ped.dress(look.wear, look.dye, plain ? null : this.bodyMat, () => this.showFigure(), this.mine)
+        this.ped.dress(look.wear, look.dye, plain ? null : this.bodyMat, () => this.showFigure(), this.mine, this.art)
       }
     }
     this.showFigure()

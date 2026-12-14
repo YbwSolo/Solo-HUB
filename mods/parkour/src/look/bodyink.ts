@@ -14,6 +14,9 @@ export function hasBodyInk() {
   if (ink) return ink.made
   try { return !!localStorage.getItem(KEY) } catch { return false }
 }
+/** The body's picture as it now is, if it is made ready and inked (to send to the others). */
+export function bodyCanvas() { return ink && ink.made ? ink.canvas : null }
+
 /** The ped's own parts as one shape at rest: those whose material's name passes `want` (to stand under what is being painted). */
 export function bodyShape(template: THREE.Object3D, want: (name: string) => boolean) {
   const parts: THREE.BufferGeometry[] = []

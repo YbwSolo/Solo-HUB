@@ -44,10 +44,11 @@ import { Sound } from './audio/sound'
 import { ACTS, Recorder, actOf, ghostTimeAt, loadTape, sample, sampled, saveTape, type Tape } from './look/ghost'
 import { RunnerFigure } from './look/runner'
 import { RunnerPage, RunnerStage } from './ui/runnerPage'
-import { design } from './look/designs'
-import { bodyInk, bodyShape } from './look/bodyink'
+import { design, designCanvas } from './look/designs'
+import { bodyCanvas, bodyInk, bodyShape } from './look/bodyink'
+import { artKey, shrink, type Art } from './look/art'
 import { held, loadPed, pedTemplate } from './look/ped'
-import { piece, type Slot } from './look/clothes'
+import { SLOTS, piece, type Slot } from './look/clothes'
 import type { SkinPaint } from './look/skinpaint'
 import { Photo } from './ui/photo'
 import { Replay } from './ui/replay'
@@ -576,9 +577,9 @@ function courseStage(): Stage {
         for (const r of race.racers.values()) {
           if (r.id === race.id) continue
           let o = others.get(r.id)
-          const lookKey = `${r.name}|${JSON.stringify(r.look)}`
+          const lookKey = `${r.name}|${JSON.stringify(r.look)}|${r.artV}`
           if (o && o.look !== lookKey) { scene.remove(o.fig.root, o.tag); others.delete(r.id); o = undefined }
-          if (!o) { o = { fig: new RunnerFigure(r.look), tag: nameTag(r.name, r.look.body), at: new THREE.Vector3(), to: new THREE.Vector3(), seen: false, look: lookKey }; others.set(r.id, o); scene.add(o.fig.root, o.tag) }
+          if (!o) { o = { fig: new RunnerFigure(r.look, false, r.art), tag: nameTag(r.name, r.look.body), at: new THREE.Vector3(), to: new THREE.Vector3(), seen: false, look: lookKey }; others.set(r.id, o); scene.add(o.fig.root, o.tag) }
           const here_ = race.live || race.phase === 'done' ? r.place === index && now - r.heard < 3000 : false
           if (!here_) { o.fig.hide(); o.tag.visible = false; o.seen = false; continue }
           o.to.set(r.x, r.y, r.z)
@@ -738,6 +739,16 @@ let onResults: (r: Results) => void = () => {}
 const stats = new Stats()
 // A race with friends through the hub (off until the Race page starts or joins one).
 const race = new Race(racerName, __VERSION__, () => prefs.runner)
+// What you have made goes to the room with you: each designed piece you are wearing, and your body if it is inked.
+race.myArt = () => {
+  const art: Art = {}, look = prefs.runner
+  if (look.figure !== 'ped') return art
+  for (const slot of SLOTS) { const key = look.wear[slot], c = key && slot !== 'hair' ? designCanvas(slot, key) : null; if (c) { const src = shrink(c, 256); if (src) art[artKey(slot, key)] = src } }
+  const body = bodyCanvas(); if (body) { const src = shrink(body, 512); if (src) art.body = src }
+  return art
+}
+// The pictures may not be ready the moment a room is joined (they are made when the runner is dressed): again a little later.
+setInterval(() => { if (race.phase === 'room') race.tellArt() }, 4000)
 addEventListener('beforeunload', () => stats.save())
 // Sound: made on the first key or click (a page may not make any before), then it follows the game.
 const sound = new Sound(prefs.volumes)
@@ -1113,7 +1124,8 @@ addEventListener('resize', () => {
     const st = stand(d, clothMat)
     // It stands on the runner's body: the parts of it this piece does not cover (not painted on here).
     const template = pedTemplate(), hidden = about?.covers ?? []
-    const near = slot === 'top' ? ['RW_skin', 'RW_upperarms', 'RW_forearms', 'RW_hands'] : slot === 'legs' ? ['RW_shins', 'RW_feet'] : ['RW_shins']
+    const NEAR: Record<Slot, string[]> = { hair: ['RW_skin'], top: ['RW_skin', 'RW_upperarms', 'RW_forearms', 'RW_hands'], legs: ['RW_shins', 'RW_feet'], feet: ['RW_shins'], socks: ['RW_shins', 'RW_feet'], mask: ['RW_skin'], neck: ['RW_skin', 'RW_torso', 'RW_upperarms', 'RW_forearms', 'RW_hands'], wrist: ['RW_upperarms', 'RW_forearms', 'RW_hands'] }
+    const near = NEAR[slot]
     const body = template ? bodyShape(template, n => near.includes(n) && !hidden.includes(n)) : null
     st.use(d, clothMat, 'cloth', about?.name ?? '', look.dye[slot], body ? [{ geometry: body, colour: held(look.skin), rough: 0.62 }] : [])
     st.onBase = colour => page.dye(slot, colour)

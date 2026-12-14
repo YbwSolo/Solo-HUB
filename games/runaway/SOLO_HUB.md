@@ -164,3 +164,10 @@ cut into clips by `fps/arms.json`); textures from Poly Haven and ambientCG and p
   own computer and seen on your own runner (menu, photographs, replays, ghost); **the others in a race see your
   body, clothes and colours but not yet the drawings**. Everyone in a race must be on this version. The
   figure of light is still there to pick. None of the clothes' original textures are used.
+- 0.30.0 (14 December 2026): **the others see what you made, and more to wear.** The designs on the pieces
+  you wear and the tattoos on your body now go to everyone in your race (small pictures sent beside your look,
+  in their own `art` messages; what comes in is checked: a known piece or the body, a JPEG or PNG of 64,000
+  characters at most, nine a runner). New slots that can be left bare: socks, mask, chains, wrist. New pieces
+  from Shay's own: three track tops, a vest, four more trousers, mids, crew socks, three masks, a chain set, a
+  watch, an arm cast. The Clothes part of the Runner page shows one slot at a time. Everyone in a race must be
+  on this version.

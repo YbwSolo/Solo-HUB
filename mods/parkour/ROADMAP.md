@@ -908,3 +908,20 @@ clothes studio, the tattoo studio in two halves with saved tattoos, the moves on
 - A design and the body's ink riding the race; a breathing idle and fingers; the moves seen in a real run's
   replay and between two hubs by eye; quantised pieces; IndexedDB for the pictures.
 
+## More to wear, and the others see what you made: 0.30.0 (14 December 2026, midday; on `parkour` until checked)
+
+- **Slots**: besides hair, top, trousers and shoes there are socks, mask, chains and wrist, each of which may
+  be left bare (`BARE`); the Clothes part of the Runner page shows one slot at a time (`WORN`). A look from
+  before has them empty. A piece may be `metal` (the chain set, the watch): drawn as metal, not cloth.
+- **Pieces in from Shay's folder this round**: three track tops and the Mids (through `lenient()`), the Vest
+  from under the jean jacket, four more trousers that were packed as accessories (Chunky, Baggy, Ripped knees,
+  Sagged), crew socks, three masks (Demon, Ski, Skull), the chain set, a watch, an arm cast. Still out: the
+  Saint hoodie (803,000 triangles), the backpack (560,000: comes down only to 44,000), the Draco strap.
+- **What you made rides the race** (`look/art.ts`): each designed piece you wear goes as a 256 JPEG and an
+  inked body as a 512 JPEG, in their own `art` messages (`{t:'art', k:'top:hoodie'|'body', src}`), never in
+  `p`, never a `lobby`. A guest's go to the host, who keeps them, passes them on, and sends a newcomer
+  everyone's. On receipt (`cleanArt`): only `body` or a slot and piece that exist, only a JPEG or PNG data URL
+  of 64,000 characters at most, nine a runner at most; anything else is dropped. The others' figures are made
+  again when a picture changes (`artV`). `test/runaway-race.mjs` sends one good picture, one for a piece that
+  does not exist and one thing that is not a picture, and checks only the first arrives.
+

@@ -10,6 +10,7 @@ import { BARE, SLOTS, covers, piece, type Slot } from './clothes'
 import { clipsReady, loadClips, sample, type Clip } from './clips'
 import { design, hasDesign } from './designs'
 import { assetUrl } from './asset'
+import { artKey, artTexture, type Art } from './art'
 
 let template: THREE.Object3D | null = null
 let loading: Promise<THREE.Object3D | null> | null = null
@@ -53,6 +54,7 @@ export class PedRig {
   private meshes: THREE.SkinnedMesh[] = []
   private worn = new Map<Slot, { id: string; mesh: THREE.SkinnedMesh; material: THREE.MeshStandardMaterial }>()
   private want = new Map<Slot, string>()
+  private art: Art | null = null
   /** Dressed: a piece is on in every slot. Until then the ped is not shown at all. */
   get dressed() { return SLOTS.every(s => this.worn.has(s) || (BARE[s] && !this.want.get(s))) }
   /** A piece could not be had: the ped cannot be shown dressed, so it is not shown. */
@@ -96,7 +98,9 @@ export class PedRig {
    * come in as they load; `changed` is called each time one goes on. `over`: a material to make every piece
    * of (glass, chrome...), or null for its own cloth.
    */
-  dress(wear: Record<Slot, string>, dye: Record<Slot, number>, over: THREE.Material | null, changed: () => void, mine = false) {
+  dress(wear: Record<Slot, string>, dye: Record<Slot, number>, over: THREE.Material | null, changed: () => void, mine = false, art: Art | null = null) {
+    this.art = art
+
     for (const slot of SLOTS) {
       const key = wear[slot]
       this.want.set(slot, key)
@@ -108,7 +112,8 @@ export class PedRig {
         if (this.want.get(slot) !== key) return
         const old = this.worn.get(slot)
         if (old) { old.mesh.removeFromParent(); old.material.dispose() }
-        const material = new THREE.MeshStandardMaterial({ roughness: slot === 'hair' ? 0.6 : 0.9, metalness: 0, envMapIntensity: 0.3, side: piece(slot, key)?.side === 'front' ? THREE.FrontSide : THREE.DoubleSide })
+        const metal = !!piece(slot, key)?.metal
+        const material = new THREE.MeshStandardMaterial({ roughness: metal ? 0.28 : slot === 'hair' ? 0.6 : 0.9, metalness: metal ? 0.95 : 0, envMapIntensity: metal ? 1.1 : 0.3, side: piece(slot, key)?.side === 'front' ? THREE.FrontSide : THREE.DoubleSide })
         this.colour(material, slot, key, cut.geometry, dye[slot], mine)
         const mesh = new THREE.SkinnedMesh(cut.geometry, over ?? material)
         const bones = cut.bones.map(n => this.bones.get(n)?.bone).filter((b): b is THREE.Bone => !!b)
@@ -124,9 +129,15 @@ export class PedRig {
   }
   /** A piece's cloth: its plain colour, or (on the player's own runner) what they have made on it. */
   private colour(material: THREE.MeshStandardMaterial, slot: Slot, key: string, geometry: THREE.BufferGeometry, dye: number, mine: boolean) {
+    const sent = this.art?.[artKey(slot, key)]
     if (mine && slot !== 'hair' && hasDesign(slot, key)) {
       const d = design(slot, key, geometry, dye)
       if (material.map !== d.texture) { material.map = d.texture; material.needsUpdate = true }
+      material.color.setHex(0xffffff)
+    } else if (sent) {
+      // Another runner's piece, with the picture they sent of what they made on it.
+      const t = artTexture(sent)
+      if (material.map !== t) { material.map = t; material.needsUpdate = true }
       material.color.setHex(0xffffff)
     } else {
       if (material.map) { material.map = null; material.needsUpdate = true }

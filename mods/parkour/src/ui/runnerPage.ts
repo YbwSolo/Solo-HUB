@@ -5,7 +5,7 @@
  */
 import * as THREE from 'three'
 import { RunnerFigure, SKIN_TONES, cleanLook, type RunnerLook } from '../look/runner'
-import { BARE, CLOTHES, SLOT_NAMES, type Slot } from '../look/clothes'
+import { BARE, CLOTHES, SLOT_NAMES, WORN, type Slot } from '../look/clothes'
 import { clearDesign, hasDesign } from '../look/designs'
 import { hasBodyInk } from '../look/bodyink'
 
@@ -53,6 +53,8 @@ export class RunnerStage {
 export class RunnerPage {
   private root = document.querySelector<HTMLElement>('#runner-page')!
   private tab = 'body'
+  /** Which slot the Clothes part is showing. */
+  private slot: Slot = 'top'
   /** The player wants to tattoo the runner's body (the tattoo studio's Full body half). */
   onInk: () => void = () => {}
   /** Making the runner for the first time: `done` is called when the player says it is ready. */
@@ -69,6 +71,8 @@ export class RunnerPage {
       const pt = t.closest<HTMLElement>('[data-part]')
       if (pt) { this.tab = pt.dataset.part!; this.draw(); const el = this.root.querySelector('.runner-part'); if (el) el.scrollTop = 0; return }
       if (t.closest('[data-ink]')) { this.onInk(); return }
+      const sl = t.closest<HTMLElement>('[data-slot]')
+      if (sl) { this.slot = sl.dataset.slot as Slot; this.draw(); return }
       const ds = t.closest<HTMLElement>('[data-design]')
       if (ds) { this.onDesign(ds.dataset.design as Slot); return }
       const pl = t.closest<HTMLElement>('[data-plain]')
@@ -133,7 +137,7 @@ export class RunnerPage {
         + (ped ? `<h3>Skin</h3><div class="swatches">${SKIN_TONES.map(c => `<button data-set="skin:${c}" class="${l.skin === c ? 'on' : ''}" style="--c: ${hex(c)}" aria-label="${hex(c)}"></button>`).join('')}</div>${wear('hair')}
           <div class="design"><button data-ink class="feature"><b>${hasBodyInk() ? 'Edit your body tattoos' : 'Tattoo your body'}</b><small>Face, neck, chest, anywhere: the others' view of you</small></button></div>`
           : `<h3>Head</h3>${pick('head', [['bare', 'Bare'], ['hood', 'Hood'], ['cap', 'Cap']])}`),
-      clothes: `${wear('top')}${wear('legs')}${wear('feet')}`,
+      clothes: `<div class="slots">${WORN.map(sl => `<button data-slot="${sl}" class="${sl === this.slot ? 'on' : ''}${l.wear[sl] ? '' : ' none'}">${SLOT_NAMES[sl]}</button>`).join('')}</div>${wear(this.slot)}`,
       style: `<h3>${ped ? 'Your colour' : 'Colour'}</h3>${swatches('body')}${ped ? '' : `<h3>Trim</h3>${swatches('trim')}`}
         <h3>Made of</h3>${pick('style', [['light', ped ? 'Itself' : 'Light'], ['glass', 'Glass'], ['chrome', 'Chrome'], ['wire', 'Wire']])}
         <h3>Trail at speed</h3>${pick('trail', [['off', 'None'], ['ribbon', 'Ribbon'], ['sparks', 'Sparks'], ['echo', 'Echoes']])}${l.trail === 'off' ? '' : swatches('trailColour')}

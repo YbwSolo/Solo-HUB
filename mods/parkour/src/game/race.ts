@@ -9,11 +9,12 @@
  *
  * Never send a message of type "lobby": the relay reads that as Dead Ink's public games list.
  */
-export type Racer = { id: number; name: string; look: RunnerLook; place: number; x: number; y: number; z: number; g: number; /** What it is doing (look/ghost ACTS). */ a: number; heard: number; time: number | null }
+export type Racer = { id: number; name: string; look: RunnerLook; place: number; x: number; y: number; z: number; g: number; /** What it is doing (look/ghost ACTS). */ a: number; heard: number; time: number | null; /** The pictures of what it has made, by piece (look/art.ts), and a count that goes up when they change. */ art: Art; artV: number }
 export type RacePhase = 'off' | 'joining' | 'room' | 'count' | 'racing' | 'done'
 /** What is raced: the whole run, or one place. */
 export type RaceRules = { whole: boolean; place: number }
 import { DEFAULT_LOOK, cleanLook, type RunnerLook } from '../look/runner'
+import { ART_COUNT, cleanArt, type Art } from '../look/art'
 
 type Message = { t: string; from?: number; [key: string]: unknown }
 
@@ -38,15 +39,35 @@ export class Race {
   /** A race begins: go to the start and wait for GO. */
   onGo: (rules: RaceRules, goAt: number) => void = () => {}
   private ws: WebSocket | null = null
+  private greeted = new Set<number>()
   private timer = 0
 
   constructor(private name: () => string, private version: string, private look: () => RunnerLook = () => DEFAULT_LOOK) {}
+  /** The pictures of what you have made, as they now are (set by the game; see look/art.ts). */
+  myArt: () => Art = () => ({})
+  private told: Art = {}
+  /** Send the room your pictures: only those that have changed since they were last sent ('' takes one away). */
+  tellArt() {
+    if (!this.on) return
+    const now = this.myArt(), keys = new Set([...Object.keys(now), ...Object.keys(this.told)])
+    let n = 0
+    for (const k of keys) {
+      const src = now[k] ?? ''
+      if (src === (this.told[k] ?? '') || (src && ++n > ART_COUNT)) continue
+      this.told[k] = src
+      this.send({ t: 'art', ...(this.host ? { id: 0 } : {}), k, src })
+    }
+    const mine = this.racers.get(this.id)
+    if (mine) mine.art = { ...now }
+  }
+
   /** You changed how you look: the room hears of it. */
   relook() {
     const mine = this.racers.get(this.id)
     if (!mine) return
     mine.look = this.look()
     if (this.host) this.roster(); else this.send({ t: 'hi', name: this.name(), v: this.version, look: mine.look })
+    this.tellArt()
   }
 
   /** The relay's address, if this is the hub. */
@@ -86,7 +107,7 @@ export class Race {
   private send(m: Record<string, unknown>) { if (this.ws?.readyState === 1) this.ws.send(JSON.stringify(m)) }
   private racer(id: number, name = 'Runner'): Racer {
     let r = this.racers.get(id)
-    if (!r) this.racers.set(id, r = { id, name, look: DEFAULT_LOOK, place: 0, x: 0, y: 0, z: 0, g: 0, a: 0, heard: 0, time: null })
+    if (!r) this.racers.set(id, r = { id, name, look: DEFAULT_LOOK, place: 0, x: 0, y: 0, z: 0, g: 0, a: 0, heard: 0, time: null, art: {}, artV: 0 })
     return r
   }
   /** The host tells everyone who is here and what is to be raced. */
@@ -99,9 +120,11 @@ export class Race {
     const from = Number(m.from ?? -1)
     if (m.t === 'room') {
       this.code = String(m.code ?? ''); this.host = m.you === 'host'; this.id = Number(m.id) || 0
+      this.told = {}; this.greeted.clear()
       this.phase = 'room'
       this.racer(this.id, this.name()).look = this.look()
       if (!this.host) this.send({ t: 'hi', name: this.name(), v: this.version, look: this.look() })
+      this.tellArt()
       this.onChange()
     } else if (m.t === 'error') {
       this.stop(String(m.reason ?? 'That race could not be joined.'))
@@ -112,8 +135,24 @@ export class Race {
       // Everyone must be on the same version: the places must be the same places.
       if (String(m.v) !== this.version) { this.send({ t: 'no', to: from, reason: `The host is on version ${this.version}. Update and try again.` }); return }
       const r = this.racer(from)
+      const fresh = !this.greeted.has(from)
       r.name = String(m.name ?? 'Runner').replace(/[<>&"']/g, '').slice(0, 16) || 'Runner'; r.look = cleanLook(m.look)
       this.roster()
+      // Someone new: they are sent the pictures everyone here has made.
+      if (fresh) { this.greeted.add(from); for (const o of this.racers.values()) if (o.id !== from) for (const [k, src] of Object.entries(o.art)) if (src) this.send({ t: 'art', id: o.id, k, src, to: from }) }
+    } else if (m.t === 'art') {
+      // A picture of what someone made on a piece or on their body: checked, kept, and (by the host) passed on.
+      const id = this.host ? from : Number(m.id)
+      if (!(id >= 0) || id === this.id) return
+      const { key, src } = cleanArt(m.k, m.src)
+      if (!key) return
+      const r = this.racer(id)
+      if (src && !(key in r.art) && Object.keys(r.art).length >= ART_COUNT) return
+      if ((r.art[key] ?? '') === src) return
+      if (src) r.art[key] = src; else delete r.art[key]
+      r.artV++
+      if (this.host) this.send({ t: 'art', id, k: key, src, skip: id })
+      this.onChange()
     } else if (m.t === 'no' && !this.host) {
       this.stop(String(m.reason ?? 'The host turned you away.'))
     } else if (m.t === 'roster' && !this.host) {

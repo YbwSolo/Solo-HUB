@@ -29,6 +29,9 @@ export function design(slot: Slot, piece: string, geometry: THREE.BufferGeometry
   d.setBase(colour)
   return d
 }
+/** The piece's picture as it now is, if it has one made ready and something is made on it (to send to the others). */
+export function designCanvas(slot: Slot, piece: string) { const d = made.get(keyOf(slot, piece)); return d && d.made ? d.canvas : null }
+
 /** Take everything off a piece: it is its plain colour again. */
 export function clearDesign(slot: Slot, piece: string) {
   const key = keyOf(slot, piece), d = made.get(key)

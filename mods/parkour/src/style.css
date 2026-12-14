@@ -550,3 +550,10 @@ body.making .not-making, body.making #menu .rail, body.making #bests { display: 
 .runner-tabs button.on { color: #fff; border-bottom-color: var(--red, #ff2d46); background: linear-gradient(0deg, rgba(255, 45, 70, 0.22), var(--plate)); }
 .runner-part { overflow-y: auto; min-height: 0; flex: 1; padding-right: 6px; }
 #runner-done { position: static; flex: none; margin-top: 10px; }
+
+/* The Clothes part: one slot at a time. */
+#runner-page .slots { display: flex; flex-wrap: wrap; gap: 4px; margin: 2px 0 4px; }
+#runner-page .slots button { padding: 7px 10px 6px; background: transparent; border: 1px solid rgba(255, 255, 255, 0.16); color: var(--dim); font: 600 12px/1 var(--display); letter-spacing: 0.12em; text-transform: uppercase; cursor: pointer; }
+#runner-page .slots button.none { opacity: 0.6; }
+#runner-page .slots button:hover { color: #fff; }
+#runner-page .slots button.on { color: #06090d; background: var(--cyan); border-color: var(--cyan); opacity: 1; }
