@@ -221,3 +221,7 @@ cut into clips by `fps/arms.json`); textures from Poly Haven and ambientCG and p
   the weights of Shay's own clothes (copied in Blender from the nearest cloth of a sweater, sweats and shoes),
   so skin at a cuff, a hem or a collar moves with the cloth beside it. Head and hands are as they were.
   Nothing sent between players changes.
+- 0.34.2 (14 Dec 2026): less skin through open and loose tops. What is hidden under the clothes now also
+  goes by cloth lying close over the skin (an open shirt's back by its armholes), and reaches up over the
+  shoulders to the back of the neck (never the face or the front of the neck). Nothing sent between players
+  changes.

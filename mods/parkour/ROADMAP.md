@@ -1226,3 +1226,19 @@ weights on the actual ped as well it should match perfectly, also some of the cl
   sides: bare arms and legs bend well, no skin through.
 - The script is in this session's history, not in `scripts/` (it runs inside his Blender on his objects);
   the steps above are what it does.
+
+## Every top looked at large: 0.34.2 (14 December 2026, afternoon)
+
+All eighteen tops walking, front-side and back-side, 300 px each (`/tmp/tools/pk-fit.mjs`, `big-sheet.py`):
+- **Fine:** hoodie, Pullover (hoodie2), set top, quarter zip, zip-up, sweater, puffer, jean jacket, long coat
+  (dreanch), tee, loose tee, boxy tee (global), heavy tee (imback).
+- **Skin through, now mostly gone:** the work shirt (open and loose: the back of the shoulders showed).
+  `tucked` now also hides skin with cloth within 8 cm straight out from it, and takes in the head's part
+  below the base of the neck (y 0.58) and, by close cloth only and never facing forward, up to y 0.68.
+  Left: a small patch behind the work shirt's shoulder when hanging and walking, and one under the hood at
+  the back of the hoodie's neck.
+- **Thinned badly at the hem** (jagged lower edge, the trousers showing through it): fitted jacket, knuckles,
+  half sleeve (vale), track top 3 (a tear low at the front). To bring in again more gently; their folders in
+  `Downloads\Clothing` have to be found again first (the piece-to-file list was not written down: write it
+  down this time).
+- Trousers and shoes were looked at in thumbnails last round and nothing stood out.

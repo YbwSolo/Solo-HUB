@@ -41,8 +41,11 @@ function loadCut(slot: Slot, key: string) {
 // parts left showing, every triangle that lies inside a worn piece as the ped rests: the body and the clothes do
 // not bend alike (the clothes were cut for another body's weights), so skin left under cloth comes through it
 // when the runner moves. "Inside": from each corner, level rays to the four sides, and at least three meet the
-// piece within arm's reach. Worked out once for each part and set of pieces.
-const TUCKS: Slot[] = ['top', 'legs', 'feet', 'socks'], TUCKED = new Set(['RW_torso', 'RW_upperarms', 'RW_forearms', 'RW_legs', 'RW_shins', 'RW_feet'])
+// piece within arm's reach; or the piece is within 8 cm straight out from the skin. Worked out once for each part and set of pieces.
+const TUCKS: Slot[] = ['top', 'legs', 'feet', 'socks'], TUCKED = new Set(['RW_torso', 'RW_upperarms', 'RW_forearms', 'RW_legs', 'RW_shins', 'RW_feet', 'RW_skin'])
+// The head's part comes down over the shoulders and the top of the chest: that much of it can be under a collar.
+// Nothing of it above the base of the neck is ever hidden (a hood up must not take the face).
+const NECK = 0.58
 const SIDES = [new THREE.Vector3(1, 0, 0), new THREE.Vector3(-1, 0, 0), new THREE.Vector3(0, 0, 1), new THREE.Vector3(0, 0, -1)]
 const trees = new WeakMap<THREE.BufferGeometry, MeshBVH>(), tucks = new Map<string, THREE.BufferGeometry>()
 function tucked(part: string, base: THREE.BufferGeometry, cloths: { id: string; geometry: THREE.BufferGeometry }[]) {
@@ -51,17 +54,25 @@ function tucked(part: string, base: THREE.BufferGeometry, cloths: { id: string; 
   const key = `${part}|${cloths.map(c => c.id).sort().join(',')}`
   const had = tucks.get(key)
   if (had) return had
-  const at = base.attributes.position, under = new Uint8Array(at.count), ray = new THREE.Ray()
+  const top = part === 'RW_skin' ? NECK + 0.1 : Infinity
+  const at = base.attributes.position, out = base.attributes.normal as THREE.BufferAttribute | undefined, under = new Uint8Array(at.count), ray = new THREE.Ray()
   for (const c of cloths) {
     let tree = trees.get(c.geometry)
     // (`indirect`: the piece's own triangles stay in their order; the studio counts on it.)
     if (!tree) trees.set(c.geometry, tree = new MeshBVH(c.geometry, { indirect: true }))
     for (let i = 0; i < at.count; i++) {
-      if (under[i]) continue
+      const y = at.getY(i)
+      if (under[i] || y > top) continue
       ray.origin.fromBufferAttribute(at, i)
-      let met = 0
-      for (let d = 0; d < 4 && met + (4 - d) >= 3; d++) { ray.direction.copy(SIDES[d]); if (tree.raycastFirst(ray, THREE.DoubleSide, 0, 0.7)) met++ }
-      if (met >= 3) under[i] = 1
+      // (The back and sides of the neck go only by cloth lying close on them; the front of it and the jaw never go.)
+      const neck = part === 'RW_skin' && y > NECK
+      if (!neck) {
+        let met = 0
+        for (let d = 0; d < 4 && met + (4 - d) >= 3; d++) { ray.direction.copy(SIDES[d]); if (tree.raycastFirst(ray, THREE.DoubleSide, 0, 0.7)) met++ }
+        if (met >= 3) { under[i] = 1; continue }
+      }
+      // Or cloth close over it, straight out from the skin (an open shirt's back by its armhole: two sides are open).
+      if (out) { ray.direction.fromBufferAttribute(out, i).normalize(); if (!(neck && ray.direction.z > 0.2) && tree.raycastFirst(ray, THREE.DoubleSide, 0, 0.08)) under[i] = 1 }
     }
   }
   const keep: number[] = []
