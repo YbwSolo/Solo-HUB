@@ -243,7 +243,7 @@ function courseStage(): Stage {
   })
   const KEY = 'parkour-run'
   /** The places as they are laid now: a best time from an older layout is not one to race. */
-  const LAYOUT = 15
+  const LAYOUT = 16
   type Best = { time?: number; diamonds?: number; splits?: number[]; reached?: number; marks?: Record<string, number>; layout?: number; legs?: (number | null)[] }
   const best = (() => { try { return JSON.parse(localStorage.getItem(KEY) ?? '{}') as Best } catch { return {} as Best } })()
   if (best.layout !== LAYOUT) { delete best.time; delete best.splits; delete best.marks; delete best.legs; best.layout = LAYOUT }

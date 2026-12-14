@@ -164,39 +164,58 @@ export function buildWhiteout(): Place {
   return p.finish(finish)
 }
 
-// ---- The Eye: a plant torn up by a hurricane. Crates and fences, long slabs in the wind, a hazard wall, a tall
-// spire up into the storm's eye, a vent, a rail, the rift in the calm.
+// ---- The Eye: a plant torn up by a hurricane, and over the middle of it the Eye itself, a ring of steel the
+// height of a tower, lit from inside. A rail down into the wind, three lines to swing on round
+// a bend (the middle one through the ring), a hall, walls to kick between, a spire up into the calm, and from
+// its top a straight run down to the rift, in sight all the way.
+const eye = { at: new THREE.Vector3(), yaw: 0 }
 function layEye() {
   const p = new Path(STORM)
-  p.roof({ len: 42, things: ['boost', 'guard'], walls: 'left', wallH: 20 })
-  p.roof({ gap: 5, dy: -0.5, len: 22, hoop: true })
-  p.surf(1, 44, { len: 28 })
-  p.turn(0.7)
-  p.swing(22, { things: ['boost'], walls: 'both', wallH: 26 }).checkpoint('In the wind')
-  p.chain(1, 4, { then: { len: 34, things: ['boost', 'guard'] } })
-  p.zip(32, 7, { len: 26, arch: true })
-  p.turn(-1.2)
-  p.roof({ gap: 5, dx: -2, dy: -1.5, len: 42, hoop: true, things: ['boost', 'barrier'], bonus: 'right' }).checkpoint('Foot of the eye')
+  p.roof({ len: 46, things: ['boost'], walls: 'left', wallH: 20 })
+  p.grind(34, 7, { len: 26, things: ['guard'] }).checkpoint('In the wind')
+  p.swing(22, { len: 16 })
+  p.turn(0.45)
+  p.swing(24, { len: 16 })
+  eye.at.copy(p.swings[p.swings.length - 1].at); eye.yaw = p.yaw
+  p.turn(0.45)
+  p.swing(22, { len: 34, things: ['boost', 'guard'], bonus: 'right' }).checkpoint('Through the Eye')
+  p.hall(48, { things: ['beam'], over: 20 })
+  p.turn(-0.9)
+  p.chain(1, 4, { then: { len: 30, things: ['boost'] } })
+  p.zip(32, 7, { len: 26, arch: true }).checkpoint('Foot of the spire')
   p.spire(-1, 5, { rise: 4.4, then: { len: 32, things: ['guard'] } })
-  p.checkpoint('The eye')
-  p.turn(0.5)
+  p.checkpoint('The calm')
   p.slope(44, 12, { len: 26 })
   p.launch(15, { len: 46 })
-  p.corridor(28, { things: ['beam'], over: 14 })
   p.rail(26, { len: 28 })
   return p
 }
 export function buildEye(): Place {
   const p = layEye()
   // The secret lines (found with scripts/secret-scout.ts: scout again if the pieces above change).
-  if (!p.secret(2, 4, -1)) throw new Error('Eye: a secret line would climb')
-  if (!p.secret(9, 12, -1)) throw new Error('Eye: a secret line would climb')
+  if (!p.secret(3, 6, -1)) throw new Error('Eye: a secret line would climb')
+  if (!p.secret(11, 13, 1)) throw new Error('Eye: a secret line would climb')
   p.masts()
   const finish = p.end()
   frame(p, finish, 'stormCast', 'warnStrip')
+  // The Eye: a ring standing across the way at the middle line, the hook hanging in its centre. It is drawn, not
+  // solid: nothing of it is within reach of the swing.
+  const R = 27, c = eye.at.clone().setY(eye.at.y - 5), right = new THREE.Vector3(Math.cos(eye.yaw), 0, -Math.sin(eye.yaw)), up = new THREE.Vector3(0, 1, 0)
+  const on = (r: number, a: number, off = 0) => c.clone().addScaledVector(right, r * Math.cos(a)).addScaledVector(up, r * Math.sin(a)).addScaledVector(new THREE.Vector3(-Math.sin(eye.yaw), 0, -Math.cos(eye.yaw)), off)
+  const N = 36
+  for (let i = 0; i < N; i++) {
+    const a0 = i / N * Math.PI * 2, a1 = (i + 1) / N * Math.PI * 2
+    p.decor.rod('stormCast', on(R, a0), on(R, a1), 1.5)
+    for (const off of [-1.1, 1.1]) p.decor.rod('formStorm', on(R + 1.9, a0, off), on(R + 1.9, a1, off), 0.55)
+    if (i % 3 !== 1) p.decor.rod('warnStrip', on(R - 1.55, a0), on(R - 1.55, a1), 0.09)
+    if (i % 4 === 0) p.decor.rod('stormCast', on(R + 1.9, a0, -1.1), on(R + 1.9, a0, 1.1), 0.4)
+  }
+  // What holds it up: two legs splayed from its lower quarters down into the haze.
+  for (const s of [-1, 1]) p.decor.rod('stormCast', on(R, -Math.PI / 2 + s * 0.75), on(R + 30, -Math.PI / 2 + s * 0.5).setY(c.y - 110), 1.3)
+  p.lights.push({ at: c.clone().setY(c.y + R - 3), colour: 0xffb040, power: 40 }, { at: c.clone().setY(c.y - 6), colour: 0xff7a20, power: 26 })
   lamps(p, [0xffb040, 0xff7a20], 30, 16)
   // The plant: stacks with lit rings, cooling towers, tanks, gantries and blocks, and viaducts striding off.
-  p.megastructures(120, ['stack', 'cooling', 'monolith', 'gate', 'drum', 'viaduct', 'slab', 'stack'], { near: 26, far: 230, seed: 5, low: 6 })
+  p.megastructures(120, ['stack', 'cooling', 'monolith', 'gate', 'drum', 'viaduct', 'slab', 'stack'], { near: 34, far: 230, seed: 5, low: 6 })
   p.megastructures(28, ['stack', 'cooling', 'monolith', 'gate'], { near: 250, far: 520, seed: 51, low: 30, scale: 2.4 })
   return p.finish(finish)
 }

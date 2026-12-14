@@ -609,6 +609,20 @@ Shay: "keep upgrading the uis making them more modern".
 Not done: the tattoo studio's own chrome; a pad-first focus order for the loadout grid; the pause page was
 not looked at by eye this round.
 
+## The Eye, composed: 0.27.0 (14 December 2026, morning)
+
+Shay: "we need some better map design". One place at a time; The Eye was the plainest.
+
+- The route (`layEye`): an opening deck, `grind` down, `swing` x3 with `turn(0.45)` between (the bend), `hall`,
+  `turn(-0.9)`, `chain`, `zip`, `spire`, then `slope`, `launch`, `rail` in one straight line to the rift.
+- The Eye itself is drawn in `buildEye` in the world's frame from the middle swing's hook (`eye.at`, `eye.yaw`
+  kept by `layEye`): 36 rods on a 27 m circle, a lit inner line, two legs. Decor only, nothing to hit.
+- Secrets: roof 3 to 6 on the left (inside the bend) and 11 to 13 on the right, from `secret-scout.ts eye`.
+- The bot runs it in 44.4 s; PAR 44.5. `LAYOUT` 16.
+- From the very first roof a megastructure stands between you and the ring; it shows from the first swing on.
+
+Next places to compose the same way, plainest first by eye: The Deep, Whiteout.
+
 ## Where it stands, and what is next
 
 Runaway is nine places on one clock (The Monolith Gate, Neon Downpour, Whiteout, The Eye, High Harbour, The

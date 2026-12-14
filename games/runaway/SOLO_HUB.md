@@ -141,3 +141,8 @@ cut into clips by `fps/arms.json`); textures from Poly Haven and ambientCG and p
   for when you are on it; the front page's news is four short lines; panels are a little wider; every button
   has a focus ring for keyboard and pad; the results card keeps its buttons in view. The mover's state label
   is off the HUD on a run. No change to play.
+- 0.27.0: The Eye (place 4) has a new route: a rail to grind down into the wind, three swings round a bend
+  with the middle one through the Eye (a ring of steel fifty metres across, drawn, not solid), a hall, walls to
+  kick between, the spire, and from its top a straight run to the rift. Its two secret lines moved (one cuts
+  inside the bend past the ring). The layout number went up (16): best times, the ghost and the leaderboard
+  boards start fresh, and racers must be on this version.
