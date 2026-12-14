@@ -152,7 +152,8 @@ export class RunnerFigure {
   private pedMats: THREE.Material[] = []
   private noPed = false
 
-  constructor(look: RunnerLook = DEFAULT_LOOK) {
+  /** `mine`: the player's own runner, which wears what they have made on their clothes (look/designs.ts). */
+  constructor(look: RunnerLook = DEFAULT_LOOK, private mine = false) {
     const part = (geo: THREE.BufferGeometry, into: THREE.Object3D, y = 0, trim = false) => { const m = new THREE.Mesh(geo, trim ? this.trimMat : this.bodyMat); m.position.y = y; m.renderOrder = 5; (trim ? this.bands : this.skin).push(m); into.add(m); return m }
     this.torso.position.y = 0.96; this.body.add(this.torso)
     // Hips, a chest that widens to the shoulders, a neck and a head.
@@ -219,7 +220,7 @@ export class RunnerFigure {
         const parts = plain ? { skin: lit(look.skin, 0.62), eye: lit(0x1d1512, 0.25) } : { skin: this.bodyMat, eye: this.bodyMat }
         this.pedMats = plain ? [parts.skin, parts.eye] : []
         this.ped.wear(parts)
-        this.ped.dress(look.wear, look.dye, plain ? null : this.bodyMat, () => this.showFigure())
+        this.ped.dress(look.wear, look.dye, plain ? null : this.bodyMat, () => this.showFigure(), this.mine)
       }
     }
     this.showFigure()
@@ -243,6 +244,8 @@ export class RunnerFigure {
   }
 
   hide() { this.root.visible = false; this.seen = false; this.trail.clear() }
+  /** The shape of what the ped wears in a slot, as it rests (for the clothes studio); null until it is on. */
+  clothGeometry(slot: Slot) { return this.ped?.wornGeometry(slot) ?? null }
 
   // What the ped is doing, worked out from how it moves (and, where the caller knows, said outright).
   private airTime = 0

@@ -834,3 +834,25 @@ So, in this order:
   first quarter second of Start Walking, held. Seen in a replay of a made-up tape: run, slide, flip, wall run.
 - Not yet seen in a real run's replay or between two hubs.
 
+### The clothes studio (done on `parkour`, 14 Dec; held with 0.29.0)
+
+Shay: "have every clothing piece fully white to begin with then they can change color, add images, text, draw
+etc ... save them to the game like the tattoos".
+
+- `look/skinpaint.ts` now paints on anything, not only the arms: `new SkinPaint({ geometry, unit }, colour,
+  { size, key, cloth })`. For cloth the paint is opaque over a plain colour that can be changed (`setBase`), the
+  picture is 1024, a UV island outside the square is brought back into it, and what goes into the picture is
+  held under the bloom the way the dyes are (`heldInto`), so the material's own colour is white.
+- `look/designs.ts`: a piece's picture, by slot and key, kept in localStorage as `runaway-cloth-<slot>-<key>`
+  (only once something is made on it). `PedRig.dress(..., mine)` gives the player's own runner (studio,
+  photographs, ghost, replays: `new RunnerFigure(look, true)`) the picture; **other racers see the colour
+  only**: the pictures do not travel.
+- The studio (`ui/studio.ts`) takes either on its stand: `use(paint, material, 'arms' | 'cloth', name, colour)`.
+  With cloth: no glow, no "in your hands", a Cloth colour (which is the slot's dye), mirror left to right.
+  New for both: **words** (text, four faces, in the ink colour) come in as a picture of themselves and are
+  placed like an image.
+- Runner page: under each of top, trousers and shoes, "Design it" / "Edit your design" and "Plain again".
+- Seen: a tee with a brushed line, the word RUNAWAY and a yellow cloth, worn by the runner on the Runner page.
+- To do: the piece on the runner's body in the studio rather than alone; a design riding the race's `hi`
+  (about 60 KB each, so not as it is); localStorage will fill if many pieces are designed (move to IndexedDB).
+

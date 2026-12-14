@@ -49,13 +49,18 @@ export class Studio {
   private el = $('#studio')
   private view = $('#st-view')
 
+  /** What is on the stand: the arms (tattoos) or a piece of clothing. */
+  kind: 'arms' | 'cloth' = 'arms'
+  /** For a piece of clothing: its colour was changed here. */
+  onBase: (colour: number) => void = () => {}
+  private far = 2.5
+
   constructor(private paint: SkinPaint, material: THREE.Material, private host: { onClose(): void }) {
-    paint.geometry.boundsTree = new MeshBVH(paint.geometry)
     this.mesh = new THREE.Mesh(paint.geometry, material)
     this.mesh.raycast = acceleratedRaycast
-    this.mesh.scale.setScalar(1 / paint.forearm)
     this.mesh.frustumCulled = false
     this.scene.add(this.mesh)
+    this.use(paint, material, 'arms')
     this.ray.firstHitOnly = true
     this.scene.add(new THREE.HemisphereLight(0xffffff, 0x54505c, 0.55))
     const head = new THREE.DirectionalLight(0xffffff, 0.9)
@@ -66,8 +71,25 @@ export class Studio {
     this.ring = new THREE.Mesh(new THREE.RingGeometry(0.94, 1, 48), new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.9, depthTest: false, side: THREE.DoubleSide }))
     this.ring.renderOrder = 10; this.ring.visible = false
     this.scene.add(this.ring)
-    this.focus(this.arm, true)
     this.wire()
+  }
+
+  /** Put something else on the stand: the arms, or a piece of clothing with its own painting and material. */
+  use(paint: SkinPaint, material: THREE.Material, kind: 'arms' | 'cloth', name = '', base = 0xffffff) {
+    this.paint = paint; this.kind = kind
+    this.selected = null; this.placing = null
+    paint.geometry.boundsTree ??= new MeshBVH(paint.geometry)
+    this.mesh.geometry = paint.geometry; this.mesh.material = material
+    this.mesh.scale.setScalar(1 / paint.forearm)
+    // Far enough back to see the whole of it.
+    paint.geometry.computeBoundingSphere()
+    this.far = kind === 'cloth' ? Math.max(2.5, (paint.geometry.boundingSphere?.radius ?? 0.6) / paint.forearm * 3.7) : 2.5
+    this.el.dataset.kind = kind
+    $('.st-title b').textContent = kind === 'cloth' ? `Clothes studio: ${name}` : 'Tattoo studio'
+    $('.st-title span').textContent = kind === 'cloth' ? 'Draw on it, add images and text. Drag off it to turn it, scroll to zoom.' : 'Paint on the arm. Drag off it to turn it, scroll to zoom.'
+    $('#st-mirror-label').textContent = kind === 'cloth' ? ' Mirror onto the other side' : ' Mirror onto the other arm'
+    $<HTMLInputElement>('#st-base').value = `#${base.toString(16).padStart(6, '0')}`
+    this.focus(this.arm, true)
   }
 
   get open() { return !this.el.hidden }
@@ -107,7 +129,7 @@ export class Studio {
   private focus(arm: 'left' | 'right', now = false) {
     this.arm = arm
     this.goal.copy(this.paint.focus[arm]).multiplyScalar(1 / this.paint.forearm)
-    if (now) { this.target.copy(this.goal); this.theta = arm === 'left' ? 0.45 : -0.45; this.phi = 0.9; this.dist = 2.5 }
+    if (now) { this.target.copy(this.goal); this.theta = this.kind === 'cloth' ? 0.35 : arm === 'left' ? 0.45 : -0.45; this.phi = this.kind === 'cloth' ? 1.35 : 0.9; this.dist = this.far }
     document.querySelectorAll<HTMLElement>('#st-arm button').forEach(b => b.classList.toggle('on', b.dataset.arm === arm))
   }
 
@@ -206,12 +228,13 @@ export class Studio {
     const up = () => this.endDrag()
     v.addEventListener('pointerup', up); v.addEventListener('pointercancel', up)
     v.addEventListener('pointerleave', () => { this.ring.visible = false })
-    v.addEventListener('wheel', e => { e.preventDefault(); this.dist = THREE.MathUtils.clamp(this.dist * Math.exp(e.deltaY * 0.0012), 0.55, 6) }, { passive: false })
+    v.addEventListener('wheel', e => { e.preventDefault(); this.dist = THREE.MathUtils.clamp(this.dist * Math.exp(e.deltaY * 0.0012), 0.55, Math.max(6, this.far * 1.6)) }, { passive: false })
 
     addEventListener('keydown', e => {
       if (!this.open || (e.target as HTMLElement).tagName === 'INPUT' && (e.target as HTMLInputElement).type === 'text') return
       if ((e.ctrlKey || e.metaKey) && e.code === 'KeyZ') { e.preventDefault(); if (e.shiftKey) this.paint.redo(); else this.paint.undo(); this.refresh(); return }
       if ((e.ctrlKey || e.metaKey) && e.code === 'KeyY') { e.preventDefault(); this.paint.redo(); this.refresh(); return }
+      if ((e.target as HTMLElement).tagName === 'SELECT') return
       if (e.code === 'KeyB') this.setTool('brush')
       if (e.code === 'KeyE') this.setTool('erase')
       if (e.code === 'KeyI') this.setTool('image')
@@ -254,6 +277,14 @@ export class Studio {
     $('#st-done').addEventListener('click', () => this.close())
     $('#st-hands').addEventListener('click', () => { this.hands = !this.hands; this.ring.visible = false; this.refresh() })
 
+    // A piece of clothing: its own colour, and words to put on it.
+    const base = $<HTMLInputElement>('#st-base')
+    base.addEventListener('input', () => { const c = parseInt(base.value.slice(1), 16); this.paint.setBase(c); this.onBase(c) })
+    const words = $<HTMLInputElement>('#st-text')
+    const write = () => { const t = words.value.trim(); if (t) void this.bringText(t, $<HTMLSelectElement>('#st-font').value) }
+    $('#st-addtext').addEventListener('click', write)
+    words.addEventListener('keydown', e => { e.stopPropagation(); if (e.code === 'Enter') write() })
+
     // Images.
     const file = $<HTMLInputElement>('#st-file')
     $('#st-import').addEventListener('click', () => file.click())
@@ -267,7 +298,7 @@ export class Studio {
     this.el.addEventListener('drop', e => { e.preventDefault(); const f = [...(e.dataTransfer?.files ?? [])].find(x => x.type.startsWith('image/')); if (f) void this.bring(f) })
     addEventListener('paste', e => { if (!this.open) return; const f = [...(e.clipboardData?.files ?? [])].find(x => x.type.startsWith('image/')); if (f) void this.bring(f) })
     const mine = (set: (s: Sticker, v: number) => void) => (v: number) => { if (this.selected) { set(this.selected, v); void this.restick().then(() => this.paint.commitStickers()) } }
-    slider('#st-isize', () => 45, mine((s, v) => { s.size = v / 100 }))
+    slider('#st-isize', () => 45, mine((s, v) => { s.size = v / 100 * (this.kind === 'cloth' ? 2.5 : 1) }))
     slider('#st-irot', () => 0, mine((s, v) => { s.rot = v * Math.PI / 180 }))
     slider('#st-ialpha', () => 90, mine((s, v) => { s.alpha = v / 100 }))
     const flag = (id: string, set: (s: Sticker, v: boolean) => void) => $<HTMLInputElement>(id).addEventListener('change', e => { if (this.selected) { set(this.selected, (e.target as HTMLInputElement).checked); void this.restick().then(() => this.paint.commitStickers()) } })
@@ -282,9 +313,26 @@ export class Studio {
     try { src = await SkinPaint.prepare(file) } catch { this.say('That file is not a picture this can read.'); return }
     if (this.paint.stickers.length >= 16) { this.say('Sixteen images is the most: remove one first.'); return }
     const cut = await this.paint.hasAlpha(src)
-    this.placing = { id: `s${Date.now().toString(36)}`, src, p: [0, 0, 0], n: [0, 1, 0], t: [0, 0, -1], size: 0.45, rot: 0, alpha: 0.9, ink: !cut, tint: rgb(INKS[0][1]), glow: false }
+    this.placing = { id: `s${Date.now().toString(36)}`, src, p: [0, 0, 0], n: [0, 1, 0], t: [0, 0, -1], size: this.kind === 'cloth' ? 0.9 : 0.45, rot: 0, alpha: this.kind === 'cloth' ? 1 : 0.9, ink: this.kind === 'cloth' ? false : !cut, tint: rgb(INKS[0][1]), glow: false }
     this.setTool('image')
-    this.say('Click on the arm to put it there.')
+    this.say(this.kind === 'cloth' ? 'Click on it to put it there.' : 'Click on the arm to put it there.')
+  }
+
+  /** Words come in as a picture of themselves, in the ink colour, and are placed like any image. */
+  private async bringText(text: string, font: string) {
+    if (this.paint.stickers.length >= 16) { this.say('Sixteen images and texts is the most: remove one first.'); return }
+    const size = 120, family = font === 'serif' ? 'Georgia, "Times New Roman", serif' : font === 'hand' ? '"Segoe Script", "Brush Script MT", "Comic Sans MS", cursive' : font === 'block' ? 'Impact, "Arial Black", sans-serif' : '"Barlow Condensed", "Arial Narrow", sans-serif'
+    const style = `${font === 'game' ? 'italic 800' : font === 'serif' ? '700' : '400'} ${size}px ${family}`
+    const c = document.createElement('canvas'), g = c.getContext('2d')!
+    g.font = style
+    const w = Math.ceil(g.measureText(text).width) + 40
+    c.width = Math.min(1400, w); c.height = Math.round(size * 1.5)
+    g.font = style; g.textBaseline = 'middle'; g.textAlign = 'center'
+    g.fillStyle = `#${this.colour.toString(16).padStart(6, '0')}`
+    g.fillText(text, c.width / 2, c.height / 2, c.width - 20)
+    this.placing = { id: `t${Date.now().toString(36)}`, src: c.toDataURL('image/png'), p: [0, 0, 0], n: [0, 1, 0], t: [0, 0, -1], size: Math.min(1.4, 0.25 + text.length * 0.07), rot: 0, alpha: 1, ink: false, tint: rgb(this.colour), glow: false }
+    this.setTool('image')
+    this.say(this.kind === 'cloth' ? 'Click on it to put the words there.' : 'Click on the arm to put the words there.')
   }
 
   private remove(s: Sticker) {
@@ -328,7 +376,7 @@ export class Studio {
     $('#st-ictl').hidden = !s
     $('#st-empty').hidden = this.paint.stickers.length > 0 || !!this.placing
     if (s) {
-      $<HTMLInputElement>('#st-isize').value = String(Math.round(s.size * 100)); $<HTMLInputElement>('#st-irot').value = String(Math.round(s.rot * 180 / Math.PI)); $<HTMLInputElement>('#st-ialpha').value = String(Math.round(s.alpha * 100))
+      $<HTMLInputElement>('#st-isize').value = String(Math.round(s.size * 100 / (this.kind === 'cloth' ? 2.5 : 1))); $<HTMLInputElement>('#st-irot').value = String(Math.round(s.rot * 180 / Math.PI)); $<HTMLInputElement>('#st-ialpha').value = String(Math.round(s.alpha * 100))
       $<HTMLInputElement>('#st-iink').checked = s.ink; $<HTMLInputElement>('#st-iglow').checked = s.glow
     }
   }

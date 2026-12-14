@@ -8,6 +8,7 @@ import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js'
 import { clone } from 'three/addons/utils/SkeletonUtils.js'
 import { BARE, SLOTS, covers, piece, type Slot } from './clothes'
 import { clipsReady, loadClips, sample, type Clip } from './clips'
+import { design, hasDesign } from './designs'
 
 let template: THREE.Object3D | null = null
 let loading: Promise<THREE.Object3D | null> | null = null
@@ -93,19 +94,20 @@ export class PedRig {
    * come in as they load; `changed` is called each time one goes on. `over`: a material to make every piece
    * of (glass, chrome...), or null for its own cloth.
    */
-  dress(wear: Record<Slot, string>, dye: Record<Slot, number>, over: THREE.Material | null, changed: () => void) {
+  dress(wear: Record<Slot, string>, dye: Record<Slot, number>, over: THREE.Material | null, changed: () => void, mine = false) {
     for (const slot of SLOTS) {
       const key = wear[slot]
       this.want.set(slot, key)
       const have = this.worn.get(slot)
       if (!key) { if (have) { have.mesh.removeFromParent(); have.material.dispose(); this.worn.delete(slot); this.cover() } continue }
-      if (have?.id === key) { have.material.color.copy(held(dye[slot])); have.mesh.material = over ?? have.material; continue }
+      if (have?.id === key) { this.colour(have.material, slot, key, have.mesh.geometry, dye[slot], mine); have.mesh.material = over ?? have.material; continue }
       void loadCut(slot, key).then(cut => {
         if (!cut) { this.broken = true; changed(); return }
         if (this.want.get(slot) !== key) return
         const old = this.worn.get(slot)
         if (old) { old.mesh.removeFromParent(); old.material.dispose() }
-        const material = new THREE.MeshStandardMaterial({ color: held(dye[slot]), roughness: slot === 'hair' ? 0.6 : 0.9, metalness: 0, envMapIntensity: 0.3, side: piece(slot, key)?.side === 'front' ? THREE.FrontSide : THREE.DoubleSide })
+        const material = new THREE.MeshStandardMaterial({ roughness: slot === 'hair' ? 0.6 : 0.9, metalness: 0, envMapIntensity: 0.3, side: piece(slot, key)?.side === 'front' ? THREE.FrontSide : THREE.DoubleSide })
+        this.colour(material, slot, key, cut.geometry, dye[slot], mine)
         const mesh = new THREE.SkinnedMesh(cut.geometry, over ?? material)
         const bones = cut.bones.map(n => this.bones.get(n)?.bone).filter((b): b is THREE.Bone => !!b)
         if (bones.length !== cut.bones.length) { this.broken = true; changed(); return }
@@ -118,6 +120,19 @@ export class PedRig {
       })
     }
   }
+  /** A piece's cloth: its plain colour, or (on the player's own runner) what they have made on it. */
+  private colour(material: THREE.MeshStandardMaterial, slot: Slot, key: string, geometry: THREE.BufferGeometry, dye: number, mine: boolean) {
+    if (mine && slot !== 'hair' && hasDesign(slot, key)) {
+      const d = design(slot, key, geometry, dye)
+      if (material.map !== d.texture) { material.map = d.texture; material.needsUpdate = true }
+      material.color.setHex(0xffffff)
+    } else {
+      if (material.map) { material.map = null; material.needsUpdate = true }
+      material.color.copy(held(dye))
+    }
+  }
+  /** The geometry of what is worn in a slot (for the clothes studio), once it is on. */
+  wornGeometry(slot: Slot) { return this.worn.get(slot)?.mesh.geometry ?? null }
   /** Every material on it that is its own cloth (for fading a ghost). */
   get cloths() { return [...this.worn.values()].map(w => w.material) }
 

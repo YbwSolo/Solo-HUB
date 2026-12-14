@@ -6,6 +6,7 @@
 import * as THREE from 'three'
 import { RunnerFigure, SKIN_TONES, cleanLook, type RunnerLook } from '../look/runner'
 import { BARE, CLOTHES, SLOT_NAMES, type Slot } from '../look/clothes'
+import { clearDesign, hasDesign } from '../look/designs'
 
 const SWATCHES = [0x8fe6ff, 0xffffff, 0xff2d46, 0xff7a2a, 0xffd36a, 0x8dff9a, 0x3dff8a, 0x4a7dff, 0xb26bff, 0xff5cc0, 0x20242c]
 const hex = (c: number) => `#${c.toString(16).padStart(6, '0')}`
@@ -22,7 +23,7 @@ export class RunnerStage {
   turn = 0
 
   constructor(look: RunnerLook) {
-    this.figure = new RunnerFigure(look)
+    this.figure = new RunnerFigure(look, true)
     this.scene.add(this.figure.root, new THREE.HemisphereLight(0xdfe8ff, 0x20222a, 1.0))
     const key = new THREE.DirectionalLight(0xffffff, 1.6); key.position.set(2, 4, 3); this.scene.add(key)
     this.ring = new THREE.Mesh(new THREE.RingGeometry(0.72, 0.78, 64), new THREE.MeshBasicMaterial({ color: look.body, transparent: true, opacity: 0.8, side: THREE.DoubleSide }))
@@ -61,6 +62,10 @@ export class RunnerPage {
       if (w) { const [slot, key] = w.dataset.wear!.split(':'); this.set({ wear: { ...this.look.wear, [slot]: key } }); return }
       const d = t.closest<HTMLElement>('[data-dye]')
       if (d) { const [slot, c] = d.dataset.dye!.split(':'); this.set({ dye: { ...this.look.dye, [slot]: Number(c) } }); return }
+      const ds = t.closest<HTMLElement>('[data-design]')
+      if (ds) { this.onDesign(ds.dataset.design as Slot); return }
+      const pl = t.closest<HTMLElement>('[data-plain]')
+      if (pl) { const slot = pl.dataset.plain as Slot; clearDesign(slot, this.look.wear[slot]); this.set({}); return }
       const mv = t.closest<HTMLElement>('[data-move]')
       if (mv) { this.stage().figure.show(mv.dataset.move!); return }
       const b = t.closest<HTMLElement>('[data-set]')
@@ -82,6 +87,14 @@ export class RunnerPage {
     addEventListener('pointerup', () => { drag = null })
   }
 
+  /** The player wants to design the piece in a slot (the clothes studio). */
+  onDesign: (slot: Slot) => void = () => {}
+  /** The look as it now is; and a colour for a slot's piece from outside (the studio's cloth colour). */
+  get current() { return this.look }
+  dye(slot: Slot, colour: number) { this.set({ dye: { ...this.look.dye, [slot]: colour } }, false) }
+  /** Draw the page again and dress the runner again (a design was made or taken off). */
+  again() { this.set({}) }
+
   /** Start the first-run creator: the ped, in the first outfit, and a Done button. */
   create(done: () => void) { this.making = done; this.set({ figure: 'ped', style: 'light' }) }
 
@@ -102,6 +115,7 @@ export class RunnerPage {
       const key = l.wear[slot], c = l.dye[slot]
       return `<h3>${SLOT_NAMES[slot]}</h3><div class="picks">${BARE[slot] ? `<button data-wear="${slot}:" class="${key ? '' : 'on'}">None</button>` : ''}${CLOTHES[slot].map(p => `<button data-wear="${slot}:${p.key}" class="${p.key === key ? 'on' : ''}">${p.name}</button>`).join('')}</div>`
         + (key ? `<div class="swatches cloth">${DYES.map(d => `<button data-dye="${slot}:${d}" class="${d === c ? 'on' : ''}" style="--c: ${hex(d)}" aria-label="${hex(d)}"></button>`).join('')}<input type="range" class="hue" data-dye-hue="${slot}" min="0" max="360" value="${Math.round(new THREE.Color(c).getHSL({ h: 0, s: 0, l: 0 }).h * 360)}"></div>` : '')
+        + (key && slot !== 'hair' ? `<div class="design"><button data-design="${slot}" class="feature"><b>${hasDesign(slot, key) ? 'Edit your design' : 'Design it'}</b><small>Draw on it, add images and text</small></button>${hasDesign(slot, key) ? `<button data-plain="${slot}" class="quiet">Plain again</button>` : ''}</div>` : '')
     }
     const MOVES = [['slide', 'Slide'], ['flip', 'Flip'], ['flip-twist', 'Twist'], ['wall-r', 'Wall run'], ['vault', 'Vault'], ['roll', 'Roll'], ['land-roll', 'Land']]
     this.root.innerHTML = `

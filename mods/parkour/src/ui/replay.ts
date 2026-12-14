@@ -52,7 +52,7 @@ export class Replay {
   private label = ''
 
   constructor(scene: THREE.Scene, private host: ReplayHost, look: RunnerLook) {
-    this.figure = new RunnerFigure(look)
+    this.figure = new RunnerFigure(look, true)
     this.figure.hide()
     scene.add(this.figure.root)
     addEventListener('keydown', e => {

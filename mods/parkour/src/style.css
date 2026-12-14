@@ -519,3 +519,15 @@ body.making .not-making, body.making #menu .rail, body.making #bests { display: 
 
 #runner-page { padding-bottom: 8px; }
 body.making #runner-page { padding-bottom: 84px; }
+
+/* The studio with a piece of clothing on the stand. */
+#studio[data-kind="cloth"] .arms-only, #studio:not([data-kind="cloth"]) .cloth-only { display: none !important; }
+.st-words { display: grid; grid-template-columns: 1fr auto; gap: 6px; margin: 10px 0 4px; }
+.st-words input[type="text"] { grid-column: 1 / -1; padding: 9px 10px; background: rgba(255, 255, 255, 0.06); border: 1px solid rgba(255, 255, 255, 0.14); color: #fff; font: 500 14px/1 var(--body, inherit); }
+.st-words select { padding: 8px; background: #14171d; border: 1px solid rgba(255, 255, 255, 0.14); color: #fff; }
+#runner-page .design { display: flex; gap: 6px; margin-top: 8px; align-items: stretch; }
+#runner-page .design .feature { flex: 1; padding: 9px 12px; text-align: left; background: linear-gradient(90deg, rgba(143, 230, 255, 0.16), rgba(143, 230, 255, 0.04)); border: 0; border-left: 2px solid var(--cyan); color: #fff; cursor: pointer; }
+#runner-page .design .feature b { display: block; font: 700 13px/1 var(--display); letter-spacing: 0.12em; text-transform: uppercase; }
+#runner-page .design .feature small { display: block; margin-top: 4px; font-size: 11px; opacity: 0.65; }
+#runner-page .design .feature:hover { background: linear-gradient(90deg, rgba(143, 230, 255, 0.3), rgba(143, 230, 255, 0.08)); }
+#runner-page .design .quiet { padding: 0 10px; font-size: 11px; }

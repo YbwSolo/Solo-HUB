@@ -44,6 +44,9 @@ import { Sound } from './audio/sound'
 import { ACTS, Recorder, actOf, ghostTimeAt, loadTape, sample, sampled, saveTape, type Tape } from './look/ghost'
 import { RunnerFigure } from './look/runner'
 import { RunnerPage, RunnerStage } from './ui/runnerPage'
+import { design } from './look/designs'
+import { piece, type Slot } from './look/clothes'
+import type { SkinPaint } from './look/skinpaint'
 import { Photo } from './ui/photo'
 import { Replay } from './ui/replay'
 import { Stats } from './game/stats'
@@ -270,7 +273,7 @@ function courseStage(): Stage {
   let practice = false
   // The ghost: the best run's tape played back beside you, and this run written down in case it beats it.
   let tape = best.time ? loadTape(LAYOUT) : null
-  const recorder = new Recorder(), ghost = new RunnerFigure({ ...prefs.runner, trail: 'off' }), ghostAt = new THREE.Vector3(), ghostNext = new THREE.Vector3()
+  const recorder = new Recorder(), ghost = new RunnerFigure({ ...prefs.runner, trail: 'off' }, true), ghostAt = new THREE.Vector3(), ghostNext = new THREE.Vector3()
   ghost.dim = 0.75
   scene.add(ghost.root)
   // Watch it back: the run just finished (or the best one), played again from cameras that cut.
@@ -793,7 +796,7 @@ function enterPhoto() {
   photo.enter(view.camera, view.yaw, view.pitch)
 }
 ;(window as unknown as { __photo: unknown }).__photo = enterPhoto
-const photoRunner = new RunnerFigure(prefs.runner)
+const photoRunner = new RunnerFigure(prefs.runner, true)
 const photo = new Photo(renderer.domElement, () => composer.render())
 photo.onClose = () => { scene.remove(photoRunner.root); if (stage.replayer?.open) stage.replayer.figure.root.visible = true }
 photo.onRunner = shown => { photoRunner.root.visible = shown; if (stage.replayer?.open) stage.replayer.figure.root.visible = shown }
@@ -1069,12 +1072,32 @@ addEventListener('resize', () => {
   let making = COURSE && !prefs.made
   const lock = () => { if (!making) renderer.domElement.requestPointerLock?.() }
   document.addEventListener('pointerlockchange', () => { if (document.pointerLockElement && making) document.exitPointerLock() })
+  // The studio's stand holds the arms (tattoos) or a piece of clothing; what to do when it is left.
+  let afterStudio: (() => void) | null = null
+  let clothMat: THREE.MeshStandardMaterial | null = null
+  const stand = (paint: SkinPaint, material: THREE.Material) => studio ??= new Studio(paint, material, { onClose: () => { afterStudio?.(); afterStudio = null } })
   const openStudio = () => {
     if (!arms.paint || !arms.skinMaterial) return false
-    studio ??= new Studio(arms.paint, arms.skinMaterial, { onClose: () => {} })
-    studio.resize(innerWidth, innerHeight)
-    studio.show()
+    const st = stand(arms.paint, arms.skinMaterial)
+    st.use(arms.paint, arms.skinMaterial, 'arms')
+    st.resize(innerWidth, innerHeight)
+    st.show()
     return true
+  }
+  /** The clothes studio: the piece the runner wears in `slot`, to draw on, with images and words. */
+  const openClothStudio = (slot: Slot, page: RunnerPage) => {
+    const look = page.current, key = look.wear[slot], geometry = runnerStage?.figure.clothGeometry(slot)
+    if (!key || !geometry) return
+    const d = design(slot, key, geometry, look.dye[slot]), about = piece(slot, key)
+    clothMat ??= new THREE.MeshStandardMaterial({ roughness: 0.9, metalness: 0, envMapIntensity: 0.3 })
+    clothMat.map = d.texture; clothMat.side = about?.side === 'front' ? THREE.FrontSide : THREE.DoubleSide; clothMat.needsUpdate = true
+    const st = stand(d, clothMat)
+    st.use(d, clothMat, 'cloth', about?.name ?? '', look.dye[slot])
+    st.onBase = colour => page.dye(slot, colour)
+    // Left: kept, and the runner (here, as your ghost, in photographs) wears it.
+    afterStudio = () => { d.keep(); page.again(); stage.relook?.() }
+    st.resize(innerWidth, innerHeight)
+    st.show()
   }
   fetch(`${import.meta.env.BASE_URL}camos/camos.json`).then(r => r.ok ? r.json() : []).catch(() => []).then((camos: { key: string; name: string }[]) => {
     const m = new Menu({
@@ -1086,7 +1109,8 @@ addEventListener('resize', () => {
     menu = m
     // The times already on this computer go to the leaderboards once the hub is listening.
     setTimeout(() => stage.giveBests?.(), 5000)
-    const runnerPage = new RunnerPage(prefs.runner, look => { prefs.runner = look; savePrefs(prefs); stage.relook?.(); race.relook() }, () => runnerStage ??= new RunnerStage(prefs.runner))
+    const runnerPage: RunnerPage = new RunnerPage(prefs.runner, look => { prefs.runner = look; savePrefs(prefs); stage.relook?.(); race.relook() }, () => runnerStage ??= new RunnerStage(prefs.runner))
+    runnerPage.onDesign = slot => openClothStudio(slot, runnerPage)
     const racePage = new RacePage(race, PLACES.map(p => p.name), sec => formatTime(sec, true), () => lock())
     const joining = racePage.joinFromLink()
     if (joining) m.show('race')
