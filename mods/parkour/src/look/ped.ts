@@ -41,11 +41,16 @@ function loadCut(slot: Slot, key: string) {
 // parts left showing, every triangle that lies inside a worn piece as the ped rests: the body and the clothes do
 // not bend alike (the clothes were cut for another body's weights), so skin left under cloth comes through it
 // when the runner moves. "Inside": from each corner, level rays to the four sides, and at least three meet the
-// piece within arm's reach; or the piece is within 8 cm straight out from the skin. Worked out once for each part and set of pieces.
-const TUCKS: Slot[] = ['top', 'legs', 'feet', 'socks'], TUCKED = new Set(['RW_torso', 'RW_upperarms', 'RW_forearms', 'RW_legs', 'RW_shins', 'RW_feet', 'RW_skin'])
+// piece within arm's reach; or the piece is within 8 cm straight out from the skin. Worked out once for each part
+// and set of pieces.
+const TUCKS: Slot[] = ['top', 'legs', 'feet', 'socks'], TUCKED = new Set(['RW_torso', 'RW_upperarms', 'RW_forearms', 'RW_hands', 'RW_legs', 'RW_shins', 'RW_feet', 'RW_skin'])
 // The head's part comes down over the shoulders and the top of the chest: that much of it can be under a collar.
 // Nothing of it above the base of the neck is ever hidden (a hood up must not take the face).
 const NECK = 0.58
+/** Skin under cloth is drawn this far in (metres). */
+const SHRINK = 0.014
+/** How far a hand put somewhere bends at the wrist (radians). */
+const WRIST = 0.7
 const SIDES = [new THREE.Vector3(1, 0, 0), new THREE.Vector3(-1, 0, 0), new THREE.Vector3(0, 0, 1), new THREE.Vector3(0, 0, -1)]
 const trees = new WeakMap<THREE.BufferGeometry, MeshBVH>(), tucks = new Map<string, THREE.BufferGeometry>()
 function tucked(part: string, base: THREE.BufferGeometry, cloths: { id: string; geometry: THREE.BufferGeometry }[]) {
@@ -55,32 +60,87 @@ function tucked(part: string, base: THREE.BufferGeometry, cloths: { id: string; 
   const had = tucks.get(key)
   if (had) return had
   const top = part === 'RW_skin' ? NECK + 0.1 : Infinity
-  const at = base.attributes.position, out = base.attributes.normal as THREE.BufferAttribute | undefined, under = new Uint8Array(at.count), ray = new THREE.Ray()
-  for (const c of cloths) {
+  const at = base.attributes.position, out = base.attributes.normal as THREE.BufferAttribute | undefined, ray = new THREE.Ray()
+  const forest = cloths.map(c => {
     let tree = trees.get(c.geometry)
     // (`indirect`: the piece's own triangles stay in their order; the studio counts on it.)
     if (!tree) trees.set(c.geometry, tree = new MeshBVH(c.geometry, { indirect: true }))
-    for (let i = 0; i < at.count; i++) {
-      const y = at.getY(i)
-      if (under[i] || y > top) continue
-      ray.origin.fromBufferAttribute(at, i)
-      // (The back and sides of the neck go only by cloth lying close on them; the front of it and the jaw never go.)
-      const neck = part === 'RW_skin' && y > NECK
+    return tree
+  })
+  /** Is this place on the skin (and which way it faces) inside a worn piece? */
+  const inside = (x: number, y: number, z: number, nx: number, ny: number, nz: number) => {
+    if (y > top) return false
+    // (The back and sides of the neck go only by cloth lying close on them; the front of it and the jaw never go.)
+    const neck = part === 'RW_skin' && y > NECK
+    for (const tree of forest) {
+      ray.origin.set(x, y, z)
       if (!neck) {
         let met = 0
         for (let d = 0; d < 4 && met + (4 - d) >= 3; d++) { ray.direction.copy(SIDES[d]); if (tree.raycastFirst(ray, THREE.DoubleSide, 0, 0.7)) met++ }
-        if (met >= 3) { under[i] = 1; continue }
+        if (met >= 3) return true
       }
       // Or cloth close over it, straight out from the skin (an open shirt's back by its armhole: two sides are open).
-      if (out) { ray.direction.fromBufferAttribute(out, i).normalize(); if (!(neck && ray.direction.z > 0.2) && tree.raycastFirst(ray, THREE.DoubleSide, 0, 0.08)) under[i] = 1 }
+      if (out && nx * nx + ny * ny + nz * nz > 1e-8) {
+        ray.direction.set(nx, ny, nz).normalize()
+        if (!(neck && ray.direction.z > 0.2) && tree.raycastFirst(ray, THREE.DoubleSide, 0, 0.08)) return true
+        // Or just under it: the skin stands a little proud of the cloth as they rest (a wrist through its cuff),
+        // and the cloth is what should show.
+        if (!neck) { ray.direction.negate(); if (tree.raycastFirst(ray, THREE.DoubleSide, 0, 0.025)) return true }
+      }
     }
+    return false
   }
-  const keep: number[] = []
-  for (let k = 0; k < index.count; k += 3) { const a = index.getX(k), b = index.getX(k + 1), c = index.getX(k + 2); if (!(under[a] && under[b] && under[c])) keep.push(a, b, c) }
-  const g = new THREE.BufferGeometry()
-  for (const [name, attribute] of Object.entries(base.attributes)) g.setAttribute(name, attribute)
+  const under: number[] = new Array(at.count)
+  for (let i = 0; i < at.count; i++) under[i] = inside(at.getX(i), at.getY(i), at.getZ(i), out ? out.getX(i) : 0, out ? out.getY(i) : 0, out ? out.getZ(i) : 0) ? 1 : 0
+  // A triangle wholly under is not drawn. One partly under (from the bare wrist up under the cuff) is cut into
+  // smaller ones, twice over, and those wholly under go: else a long one shows over the cloth as a spike
+  // wherever the two do not lie alike. `made`: the corners that cutting adds, each halfway between two others.
+  const made: [number, number][] = [], halves = new Map<number, number>(), keep: number[] = []
+  const where = (i: number, c: number): number => i < at.count ? at.getComponent(i, c) : (where(made[i - at.count][0], c) + where(made[i - at.count][1], c)) / 2
+  const facing = (i: number, c: number): number => !out ? 0 : i < at.count ? out.getComponent(i, c) : (facing(made[i - at.count][0], c) + facing(made[i - at.count][1], c)) / 2
+  const half = (a: number, b: number) => {
+    const k = a < b ? a * 4194304 + b : b * 4194304 + a
+    let m = halves.get(k)
+    if (m === undefined) {
+      m = at.count + made.length; made.push([a, b]); halves.set(k, m)
+      under[m] = inside(where(m, 0), where(m, 1), where(m, 2), facing(m, 0), facing(m, 1), facing(m, 2)) ? 1 : 0
+    }
+    return m
+  }
+  const cut = (a: number, b: number, c: number, depth: number) => {
+    const n = under[a] + under[b] + under[c]
+    if (n === 3) return
+    if (n === 0 || depth === 0) { keep.push(a, b, c); return }
+    const ab = half(a, b), bc = half(b, c), ca = half(c, a)
+    cut(a, ab, ca, depth - 1); cut(ab, b, bc, depth - 1); cut(ca, bc, c, depth - 1); cut(ab, bc, ca, depth - 1)
+  }
+  for (let k = 0; k < index.count; k += 3) cut(index.getX(k), index.getX(k + 1), index.getX(k + 2), 2)
+  const g = new THREE.BufferGeometry(), count = at.count + made.length
+  for (const [name, attribute] of Object.entries(base.attributes)) {
+    if (!made.length && name !== 'position') { g.setAttribute(name, attribute); continue }
+    const size = attribute.itemSize, Kind = attribute.array.constructor as new (n: number) => THREE.TypedArray
+    const a = new THREE.BufferAttribute(new Kind(count * size), size, attribute.normalized)
+    for (let i = 0; i < at.count; i++) for (let c = 0; c < size; c++) a.setComponent(i, c, attribute.getComponent(i, c))
+    if (name !== 'skinIndex' && name !== 'skinWeight') for (let m = 0; m < made.length; m++) for (let c = 0; c < size; c++) a.setComponent(at.count + m, c, (a.getComponent(made[m][0], c) + a.getComponent(made[m][1], c)) / 2)
+    g.setAttribute(name, a)
+  }
+  // A new corner's bones: both its neighbours', half each, the four heaviest kept.
+  const bones = g.attributes.skinIndex as THREE.BufferAttribute | undefined, weights = g.attributes.skinWeight as THREE.BufferAttribute | undefined
+  if (bones && weights) for (let m = 0; m < made.length; m++) {
+    const sum = new Map<number, number>()
+    for (const from of made[m]) for (let c = 0; c < 4; c++) { const w = weights.getComponent(from, c); if (w > 0) sum.set(bones.getComponent(from, c), (sum.get(bones.getComponent(from, c)) ?? 0) + w / 2) }
+    const best = [...sum].sort((x, y) => y[1] - x[1]).slice(0, 4), total = best.reduce((t, b) => t + b[1], 0) || 1
+    for (let c = 0; c < 4; c++) { bones.setComponent(at.count + m, c, best[c]?.[0] ?? 0); weights.setComponent(at.count + m, c, (best[c]?.[1] ?? 0) / total) }
+  }
+  // What is left at the edges has its covered corners drawn in a little, so that when a limb turns they lie
+  // inside the cloth.
+  const drawn = g.attributes.position as THREE.BufferAttribute, face = g.attributes.normal as THREE.BufferAttribute | undefined
+  if (face) for (let i = 0; i < count; i++) if (under[i]) {
+    const nx = face.getX(i), ny = face.getY(i), nz = face.getZ(i), l = Math.hypot(nx, ny, nz) || 1
+    drawn.setXYZ(i, drawn.getX(i) - nx / l * SHRINK, drawn.getY(i) - ny / l * SHRINK, drawn.getZ(i) - nz / l * SHRINK)
+  }
   g.setIndex(keep); g.boundingBox = base.boundingBox; g.boundingSphere = base.boundingSphere
-  if (tucks.size > 120) tucks.clear()
+  if (tucks.size > 40) tucks.clear()
   tucks.set(key, g)
   return g
 }
@@ -93,6 +153,10 @@ export function held(hex: number) {
 type Driven = { bone: THREE.Bone; rest: THREE.Quaternion; at: THREE.Vector3; world: THREE.Quaternion; inv: THREE.Quaternion; up: THREE.Quaternion }
 const X = new THREE.Vector3(1, 0, 0), Y = new THREE.Vector3(0, 1, 0), Z = new THREE.Vector3(0, 0, 1)
 const q = new THREE.Quaternion(), q2 = new THREE.Quaternion(), t = new THREE.Quaternion(), v = new THREE.Vector3()
+const r1 = new THREE.Vector3(), r2 = new THREE.Vector3(), r3 = new THREE.Vector3(), r4 = new THREE.Vector3(), r5 = new THREE.Vector3(), r6 = new THREE.Vector3(), r7 = new THREE.Vector3(), r8 = new THREE.Vector3()
+const m1 = new THREE.Matrix4(), m2 = new THREE.Matrix4(), qh = new THREE.Quaternion()
+/** The model's half turn in the root (it faces +z in its file), put back on a rest kept without it. */
+const HALF = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), Math.PI)
 const NONE = {}
 export type PedParts = { skin: THREE.Material; eye: THREE.Material }
 
@@ -276,9 +340,97 @@ export class PedRig {
    * over the hips, so that when you look down you see your chest, your legs and your shoes, never down your
    * own collar.
    */
-  firstPerson() {
-    for (const name of FOLDED) this.bones.get(name)?.bone.scale.setScalar(1e-4)
+  firstPerson(arms = false) {
+    for (const name of FOLDED) this.bones.get(name)?.bone.scale.setScalar(arms && name !== 'SKEL_Neck_1' ? 1 : 1e-4)
     for (const name of UPRIGHT) { const b = this.bones.get(name); if (b) b.bone.quaternion.copy(b.rest) }
+    // (With the arms out the shoulders rest too: the hands are put where they go from there, alike on both sides.)
+    if (arms) {
+      for (const name of ['SKEL_L_Clavicle', 'SKEL_R_Clavicle']) { const b = this.bones.get(name); if (b) b.bone.quaternion.copy(b.rest) }
+      // And the chest is square over the feet whatever the hips do in the clip (a fall turns and tips them).
+      const spine = this.bones.get('SKEL_Spine0')
+      if (spine) {
+        this.root.updateWorldMatrix(true, false); spine.bone.parent!.updateWorldMatrix(true, false)
+        this.root.getWorldQuaternion(q).multiply(HALF).multiply(spine.world)
+        spine.bone.quaternion.copy(spine.bone.parent!.getWorldQuaternion(t).invert().multiply(q))
+      }
+    }
+  }
+
+  /** For the checks: how far each hand's place was from its shoulder, in arm lengths (over 1 is out of reach). */
+  readonly reached = [0, 0]
+  private handAxes = new Map<string, { f: THREE.Vector3; n: THREE.Vector3 } | null>()
+  /** A hand's own directions: along the fingers, and out of the palm (worked out once from how it rests). */
+  private handAxis(side: 'L' | 'R') {
+    let a = this.handAxes.get(side)
+    if (a !== undefined) return a
+    const hand = this.bones.get(`SKEL_${side}_Hand`), mid = this.bones.get(`SKEL_${side}_Finger20`), index = this.bones.get(`SKEL_${side}_Finger10`), little = this.bones.get(`SKEL_${side}_Finger40`)
+    a = null
+    if (hand && mid && index && little) {
+      const f = mid.at.clone().normalize(), across = index.at.clone().sub(little.at)
+      // Fingers ahead and palm down, a left hand's first finger is on its right: the palm is fingers x across. A
+      // right hand is its mirror.
+      const n = side === 'L' ? new THREE.Vector3().crossVectors(f, across) : new THREE.Vector3().crossVectors(across, f)
+      a = { f, n: n.normalize() }
+    }
+    this.handAxes.set(side, a)
+    return a
+  }
+  /**
+   * Put a hand somewhere (your own hands on an edge or a wall): the arm bends at the elbow to bring the wrist
+   * to `target`, as near as it reaches, the elbow kept towards `pole`; the hand lies with its fingers along
+   * `fingers` and its palm towards `palm`. All in the world. After the clip and `firstPerson(true)`.
+   */
+  reach(side: 'L' | 'R', target: THREE.Vector3, fingers: THREE.Vector3, palm: THREE.Vector3, pole: THREE.Vector3) {
+    const up = this.bones.get(`SKEL_${side}_UpperArm`)?.bone, fore = this.bones.get(`SKEL_${side}_Forearm`)?.bone, hand = this.bones.get(`SKEL_${side}_Hand`)?.bone
+    if (!up || !fore || !hand) return
+    up.scale.setScalar(1)
+    up.parent!.updateWorldMatrix(true, false); up.updateWorldMatrix(false, true)
+    const S = r1.setFromMatrixPosition(up.matrixWorld), E = r2.setFromMatrixPosition(fore.matrixWorld), H = r3.setFromMatrixPosition(hand.matrixWorld)
+    const a = E.distanceTo(S), b = H.distanceTo(E)
+    const to = r4.copy(target).sub(S); this.reached[side === 'L' ? 0 : 1] = to.length() / (a + b)
+    const d = Math.max(Math.abs(a - b) + 0.01, Math.min((a + b) * 0.995, to.length()))
+    to.normalize()
+    const cos = Math.max(-1, Math.min(1, (a * a + d * d - b * b) / (2 * a * d))), sin = Math.sqrt(1 - cos * cos)
+    const side_ = r5.copy(pole).addScaledVector(to, -pole.dot(to))
+    if (side_.lengthSq() < 1e-6) side_.set(0, -1, 0).addScaledVector(to, to.y)
+    side_.normalize()
+    const elbow = r6.copy(S).addScaledVector(to, a * cos).addScaledVector(side_, a * sin)
+    const aim = (bone: THREE.Bone, from: THREE.Vector3, want: THREE.Vector3) => {
+      q.setFromUnitVectors(from, want).multiply(bone.getWorldQuaternion(q2))
+      bone.quaternion.copy(bone.parent!.getWorldQuaternion(t).invert().multiply(q))
+      bone.updateWorldMatrix(false, true)
+    }
+    aim(up, r7.copy(E).sub(S).normalize(), r8.copy(elbow).sub(S).normalize())
+    E.setFromMatrixPosition(fore.matrixWorld); H.setFromMatrixPosition(hand.matrixWorld)
+    aim(fore, r7.copy(H).sub(E).normalize(), r8.copy(S).addScaledVector(to, d).sub(E).normalize())
+    const axes = this.handAxis(side)
+    if (!axes) return
+    // The hand: its fingers' and its palm's own directions turned onto the ones asked for.
+    // (No further back at the wrist than a wrist goes with its skin whole: the fingers lie between the forearm's
+    // line and where they were asked to lie.)
+    const F = r7.copy(fingers).normalize(), lie = r5.copy(S).addScaledVector(to, d).sub(E).normalize(), bend = Math.acos(Math.max(-1, Math.min(1, F.dot(lie))))
+    if (bend > WRIST) { q.setFromUnitVectors(lie, F); t.identity().slerp(q, WRIST / bend); F.copy(lie).applyQuaternion(t) }
+    const P = r8.copy(palm).addScaledVector(F, -palm.dot(F)).normalize()
+    const n = r5.copy(axes.n).addScaledVector(axes.f, -axes.n.dot(axes.f)).normalize()
+    m1.makeBasis(axes.f, n, r6.crossVectors(axes.f, n)); m2.makeBasis(F, P, r4.crossVectors(F, P))
+    qh.setFromRotationMatrix(m2.multiply(m1.transpose()))
+    // The forearm turns with the hand (as a real one does), so the wrist is not wrung: most of the turn about
+    // the forearm's own line, between how it lies and how it would lie with the wrist straight, goes to it.
+    const rest = this.bones.get(`SKEL_${side}_Hand`)!.rest, line = r4.copy(S).addScaledVector(to, d).sub(E).normalize()
+    fore.getWorldQuaternion(q2)
+    q.copy(qh).multiply(t.copy(rest).invert()).multiply(t.copy(q2).invert())
+    const along = q.x * line.x + q.y * line.y + q.z * line.z
+    q.set(line.x * along, line.y * along, line.z * along, q.w)
+    if (q.lengthSq() > 1e-8) {
+      q.normalize(); if (q.w < 0) q.set(-q.x, -q.y, -q.z, -q.w)
+      t.identity().slerp(q, 0.7).multiply(q2)
+      fore.quaternion.copy(fore.parent!.getWorldQuaternion(q).invert().multiply(t))
+      fore.updateWorldMatrix(false, true)
+    }
+    hand.quaternion.copy(hand.parent!.getWorldQuaternion(t).invert().multiply(qh))
+    // The fingers lie as they rest: open, a little bent (not as the clip has them, which is a fall's).
+    for (let finger = 0; finger < 5; finger++) for (let joint = 0; joint < 3; joint++) { const b = this.bones.get(`SKEL_${side}_Finger${finger}${joint}`); if (b) b.bone.quaternion.copy(b.rest) }
+    hand.updateWorldMatrix(false, true)
   }
 
   private breath = 0

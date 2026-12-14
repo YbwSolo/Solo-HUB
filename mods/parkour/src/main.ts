@@ -1001,7 +1001,7 @@ function drawFrame() {
     if (ownFor !== prefs.runner) { ownFor = prefs.runner; ownBody.apply(ownLook()) }
     // Running and looking ahead it is never in sight, so it is not drawn at all: only when you look down, or
     // your legs come up (a slide, a vault, the air, a wall).
-    if (mode === 'game') { if (!view.turningOver && (view.pitch < -0.4 || mover.state !== 'ground')) ownBody.own(mover.feet, view.yaw, view.pitch, mover.speed, frameDt, doing()); else if (ownBody.root.visible) ownBody.hide() }
+    if (mode === 'game') { if (!view.turningOver && (view.pitch < -0.4 || mover.state !== 'ground' || ownBody.gripping > 0.04)) ownBody.own(mover.feet, view.yaw, view.pitch, mover.speed, frameDt, doing(), mover.grip); else if (ownBody.root.visible) ownBody.hide() }
   } else if (ownBody.root.visible) ownBody.hide()
   // Photo mode: the world as it stands, through the photographer's camera, nothing over it.
   armsPass.enabled = !photo.open
@@ -1033,7 +1033,7 @@ function drawFrame() {
     arms.present(realDt, room(), mode === 'show' && menu ? menu.turn : STILL)
   } else {
     arms.showAt(null)
-    if (mode === 'game') arms.update(frameDt, mover, view.yaw, view.pitch, scene.environment)
+    if (mode === 'game') arms.update(frameDt, mover, view.yaw, view.pitch, scene.environment, ownBody.gripping)
   }
   if (onStand) studio!.update(realDt, room())
   if (mode === 'cover') return

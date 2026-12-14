@@ -363,7 +363,7 @@ export class Viewmodel {
   }
 
   /** Sway with looking, bob with running, dip in a slide, lean on a wall. */
-  update(dt: number, mover: Mover, yaw: number, pitch: number, environment: THREE.Texture | null) {
+  update(dt: number, mover: Mover, yaw: number, pitch: number, environment: THREE.Texture | null, away = 0) {
     this.scene.environment = environment
     this.scene.environmentIntensity = 1; this.hemi.intensity = 1.6; this.key.intensity = 2.2
     if (!this.loaded) return
@@ -384,7 +384,8 @@ export class Viewmodel {
     this.low += (lowTarget - this.low) * k
     const rollTarget = mover.state === 'wallrun' ? -0.18 * Math.sign(mover.wallSide || 1) : 0
     this.roll += (rollTarget - this.roll) * k
-    this.sway.position.set(this.offset.x + this.lag.x * 0.4 + Math.sin(this.phase) * 0.012 * bob, this.offset.y - this.lag.y * 0.4 - Math.abs(Math.cos(this.phase)) * 0.014 * bob - this.low, this.offset.z)
-    this.sway.rotation.set(this.lag.y * 0.8, this.lag.x * 0.8, this.roll)
+    // `away`: your own hands are out on an edge or a wall, so these (and the knife) drop out of sight.
+    this.sway.position.set(this.offset.x + this.lag.x * 0.4 + Math.sin(this.phase) * 0.012 * bob, this.offset.y - this.lag.y * 0.4 - Math.abs(Math.cos(this.phase)) * 0.014 * bob - this.low - away * 0.55, this.offset.z)
+    this.sway.rotation.set(this.lag.y * 0.8 - away * 0.7, this.lag.x * 0.8, this.roll)
   }
 }

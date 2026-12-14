@@ -1269,3 +1269,28 @@ immersive.
   shows looking down or off the ground and holds no climbing or vaulting pose (`under`). Next: the hands
   from the body's own clips on a mantle, a hang and a climb, in place of the knife arms for those moments.
 
+## Your own hands on the edge: 0.36.0 (14 December 2026, early evening)
+
+Shay, 16:25: "use the vault and all the animations to make first person look so immersive". First step: the
+hands. `RunAway Animations\New Animations` is still empty, so this is made from the body itself.
+
+- `Mover.grip`: what the hands are on (`hang`: the edge straight ahead; `mantle`: the edge being come over,
+  kept from `startMantle`; `climb`: the wall). One movement check.
+- `PedRig.reach(side, target, fingers, palm, pole)`: a two-bone arm (upper arm, forearm) brought to a place in
+  the world, elbow towards `pole`; the hand laid with fingers and palm as asked, no further back at the wrist
+  than 0.7 rad; the forearm takes 0.7 of the turn about its own line so the wrist is not wrung; fingers as
+  they rest. `firstPerson(true)` leaves the arms unfolded, rests the collar bones and squares the chest over
+  the feet (the fall clip turns the hips; before this the two hands were 0.90 and 1.31 arm lengths away).
+- `RunnerFigure.own(..., grip)`: the body turns to the wall, comes under your eyes (not when you look down),
+  and the hands come up from below your view, on the edge 24 cm either side, or up the wall hand over hand.
+  `gripping` (0 to 1) drops the knife arms out of sight in `Viewmodel.update`.
+- Looked at in the gym (`/tmp/tools/pk-grip.mjs`): a hang ahead, up and down; the wall climb; the mantle from
+  below and looking down on it. In a hang the hands are 0.91 arm lengths off (reached). Over the top the body
+  goes up faster than arms are long, so the hands leave the edge part way (they stay pointing at it).
+- **Skin through cloth** (seen at once on the sleeves from this close): `RW_hands` was never tucked, so the
+  wrist's stub came through every cuff. Now tucked like the rest; skin within 2.5 cm *outside* cloth is
+  hidden too; a triangle partly under cloth is cut in four, twice, and the pieces wholly under go; corners
+  under cloth are drawn in 1.4 cm. Four outfits looked at from outside after it: nothing lost.
+- Not yet: a hand on the wall in a wall run, hands on a zip line and a rope, the vault clip's own arms, the
+  body going over with the view in a flip or a roll.
+

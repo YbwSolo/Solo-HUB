@@ -232,3 +232,9 @@ cut into clips by `fps/arms.json`); textures from Poly Haven and ambientCG and p
   lost; landed standing it is the hard landing as before. Fixed: Design it did nothing on some pieces (the
   hoodie among them): a sliver of a triangle in the piece's unwrap threw the paint grid out of all size
   and the studio never opened. Nothing sent between players changes.
+- 0.36.0 (14 Dec 2026): your own hands in first person (with "Your body when you look down" on, and the
+  runner you made): hanging from an edge they are on it, in your own sleeves; running up a wall they go up it
+  one after the other; coming over the top they press on the edge. The knife arms drop out of sight for as
+  long. Less skin through cuffs and hems on every runner: the hands' own part is now hidden under a sleeve
+  like the rest, skin standing just proud of the cloth is hidden, a triangle half under cloth is cut finer
+  and what is left of it under the cloth is drawn in. Nothing sent between players changes.

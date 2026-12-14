@@ -67,6 +67,20 @@ export class Mover {
   private jumpFrom: THREE.Vector3 | null = null
   private script: { from: THREE.Vector3; to: THREE.Vector3; peak: number; duration: number; exit: THREE.Vector3; then: MoveState; kind: 'vault' | 'mantle' | 'dash' } | null = null
   private hang: { normal: THREE.Vector3; top: number } | null = null
+  private mantleOn: { at: THREE.Vector3; normal: THREE.Vector3 } | null = null
+  private readonly gripOut = { kind: 'hang' as 'hang' | 'mantle' | 'climb', at: new THREE.Vector3(), normal: new THREE.Vector3() }
+  /**
+   * What your hands are on just now, for drawing them there: the edge you hang from or climb over (`at`: the
+   * point of the edge straight ahead of you; `normal`: out of the wall towards you), or the wall you run up
+   * (`at`: on the wall, level with your feet).
+   */
+  get grip() {
+    const g = this.gripOut
+    if (this.state === 'hang' && this.hang) { g.kind = 'hang'; g.normal.copy(this.hang.normal); g.at.copy(this.feet).addScaledVector(this.hang.normal, -(BODY.radius + 0.04)).setY(this.hang.top); return g }
+    if (this.state === 'mantle' && this.mantleOn) { g.kind = 'mantle'; g.normal.copy(this.mantleOn.normal); g.at.copy(this.mantleOn.at); return g }
+    if (this.state === 'wallclimb') { g.kind = 'climb'; g.normal.copy(this.wallNormal); g.at.copy(this.feet).addScaledVector(this.wallNormal, -BODY.radius); return g }
+    return null
+  }
   private input: Input = NO_INPUT
 
   constructor(public world: Space, spawn: THREE.Vector3) {
@@ -794,6 +808,7 @@ export class Mover {
     this.script = { from: this.feet.clone(), to, peak: ledge.top, duration: LEDGE.mantleBase + LEDGE.mantlePerMetre * Math.max(0, ledge.rise), exit: dir.clone().setY(0).normalize().multiplyScalar(keep),
       then: ledge.standRoom ? 'ground' : 'slide', kind: 'mantle' }
     this.hang = null
+    this.mantleOn = { at: ledge.face.clone().setY(ledge.top), normal: dir.clone().setY(0).normalize().negate() }
     this.events.push({ type: 'mantle', strength: ledge.rise })
     this.setState('mantle')
   }

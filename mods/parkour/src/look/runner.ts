@@ -7,6 +7,7 @@ import * as THREE from 'three'
 import { PedRig, held, loadPed, pedReady, pedTemplate } from './ped'
 import { bodyInk, hasBodyInk } from './bodyink'
 import { ACTS } from './ghost'
+import type { Mover } from '../movement/mover'
 import { artTexture, type Art } from './art'
 import { DEFAULT_DYE, DEFAULT_WEAR, SLOTS, cleanWear, type Slot } from './clothes'
 
@@ -125,6 +126,10 @@ class Trail {
 }
 
 type Limb = { hip: THREE.Group; knee: THREE.Group; side: number; arm: boolean }
+/** What your own hands are on (`Mover.grip`). */
+type Grip = NonNullable<Mover['grip']>
+const H1 = new THREE.Vector3(), H2 = new THREE.Vector3(), H3 = new THREE.Vector3(), H4 = new THREE.Vector3(), H5 = new THREE.Vector3()
+
 export class RunnerFigure {
   /** Add this to the scene: the runner and its trail are both inside it. */
   readonly root = new THREE.Group()
@@ -249,7 +254,7 @@ export class RunnerFigure {
     for (const p of [...this.pedMats, ...(this.ped?.cloths ?? [])]) { p.transparent = k < 0.999; p.opacity = k; p.depthWrite = k >= 0.999 }
   }
 
-  hide() { this.root.visible = false; this.seen = false; this.trail.clear() }
+  hide() { this.root.visible = false; this.seen = false; this.trail.clear(); this.gripK = 0; this.handsOut = false }
   /** The shape of what the ped wears in a slot, as it rests (for the clothes studio); null until it is on. */
   clothGeometry(slot: Slot) { return this.ped?.wornGeometry(slot) ?? null }
 
@@ -339,13 +344,71 @@ export class RunnerFigure {
    * (`PedRig.firstPerson`). It never rolls or flips: the camera does not, and a body turning over round a
    * camera that stays level is not what you would see.
    */
-  own(feet: THREE.Vector3, yaw: number, pitch: number, speed: number, dt: number, act: number) {
+  own(feet: THREE.Vector3, yaw: number, pitch: number, speed: number, dt: number, act: number, grip: Grip | null = null) {
     this.under = true
-    const down = Math.max(0, Math.min(1, (-pitch - 0.9) / 0.6)), back = 0.24 + 0.24 * down * down * (3 - 2 * down)
-    this.pivot.position.set(feet.x + Math.sin(yaw) * back, feet.y, feet.z + Math.cos(yaw) * back); this.pivot.rotation.y = yaw; this.heading = yaw
+    // Hands on something: the body squares up to it (you may look round; your chest stays to the wall).
+    this.gripK += ((grip ? 1 : 0) - this.gripK) * Math.min(1, dt * (grip ? 14 : 9))
+    if (grip) { this.gripYaw = Math.atan2(grip.normal.x, grip.normal.z); this.gripKind = grip.kind; this.gripAt.copy(grip.at); this.gripNormal.copy(grip.normal) }
+    const k = this.gripK, face = k > 0.02 ? yaw + Math.atan2(Math.sin(this.gripYaw - yaw), Math.cos(this.gripYaw - yaw)) * k : yaw
+    // (With your hands on something your shoulders are nearly under your eyes, so the arms reach it; no nearer,
+    // or a thick jacket's collar comes into the bottom of your view. Looking down, the body stands back as ever.)
+    const down = Math.max(0, Math.min(1, (-pitch - 0.9) / 0.6)), usual = 0.24 + 0.24 * down * down * (3 - 2 * down)
+    const low = Math.max(0, Math.min(1, (-pitch - 0.25) / 0.45)), held = this.gripKind === 'hang' ? 0.08 : 0.05
+    const back = usual + (held + (usual - held) * low - usual) * k
+    this.pivot.position.set(feet.x + Math.sin(face) * back, feet.y, feet.z + Math.cos(face) * back); this.pivot.rotation.y = face; this.heading = face
     this.was.copy(feet); this.seen = true; this.root.visible = true
     this.animate(speed * dt, speed, false, dt, ACTS[act] === 'flip' ? ACTS.indexOf('air') : act)
-    this.ped?.firstPerson()
+    const hands = k > 0.02 && !!this.ped && this.look.figure === 'ped'
+    this.ped?.firstPerson(hands)
+    if (hands) this.hands(feet, dt)
+    else this.handsOut = false
+  }
+
+  private gripK = 0
+  private gripYaw = 0
+  private gripKind: Grip['kind'] = 'hang'
+  private gripAt = new THREE.Vector3()
+  private gripNormal = new THREE.Vector3()
+  private handsOut = false
+  private handAt = [new THREE.Vector3(), new THREE.Vector3()]
+  private climbPhase = 0
+  /** How far your hands are out on what they hold: 0 none, 1 there (the knife arms are put away by as much). */
+  /** For the checks: how far each hand's place is from its shoulder, in arm lengths. */
+  get reached() { return this.ped?.reached ?? [0, 0] }
+  get gripping() { return this.root.visible && this.look.figure === 'ped' && !!this.ped && !this.ped.broken ? this.gripK : 0 }
+  /**
+   * Your own hands, where they are: on the edge you hang from, pressing on it as you come up over it, or one
+   * after the other up the wall you climb. They come up from below your view and go back down there.
+   */
+  private hands(feet: THREE.Vector3, dt: number) {
+    const ped = this.ped!, n = this.gripNormal, k = this.gripK
+    const rx = n.z, rz = -n.x   // to your right, facing the wall
+    this.climbPhase += dt * 9
+    this.root.updateWorldMatrix(true, true)
+    for (let i = 0; i < 2; i++) {
+      const s = i === 0 ? -1 : 1, want = H1, low = H2
+      // Where it comes from and goes back to: low in front of the hip, out of sight.
+      low.set(feet.x - n.x * 0.2 + rx * s * 0.2, feet.y + 0.95, feet.z - n.z * 0.2 + rz * s * 0.2)
+      if (this.gripKind === 'climb') {
+        // Up the wall, hand over hand: each reaches up, takes hold and comes down past your face as you go up.
+        const u = (this.climbPhase / (Math.PI * 2) + (i ? 0.5 : 0)) % 1, lift = u < 0.3 ? u / 0.3 : 1 - (u - 0.3) / 0.7
+        want.set(this.gripAt.x + n.x * (0.05 + 0.1 * (u < 0.3 ? Math.sin(u / 0.3 * Math.PI) : 0)) + rx * s * 0.2, feet.y + 1.5 + 0.48 * lift, this.gripAt.z + n.z * (0.05 + 0.1 * (u < 0.3 ? Math.sin(u / 0.3 * Math.PI) : 0)) + rz * s * 0.2)
+      } else {
+        // On the edge: the wrist just short of it, the fingers over the top.
+        want.set(this.gripAt.x + n.x * 0.09 + rx * s * 0.24, this.gripAt.y + 0.01, this.gripAt.z + n.z * 0.09 + rz * s * 0.24)
+      }
+      want.lerp(low, 1 - k)
+      const at = this.handAt[i]
+      if (!this.handsOut) at.copy(low)
+      else if (this.gripKind === 'climb') at.lerp(want, Math.min(1, dt * 22))
+      else at.copy(want)
+      const climb = this.gripKind === 'climb'
+      H3.set(climb ? -n.x * 0.25 : -n.x, climb ? 1 : 0.5, climb ? -n.z * 0.25 : -n.z)       // the fingers: over the edge, or up the wall
+      H4.set(climb ? -n.x : 0, climb ? -0.1 : -1, climb ? -n.z : 0)                           // the palm: down on the edge, or flat to the wall
+      H5.set(rx * s * 0.9 + n.x * 0.35, -1, rz * s * 0.9 + n.z * 0.35)                        // the elbow: down and out
+      ped.reach(i === 0 ? 'L' : 'R', at, H3, H4, H5)
+    }
+    this.handsOut = true
   }
 
   /** Run on the spot (the studio): the legs go, and the trail streams off behind as if the ground went by. */

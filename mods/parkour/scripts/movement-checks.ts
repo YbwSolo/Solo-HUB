@@ -93,7 +93,15 @@ const hurdleJump = (m: Mover) => ({ forward: 1, jump: HURDLES.some(z => m.feet.z
   const high = run('high', 'Climb lane', 3.4, (_t, m) => ({ forward: 1, jump: (m.feet.z < -4.6 && m.feet.z > -6) || (m.feet.z < -12.4 && m.feet.z > -14) }))
   check(high.mover.feet.y > 2.15, `on over the 2.2 m block too (y ${high.mover.feet.y.toFixed(2)})`, high)
   let up = 0
-  const wall = run('runup', 'Run up', 1.4, (_t, m) => { if (m.state === 'ground') up = Math.max(up, m.feet.y); return { forward: 1, jump: m.feet.z < -84.6 && m.feet.z > -86 } })
+  // (What the hands are on, for drawing them there: the wall on the way up, then its top edge, ahead and near.)
+  const held = new Map<string, number>()
+  const wall = run('runup', 'Run up', 1.4, (_t, m) => {
+    if (m.state === 'ground') up = Math.max(up, m.feet.y)
+    const g = m.grip
+    if (g) held.set(g.kind, Math.max(held.get(g.kind) ?? 0, Math.hypot(g.at.x - m.feet.x, g.at.z - m.feet.z)))
+    return { forward: 1, jump: m.feet.z < -84.6 && m.feet.z > -86 }
+  })
+  check((held.get('climb') ?? 9) < 0.5 && (held.get('mantle') ?? 9) < 1.2 && wall.mover.grip === null, `the hands have the wall, then its edge, then nothing (${[...held].map(([k, d]) => `${k} ${d.toFixed(2)} m`).join(', ')})`, wall)
   check(has(wall, 'wallclimb') && has(wall, 'mantle') && up > 3.1, `runs up the 3.2 m wall and stands on it (y ${up.toFixed(2)})`, wall)
   const catchIt = run('catch', 'Catch a ledge', 1.2, (t) => ({ forward: t < 0.35 ? 1 : 0, jump: t > 0.18 && t < 0.25 }))
   check(has(catchIt, 'hang') || has(catchIt, 'mantle') || has(catchIt, 'wallclimb'), `jumping at the 2.35 m ledge catches it or climbs it (${catchIt.events.map(e => e.type).join(' ')})`, catchIt)
