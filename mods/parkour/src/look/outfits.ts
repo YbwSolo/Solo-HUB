@@ -36,12 +36,12 @@ export function saveOutfit(wear: Record<Slot, string>, dye: Record<Slot, number>
 export function removeOutfit(i: number) { const list = outfits(); list.splice(i, 1); keep(list) }
 
 const NEUTRAL = [0xffffff, 0xc9ccd1, 0x6c7078, 0x17181b], ACCENT = [0xb01030, 0xff7a2a, 0xffd36a, 0x2f8f4e, 0x1f6fff, 0x16207a, 0x7a3cff, 0xff5cc0, 0x6b4a2f]
-/** Something to start from: a piece in every slot that must have one, some of the others, in one quiet colour and one loud. */
-export function randomOutfit(rand: () => number = Math.random): Outfit {
+/** Something to start from: a piece in every slot that must have one, some of the others, in one quiet colour and one loud. `can`: only pieces the player may wear. */
+export function randomOutfit(rand: () => number = Math.random, can: (slot: Slot, key: string) => boolean = () => true): Outfit {
   const of = <T>(list: T[]) => list[Math.floor(rand() * list.length)]
   const quiet = of(NEUTRAL), loud = of(ACCENT), out: Outfit = { wear: {}, dye: {} }
   for (const slot of WORN) {
-    out.wear[slot] = BARE[slot] && rand() < 0.6 ? '' : of(CLOTHES[slot])?.key ?? ''
+    out.wear[slot] = BARE[slot] && rand() < 0.6 ? '' : of(CLOTHES[slot].filter(p => can(slot, p.key)))?.key ?? ''
     const metal = CLOTHES[slot].find(p => p.key === out.wear[slot])?.metal
     out.dye[slot] = metal ? of([0xc9ccd1, 0xffd36a]) : slot === 'top' ? (rand() < 0.6 ? loud : quiet) : slot === 'legs' ? (rand() < 0.75 ? quiet : loud) : slot === 'feet' ? of([0xffffff, 0x17181b, loud]) : rand() < 0.5 ? quiet : loud
   }

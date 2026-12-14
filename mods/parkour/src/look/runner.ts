@@ -4,7 +4,8 @@
  * on its head, the trail it leaves at speed, how much it glows. It is only ever drawn: nobody collides with it.
  */
 import * as THREE from 'three'
-import { PedRig, held, loadPed, pedReady, pedTemplate } from './ped'
+import { PedRig, held, jookaMaterial, loadPed, pedReady, pedTemplate, type Who } from './ped'
+import { Crow } from './crow'
 import { bodyInk, hasBodyInk } from './bodyink'
 import { ACTS } from './ghost'
 import type { Mover } from '../movement/mover'
@@ -15,6 +16,8 @@ export type RunnerLook = {
   body: number; trim: number
   /** A figure of light, or the ped: a real body in shorts (its skin is `skin`, its shorts `body`). */
   figure: 'light' | 'ped'
+  /** With the ped: '' for the runner you dress, or a whole figure that comes as it is (look/ped.ts `Who`). */
+  who: Who
   skin: number
   /** What the ped wears in each slot (a piece's key, '' for none) and the colour of each (look/clothes.ts). */
   wear: Record<Slot, string>
@@ -32,14 +35,14 @@ export type RunnerLook = {
 // (Times are into Shay's clips: the slide is down from 0.3 s to 0.7 s; the wall run strides from 0.2 s to 0.72 s.)
 const SLIDE = { from: 0.12, hold: 0.5 }, SLIDE_UNDER = { from: 0.4, hold: 0.5 }, WALL = { soft: true, from: 0.2, to: 0.72 }, SWING = { from: 0.1, hold: 0.7 }, STAND = { hold: 0.25 }, CROUCH = { from: 0.15, hold: 0.15 }, JUMP = { from: 0.05, hold: 0.52 }
 export const SKIN_TONES = [0xf1c9a5, 0xe0ac86, 0xc68e6f, 0x9c6a4c, 0x6f4630, 0x4a2e20]
-export const DEFAULT_LOOK: RunnerLook = { figure: 'light', skin: 0xc68e6f, wear: { ...DEFAULT_WEAR }, dye: { ...DEFAULT_DYE }, body: 0x8fe6ff, trim: 0xffffff, style: 'light', head: 'bare', trail: 'ribbon', trailColour: 0x8fe6ff, aura: 0.6 }
+export const DEFAULT_LOOK: RunnerLook = { figure: 'light', who: '', skin: 0xc68e6f, wear: { ...DEFAULT_WEAR }, dye: { ...DEFAULT_DYE }, body: 0x8fe6ff, trim: 0xffffff, style: 'light', head: 'bare', trail: 'ribbon', trailColour: 0x8fe6ff, aura: 0.6 }
 const STYLES = ['light', 'glass', 'wire', 'chrome'], HEADS = ['bare', 'hood', 'cap'], TRAILS = ['off', 'ribbon', 'sparks', 'echo']
 const colour = (v: unknown, or: number) => { const n = Number(v); return Number.isFinite(n) ? Math.max(0, Math.min(0xffffff, Math.round(n))) : or }
 /** A look from anywhere (kept settings, another racer's message): only what is allowed gets through. */
 export function cleanLook(x: unknown): RunnerLook {
   const o = (x && typeof x === 'object' ? x : {}) as Record<string, unknown>, d = DEFAULT_LOOK
   return {
-    figure: o.figure === 'ped' ? 'ped' : 'light', skin: colour(o.skin, d.skin),
+    figure: o.figure === 'ped' ? 'ped' : 'light', who: o.figure === 'ped' && o.who === 'jooka' ? 'jooka' : '', skin: colour(o.skin, d.skin),
     wear: Object.fromEntries(SLOTS.map(s => [s, cleanWear(s, (o.wear as Record<string, unknown> | undefined)?.[s] ?? (o as Record<string, unknown>)[s])])) as Record<Slot, string>,
     dye: Object.fromEntries(SLOTS.map(s => [s, colour((o.dye as Record<string, unknown> | undefined)?.[s], d.dye[s])])) as Record<Slot, number>,
     body: colour(o.body, d.body), trim: colour(o.trim, d.trim), trailColour: colour(o.trailColour, d.trailColour),
@@ -156,6 +159,8 @@ export class RunnerFigure {
   /** Ghosts are fainter than racers. */
   dim = 1
   private ped: PedRig | null = null
+  private crow: Crow | null = null
+  private head = new THREE.Vector3()
   private pedMats: THREE.Material[] = []
   private noPed = false
 
@@ -217,8 +222,11 @@ export class RunnerFigure {
     this.halo.material.color.copy(c)
     this.trail.set(look.trail, look.trailColour)
     // The ped, once its file is here; the figure of light until then (and for good if it cannot be had).
-    const ped = look.figure === 'ped'
-    if (ped && !this.ped && !this.noPed) { if (pedReady()) { this.ped = new PedRig(); this.pivot.add(this.ped.root); this.ped.animate(this.phase, 0, false) } else void loadPed().then(t => { if (!t) this.noPed = true; if (this.look.figure === 'ped' && !this.ped) this.apply(this.look) }) }
+    const ped = look.figure === 'ped', who: Who = ped ? look.who : ''
+    // (Another body altogether: the one that was there goes.)
+    if (this.ped && ped && this.ped.who !== who) { this.pivot.remove(this.ped.root); this.ped = null; this.noPed = false }
+    if (ped && !this.ped && !this.noPed) { if (pedReady(who)) { this.ped = new PedRig(who); this.pivot.add(this.ped.root); this.ped.animate(this.phase, 0, false) } else void loadPed(who).then(t => { if (!t) this.noPed = true; if (this.look.figure === 'ped' && !this.ped) this.apply(this.look) }) }
+    if (who === 'jooka' && !this.crow) { this.crow = new Crow(); this.root.add(this.crow.root) }
     if (this.ped) {
       this.ped.root.visible = ped
       if (ped) {
@@ -228,8 +236,10 @@ export class RunnerFigure {
         // The player's own runner wears the tattoos made on it (the full body half of the tattoo studio).
         const inked = plain && this.mine && hasBodyInk() && pedTemplate() ? new THREE.MeshStandardMaterial({ map: bodyInk(pedTemplate()!, look.skin).texture, roughness: 0.62, metalness: 0, envMapIntensity: 0.3 }) : null
         const theirs = plain && !inked && this.art?.body ? new THREE.MeshStandardMaterial({ map: artTexture(this.art.body), roughness: 0.62, metalness: 0, envMapIntensity: 0.3 }) : null
-        const parts = plain ? { skin: inked ?? theirs ?? lit(look.skin, 0.62), eye: lit(0x1d1512, 0.25) } : { skin: this.bodyMat, eye: this.bodyMat }
-        this.pedMats = plain ? [parts.skin, parts.eye] : []
+        // (A whole figure comes in its own picture.)
+        const own = this.ped.who && plain ? jookaMaterial() : null
+        const parts = own ? { skin: own, eye: own } : plain ? { skin: inked ?? theirs ?? lit(look.skin, 0.62), eye: lit(0x1d1512, 0.25) } : { skin: this.bodyMat, eye: this.bodyMat }
+        this.pedMats = own ? [own] : plain ? [parts.skin, parts.eye] : []
         this.ped.wear(parts)
         this.ped.dress(look.wear, look.dye, plain ? null : this.bodyMat, () => this.showFigure(), this.mine, this.art)
       }
@@ -250,11 +260,18 @@ export class RunnerFigure {
     const k = this.fade * this.dim, m = this.bodyMat as THREE.MeshBasicMaterial
     if (this.look.style !== 'chrome') m.opacity = (this.look.style === 'light' ? 0.78 : this.look.style === 'glass' ? 0.5 : 0.95) * k
     this.trimMat.transparent = k < 1; this.trimMat.opacity = k
-    this.halo.material.opacity = (this.look.figure === 'ped' && this.look.style === 'light' ? 0.16 : 0.3) * this.look.aura * k
+    this.halo.material.opacity = (this.look.figure === 'ped' && this.look.style === 'light' ? (this.look.who ? 0.06 : 0.16) : 0.3) * this.look.aura * k
     for (const p of [...this.pedMats, ...(this.ped?.cloths ?? [])]) { p.transparent = k < 0.999; p.opacity = k; p.depthWrite = k >= 0.999 }
   }
 
-  hide() { this.root.visible = false; this.seen = false; this.trail.clear(); this.gripK = 0; this.handsOut = false }
+  hide() { this.root.visible = false; this.seen = false; this.trail.clear(); this.gripK = 0; this.handsOut = false; this.crow?.update(this.head, 0, 0, 0, false) }
+  /** Jooka's crow keeps over his head (not over your own, from inside: it would only ever be out of sight). */
+  private fly(speed: number, dt: number) {
+    if (!this.crow) return
+    const on = this.look.figure === 'ped' && this.look.who === 'jooka' && !this.under && !!this.ped && this.ped.root.visible && this.root.visible
+    if (on) this.head.copy(this.pivot.position).setY(this.pivot.position.y + 1.86)
+    this.crow.update(this.head, this.pivot.rotation.y, speed, dt, on, this.fade * this.dim)
+  }
   /** The shape of what the ped wears in a slot, as it rests (for the clothes studio); null until it is on. */
   clothGeometry(slot: Slot) { return this.ped?.wornGeometry(slot) ?? null }
 
@@ -331,6 +348,7 @@ export class RunnerFigure {
     this.was.copy(feet); this.seen = true; this.root.visible = true
     this.animate(moved, speed, Math.abs(rise) > 3.5, dt, act)
     this.trail.update(this.chest.copy(feet).setY(feet.y + 1.05), feet.y, dt, speed, null)
+    this.fly(speed, dt)
     const fade = eye ? Math.min(1, Math.max(0, (feet.distanceTo(eye) - 1.5) / 5)) : 1
     if (fade !== this.fade) { this.fade = fade; this.shade() }
   }
@@ -416,6 +434,7 @@ export class RunnerFigure {
     this.root.visible = true
     this.animate(speed * dt, speed, false, dt)
     this.trail.update(this.pivot.getWorldPosition(this.chest).setY(this.chest.y + 1.05), this.chest.y - 1.05, dt, speed, drift)
+    this.fly(speed, dt)
   }
 
   /** Stand it somewhere, caught mid-stride (a photograph). */
@@ -425,5 +444,6 @@ export class RunnerFigure {
     this.act = ''; this.animate(0, 9, false, 0)
     // Mid-stride: a quarter of the way round the run.
     if (this.ped && this.look.figure === 'ped') { this.ped.move('run', 0.16 * stride, 1, 0.0001); this.ped.move('run', 0, 1, 0.0001) }
+    this.fly(0, 0)
   }
 }

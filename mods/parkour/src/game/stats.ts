@@ -2,9 +2,11 @@
 export type Totals = {
   runs: number; finished: number; seconds: number; metres: number; top: number; wallMetres: number
   diamonds: number; takedowns: number; swings: number; doubleJumps: number; rifts: number; falls: number; rushes: number
+  /** Races finished first, with someone to beat. */
+  wins: number
 }
 const KEY = 'runaway-stats'
-const ZERO: Totals = { runs: 0, finished: 0, seconds: 0, metres: 0, top: 0, wallMetres: 0, diamonds: 0, takedowns: 0, swings: 0, doubleJumps: 0, rifts: 0, falls: 0, rushes: 0 }
+const ZERO: Totals = { runs: 0, finished: 0, seconds: 0, metres: 0, top: 0, wallMetres: 0, diamonds: 0, takedowns: 0, swings: 0, doubleJumps: 0, rifts: 0, falls: 0, rushes: 0, wins: 0 }
 
 export class Stats {
   readonly t: Totals

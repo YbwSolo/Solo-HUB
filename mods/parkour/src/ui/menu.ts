@@ -1,5 +1,7 @@
 import { FINISHES, SKINS, savePrefs, type Prefs } from '../game/prefs'
 import type { Finish } from '../look/viewmodel'
+import { Earned } from '../game/earned'
+import type { Kind } from '../game/earn'
 import { TATTOOS } from '../look/tattoos'
 
 /**
@@ -157,8 +159,28 @@ export class Menu {
     requestAnimationFrame(draw)
   }
 
+  /**
+   * Mark what is not yet earned in the loadout (game/earn.ts): each thing that can be earned carries its kind
+   * and key, and a locked one says what it takes.
+   */
+  locks() {
+    document.querySelectorAll<HTMLElement>('#menu [data-earn]').forEach(b => {
+      const [kind, key] = [b.dataset.earn!.slice(0, b.dataset.earn!.indexOf(':')), b.dataset.earn!.slice(b.dataset.earn!.indexOf(':') + 1)]
+      const w = Earned.wants(kind as Kind, key)
+      b.classList.toggle('locked', !!w); if (w) b.dataset.need = w; else delete b.dataset.need
+    })
+  }
+  /** Is this thing kept from the player for now? If so, what it takes is said under the page's title. */
+  private kept(b: HTMLElement, name: string) {
+    const [kind, key] = [b.dataset.earn!.slice(0, b.dataset.earn!.indexOf(':')), b.dataset.earn!.slice(b.dataset.earn!.indexOf(':') + 1)]
+    const w = Earned.wants(kind as Kind, key), say = $('#lock-say')
+    say.hidden = !w; say.textContent = w ? `${name}: ${w} to have it` : ''
+    return !!w
+  }
+
   show(name: string) {
     this.tab = name
+    this.locks(); $('#lock-say').hidden = true
     if (name === 'board') this.showBoard(this.boardAt)
     document.querySelectorAll('.tab').forEach(t => t.classList.toggle('on', t.id === `tab-${name}`))
     document.querySelectorAll<HTMLButtonElement>('.rail [data-tab]').forEach(b => b.classList.toggle('on', b.dataset.tab === name))
@@ -194,10 +216,10 @@ export class Menu {
     const markCamo = () => camos.querySelectorAll('button').forEach(b => b.classList.toggle('on', b.dataset.key === prefs.camo))
     const add = (key: string, name: string, look?: string) => {
       const b = document.createElement('button')
-      b.dataset.key = key; b.title = name
+      b.dataset.key = key; b.title = name; b.dataset.earn = `camo:${key}`
       if (look) b.style.background = look; else if (key) b.style.backgroundImage = `url(${host.base}camos/${key}.jpg)`
       b.innerHTML = `<span>${name}</span>`
-      b.addEventListener('click', () => { prefs.camo = key; savePrefs(prefs); host.onPrefs(); markCamo() })
+      b.addEventListener('click', () => { if (this.kept(b, name)) return; prefs.camo = key; savePrefs(prefs); host.onPrefs(); markCamo() })
       camos.append(b)
     }
     add('', 'Factory red', 'linear-gradient(135deg, #d8262e, #7a0f18)')
@@ -226,12 +248,13 @@ export class Menu {
     const changed = (key = '') => { prefs.finishKey = key; savePrefs(prefs); host.onPrefs(); fill(); markCamo() }
     for (const f of FINISHES) {
       const b = document.createElement('button'), t = f.finish
-      b.dataset.key = f.key; b.title = f.name
+      b.dataset.key = f.key; b.title = f.name; b.dataset.earn = `finish:${f.key}`
       // A swatch that hints at the finish: its tint, a streak of light as bright as it is polished, its glow.
       const base = f.camo === 'steel' ? t.tint : mix(0xd8262e, t.tint), shine = Math.round(t.polish * t.metal * 90 + t.polish * 20)
       const sheen = t.pearl > 0 ? 'linear-gradient(120deg, rgba(255,120,220,.5), rgba(120,230,255,.5), rgba(180,255,160,.4))' : 'none'
       b.innerHTML = `<i style="background: ${sheen}, linear-gradient(125deg, ${hex(mix(base, 0x808080))} 0%, ${hex(base)} 38%, rgba(255,255,255,${shine / 100}) 50%, ${hex(base)} 60%, ${hex(mix(base, 0x505050))} 100%); box-shadow: inset 0 0 ${t.glowPower * 14}px ${hex(t.glow)}"></i><span>${f.name}</span>`
       b.addEventListener('click', () => {
+        if (this.kept(b, f.name)) return
         prefs.finish = { ...f.finish }
         if (f.camo) prefs.camo = f.camo; else if (prefs.camo === 'steel' && f.key === 'factory') prefs.camo = ''
         changed(f.key)
@@ -270,8 +293,8 @@ export class Menu {
       g.fillStyle = '#d9a886'; g.fillRect(0, 0, 128, 150)
       if (draw) { const sheet = document.createElement('canvas'); sheet.width = 512; sheet.height = 1024; draw(sheet.getContext('2d')!, 512, 1024); g.globalAlpha = 0.9; g.drawImage(sheet, 0, 80, 512, 600, 0, 0, 128, 150) }
       b.append(c, Object.assign(document.createElement('span'), { textContent: name }))
-      b.classList.toggle('on', prefs.tattoo === key)
-      b.addEventListener('click', () => { prefs.tattoo = key; savePrefs(prefs); host.onPrefs(); tats.querySelectorAll('button').forEach(x => x.classList.toggle('on', x === b)) })
+      b.classList.toggle('on', prefs.tattoo === key); b.dataset.earn = `tattoo:${key}`
+      b.addEventListener('click', () => { if (this.kept(b, name)) return; prefs.tattoo = key; savePrefs(prefs); host.onPrefs(); tats.querySelectorAll('button').forEach(x => x.classList.toggle('on', x === b)) })
       tats.append(b)
     }
     ink('', 'None')

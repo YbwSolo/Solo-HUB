@@ -91,6 +91,29 @@ try {
     return [was, p.painted];
   });
   assert.deepEqual(inked, [true, false], "the brush inks the arm and the ink can be cleared");
+  // Earning: a new player is level 0; a piece not yet earned is tried on, not kept, and says what it takes; so is Jooka.
+  const earn = await win.evaluate(() => {
+    const q = (sel) => document.querySelector("#runner-page " + sel), look = () => JSON.parse(localStorage.getItem(Object.keys(localStorage).find((k) => /prefs/.test(k)))).runner;
+    document.querySelector('#menu .rail [data-tab="runner"]').click(); q('[data-part="clothes"]').click();
+    const level = document.querySelector("#level b")?.textContent, locked = q('[data-wear="top:puffer"]').classList.contains("locked"), free = !q('[data-wear="top:tee"]').classList.contains("locked");
+    q('[data-wear="top:puffer"]').click();
+    const tried = { top: look().wear.top, note: q(".lock-note")?.textContent ?? "" };
+    q('[data-part="body"]').click(); q('[data-who="jooka"]').click();
+    const jooka = { who: look().who, note: q(".lock-note")?.textContent ?? "" };
+    return { level, locked, free, tried, jooka, camo: document.querySelectorAll("#camos button.locked").length > 50 && !document.querySelector('#camos button[data-key=""]').classList.contains("locked") };
+  });
+  assert.deepEqual(earn, { level: "Level 0", locked: true, free: true, tried: { top: "hoodie", note: "Puffer: Level 19 to wear it" }, jooka: { who: "", note: "Jooka, the rarest runner: Level 20 and gold on every place (0 of 9)" }, camo: true }, "what is not earned is not kept, and says what it takes");
+  // Once he is the player's, Jooka can be chosen, and he is far faster on the same ground; then back to the runner.
+  const fast = await win.evaluate(() => {
+    const q = (sel) => document.querySelector("#runner-page " + sel), look = () => JSON.parse(localStorage.getItem(Object.keys(localStorage).find((k) => /prefs/.test(k)))).runner, p = window.__parkour;
+    const sprint = () => { window.__course.enter(0); p.mover.vel.set(0, 0, 0); return p.advance(() => ({ forward: 1, sprint: true }), 2.2).speed; };
+    const plain = sprint();
+    p.earned.own(["runner:jooka"]); q('[data-who="jooka"]').click();
+    const who = look().who, quick = sprint();
+    q('[data-who=""]').click();
+    return { who, plain: Math.round(plain * 10) / 10, quicker: quick > plain + 3.5, back: look().who, again: Math.abs(sprint() - plain) < 0.3 };
+  });
+  assert.deepEqual({ who: fast.who, quicker: fast.quicker, back: fast.back, again: fast.again }, { who: "jooka", quicker: true, back: "", again: true }, `Jooka is far faster than the runner (${fast.plain} m/s) and only he is`);
   // The tattoo studio opens on the arms, and a finish goes onto the knife.
   assert.equal(await win.evaluate(() => window.__menu.open()), true, "the studio opens");
   assert.equal(await win.evaluate(() => { const s = window.__menu.studio; const open = s.open; s.close(); return open && !s.open; }), true, "and closes");

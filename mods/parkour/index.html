@@ -30,6 +30,7 @@
     <div id="menu">
       <header class="topbar">
         <div class="logo"><b data-text="RUNAWAY">RUNAWAY</b><span class="course-only">Nine places · one run</span><span class="endless-only">Endless city · preview</span><span class="gym-only">Movement gym</span></div>
+        <div id="level" class="level-line course-only"></div>
         <div id="bests" class="stats course-only"></div>
       </header>
       <nav class="rail">
@@ -55,10 +56,10 @@
               <div class="news">
                 <p class="kicker">New in <span id="news-ver"></span></p>
                 <ul>
-                  <li><b>Clothes that fit, and a real jump</b><span>No skin through the cloth when you move; every hop is a running jump</span></li>
-                  <li><b>Your own body and shadow</b><span>Look down: your top, your legs, your shoes; and your shadow runs with you</span></li>
-                  <li><b>Outfits</b><span>Save them, share them as a code, keep a friend's from a race; under Runner, Clothes</span></li>
-                  <li><b>New hair</b><span>Waves and Twists, under Runner, Body</span></li>
+                  <li><b>Something to run for</b><span>Clothes, camos, finishes and trails are earned now: play raises your level, and what you already had on is yours</span></li>
+                  <li><b>Jooka</b><span>The rarest runner: level 20 and gold on every place. His own crow, and far faster. Try him on under Runner</span></li>
+                  <li><b>Your own hands</b><span>On an edge, up a wall, over the top: yours, in your own sleeves</span></li>
+                  <li><b>R, flip, roll</b><span>Tap R for the checkpoint, hold it to restart; right click flips; a long drop at a run is a roll</span></li>
                 </ul>
               </div>
               <button id="resume" class="next" hidden></button>
@@ -80,7 +81,8 @@
         <section id="tab-runner" class="tab panel"><header><h2><span class="not-making">Runner</span><span class="only-making">Create your runner</span></h2><p class="not-making">Make the runner the others see when you race. Your ghost wears it too.</p><p class="only-making">Before the first run: pick a skin, a top, trousers and shoes. This is who the others see when you race.</p></header>
           <div id="runner-page"></div></section>
         <section id="tab-loadout" class="tab panel">
-          <header><h2>Loadout</h2><p>Drag the hands to turn them.</p></header>
+          <header><h2>Loadout</h2><p>Drag the hands to turn them. What is locked is earned by playing: diamonds, places, runs and medals raise your level.</p></header>
+          <p id="lock-say" class="lock-note" hidden></p>
           <div class="seg wide" id="lo-tabs"><button data-lo="knife" class="on">Knife</button><button data-lo="finish">Finish</button><button data-lo="arms">Arms</button></div>
           <div class="lo on" id="lo-knife">
             <div class="between"><h3>Camo</h3><label class="switch-row"><input type="checkbox" id="wrap" /><i></i> On the blade too</label></div>
@@ -129,8 +131,9 @@
           <p class="how course-only"><b>The clock.</b> It starts at the first line and stops at the last rift. Every place and the whole run earn a <b>medal</b>, bronze to diamond; diamond takes the <b>secret lines</b> (two in every place: a pair of blocks to climb at the side of a roof, and from the top a fast cable to somewhere far ahead). Once you have finished a run, your best one runs beside you as a <b>ghost</b>, and the clock shows how far ahead of it or behind you are. A fall puts you back at the last checkpoint; T does the same when you want another go at a piece; R starts the run again.</p>
           <p class="how endless-only">Jump over the low stuff, slide under the high stuff, and run the walls. Wall-runs, wall jumps, clean jumps over obstacles, slide-hops and surfing all build <b>flow</b> (the bar under your speed), and flow raises your top speed. On a surf ramp, hold towards the ramp to keep your line; let go to slip down it. Big walls: run at them and jump.</p>
           <p class="how gym-only">Run at a wall beside you with W held and you run along it. Jump into a wall you are facing and you run up it. Sprint for the long gaps and the wall-runs. Hold slide as you land to dive into a slide. Jump at a ledge to climb it, or catch it if it is high. Low things you jump over; high ones you slide under.</p>
+          <p class="how course-only"><b>Earning.</b> Diamonds, places crossed, runs finished, ground covered, takedowns, races won and medals are all worth points, and points are levels (your level is at the top of the menu). Levels open clothes, hair, camos, finishes, sleeves, trails and what your runner is made of; anything locked says what it takes, and on the Runner page you can try a locked thing on for a moment. What you had on before earning came in is yours for good. The rarest thing is <b>Jooka</b>: level 20 and gold or better on all nine places.</p>
           <h3>Credits</h3>
-          <p class="how">Arms and knife: "FPS Butterfly Knife" by BURNER (Alexander_Ovelar on Sketchfab), CC BY 4.0. Textures and models: Poly Haven and ambientCG (CC0). Type: Barlow (SIL Open Font License). Camos, cover art and clothes: Shay. The runner's body: made for Shay by a friend. The runner's moves: Mixamo.</p>
+          <p class="how">Arms and knife: "FPS Butterfly Knife" by BURNER (Alexander_Ovelar on Sketchfab), CC BY 4.0. Textures and models: Poly Haven and ambientCG (CC0). Type: Barlow (SIL Open Font License). Camos, cover art and clothes: Shay. The runner's body: made for Shay by a friend. The runner's moves: Mixamo. Jooka: Shay's character; model created with Meshy, rigged for this game; his crow is made in the game's own code.</p>
         </section>
         <section id="tab-results" class="tab panel">
           <header><p class="kicker" id="res-kicker">Run complete</p><h2 id="res-time">0:00.0</h2><p id="res-line"></p></header>

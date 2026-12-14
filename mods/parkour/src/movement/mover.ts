@@ -46,6 +46,11 @@ export class Mover {
   readonly stats = { distance: 0, wallDistance: 0, longestJump: 0, time: 0, topSpeed: 0 }
   /** Flow, 0 to 1: momentum built by chaining moves, raising the top sprint (see FLOW). */
   flow = 0
+  /**
+   * A gift of speed (Jooka's, game/earn.ts): a faster sprint, flow that is worth more, comes quicker and
+   * lasts longer, a harder pull up to speed, and speed above the top that bleeds away more slowly. Null: none.
+   */
+  gift: { sprint: number; flowMax: number; flowGain: number; flowDrain: number; accel: number; drag: number } | null = null
   private flowHeld = 0
   /** A steep ramp touched this step, and the one being surfed. */
   private slope: THREE.Vector3 | null = null
@@ -253,7 +258,7 @@ export class Mover {
   // ------------------------------------------------------------------------------------------------ helpers
 
   /** The top sprint with your flow on it. */
-  get topSprint() { return RUN.sprint + this.flow * FLOW.max + (this.rush > 0 ? RUSH.top : 0) }
+  get topSprint() { return RUN.sprint + (this.gift?.sprint ?? 0) + this.flow * (FLOW.max + (this.gift?.flowMax ?? 0)) + (this.rush > 0 ? RUSH.top : 0) }
   /** Seconds of rush left, and of gliding off a boost strip (no drag while either lasts). */
   rush = 0
   private glide = 0
@@ -309,7 +314,7 @@ export class Mover {
     let gained = this.rush > 0
     for (let i = from; i < this.events.length; i++) {
       const e = this.events[i], gain = FLOW.gain[e.type]
-      if (gain) { this.flow = Math.min(1, this.flow + gain); gained = true }
+      if (gain) { this.flow = Math.min(1, this.flow + gain * (this.gift?.flowGain ?? 1)); gained = true }
       if (e.type === 'hardland') this.flow *= FLOW.hardKeep
       if (e.type === 'respawn' || e.type === 'bitten' || e.type === 'splash') this.flow = 0
     }
@@ -317,7 +322,7 @@ export class Mover {
     if (gained) this.flowHeld = FLOW.hold
     else if ((this.flowHeld -= dt) <= 0) {
       const slow = this.speed < RUN.top || (this.state === 'ground' && !this.input.sprint)
-      this.flow = Math.max(0, this.flow - (slow ? FLOW.drainSlow : FLOW.drain) * dt)
+      this.flow = Math.max(0, this.flow - (slow ? FLOW.drainSlow : FLOW.drain) * (this.gift?.flowDrain ?? 1) * dt)
     }
     this.stats.topSpeed = Math.max(this.stats.topSpeed, this.speed)
   }
@@ -423,9 +428,9 @@ export class Mover {
       if (speed > target + 0.01 && along > 0.5) {
         // Momentum: above top speed, turn but bleed the extra away slowly.
         const turn = Math.min(1, RUN.turnAtSpeed * dt)
-        h.normalize().lerp(want, turn).normalize().multiplyScalar(Math.max(target, speed - (this.glide > 0 || this.rush > 0 ? 0 : RUN.overDrag) * dt))
+        h.normalize().lerp(want, turn).normalize().multiplyScalar(Math.max(target, speed - (this.glide > 0 || this.rush > 0 ? 0 : RUN.overDrag * (this.gift?.drag ?? 1)) * dt))
       } else {
-        const accel = along < 0 ? RUN.brake : speed < RUN.easy ? RUN.accelLow : speed < RUN.sprint ? RUN.accelHigh : this.rush > 0 ? RUSH.accel : FLOW.accel
+        const accel = along < 0 ? RUN.brake : speed < RUN.easy ? RUN.accelLow : speed < RUN.sprint + (this.gift?.sprint ?? 0) ? RUN.accelHigh * (this.gift?.accel ?? 1) : this.rush > 0 ? RUSH.accel : FLOW.accel * (this.gift?.accel ?? 1)
         // Turn the run first (fast at low speed, slower when quick), then gain speed along it.
         if (speed > 0.5 && along > -0.2) {
           const rate = speed > RUN.easy ? RUN.turnAtSpeed + (RUN.turn - RUN.turnAtSpeed) * 0.3 : RUN.turn

@@ -73,7 +73,7 @@ export class RacePage {
     const what = race.rules.whole ? 'The whole run' : this.places[race.rules.place] ?? 'One place'
     // Beside each of the others (once they have made a runner): keep what they are wearing as one of your outfits.
     // Only the pieces and colours; what they drew on them stays theirs.
-    const keep = (r: (typeof list)[number]) => r.id === race.id || r.look.figure !== 'ped' ? '' : outfitIs(r.look.wear, r.look.dye) >= 0 ? '<button class="keep" disabled>Kept</button>' : `<button class="keep" data-race="keep" data-id="${r.id}" title="Save what ${esc(r.name)} is wearing to your outfits (Runner, Clothes)">Keep outfit</button>`
+    const keep = (r: (typeof list)[number]) => r.id === race.id || r.look.figure !== 'ped' || r.look.who ? '' : outfitIs(r.look.wear, r.look.dye) >= 0 ? '<button class="keep" disabled>Kept</button>' : `<button class="keep" data-race="keep" data-id="${r.id}" title="Save what ${esc(r.name)} is wearing to your outfits (Runner, Clothes)">Keep outfit</button>`
     const rows = list.map((r, i) => `<div class="${r.id === race.id ? 'you' : ''}"><i style="background: ${hex(RACER_COLOURS[r.id % 4])}"></i><b>${done || racing ? `${i + 1}. ` : ''}${esc(r.name)}${r.id === 0 ? ' <u>host</u>' : ''}${r.id === race.id ? ' <u class="me">you</u>' : ''}</b><span>${r.time !== null ? this.time(r.time) : racing ? 'running' : done ? 'did not finish' : 'ready'}</span>${keep(r)}</div>`).join('')
     const online = this.friends.filter(f => f.online)
     const invite = race.host && race.phase === 'room' && hub()?.invite

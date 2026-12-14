@@ -176,6 +176,12 @@ export const SWING = { reach: 11.5, hang: 2.05, short: 5, least: 13, pull: 14, r
 /** A vent's updraft: straight up at this speed, keeping most of the run. */
 export const LAUNCH = { keep: 1 }
 
+/**
+ * Jooka's gift (`Mover.gift`): the rarest runner is far faster. A sprint of 14 m/s for 9.4, flow worth twice as
+ * much (28 m/s flat out), gained half as fast again, drained half as fast, twice the pull, half the drag.
+ */
+export const JOOKA_GIFT = { sprint: 4.6, flowMax: 7, flowGain: 1.6, flowDrain: 0.5, accel: 2.2, drag: 0.5 }
+
 /** A boost strip: this much faster along its way (at least `least`, at most `cap`), and no drag on it for a moment. */
 export const BOOST = { add: 5.5, least: 15, cap: 24, glide: 1.6, hoop: 2.2 }
 

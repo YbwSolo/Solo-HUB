@@ -5,7 +5,7 @@
  */
 import * as THREE from 'three'
 import { RunnerFigure, SKIN_TONES, cleanLook, type RunnerLook } from '../look/runner'
-import { BARE, CLOTHES, DEFAULT_DYE, SLOT_NAMES, WORN, piece, type Slot } from '../look/clothes'
+import { BARE, CLOTHES, DEFAULT_DYE, SLOTS, SLOT_NAMES, WORN, piece, type Slot } from '../look/clothes'
 import { OUTFITS_MOST, outfitCode, outfitFrom, outfitIs, outfits, randomOutfit, removeOutfit, saveOutfit } from '../look/outfits'
 import { clearDesign, hasDesign } from '../look/designs'
 import { hasBodyInk } from '../look/bodyink'
@@ -14,6 +14,8 @@ const SWATCHES = [0x8fe6ff, 0xffffff, 0xff2d46, 0xff7a2a, 0xffd36a, 0x8dff9a, 0x
 const hex = (c: number) => `#${c.toString(16).padStart(6, '0')}`
 
 /** The turntable the studio draws. */
+import { Earned } from '../game/earned'
+
 export class RunnerStage {
   readonly scene = new THREE.Scene()
   readonly camera = new THREE.PerspectiveCamera(30, 1, 0.1, 60)
@@ -69,7 +71,20 @@ export class RunnerPage {
       const t = e.target as HTMLElement
       if (t.closest('#runner-done')) { const done = this.making; this.making = null; this.draw(); done?.(); return }
       const w = t.closest<HTMLElement>('[data-wear]')
-      if (w) { const [slot, key] = w.dataset.wear!.split(':'); this.set({ wear: { ...this.look.wear, [slot]: key } }); return }
+      if (w) {
+        const [slot, key] = w.dataset.wear!.split(':'), part = { wear: { ...this.look.wear, [slot]: key } }
+        // Not yet earned: it is tried on for a moment, and what it takes is said.
+        if (key && !Earned.has('wear', `${slot}-${key}`)) this.tryOn(part, `${piece(slot as Slot, key)?.name ?? 'This'}: ${Earned.wants('wear', `${slot}-${key}`)} to wear it`)
+        else this.set(part)
+        return
+      }
+      const who = t.closest<HTMLElement>('[data-who]')
+      if (who) {
+        if (who.dataset.who !== 'jooka') this.set({ figure: 'ped', who: '' })
+        else if (Earned.has('runner', 'jooka')) this.set({ figure: 'ped', who: 'jooka', style: 'light' })
+        else this.tryOn({ figure: 'ped', who: 'jooka', style: 'light' }, `Jooka, the rarest runner: ${Earned.wants('runner', 'jooka')}`)
+        return
+      }
       const d = t.closest<HTMLElement>('[data-dye]')
       if (d) { const [slot, c] = d.dataset.dye!.split(':'); this.set({ dye: { ...this.look.dye, [slot]: Number(c) } }); return }
       const pt = t.closest<HTMLElement>('[data-part]')
@@ -83,7 +98,7 @@ export class RunnerPage {
       if (of) {
         const what = of.dataset.outfit!
         if (what === 'save') { saveOutfit(this.look.wear, this.look.dye); this.draw() }
-        else if (what === 'random') { const o = randomOutfit(); this.set({ wear: { ...this.look.wear, ...o.wear }, dye: { ...this.look.dye, ...o.dye } }) }
+        else if (what === 'random') { const o = randomOutfit(Math.random, (slot, key) => Earned.has('wear', `${slot}-${key}`)); this.set({ wear: { ...this.look.wear, ...o.wear }, dye: { ...this.look.dye, ...o.dye } }) }
         else if (what === 'white') this.set({ dye: { ...this.look.dye, ...Object.fromEntries(WORN.map(sl => [sl, piece(sl, this.look.wear[sl])?.metal ? DEFAULT_DYE[sl] : 0xffffff])) } })
         else if (what === 'copy') {
           // The code is put in the box as well, for where the clipboard is not allowed.
@@ -106,7 +121,9 @@ export class RunnerPage {
       const b = t.closest<HTMLElement>('[data-set]')
       if (!b) return
       const [key, value] = b.dataset.set!.split(':')
-      this.set({ [key]: /^\d+$/.test(value) ? Number(value) : value } as Partial<RunnerLook>)
+      const part = { [key]: /^\d+$/.test(value) ? Number(value) : value } as Partial<RunnerLook>
+      if ((key === 'style' || key === 'trail') && !Earned.has(key, value)) { this.tryOn(part, `${b.textContent}: ${Earned.wants(key, value)} to have it`); return }
+      this.set(part)
     })
     this.root.addEventListener('input', e => {
       const t = e.target as HTMLInputElement
@@ -133,8 +150,31 @@ export class RunnerPage {
   /** Start the first-run creator: the ped, in the first outfit, and a Done button. */
   create(done: () => void) { this.making = done; this.set({ figure: 'ped', style: 'light' }) }
 
+  /** Something not yet earned, shown on the stage for a few seconds; nothing is kept, and it is taken off again. */
+  private trying: ReturnType<typeof setTimeout> | null = null
+  private note = ''
+  private tryOn(part: Partial<RunnerLook>, note: string) {
+    if (this.trying) clearTimeout(this.trying)
+    this.stage().apply(cleanLook({ ...this.look, ...part }))
+    this.note = note
+    this.trying = setTimeout(() => { this.trying = null; this.note = ''; this.stage().apply(this.look); this.draw() }, 9000)
+    this.draw()
+  }
+
   private set(part: Partial<RunnerLook>, redraw = true) {
-    this.look = cleanLook({ ...this.look, ...part })
+    if (this.trying) { clearTimeout(this.trying); this.trying = null; this.note = '' }
+    const next = cleanLook({ ...this.look, ...part })
+    // Whatever way it came (an outfit, a code, a surprise): a piece not yet earned stays off, and it is said.
+    const not: string[] = []
+    for (const slot of SLOTS) {
+      const key = next.wear[slot]
+      if (key && key !== this.look.wear[slot] && !Earned.has('wear', `${slot}-${key}`)) { not.push(`${piece(slot, key)?.name ?? key} (${Earned.wants('wear', `${slot}-${key}`)})`); next.wear[slot] = this.look.wear[slot]; next.dye[slot] = this.look.dye[slot] }
+    }
+    if (not.length) this.said = `Not yours yet: ${not.join(', ')}`
+    if (next.who === 'jooka' && !Earned.has('runner', 'jooka')) next.who = ''
+    if (!Earned.has('style', next.style)) next.style = this.look.style
+    if (!Earned.has('trail', next.trail)) next.trail = this.look.trail
+    this.look = next
     this.stage().apply(this.look)
     this.changed(this.look)
     if (redraw) this.draw()
@@ -143,12 +183,14 @@ export class RunnerPage {
   private draw() {
     const l = this.look
     const swatches = (key: 'body' | 'trim' | 'trailColour') => `<div class="swatches">${SWATCHES.map(c => `<button data-set="${key}:${c}" class="${l[key] === c ? 'on' : ''}" style="--c: ${hex(c)}" aria-label="${hex(c)}"></button>`).join('')}<input type="range" class="hue" data-hue="${key}" min="0" max="360" value="${Math.round(new THREE.Color(l[key]).getHSL({ h: 0, s: 0, l: 0 }).h * 360)}"></div>`
-    const ped = l.figure === 'ped'
-    const pick = (key: 'figure' | 'style' | 'head' | 'trail', options: [string, string][]) => `<div class="picks">${options.map(([v, name]) => `<button data-set="${key}:${v}" class="${l[key] === v ? 'on' : ''}">${name}</button>`).join('')}</div>`
+    const ped = l.figure === 'ped', jooka = ped && l.who === 'jooka'
+    // A thing not yet earned: marked, with what it takes.
+    const lock = (kind: 'wear' | 'style' | 'trail' | 'runner', key: string) => { const w = Earned.wants(kind, key); return w ? ` locked" data-need="${w}` : '' }
+    const pick = (key: 'figure' | 'style' | 'head' | 'trail', options: [string, string][]) => `<div class="picks">${options.map(([v, name]) => `<button data-set="${key}:${v}" class="${l[key] === v ? 'on' : ''}${key === 'style' || key === 'trail' ? lock(key, v) : ''}">${name}</button>`).join('')}</div>`
     const DYES = [0xffffff, 0xc9ccd1, 0x6c7078, 0x17181b, 0xb01030, 0xff7a2a, 0xffd36a, 0x2f8f4e, 0x1f6fff, 0x16207a, 0x7a3cff, 0xff5cc0, 0x6b4a2f]
     const wear = (slot: Slot) => {
       const key = l.wear[slot], c = l.dye[slot]
-      return `<h3>${SLOT_NAMES[slot]}</h3><div class="picks">${BARE[slot] ? `<button data-wear="${slot}:" class="${key ? '' : 'on'}">None</button>` : ''}${CLOTHES[slot].map(p => `<button data-wear="${slot}:${p.key}" class="${p.key === key ? 'on' : ''}">${p.name}</button>`).join('')}</div>`
+      return `<h3>${SLOT_NAMES[slot]}</h3><div class="picks">${BARE[slot] ? `<button data-wear="${slot}:" class="${key ? '' : 'on'}">None</button>` : ''}${CLOTHES[slot].map(p => `<button data-wear="${slot}:${p.key}" class="${p.key === key ? 'on' : ''}${lock('wear', `${slot}-${p.key}`)}">${p.name}</button>`).join('')}</div>`
         + (key ? `<div class="swatches cloth">${DYES.map(d => `<button data-dye="${slot}:${d}" class="${d === c ? 'on' : ''}" style="--c: ${hex(d)}" aria-label="${hex(d)}"></button>`).join('')}<input type="range" class="hue" data-dye-hue="${slot}" min="0" max="360" value="${Math.round(new THREE.Color(c).getHSL({ h: 0, s: 0, l: 0 }).h * 360)}"></div>` : '')
         + (key && slot !== 'hair' ? `<div class="design"><button data-design="${slot}" class="feature"><b>${hasDesign(slot, key) ? 'Edit your design' : 'Design it'}</b><small>Draw on it, add images and text</small></button>${hasDesign(slot, key) ? `<button data-plain="${slot}" class="quiet">Plain again</button>` : ''}</div>` : '')
     }
@@ -161,16 +203,19 @@ export class RunnerPage {
     }
     const MOVES = [['jump', 'Jump'], ['slide', 'Slide'], ['flip', 'Flip'], ['flip-twist', 'Twist'], ['flip-kick', 'Flip kick'], ['wall-r', 'Wall run'], ['wall-l', 'Wall run, left'], ['vault', 'Vault'], ['roll', 'Roll'], ['land-roll', 'Land and roll'], ['land', 'Hard landing']]
     // The page in parts, so nothing is a long way down: who it is, what it wears, how it shows, what it does.
-    const tabs: [string, string][] = ped ? [['body', 'Body'], ['clothes', 'Clothes'], ['style', 'Style'], ['moves', 'Moves']] : [['body', 'Figure'], ['style', 'Style']]
+    const tabs: [string, string][] = jooka ? [['body', 'Jooka'], ['style', 'Style'], ['moves', 'Moves']] : ped ? [['body', 'Body'], ['clothes', 'Clothes'], ['style', 'Style'], ['moves', 'Moves']] : [['body', 'Figure'], ['style', 'Style']]
+    // Who it is: the runner you dress, a figure of light, or (the rarest thing to earn) Jooka. Not while the first runner is being made.
+    const figures = `<div class="picks"><button data-who="" class="${ped && !jooka ? 'on' : ''}">Runner</button><button data-set="figure:light" class="${ped ? '' : 'on'}">Of light</button>${this.making ? '' : `<button data-who="jooka" class="${jooka ? 'on' : ''}${lock('runner', 'jooka')}">Jooka</button>`}</div>`
+    const st = Earned.standing
     if (!tabs.some(([k]) => k === this.tab)) this.tab = 'body'
     const part: Record<string, string> = {
-      body: `<h3>Figure</h3>${pick('figure', [['ped', 'Runner'], ['light', 'Of light']])}`
-        + (ped ? `<h3>Skin</h3><div class="swatches">${SKIN_TONES.map(c => `<button data-set="skin:${c}" class="${l.skin === c ? 'on' : ''}" style="--c: ${hex(c)}" aria-label="${hex(c)}"></button>`).join('')}</div>${wear('hair')}
+      body: `<h3>Figure</h3>${figures}`
+        + (jooka ? `<p class="how"><b>Jooka</b> comes as he is: his own clothes, his crow over his head, and a great deal more speed, which builds and builds. His runs are their own kind: they go on a leaderboard of their own (Leaderboard, As Jooka) and do not count for your best or your medals. In a race he runs like everyone else.</p>` : ped ? `<h3>Skin</h3><div class="swatches">${SKIN_TONES.map(c => `<button data-set="skin:${c}" class="${l.skin === c ? 'on' : ''}" style="--c: ${hex(c)}" aria-label="${hex(c)}"></button>`).join('')}</div>${wear('hair')}
           <div class="design"><button data-ink class="feature"><b>${hasBodyInk() ? 'Edit your body tattoos' : 'Tattoo your body'}</b><small>Face, neck, chest, anywhere: the others' view of you</small></button></div>`
           : `<h3>Head</h3>${pick('head', [['bare', 'Bare'], ['hood', 'Hood'], ['cap', 'Cap']])}`),
       clothes: `${fits()}<div class="slots">${WORN.map(sl => `<button data-slot="${sl}" class="${sl === this.slot ? 'on' : ''}${l.wear[sl] ? '' : ' none'}">${SLOT_NAMES[sl]}</button>`).join('')}</div>${wear(this.slot)}`,
       style: `<h3>${ped ? 'Your colour' : 'Colour'}</h3>${swatches('body')}${ped ? '' : `<h3>Trim</h3>${swatches('trim')}`}
-        <h3>Made of</h3>${pick('style', [['light', ped ? 'Itself' : 'Light'], ['glass', 'Glass'], ['chrome', 'Chrome'], ['wire', 'Wire']])}
+        ${jooka ? '' : `<h3>Made of</h3>${pick('style', [['light', ped ? 'Itself' : 'Light'], ['glass', 'Glass'], ['chrome', 'Chrome'], ['wire', 'Wire']])}`}
         <h3>Trail at speed</h3>${pick('trail', [['off', 'None'], ['ribbon', 'Ribbon'], ['sparks', 'Sparks'], ['echo', 'Echoes']])}${l.trail === 'off' ? '' : swatches('trailColour')}
         <h3>Glow</h3><div class="sliders"><label><b>Aura</b><input id="runner-aura" type="range" min="0" max="100" value="${Math.round(l.aura * 100)}"><span></span></label></div>`,
       moves: `<h3>See a move</h3><div class="picks">${MOVES.map(([m, name]) => `<button data-move="${m}">${name}</button>`).join('')}</div><p class="how">These are what the others see you do: you slide, wall-run and flip in their game, in your replays and as your ghost, where you did it.</p>`,
@@ -178,6 +223,8 @@ export class RunnerPage {
     const scroll = this.root.querySelector('.runner-part')?.scrollTop ?? 0
     this.root.innerHTML = `
       <div class="runner-tabs">${tabs.map(([k, name]) => `<button data-part="${k}" class="${k === this.tab ? 'on' : ''}">${name}</button>`).join('')}</div>
+      ${this.making ? '' : `<div class="level-line"><b>Level ${st.level}</b><i><u style="width: ${Math.round(st.into * 100)}%"></u></i><small>${st.next ? `${st.next} points to level ${st.level + 1}` : 'The top level'}</small></div>`}
+      ${this.note ? `<p class="lock-note">${this.note}</p>` : ''}
       <div class="runner-part">${part[this.tab]}
         <p class="how">This is you to everyone you race, your ghost on your own runs, and who stands in your photographs (<kbd>P</kbd> while playing). Drag beside the panel to turn it.</p></div>
       ${this.making ? '<button id="runner-done" class="go"><b>Done</b><small>You can change it any time on the Runner page</small></button>' : ''}`

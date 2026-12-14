@@ -1,0 +1,93 @@
+/**
+ * Earning: what there is to run for. Almost everything you can wear, hold or leave behind you has to be earned
+ * by playing; a small starter set is everyone's from the first minute. The rules are all here and are only
+ * rules (no drawing, nothing kept): `scripts/earn-checks.ts` checks them.
+ *
+ * - **Points** come from what the game already counts and keeps (game/stats.ts, the best times): diamonds,
+ *   places crossed, runs finished, ground covered, takedowns, races won, and the medals held on each place and
+ *   on the whole run. So everything a player did before earning existed counts from its first day.
+ * - **Levels** come from points: level n takes 50 n (n + 1) of them (100, 300, 600 ... 46,500 at level 30).
+ * - **A thing** is a kind and a key ("wear:top-puffer", "camo:glitch", "runner:jooka"). It is free, or needs a
+ *   level, or (the rarest) needs medals as well. A thing a player already had on when earning came in is
+ *   theirs for good (`owned`: main.ts keeps the list on their computer).
+ */
+import { MEDALS, PAR, RUN_PAR, medalFor, type Medal } from './medals'
+
+export type Kind = 'wear' | 'camo' | 'finish' | 'style' | 'trail' | 'tattoo' | 'runner'
+/** What a player has done, as the game keeps it. `legs`: the best time on each place (undefined: never finished it). */
+export type Progress = { diamonds: number; finished: number; metres: number; rifts: number; takedowns: number; wins: number; legs: (number | null | undefined)[]; run?: number }
+export const NOTHING: Progress = { diamonds: 0, finished: 0, metres: 0, rifts: 0, takedowns: 0, wins: 0, legs: [] }
+
+const MEDAL_POINTS: Record<Medal['key'], number> = { bronze: 60, silver: 150, gold: 320, diamond: 600 }
+/** The medal held on each place, best first in MEDALS, or null. */
+export const medalsOf = (p: Progress) => PAR.map((par, i) => medalFor(p.legs[i] ?? undefined, par))
+/** How many places are held at `key` or better. */
+export function held(p: Progress, key: Medal['key']) {
+  const least = MEDALS.findIndex(m => m.key === key)
+  return medalsOf(p).filter(m => m && MEDALS.indexOf(m) <= least).length
+}
+export function points(p: Progress) {
+  const medals = medalsOf(p).reduce((sum, m) => sum + (m ? MEDAL_POINTS[m.key] : 0), 0), whole = medalFor(p.run, RUN_PAR)
+  return Math.floor(p.diamonds * 2 + p.rifts * 20 + p.finished * 150 + p.metres / 100 + p.takedowns * 5 + p.wins * 120 + medals + (whole ? MEDAL_POINTS[whole.key] * 3 : 0))
+}
+export const LEVELS = 30
+/** The points level `n` takes. */
+export const pointsFor = (level: number) => 50 * level * (level + 1)
+export function levelOf(pts: number) { let n = 0; while (n < LEVELS && pts >= pointsFor(n + 1)) n++; return n }
+/** Where a player stands: their level, and how far through it they are (0 to 1; 1 at the top level). */
+export function standing(p: Progress) {
+  const pts = points(p), level = levelOf(pts), from = pointsFor(level), to = pointsFor(level + 1)
+  return { points: pts, level, into: level >= LEVELS ? 1 : (pts - from) / (to - from), next: level >= LEVELS ? 0 : to - pts }
+}
+
+/** What a thing needs: a level, and for the rarest, gold (or better) on this many places. */
+export type Need = { level: number; golds?: number }
+// ---- The clothes, slot by slot (look/clothes.json keys). A key that is not here is free.
+const WEAR: Record<string, Record<string, number>> = {
+  hair: { curls: 2, top: 5, waves: 9, twists: 14 },
+  top: { settop: 1, zipup: 2, sweater: 3, loosetee: 4, quarterzip: 5, jean: 6, global: 7, workshirt: 8, imback: 10, knuckles: 11, fitted: 12, track3: 13, vale: 15, dreanch: 17, puffer: 19 },
+  legs: { set: 1, essentials: 3, jshorts: 4, flared: 6, chunky: 8, knees: 10, lost: 12, sagged: 14, chrome: 18 },
+  feet: { highs: 2, loose: 5, mids: 9 },
+  socks: { crew: 1 },
+  mask: { ski: 7, skel: 13, demon: 20 },
+  neck: { chromeset: 16 },
+  wrist: { cast: 3, watch: 11 },
+}
+const FINISH: Record<string, number> = { candy: 4, chrome: 6, 'black-chrome': 9, 'rose-gold': 12, gold: 15, pearl: 18, oil: 22 }
+const STYLE: Record<string, number> = { glass: 5, wire: 9, chrome: 15 }
+const TRAIL: Record<string, number> = { sparks: 3, echo: 10 }
+/** Camos are free for the first few in the list, then a level every four of them. `index`: its place in camos.json. */
+export const CAMOS_FREE = 8
+const camoLevel = (index: number) => index < CAMOS_FREE ? 0 : Math.min(LEVELS - 2, 1 + Math.floor((index - CAMOS_FREE) / 4))
+/** Ready-made sleeves: the first two are free, then one every three levels. `index`: its place in TATTOOS. */
+const tattooLevel = (index: number) => index < 2 ? 0 : 2 + (index - 2) * 3
+/** Jooka: the rarest thing in the game. Gold or better on all nine places, and level 20. */
+export const JOOKA: Need = { level: 20, golds: PAR.length }
+
+/**
+ * What a thing needs, or null if it is free. `index`: for a camo or a ready-made tattoo, its place in its list
+ * (a camo's key alone does not say; 'steel' and '' are the knife as it comes).
+ */
+export function need(kind: Kind, key: string, index = -1): Need | null {
+  const at = (level: number | undefined) => level ? { level } : null
+  switch (kind) {
+    case 'wear': { const [slot, piece] = key.split('-', 2); return at(WEAR[slot]?.[piece]) }
+    case 'finish': return at(FINISH[key])
+    case 'style': return at(STYLE[key])
+    case 'trail': return at(TRAIL[key])
+    case 'camo': return key === '' || key === 'steel' || index < 0 ? null : at(camoLevel(index))
+    case 'tattoo': return key === '' || index < 0 ? null : at(tattooLevel(index))
+    case 'runner': return key === 'jooka' ? JOOKA : null
+  }
+}
+/** Has this player earned it? `owned`: things that are theirs whatever they have done since ("kind:key"). */
+export function earned(n: Need | null, p: Progress, isOwned = false) {
+  if (!n || isOwned) return true
+  return standing(p).level >= n.level && (!n.golds || held(p, 'gold') >= n.golds)
+}
+/** What is still to do for it, in a line ("Level 12", "Level 20 and gold on every place (3 of 9)"). */
+export function wants(n: Need, p: Progress) {
+  if (!n.golds) return `Level ${n.level}`
+  const have = held(p, 'gold')
+  return `Level ${n.level} and gold on every place (${have} of ${n.golds})`
+}

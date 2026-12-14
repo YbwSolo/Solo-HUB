@@ -238,3 +238,13 @@ cut into clips by `fps/arms.json`); textures from Poly Haven and ambientCG and p
   long. Less skin through cuffs and hems on every runner: the hands' own part is now hidden under a sleeve
   like the rest, skin standing just proud of the cloth is hidden, a triangle half under cloth is cut finer
   and what is left of it under the cloth is drawn in. Nothing sent between players changes.
+- 0.37.0 (14 Dec 2026): something to run for. Clothes, hair, camos, finishes, sleeves, trails and what the
+  runner is made of are earned: diamonds, places crossed, runs finished, ground covered, takedowns, races won
+  and medals are points, points are levels (30 of them), and each thing has a level; a small starter set is
+  free. What a player had on before this version (their runner, their saved outfits, their knife) is theirs
+  for good, and everything they did before counts. A locked thing says what it takes; on the Runner page it
+  can be tried on for a few seconds. The rarest thing is Jooka (level 20 and gold or better on all nine
+  places): Shay's character, his crow over his head, and far faster (a 14 m/s sprint, 28 flat out). A run
+  made as Jooka does not count for the player's best, medals or the usual boards; a whole one goes on his own
+  board (Leaderboard, As Jooka). In a race he runs like everyone else. Racers should be on this version to
+  see him (an older one shows the runner he replaced).

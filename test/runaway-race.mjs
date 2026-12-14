@@ -57,8 +57,9 @@ try {
   await ga.waitForFunction(() => window.__race.racers.size === 2 && [...window.__race.racers.values()].some((r) => r.name === "Jooka"), null, { timeout: 90000, polling: 250 });
   await gb.waitForFunction(() => window.__race.racers.size === 2 && [...window.__race.racers.values()].some((r) => r.name === "Shay"), null, { timeout: 90000, polling: 250 });
   // The runner each one made travels with them: the guest changes theirs in the room, then the host.
-  await gb.evaluate(() => { document.querySelector('#runner-page [data-part="style"]').click(); document.querySelector('#runner-page [data-set="style:chrome"]').click(); });
-  await ga.waitForFunction(() => [...window.__race.racers.values()].some((r) => r.name === "Jooka" && r.look.style === "chrome"), null, { timeout: 90000, polling: 250 });
+  // (Things a new player has: what is made of chrome is earned now.)
+  await gb.evaluate(() => { document.querySelector('#runner-page [data-part="style"]').click(); document.querySelector('#runner-page [data-set="trail:off"]').click(); });
+  await ga.waitForFunction(() => [...window.__race.racers.values()].some((r) => r.name === "Jooka" && r.look.trail === "off"), null, { timeout: 90000, polling: 250 });
   await ga.evaluate(() => { document.querySelector('#runner-page [data-part="clothes"]').click(); document.querySelector('#runner-page [data-wear="top:tee"]').click(); document.querySelector('#runner-page [data-dye="top:11538480"]').click(); });
   await gb.waitForFunction(() => [...window.__race.racers.values()].some((r) => r.name === "Shay" && r.look.figure === "ped" && r.look.wear.top === "tee" && r.look.dye.top === 11538480), null, { timeout: 90000, polling: 250 });
   check(true, "each sees the runner the other made");

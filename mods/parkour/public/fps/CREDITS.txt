@@ -9,6 +9,13 @@ runner/ped.glb: the ped's body was made for Shay by a friend, for a game of Shay
 word, 14 December 2026). Here it was bound to 54 SKEL_ bones with automatic weights, given plain materials
 and a pair of shorts made in this project, and exported without animation; the game moves its bones in code.
 
+Jooka (public/runner/jooka)
+  Shay's character, a fictional one (his word, 14 December 2026). Model created with Meshy (meshy.ai) by Shay:
+  his outright on a paid plan, CC BY 4.0 (https://creativecommons.org/licenses/by/4.0/) on the free one; this
+  line is the credit either way. Changes: rigged here to the runner's 54 SKEL_ bones (weights carried over
+  from the runner's body), colour picture resized to 2048 and its relief to 1024 as JPEG, and the marks on
+  the clothes that looked like real brands' painted out. His crow is made in code (src/look/crow.ts).
+
 The runner's moves (public/runner/clips.bin)
   Animations from Mixamo (Adobe), chosen by Shay, carried onto the runner's own skeleton by
   scripts/bake-clips.mjs. Mixamo's animations may be used in a game; the animation files themselves are not

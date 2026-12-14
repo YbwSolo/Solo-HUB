@@ -14,14 +14,36 @@ import { gltfLoader } from './gltf'
 import { MeshBVH } from 'three-mesh-bvh'
 
 
-let template: THREE.Object3D | null = null
-let loading: Promise<THREE.Object3D | null> | null = null
-/** The ped's file, fetched once; null if it cannot be had (the figure of light stays). */
-export function loadPed(): Promise<THREE.Object3D | null> {
-  return loading ??= assetUrl(`${import.meta.env.BASE_URL}runner/ped.glb`).then(url => gltfLoader().loadAsync(url)).then(g => { template = g.scene; return template }, () => null)
+/**
+ * Who the body is: '' for the runner the player dresses, or a whole figure that comes as it is, clothes and
+ * all, on the same bones (Jooka: runner/jooka/, Shay's own model; the rarest thing to earn, game/earn.ts).
+ */
+export type Who = '' | 'jooka'
+const FILES: Record<Who, string> = { '': 'runner/ped.glb', jooka: 'runner/jooka/jooka.glb' }
+const templates = new Map<Who, THREE.Object3D>(), loadings = new Map<Who, Promise<THREE.Object3D | null>>()
+/** A body's file, fetched once; null if it cannot be had (the figure of light stays). */
+export function loadPed(who: Who = ''): Promise<THREE.Object3D | null> {
+  let l = loadings.get(who)
+  if (!l) loadings.set(who, l = assetUrl(`${import.meta.env.BASE_URL}${FILES[who]}`).then(url => gltfLoader().loadAsync(url)).then(g => { templates.set(who, g.scene); return g.scene }, () => null))
+  return l
 }
-export const pedReady = () => !!template
-export const pedTemplate = () => template
+export const pedReady = (who: Who = '') => templates.has(who)
+/** The dress-up runner's own file (the studios work on it). */
+export const pedTemplate = () => templates.get('') ?? null
+
+const pictures = new Map<string, Promise<THREE.Texture | null>>()
+const picture = (file: string, colour: boolean) => {
+  let p = pictures.get(file)
+  if (!p) pictures.set(file, p = assetUrl(`${import.meta.env.BASE_URL}runner/jooka/${file}`).then(url => new THREE.TextureLoader().loadAsync(url)).then(t => { t.flipY = false; t.anisotropy = 4; if (colour) t.colorSpace = THREE.SRGBColorSpace; return t }, () => null))
+  return p
+}
+/** Jooka as he comes: his own picture and its relief (fetched once; a material for each of him, so one can fade). */
+export function jookaMaterial() {
+  const m = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.82, metalness: 0, envMapIntensity: 0.35 })
+  void picture('colour.jpg', true).then(t => { if (t) { m.map = t; m.needsUpdate = true } })
+  void picture('normal.jpg', false).then(t => { if (t) { m.normalMap = t; m.needsUpdate = true } })
+  return m
+}
 
 // A piece of clothing: its mesh (geometry, the names of the bones it hangs on, their inverse binds), fetched once.
 type Cut = { geometry: THREE.BufferGeometry; bones: string[]; inverses: THREE.Matrix4[] }
@@ -174,12 +196,13 @@ export class PedRig {
   private want = new Map<Slot, string>()
   private art: Art | null = null
   /** Dressed: a piece is on in every slot. Until then the ped is not shown at all. */
-  get dressed() { return SLOTS.every(s => this.worn.has(s) || (BARE[s] && !this.want.get(s))) }
+  get dressed() { return !!this.who || SLOTS.every(s => this.worn.has(s) || (BARE[s] && !this.want.get(s))) }
   /** A piece could not be had: the ped cannot be shown dressed, so it is not shown. */
   broken = false
 
-  constructor() {
-    const model = clone(template!)
+  /** `who`: the runner the player dresses, or a whole figure (see `Who`): no clothes go on it, nothing of it is hidden. */
+  constructor(readonly who: Who = '') {
+    const model = clone(templates.get(who)!)
     // In the file it faces +z with its hips at the origin and its soles a metre under them.
     model.rotation.y = Math.PI; model.position.y = 1.0
     this.root.add(model)
@@ -206,6 +229,7 @@ export class PedRig {
     this.cover()
   }
   private cover() {
+    if (this.who) return
     const hidden = new Set<string>()
     for (const s of SLOTS) { const w = this.worn.get(s); if (w) for (const n of covers(s, w.id)) hidden.add(n) }
     for (const m of this.meshes) m.visible = !hidden.has(m.userData.was as string)
@@ -222,6 +246,7 @@ export class PedRig {
    * of (glass, chrome...), or null for its own cloth.
    */
   dress(wear: Record<Slot, string>, dye: Record<Slot, number>, over: THREE.Material | null, changed: () => void, mine = false, art: Art | null = null) {
+    if (this.who) return
     this.art = art
 
     for (const slot of SLOTS) {

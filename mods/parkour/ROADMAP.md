@@ -1294,3 +1294,44 @@ hands. `RunAway Animations\New Animations` is still empty, so this is made from 
 - Not yet: a hand on the wall in a wall run, hands on a zip line and a rope, the vault clip's own arms, the
   body going over with the view in a flip or a roll.
 
+## Something to earn, and Jooka: 0.37.0 (14 December 2026, evening)
+
+Shay, 17:16: "i want to start introducing stuff people can acc earn, right now people have accsess to
+everything i want them to have to earn stuff that gives the game a purpose, the rarest item i want to give
+them is this ped and call the ped jooka ... a floating crow animated above his head, and i want him to run
+super fast like crazy speeds and pick up a lot of momentum". He agreed the plan at 17:27.
+
+- **The rules** (`game/earn.ts`, 106 checks): points = diamonds x 2 + rifts x 20 + runs finished x 150 +
+  metres / 100 + takedowns x 5 + races won x 120 + medals (bronze 60, silver 150, gold 320, diamond 600 a
+  place; three times that for the whole run). Level n takes 50 n (n + 1) points: a first run is about level
+  3, ten runs level 11, seventy runs the top (30). Every piece of clothing has a level in the table there;
+  camos are free for the first eight and then a level every four; finishes, sleeves, trails and what the
+  runner is made of have theirs. Free: hoodie, pullover, tee, sweats, joggers, lows, court, buzz, crop.
+- **Counting from day one**: the points come from `runaway-stats` and the best times, which every player
+  already has. The first time a player who had made a runner meets earning, what they have on (runner,
+  saved outfits, knife, sleeve, style, trail) is written to `runaway-owned` and is theirs whatever its level.
+- **The pages**: the level and how far to the next at the top of the menu and on the Runner page; locked
+  things dimmed with what they take; a locked piece, style, trail or Jooka clicked on the Runner page is put
+  on the stage for nine seconds and taken off again (nothing kept); an outfit, a code or a surprise leaves
+  out what is not earned and says so. A level gained in a run is said across the top with what it opened.
+- **Jooka**: `Mesh_0` in Shay's Blender (Meshy, 4,690 points, 9,856 triangles, T pose) was only read. A copy
+  was set on the runner's ground, weights carried from `RW_body_w` posed to a T (each arm turned up about its
+  shoulder), the nearest place on the body for each point, four bones a point; then the turn undone exactly
+  to give the runner's own rest. `RW_jooka` in `Runaway_runner_test`; exported with the runner's skeleton
+  (`C:\Users\shays\Documents\SoloHubParkour\jooka`). 202 KB packed; colour 2048, relief 1024.
+  **Five marks on his clothes looked like real brands' (one of them plainly) and are painted out** of the
+  colour picture and flattened in the relief; the original picture is not in the game or the repository.
+  `RunnerLook.who`; `PedRig(who)` is the same rig with another body and no clothes to put on.
+- **The crow** (`look/crow.ts`): a body, head, beak, tail and two wings of two leaves, flat shaded, beating
+  faster the faster he goes, kept over his head in the world so it trails and catches up. Not drawn over your
+  own head from inside.
+- **His speed**: `Mover.gift` (`JOOKA_GIFT`): sprint 14 for 9.4, flow worth 14 for 7 (28 flat out), gained
+  1.6 times as fast, drained half as fast, 2.2 times the pull, half the drag above the top. A run with any of
+  it is his own kind (`asJooka`): treated as practice for everything of the player's, and a whole one from
+  the first place is given to `runaway:jrun-<LAYOUT>` and kept as his own best (`runaway-jooka`). Never in a
+  race. The bots and checks run without it, so the places' pars are as they were.
+- Shay says the character is fictional. He had said earlier that Jooka is a friend of his: told him to make
+  sure his friend is happy to be the rare runner, if it is a nod to him.
+- **Next**: the places have not been run at 28 m/s by anything but hand; a bot run as Jooka would show where
+  he flies off them. The hair, masks and chain levels are a first guess. Per-place boards for Jooka.
+

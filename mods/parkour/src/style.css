@@ -585,3 +585,18 @@ body.making #runner-page .fit-share, body.making #runner-page [data-outfit="save
 #runner-page .slots button.none { opacity: 0.6; }
 #runner-page .slots button:hover { color: #fff; }
 #runner-page .slots button.on { color: #06090d; background: var(--cyan); border-color: var(--cyan); opacity: 1; }
+
+/* Earning: your level, and what is not yet yours. */
+.level-line { display: flex; align-items: center; gap: 10px; margin: 0 0 10px; font: 600 12px/1 var(--display); letter-spacing: 0.16em; text-transform: uppercase; }
+.level-line b { color: #fff; font: italic 800 15px/1 var(--display); letter-spacing: 0.1em; white-space: nowrap; }
+.level-line i { flex: 1 1 60px; min-width: 60px; height: 4px; background: rgba(255, 255, 255, 0.12); }
+.level-line i u { display: block; height: 100%; background: var(--cyan); }
+.level-line small { color: var(--dim); font: inherit; font-size: 10.5px; white-space: nowrap; }
+header.topbar #level { margin: 0 0 0 auto; width: 300px; padding: 10px 14px; background: var(--plate); clip-path: var(--cut-s); }
+header.topbar #level + .stats { margin-left: 10px; }
+.lock-note { margin: 0 0 10px; padding: 8px 12px; border-left: 2px solid var(--pink); background: rgba(255, 60, 140, 0.1); color: #fff; font: 600 12.5px/1.4 var(--display); letter-spacing: 0.06em; }
+#runner-page .picks button.locked { color: rgba(255, 255, 255, 0.34); }
+#runner-page .picks button.locked::after { content: attr(data-need); display: block; margin-top: 4px; font-size: 9px; letter-spacing: 0.12em; color: var(--pink); max-width: 150px; white-space: normal; line-height: 1.25; }
+#camos button.locked, #tattoos button.locked, #finishes button.locked { filter: saturate(0.25) brightness(0.5); }
+#camos button.locked::before, #tattoos button.locked::before, #finishes button.locked::before { content: attr(data-need); position: absolute; z-index: 2; top: 0; left: 0; right: 0; padding: 4px 5px; font: 700 10px/1.2 var(--display); letter-spacing: 0.1em; text-transform: uppercase; color: #fff; background: rgba(0, 0, 0, 0.6); text-align: left; }
+
