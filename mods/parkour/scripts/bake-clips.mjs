@@ -14,6 +14,7 @@ import { fileURLToPath } from 'node:url'
 import * as THREE from 'three'
 import { FBXLoader } from 'three/addons/loaders/FBXLoader.js'
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js'
+import { MeshoptDecoder } from '../src/vendor/meshopt-decoder.js'
 globalThis.self = globalThis
 const here = path.dirname(fileURLToPath(import.meta.url)), dir = process.argv[2]
 if (!dir) { console.error('give the folder of .fbx files'); process.exit(1) }
@@ -61,7 +62,7 @@ const CLIPS = [
   { name: 'swing-run', file: 'Run And Swing', ground: 'pin' },
 ]
 
-const gltf = await new Promise((ok, no) => new GLTFLoader().parse(buffer(path.join(here, '../public/runner/ped.glb')), '', ok, no))
+const gltf = await new Promise((ok, no) => new GLTFLoader().setMeshoptDecoder(MeshoptDecoder).parse(buffer(path.join(here, '../public/runner/ped.glb')), '', ok, no))
 gltf.scene.updateMatrixWorld(true)
 const ped = new Map(); gltf.scene.traverse(o => { if (o.isBone) ped.set(o.name, o) })
 const wq = o => o.getWorldQuaternion(new THREE.Quaternion()), wp = o => o.getWorldPosition(new THREE.Vector3())

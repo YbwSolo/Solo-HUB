@@ -10,7 +10,7 @@ const STEP = 1 / 120
 export type Result = { time: number; finished: boolean; falls: number; diamonds: number; top: number; log: string[]; peak: number; mover: Mover }
 
 /** Steer at each route point; its act happens on reaching it (a jump waits for your feet). */
-export function ride(course: Course & { vents?: Vent[]; zips?: Zip[]; boosts?: Boost[]; hoops?: Hoop[]; swings?: Swing[] }, world: Space, { seconds = 120, trace = false, from = 0 } = {}): Result {
+export function ride(course: Course & { vents?: Vent[]; zips?: Zip[]; boosts?: Boost[]; hoops?: Hoop[]; swings?: Swing[] }, world: Space, { seconds = 120, trace = false, from = 0, each = undefined as ((t: number, mover: Mover) => void) | undefined } = {}): Result {
   const start = course.checkpoints[from]
   const mover = new Mover(world, start.at.clone())
   const log: string[] = [], got = new Set<number>()
@@ -63,6 +63,7 @@ export function ride(course: Course & { vents?: Vent[]; zips?: Zip[]; boosts?: B
     for (const h of course.hoops ?? []) if (t - (hooped.get(h) ?? -9) > 1.5 && h.at.distanceTo(mover.feet.clone().setY(mover.feet.y + 0.9)) < h.r) { hooped.set(h, t); mover.hoop() }
     for (const e of mover.drain()) if (e.type === 'respawn') falls++
     if (mover.state === 'wallrun') peak = Math.max(peak, mover.feet.y)
+    each?.(t, mover)
     const body = mover.feet.clone().setY(mover.feet.y + 0.9)
     course.diamonds.forEach((d, n) => { if (body.distanceTo(d.at) < 1.5) got.add(n) })
     if (trace || Math.round(t * 120) % 15 === 0) log.push(`${t.toFixed(2)} ${mover.state.padEnd(9)} wp ${i} x ${mover.feet.x.toFixed(2)} y ${mover.feet.y.toFixed(2)} z ${mover.feet.z.toFixed(2)} v ${mover.speed.toFixed(2)} vy ${mover.vel.y.toFixed(2)}`)

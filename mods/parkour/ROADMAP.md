@@ -953,3 +953,32 @@ clothes studio, the tattoo studio in two halves with saved tattoos, the moves on
   The game reads the bone list from the file, so nothing else changed.
 - Seen on the Runner page: a loose fist running, closed hands on the hang, open hands in the fall and swing.
 - Still to see by eye: a real run's replay end to end, and a race with two made runners.
+
+## A real run watched, and the files packed: 0.30.3 (14 December 2026, afternoon)
+
+- `scripts/bot-tape.ts <out.json>`: the checks' bot runs all nine places and its run is written as a tape
+  (with what it was doing at each moment) that `course.watch(tape)` replays. Stepping the replay by hand to
+  each move, side-on, showed and fixed:
+  - `grind` had no move of its own (the runner ran on the spot along the rail) and `surf` used the fall. Both
+    now hold the first moment of the landing roll (`CROUCH`: feet planted, knees bent, arms ahead).
+  - After a long fall at speed the whole of `land-roll` played, so the runner stood up slowly while still
+    travelling. It now leaves the clip once the roll is round (1.12 s in) if it is moving, and leaves a heavy
+    `land` after half a second if it is moving again (`PedRig.at`).
+  - The replay's side camera chose its side by chance, and on a wall run was often pressed against the wall,
+    filling the screen with a shoulder. With a wall within 4 m on its side and the other side clearer, it
+    cuts to the other side.
+  - Looked right as they were: the slide and the getting up from it, the vault, the zip and swing hangs, the
+    wall run (seen from the open side), the fall.
+- `scripts/pack-glb.mjs`: the ped and every piece packed with meshopt (`EXT_meshopt_compression`), vertices
+  reordered to the order the triangles use them; nothing rounded. `scripts/pack-check.mjs before after` proves
+  a packed file holds the same triangles with the same numbers (all 49 do). The game reads them with
+  meshoptimizer's reference decoder (`src/vendor/meshopt-decoder.js`, plain JavaScript: no WebAssembly, so
+  nothing depends on what a window allows). `public/runner`: 18 MB to 9.5 MB; the game about 43 MB.
+  A new piece goes: `blender-piece.py` -> `slim-glb.py` -> `pack-glb.mjs` (slim refuses a packed file).
+- Checked: the packed pieces on the ped, a stroke and a text in the clothes studio, a stroke and a stamp in
+  the Full body studio, `bake-clips.mjs` reads the packed ped and bakes the same `clips.bin`.
+
+### Next
+- A smaller sky (4.6 MB) would bring the game under 40 MB.
+- A running jump of its own (short hops use the fall), if Shay adds a Mixamo jump to his folder.
+- The Saint hoodie and the backpack, the Hair folder question: waiting on Shay.

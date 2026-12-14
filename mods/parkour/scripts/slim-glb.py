@@ -11,6 +11,7 @@ N = {'SCALAR': 1, 'VEC2': 2, 'VEC3': 3, 'VEC4': 4, 'MAT4': 16}
 def slim(path):
     b = open(path, 'rb').read()
     n = struct.unpack('<I', b[12:16])[0]; j = json.loads(b[20:20 + n]); binary = b[20 + n + 8:]
+    if 'EXT_meshopt_compression' in j.get('extensionsUsed', []): print(path, 'is packed (scripts/pack-glb.mjs): slim it before packing'); return
     def read(i):
         a = j['accessors'][i]; v = j['bufferViews'][a['bufferView']]; c = N[a['type']]; dt = np.dtype(COMP[a['componentType']])
         off = v.get('byteOffset', 0) + a.get('byteOffset', 0); stride = v.get('byteStride') or dt.itemsize * c

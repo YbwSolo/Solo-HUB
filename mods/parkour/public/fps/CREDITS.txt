@@ -18,3 +18,6 @@ The runner's clothes (public/runner/clothes)
   Shay's own pieces, as plain models: none of their textures are used. The four cuts of hair were made for
   this game from the runner's own head.
 
+Reading the runner's packed files (src/vendor/meshopt-decoder.js)
+  meshoptimizer's reference decoder, MIT, (c) Arseny Kapoulkine; the decoder by Jasper St. Pierre.
+  The licence is in runner/LICENSE-meshoptimizer.txt.

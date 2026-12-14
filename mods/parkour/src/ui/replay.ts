@@ -183,7 +183,16 @@ export class Replay {
     if (this.cam === 2) { this.want.copy(this.fixed); fov = 38 }
     else {
       if (this.cam === 0) this.want.copy(this.chest).addScaledVector(this.dir, -6.2).addScaledVector(UP, 1.7)
-      else { this.want.copy(this.chest).addScaledVector(right, this.side * 6.4).addScaledVector(this.dir, 1.6).addScaledVector(UP, 0.5); fov = 46 }
+      else {
+        const from = (side: number) => this.want.copy(this.chest).addScaledVector(right, side * 6.4).addScaledVector(this.dir, 1.6).addScaledVector(UP, 0.5)
+        fov = 46
+        // A wall close on this side (a wall run along it): cut to the open side rather than press up against the runner.
+        const near = this.host.blocked(this.chest, from(this.side))
+        if (near !== null && near < 4) {
+          const far = this.host.blocked(this.chest, from(-this.side))
+          if (far === null || far > near + 2) { this.side = -this.side; this.snap = true } else from(this.side)
+        }
+      }
       // Never through a wall: come in along the line from the runner if something is in the way.
       const hit = this.host.blocked(this.chest, this.want)
       if (hit !== null) { const len = this.chest.distanceTo(this.want); this.want.sub(this.chest).multiplyScalar(Math.max(1.1, hit - 0.45) / len).add(this.chest) }

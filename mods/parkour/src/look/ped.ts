@@ -11,12 +11,16 @@ import { clipsReady, loadClips, sample, type Clip } from './clips'
 import { design, hasDesign } from './designs'
 import { assetUrl } from './asset'
 import { artKey, artTexture, type Art } from './art'
+import { MeshoptDecoder } from '../vendor/meshopt-decoder.js'
+
+/** The runner's files are packed with meshopt (scripts/pack-glb.mjs); this reads them, in plain JavaScript. */
+const packed = () => new GLTFLoader().setMeshoptDecoder(MeshoptDecoder as never)
 
 let template: THREE.Object3D | null = null
 let loading: Promise<THREE.Object3D | null> | null = null
 /** The ped's file, fetched once; null if it cannot be had (the figure of light stays). */
 export function loadPed(): Promise<THREE.Object3D | null> {
-  return loading ??= assetUrl(`${import.meta.env.BASE_URL}runner/ped.glb`).then(url => new GLTFLoader().loadAsync(url)).then(g => { template = g.scene; return template }, () => null)
+  return loading ??= assetUrl(`${import.meta.env.BASE_URL}runner/ped.glb`).then(url => packed().loadAsync(url)).then(g => { template = g.scene; return template }, () => null)
 }
 export const pedReady = () => !!template
 export const pedTemplate = () => template
@@ -27,7 +31,7 @@ const cuts = new Map<string, Promise<Cut | null>>()
 function loadCut(slot: Slot, key: string) {
   const id = `${slot}-${key}`
   let c = cuts.get(id)
-  if (!c) cuts.set(id, c = assetUrl(`${import.meta.env.BASE_URL}runner/clothes/${id}.glb`).then(url => new GLTFLoader().loadAsync(url)).then(g => {
+  if (!c) cuts.set(id, c = assetUrl(`${import.meta.env.BASE_URL}runner/clothes/${id}.glb`).then(url => packed().loadAsync(url)).then(g => {
     let found: THREE.SkinnedMesh | null = null
     g.scene.traverse(o => { if (!found && (o as THREE.SkinnedMesh).isSkinnedMesh) found = o as THREE.SkinnedMesh })
     const m = found as THREE.SkinnedMesh | null
@@ -165,6 +169,8 @@ export class PedRig {
   /** The clip being played, and whether a clip that does not loop has run out. */
   get playing() { return this.clip?.name ?? '' }
   get over() { return !!this.clip && !this.clip.loop && this.time >= this.clip.length }
+  /** How far into its clip it is, in the clip's own seconds. */
+  get at() { return this.time }
   /** Start the clip it is playing again from the top. */
   restart() { this.time = 0 }
 

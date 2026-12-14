@@ -179,3 +179,9 @@ cut into clips by `fps/arms.json`); textures from Poly Haven and ambientCG and p
 - 0.30.2 (14 Dec 2026): the runner's fingers move with the clips (a loose fist running, closed hands hanging,
   open hands falling): `scripts/bake-clips.mjs` now carries all thirty finger bones from the Mixamo clips
   (`clips.bin` 220 KB to 486 KB). Nothing sent between players changes.
+- 0.30.3 (14 Dec 2026): the moves on a real run, seen in the replay and put right: a runner on a rail or
+  sliding down a slope stands crouched on it (it ran on the spot on a rail, and fell down a slope); out of a
+  landing roll straight into the run (it stood up while still moving); the replay's side camera looks from the
+  open side of a wall run instead of pressing against the wall. The runner's files are packed with meshopt
+  (`scripts/pack-glb.mjs`, read by meshoptimizer's plain JavaScript decoder, MIT): 18 MB to 9.5 MB, the same
+  triangles byte for byte (`scripts/pack-check.mjs`). Nothing sent between players changes.

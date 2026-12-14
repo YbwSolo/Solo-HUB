@@ -29,7 +29,7 @@ export type RunnerLook = {
 }
 // A slide is held at its lowest for as long as the slide lasts; a wall run and a swing go round softly.
 // (Times are into Shay's clips: the slide is down from 0.3 s to 0.7 s; the wall run strides from 0.2 s to 0.72 s.)
-const SLIDE = { from: 0.12, hold: 0.5 }, WALL = { soft: true, from: 0.2, to: 0.72 }, SWING = { from: 0.1, hold: 0.7 }, STAND = { hold: 0.25 }
+const SLIDE = { from: 0.12, hold: 0.5 }, WALL = { soft: true, from: 0.2, to: 0.72 }, SWING = { from: 0.1, hold: 0.7 }, STAND = { hold: 0.25 }, CROUCH = { from: 0.15, hold: 0.15 }
 export const SKIN_TONES = [0xf1c9a5, 0xe0ac86, 0xc68e6f, 0x9c6a4c, 0x6f4630, 0x4a2e20]
 export const DEFAULT_LOOK: RunnerLook = { figure: 'light', skin: 0xc68e6f, wear: { ...DEFAULT_WEAR }, dye: { ...DEFAULT_DYE }, body: 0x8fe6ff, trim: 0xffffff, style: 'light', head: 'bare', trail: 'ribbon', trailColour: 0x8fe6ff, aura: 0.6 }
 const STYLES = ['light', 'glass', 'wire', 'chrome'], HEADS = ['bare', 'hood', 'cap'], TRAILS = ['off', 'ribbon', 'sparks', 'echo']
@@ -283,12 +283,17 @@ export class RunnerFigure {
         done = ped.move(this.act, dt, this.act === 'land' ? 1.5 : this.act === 'vault' ? 1.5 : 1.15)
         // Back to what it is doing when the clip is out, or sooner if a landing is cut short by something else.
         if (!done || ped.over || ((this.act === 'land' || this.act === 'land-roll') && doing !== 'ground' && doing !== 'air')) this.act = ''
+        // Still running: out of the roll as soon as it is round (the clip goes on to stand up), and no waiting in a heavy landing.
+        else if (this.act === 'land-roll' && ped.at > 1.12 && speed > 3.4) this.act = ''
+        else if (this.act === 'land' && ped.at > 0.5 && speed > 3.4) this.act = ''
       }
       else if (doing === 'slide') done = ped.move('slide', dt, 1, 0.14, SLIDE)
       else if (doing === 'wall-l' || doing === 'wall-r') done = ped.move(doing, dt, 1, 0.14, WALL)
       else if (doing === 'climb' || doing === 'hang' || doing === 'zip') done = ped.move('hang', dt, 1, 0.2)
       else if (doing === 'swing') done = ped.move('swing', dt, 1, 0.2, SWING)
-      else if (doing === 'air' || doing === 'surf') done = ped.move('fall', dt, 1, 0.22)
+      // On a rail or down a slope: feet planted, knees bent, arms out ahead (the roll's first moment, held).
+      else if (doing === 'grind' || doing === 'surf') done = ped.move('land-roll', dt, 1, 0.18, CROUCH)
+      else if (doing === 'air') done = ped.move('fall', dt, 1, 0.22)
       else if (speed < 0.4) { done = ped.move('start-walk', dt, 1, 0.3, STAND); if (done) ped.breathe(dt) }
       else if (speed < 3.4) done = ped.move('walk', dt, Math.max(0.7, speed / 1.75), 0.2)
       else done = ped.move('run', dt, Math.max(0.9, Math.min(1.45, speed / 6.2)), 0.2)
