@@ -159,7 +159,7 @@ export class RunnerPage {
       return `<h3>Outfits</h3><div class="fits">${list.map(chip).join('')}${on < 0 && list.length < OUTFITS_MOST ? '<button data-outfit="save" class="add">Save this outfit</button>' : ''}<button data-outfit="random" class="quiet">Surprise me</button><button data-outfit="white" class="quiet">All white</button></div>
         <div class="fit-share"><button data-outfit="copy" class="quiet">Copy this outfit's code</button><input id="fit-code" type="text" spellcheck="false" autocomplete="off" maxlength="200" placeholder="Paste a friend's outfit code" value="${this.code}"><button data-outfit="paste" class="quiet">Wear it</button>${this.said ? `<small>${this.said}</small>` : '<small>Pieces and colours travel in a code; designs stay with whoever drew them.</small>'}</div>`
     }
-    const MOVES = [['slide', 'Slide'], ['flip', 'Flip'], ['flip-twist', 'Twist'], ['flip-kick', 'Flip kick'], ['wall-r', 'Wall run'], ['wall-l', 'Wall run, left'], ['vault', 'Vault'], ['roll', 'Roll'], ['land-roll', 'Land and roll'], ['land', 'Hard landing']]
+    const MOVES = [['jump', 'Jump'], ['slide', 'Slide'], ['flip', 'Flip'], ['flip-twist', 'Twist'], ['flip-kick', 'Flip kick'], ['wall-r', 'Wall run'], ['wall-l', 'Wall run, left'], ['vault', 'Vault'], ['roll', 'Roll'], ['land-roll', 'Land and roll'], ['land', 'Hard landing']]
     // The page in parts, so nothing is a long way down: who it is, what it wears, how it shows, what it does.
     const tabs: [string, string][] = ped ? [['body', 'Body'], ['clothes', 'Clothes'], ['style', 'Style'], ['moves', 'Moves']] : [['body', 'Figure'], ['style', 'Style']]
     if (!tabs.some(([k]) => k === this.tab)) this.tab = 'body'

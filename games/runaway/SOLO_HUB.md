@@ -211,3 +211,9 @@ cut into clips by `fps/arms.json`); textures from Poly Haven and ambientCG and p
 - 0.33.2 (14 Dec 2026): making your runner for the first time has room: the panel is as wide as the Runner
   page's, and shows only what a new player needs (Surprise me and All white; saving and sharing outfits wait
   for the Runner page). Nothing sent between players changes.
+- 0.34.0 (14 Dec 2026): no more skin through the clothes, and a real jump. Every part of the body that lies
+  under a worn top, trousers, shoes or socks is no longer drawn at all (worked out piece by piece from where
+  the cloth is), so it cannot come through when the runner moves. Shay's Running Jump clip plays on every
+  hop; a long fall still goes over to the fall. Three pieces are out because they looked wrong: Track top
+  and Track top 2 (torn to shards when they were thinned) and the Vest (an under-layer, not a top). Anyone
+  wearing one is in the hoodie. Nothing sent between players changes.

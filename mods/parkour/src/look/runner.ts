@@ -29,7 +29,7 @@ export type RunnerLook = {
 }
 // A slide is held at its lowest for as long as the slide lasts; a wall run and a swing go round softly.
 // (Times are into Shay's clips: the slide is down from 0.3 s to 0.7 s; the wall run strides from 0.2 s to 0.72 s.)
-const SLIDE = { from: 0.12, hold: 0.5 }, SLIDE_UNDER = { from: 0.4, hold: 0.5 }, WALL = { soft: true, from: 0.2, to: 0.72 }, SWING = { from: 0.1, hold: 0.7 }, STAND = { hold: 0.25 }, CROUCH = { from: 0.15, hold: 0.15 }
+const SLIDE = { from: 0.12, hold: 0.5 }, SLIDE_UNDER = { from: 0.4, hold: 0.5 }, WALL = { soft: true, from: 0.2, to: 0.72 }, SWING = { from: 0.1, hold: 0.7 }, STAND = { hold: 0.25 }, CROUCH = { from: 0.15, hold: 0.15 }, JUMP = { from: 0.05, hold: 0.52 }
 export const SKIN_TONES = [0xf1c9a5, 0xe0ac86, 0xc68e6f, 0x9c6a4c, 0x6f4630, 0x4a2e20]
 export const DEFAULT_LOOK: RunnerLook = { figure: 'light', skin: 0xc68e6f, wear: { ...DEFAULT_WEAR }, dye: { ...DEFAULT_DYE }, body: 0x8fe6ff, trim: 0xffffff, style: 'light', head: 'bare', trail: 'ribbon', trailColour: 0x8fe6ff, aura: 0.6 }
 const STYLES = ['light', 'glass', 'wire', 'chrome'], HEADS = ['bare', 'hood', 'cap'], TRAILS = ['off', 'ribbon', 'sparks', 'echo']
@@ -298,7 +298,9 @@ export class RunnerFigure {
       else if (doing === 'swing') done = ped.move('swing', dt, 1, 0.2, SWING)
       // On a rail or down a slope: feet planted, knees bent, arms out ahead (the roll's first moment, held).
       else if (doing === 'grind' || doing === 'surf') done = ped.move('land-roll', dt, 1, 0.18, CROUCH)
-      else if (doing === 'air') done = ped.move('fall', dt, 1, 0.22)
+      // Off the ground: the running jump from its take-off, held near its end until the feet are down; a long
+      // fall goes over to the fall.
+      else if (doing === 'air') done = this.airTime < 0.95 && ped.move('jump', dt, 1, 0.1, JUMP) || ped.move('fall', dt, 1, 0.3)
       else if (speed < 0.4) { done = ped.move('start-walk', dt, 1, 0.3, STAND); if (done) ped.breathe(dt) }
       else if (speed < 3.4) done = ped.move('walk', dt, Math.max(0.7, speed / 1.75), 0.2)
       else done = ped.move('run', dt, Math.max(0.9, Math.min(1.45, speed / 6.2)), 0.2)

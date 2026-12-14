@@ -1181,3 +1181,33 @@ Shay, 14 December: he does not need the Saint hoodie or the backpack; every hair
   hidden; Surprise me and All white lead. After Done the menu and its news read well.
 - Still there: a dot of skin at the hoodie's elbow when the arm bends; the patch behind the tee's shoulder.
 - Shay's `RunAway Animations\New Animations` folder exists and is empty (15:10): his new clips go there.
+
+## Skin under the clothes, and the running jump: 0.34.0 (14 December 2026, afternoon)
+
+Shay, 15:11: "a lot of the clothing still pokes out ... the arms move weird ... I think you need to put the ped
+weights on the actual ped as well it should match perfectly, also some of the clothing looks horrible", with
+`Running_Jump.fbx`.
+
+- **Why skin came through.** The clothes carry the weights they were cut with (GTA's freemode ped); the body
+  is his friend's ped with weights of its own. Where both are drawn they bend apart. Until now a piece hid
+  whole named parts of the body (`covers`), which left the upper arm under a short sleeve, the thigh under
+  shorts, the shoulder under a tee.
+- **Now** (`tucked` in look/ped.ts): of the parts still showing, every triangle that lies inside a worn top,
+  trousers, shoes or socks as the ped rests is dropped. Inside: level rays from each corner to the four
+  sides, three or more meeting the piece within 0.7 m (three-mesh-bvh, `indirect` so the piece's own triangle
+  order, which the studio counts on, is not touched). Never the head, eyes or hands; masks, chains and hair
+  hide nothing. Cached by part and set of pieces. Seen: tee and shorts, hoodie and sweats in five poses from
+  two sides, every top and every pair of trousers walking: no skin through.
+- **Running jump.** `jump` baked from his clip (0.9 s: off at 0.05, top at 0.33, down at 0.6; `height: 'flat'`,
+  the game makes the jump). In the air the figure plays it from the take-off and holds it at 0.52 until the
+  feet are down; after 0.95 s in the air it goes over to `fall`. Seen in a replay of the bot's run. It is on
+  the Runner page's Moves.
+- **Out:** `track1`, `track2` (thinned from very heavy meshes with the seam guard off: shards) and `jeanunder`
+  (the Vest: the under-layer of the jean jacket, a collar and hood over a bare chest). Their files are gone;
+  a look that names them comes out in the hoodie (`cleanWear`).
+- **Not done, and next:** make the body bend as the clothes do, which is what Shay asked for. The body can
+  take its weights from his own clothes in Blender (for each body vertex, the weights of the nearest cloth:
+  tops for the torso and arms, trousers for the legs, socks and shoes for the feet), then be exported again
+  (`ped-parts.py`, slim, pack). Then what still shows at a cuff or a collar moves with the cloth. "The arms
+  move weird" to be looked at with that: which arms (first person, or the runner's), is asked.
+- The track tops could come back from a gentler thinning (seam guard on, a higher count).

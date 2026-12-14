@@ -44,6 +44,8 @@ const CLIPS = [
   { name: 'strafe-l', file: 'Left Strafe Walking', loop: true, ground: 'drift' },
   { name: 'strafe-r', file: 'Right Strafe Walking', loop: true, ground: 'drift' },
   { name: 'fall', file: 'Falling Idle', loop: true, ground: 'pin' },
+  // A running jump (0.9 s: off the ground at 0.05, highest at 0.33, down at 0.6); the game makes the jump itself.
+  { name: 'jump', file: 'Running Jump', ground: 'pin', height: 'flat' },
   { name: 'hang', file: 'Hanging Idle', loop: true, ground: 'pin' },
   { name: 'start', file: 'Idle To Sprint', ground: 'pin' },
   { name: 'start-walk', file: 'Start Walking', ground: 'pin' },

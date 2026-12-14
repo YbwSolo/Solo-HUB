@@ -176,37 +176,12 @@
    ]
   },
   {
-   "key": "track1",
-   "name": "Track top",
-   "covers": [
-    "RW_torso",
-    "RW_upperarms",
-    "RW_forearms"
-   ]
-  },
-  {
-   "key": "track2",
-   "name": "Track top 2",
-   "covers": [
-    "RW_torso",
-    "RW_upperarms",
-    "RW_forearms"
-   ]
-  },
-  {
    "key": "track3",
    "name": "Track top 3",
    "covers": [
     "RW_torso",
     "RW_upperarms",
     "RW_forearms"
-   ]
-  },
-  {
-   "key": "jeanunder",
-   "name": "Vest",
-   "covers": [
-    "RW_torso"
    ]
   }
  ],

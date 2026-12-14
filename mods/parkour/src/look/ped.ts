@@ -11,6 +11,7 @@ import { design, hasDesign } from './designs'
 import { assetUrl } from './asset'
 import { artKey, artTexture, type Art } from './art'
 import { gltfLoader } from './gltf'
+import { MeshBVH } from 'three-mesh-bvh'
 
 
 let template: THREE.Object3D | null = null
@@ -35,6 +36,42 @@ function loadCut(slot: Slot, key: string) {
     return m ? { geometry: m.geometry, bones: m.skeleton.bones.map(b => b.name), inverses: m.skeleton.boneInverses } : null
   }, () => null))
   return c
+}
+// What is under the clothes is not drawn. A piece hides whole parts of the body by name (`covers`), and of the
+// parts left showing, every triangle that lies inside a worn piece as the ped rests: the body and the clothes do
+// not bend alike (the clothes were cut for another body's weights), so skin left under cloth comes through it
+// when the runner moves. "Inside": from each corner, level rays to the four sides, and at least three meet the
+// piece within arm's reach. Worked out once for each part and set of pieces.
+const TUCKS: Slot[] = ['top', 'legs', 'feet', 'socks'], TUCKED = new Set(['RW_torso', 'RW_upperarms', 'RW_forearms', 'RW_legs', 'RW_shins', 'RW_feet'])
+const SIDES = [new THREE.Vector3(1, 0, 0), new THREE.Vector3(-1, 0, 0), new THREE.Vector3(0, 0, 1), new THREE.Vector3(0, 0, -1)]
+const trees = new WeakMap<THREE.BufferGeometry, MeshBVH>(), tucks = new Map<string, THREE.BufferGeometry>()
+function tucked(part: string, base: THREE.BufferGeometry, cloths: { id: string; geometry: THREE.BufferGeometry }[]) {
+  const index = base.index
+  if (!cloths.length || !index) return base
+  const key = `${part}|${cloths.map(c => c.id).sort().join(',')}`
+  const had = tucks.get(key)
+  if (had) return had
+  const at = base.attributes.position, under = new Uint8Array(at.count), ray = new THREE.Ray()
+  for (const c of cloths) {
+    let tree = trees.get(c.geometry)
+    // (`indirect`: the piece's own triangles stay in their order; the studio counts on it.)
+    if (!tree) trees.set(c.geometry, tree = new MeshBVH(c.geometry, { indirect: true }))
+    for (let i = 0; i < at.count; i++) {
+      if (under[i]) continue
+      ray.origin.fromBufferAttribute(at, i)
+      let met = 0
+      for (let d = 0; d < 4 && met + (4 - d) >= 3; d++) { ray.direction.copy(SIDES[d]); if (tree.raycastFirst(ray, THREE.DoubleSide, 0, 0.7)) met++ }
+      if (met >= 3) under[i] = 1
+    }
+  }
+  const keep: number[] = []
+  for (let k = 0; k < index.count; k += 3) { const a = index.getX(k), b = index.getX(k + 1), c = index.getX(k + 2); if (!(under[a] && under[b] && under[c])) keep.push(a, b, c) }
+  const g = new THREE.BufferGeometry()
+  for (const [name, attribute] of Object.entries(base.attributes)) g.setAttribute(name, attribute)
+  g.setIndex(keep); g.boundingBox = base.boundingBox; g.boundingSphere = base.boundingSphere
+  if (tucks.size > 120) tucks.clear()
+  tucks.set(key, g)
+  return g
 }
 /** A colour held under the bloom: the paler it is the more it is held, or white cloth and pale skin blow out. */
 export function held(hex: number) {
@@ -97,6 +134,11 @@ export class PedRig {
     const hidden = new Set<string>()
     for (const s of SLOTS) { const w = this.worn.get(s); if (w) for (const n of covers(s, w.id)) hidden.add(n) }
     for (const m of this.meshes) m.visible = !hidden.has(m.userData.was as string)
+    const cloths = TUCKS.flatMap(slot => { const w = this.worn.get(slot); return w ? [{ id: `${slot}-${w.id}`, geometry: w.mesh.geometry }] : [] })
+    for (const m of this.meshes) {
+      const base = (m.userData.base ??= m.geometry) as THREE.BufferGeometry, part = m.userData.was as string | undefined
+      m.geometry = m.visible && part && TUCKED.has(part) ? tucked(part, base, cloths) : base
+    }
   }
 
   /**
