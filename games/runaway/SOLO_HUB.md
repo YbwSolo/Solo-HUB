@@ -203,3 +203,6 @@ cut into clips by `fps/arms.json`); textures from Poly Haven and ambientCG and p
   out in the air; now the feet are on the wall and the body leans away, on both sides, for everyone who sees
   a runner (races, replays, ghosts) and for your own legs when you look down. Nothing sent between players
   changes.
+- 0.33.0 (14 Dec 2026): keep another runner's outfit from a race. In the race room and on its results, "Keep
+  outfit" beside each of the others saves the pieces and colours they are wearing to your outfits, marked
+  "from <their name>". What they drew on their clothes is never kept. Nothing new is sent between players.

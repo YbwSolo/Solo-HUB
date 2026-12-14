@@ -1118,3 +1118,15 @@ Posed from `clips.bin` on the ped and measured against the ped's own right (as t
   `runaway-outfits` with the host's name; a look with a piece that does not exist is kept as the usual piece.
 - **Not in this step.** Asking the other player first (an outfit is pieces from the same wardrobe everyone
   has, in colours anyone can pick; if Shay wants a "let others keep my outfit" switch it goes in Settings).
+
+## The others' outfits kept from a race: 0.33.0 (14 December 2026, afternoon)
+
+Built as planned above. `Outfit.from` (cleaned, 16 characters); `saveOutfit(wear, dye, from)`; the chip on the
+Runner page says "from <name>"; `ui/racePage.ts` puts Keep outfit / Kept beside each other racer who has made
+a runner (`outfitIs` says whether it is kept already), and says so if the ten are full. Only `wear` and `dye`
+of the Clothes slots are kept. `test/runaway-race.mjs`: the guest keeps the host's outfit and finds it under
+the host's name with nothing else in it.
+
+### Next
+- The shadow sliding and hanging as you do; the shadow seen in a sunny place.
+- A "let others keep my outfit" switch, if Shay wants one.

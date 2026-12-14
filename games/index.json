@@ -109,13 +109,13 @@
     {
       "id": "runaway",
       "name": "Runaway",
-      "version": "0.32.3",
+      "version": "0.33.0",
       "order": 3,
-      "hash": "83e16e9823808ab9",
+      "hash": "d0b9531c0cd850c9",
       "files": [
         "SOLO_HUB.md",
-        "assets/index-BJDyVc4i.css",
-        "assets/index-CzYUD3y8.js",
+        "assets/index-BFwopYBC.js",
+        "assets/index-BKrNgdpD.css",
         "camos/CREDITS.txt",
         "camos/amethyst.jpg",
         "camos/arctic-digital.jpg",

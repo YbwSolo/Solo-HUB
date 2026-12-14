@@ -5,13 +5,15 @@
  */
 import { BARE, CLOTHES, WORN, cleanWear, type Slot } from './clothes'
 
-export type Outfit = { wear: Partial<Record<Slot, string>>; dye: Partial<Record<Slot, number>> }
+export type Outfit = { wear: Partial<Record<Slot, string>>; dye: Partial<Record<Slot, number>>; /** Whose it was, if it was kept from a race. */ from?: string }
 const KEY = 'runaway-outfits'
 export const OUTFITS_MOST = 10
 
 const clean = (o: unknown): Outfit | null => {
   if (!o || typeof o !== 'object') return null
-  const from = o as { wear?: Record<string, unknown>; dye?: Record<string, unknown> }, out: Outfit = { wear: {}, dye: {} }
+  const from = o as { wear?: Record<string, unknown>; dye?: Record<string, unknown>; from?: unknown }, out: Outfit = { wear: {}, dye: {} }
+  const whose = typeof from.from === 'string' ? from.from.replace(/[<>&"'`]/g, '').trim().slice(0, 16) : ''
+  if (whose) out.from = whose
   for (const slot of WORN) {
     out.wear[slot] = cleanWear(slot, from.wear?.[slot] ?? '')
     const c = Number(from.dye?.[slot]); out.dye[slot] = Number.isFinite(c) ? Math.max(0, Math.min(0xffffff, Math.round(c))) : 0xffffff
@@ -25,9 +27,9 @@ const keep = (list: Outfit[]) => { try { localStorage.setItem(KEY, JSON.stringif
 const same = (a: Outfit, b: Outfit) => WORN.every(s => a.wear[s] === b.wear[s] && (!a.wear[s] || a.dye[s] === b.dye[s]))
 /** Which saved outfit this is, or -1. */
 export function outfitIs(wear: Record<Slot, string>, dye: Record<Slot, number>) { const now = clean({ wear, dye })!; return outfits().findIndex(o => same(o, now)) }
-/** Save what is worn now (the newest first); false if it is already there or the shelf is full. */
-export function saveOutfit(wear: Record<Slot, string>, dye: Record<Slot, number>) {
-  const list = outfits(), now = clean({ wear, dye })!
+/** Save what is worn now (the newest first), or what another runner wore in a race (`from`: their name; only the pieces and colours, never what they drew); false if it is already there or the shelf is full. */
+export function saveOutfit(wear: Record<Slot, string>, dye: Record<Slot, number>, from = '') {
+  const list = outfits(), now = clean({ wear, dye, from })!
   if (list.length >= OUTFITS_MOST || list.some(o => same(o, now))) return false
   keep([now, ...list]); return true
 }

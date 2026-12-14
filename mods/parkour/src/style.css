@@ -397,6 +397,11 @@ body.menu-open #hint { opacity: 0; }
 .race-list div.you, #race-hud div.you { background: linear-gradient(90deg, rgba(143, 230, 255, 0.18), var(--plate)); }
 .race-list i, #race-hud i { width: 10px; height: 10px; rotate: 45deg; }
 .race-list b { font: 600 18px/1 var(--display); letter-spacing: 0.04em; }
+.race-list div { grid-template-columns: 10px 1fr auto auto; }
+.race-list .keep { padding: 6px 9px; background: transparent; border: 1px solid rgba(255, 255, 255, 0.2); color: var(--dim); font: 600 11px/1 var(--display); letter-spacing: 0.12em; text-transform: uppercase; cursor: pointer; }
+.race-list .keep:hover { color: #fff; border-color: var(--cyan); }
+.race-list .keep:disabled { opacity: 0.5; cursor: default; border-color: transparent; }
+#runner-page .fits .fit small { margin-left: 6px; font: 500 10px/1 var(--display); letter-spacing: 0.08em; opacity: 0.6; text-transform: none; }
 .race-list b u { margin-left: 8px; padding: 1px 6px 2px; font: 600 10px/1 var(--display); letter-spacing: 0.16em; text-transform: uppercase; text-decoration: none; color: #06080c; background: rgba(255, 255, 255, 0.5); }
 .race-list b u.me { background: var(--cyan); }
 .race-list span { font: italic 800 20px/1 var(--display); }
