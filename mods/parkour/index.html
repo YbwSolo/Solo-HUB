@@ -151,6 +151,8 @@
       <div id="st-view"></div>
       <header class="st-top">
         <div class="st-title"><b>Tattoo studio</b><span>Paint on the arm. Drag off it to turn it, scroll to zoom.</span></div>
+        <div class="seg ink-only" id="st-part"><button data-part="arms">FPS hands</button><button data-part="body">Full body</button></div>
+        <div class="seg body-only" id="st-zone"><button data-zone="head">Face</button><button data-zone="chest">Chest</button><button data-zone="back">Back</button><button data-zone="arm">Arm</button><button data-zone="legs">Legs</button><button data-zone="whole">All</button></div>
         <div class="seg arms-only" id="st-arm"><button data-arm="left">Left arm</button><button data-arm="right">Right arm</button></div>
         <span class="grow"></span>
         <button id="st-undo" title="Ctrl+Z">Undo</button><button id="st-redo" title="Ctrl+Shift+Z">Redo</button><button id="st-clear">Clear paint</button>
@@ -176,6 +178,10 @@
           <button id="st-import" class="feature"><b>Bring in an image</b><small>PNG, JPG or WebP. You can also drop one here or paste it.</small></button>
           <input type="file" id="st-file" accept="image/*" hidden />
           <div class="st-words"><input type="text" id="st-text" maxlength="28" placeholder="Words to put on it" /><select id="st-font"><option value="game">Bold</option><option value="block">Block</option><option value="serif">Serif</option><option value="hand">Script</option></select><button id="st-addtext">Add text</button></div>
+          <h3>Saved tattoos</h3>
+          <div id="st-shelf"></div>
+          <p class="how" id="st-shelf-none">Every image and text you bring in is kept here, to put on your hands, your body or your clothes.</p>
+          <button id="st-lift" class="quiet">Save what I drew (in the middle of the view)</button>
           <p class="how" id="st-empty">Pick an image, then click on the arm to put it there. Drag it to move it.</p>
           <div id="st-stickers"></div>
           <div id="st-ictl" hidden>

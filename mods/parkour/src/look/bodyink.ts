@@ -1,0 +1,33 @@
+/**
+ * Tattoos on the runner itself (the "Full body" half of the tattoo studio): the ped's skin as one thing to
+ * draw on, face and neck and all, with its own picture (the body's UV map, laid out afresh in Blender so no
+ * two parts share a place in it). Kept on this computer; worn by the player's own runner.
+ */
+import * as THREE from 'three'
+import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
+import { SkinPaint } from './skinpaint'
+
+const KEY = 'runaway-body-ink'
+let ink: SkinPaint | null = null
+
+export function hasBodyInk() {
+  if (ink) return ink.made
+  try { return !!localStorage.getItem(KEY) } catch { return false }
+}
+/** The body's painting, made ready from the ped's own meshes if it is not yet. */
+export function bodyInk(template: THREE.Object3D, skin: number) {
+  if (!ink) {
+    const parts: THREE.BufferGeometry[] = []
+    template.traverse(o => {
+      const m = o as THREE.SkinnedMesh
+      if (!m.isSkinnedMesh || (m.material as THREE.Material).name.includes('eye')) return
+      const g = new THREE.BufferGeometry()
+      for (const a of ['position', 'normal', 'uv']) g.setAttribute(a, m.geometry.getAttribute(a))
+      g.setIndex(m.geometry.getIndex())
+      parts.push(g)
+    })
+    ink = new SkinPaint({ geometry: mergeGeometries(parts), unit: 0.27 }, skin, { size: 2048, key: KEY, body: true })
+  }
+  ink.setBase(skin)
+  return ink
+}

@@ -856,3 +856,28 @@ etc ... save them to the game like the tattoos".
 - To do: the piece on the runner's body in the studio rather than alone; a design riding the race's `hi`
   (about 60 KB each, so not as it is); localStorage will fill if many pieces are designed (move to IndexedDB).
 
+### The tattoo studio in two halves, and saved tattoos (done on `parkour`, 14 Dec; held with 0.29.0)
+
+Shay: "I want the tattoo section to have 2 different parts ... the fps hands ... and another one called full
+body where they can add face tattoos etc to the model people see ... they should be able to save tattoos they
+make so they can transfer them right from the fps hands over to the full body model".
+
+- **FPS hands / Full body** is a switch at the top of the studio (`#st-part`, `Studio.onPart`). Full body is
+  `look/bodyink.ts`: the ped's skin (every part but the eyes, merged) as one `SkinPaint` with `body: true`
+  (ink sits in the skin as on the arms; a plain skin colour underneath that follows the Runner page's skin),
+  2048, kept as `runaway-body-ink`. Buttons go straight to Face, Chest, Back, Arm, Legs, All.
+- **The body's UV map was laid out afresh** in Blender (Smart UV Project on RW_body, layer `RW_ink`, the old
+  map dropped): as it came, its parts lay over each other in the picture and left and right shared one place,
+  so ink on one hand came up on the other. `ped.glb` carries the new map.
+- The player's own runner wears it (`RunnerFigure` with `mine`): its skin material takes the body's picture.
+  Other racers do not see it yet (the picture does not travel).
+- **Saved tattoos** (`look/stamps.ts`, `runaway-stamps`, eighteen at most): every image and every text brought
+  into any studio is kept on a shelf in the Image tab; click one to carry it onto whatever is on the stand:
+  the other arm, the body, a piece of clothing. "Save what I drew" lifts the paint and images in the middle of
+  the view off as a picture of themselves (`SkinPaint.lift`) and puts that on the shelf: that is how a drawn
+  hand tattoo goes over to the body.
+- Seen: a line drawn on the forearm, lifted and saved; Full body; a line on the forehead; the saved one put on
+  the chest; all kept.
+- To do: the eyes are not on the stand in Full body (blank sockets there, though the runner has them); glow
+  on the body; the body's ink in the race.
+

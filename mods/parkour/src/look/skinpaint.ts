@@ -14,7 +14,7 @@ export const SKIN_SIZE = 2048
  * its shape as it rests, and a length to size brushes and images by where the arms use a forearm.
  */
 export type Surface = { geometry: THREE.BufferGeometry; unit: number }
-export type PaintOptions = { size?: number; key?: string; /** Cloth: paint lies on it opaque, over a plain colour that can be changed. */ cloth?: boolean }
+export type PaintOptions = { size?: number; key?: string; /** Cloth: paint lies on it opaque, over a plain colour that can be changed. */ cloth?: boolean; /** The runner's body: a plain skin colour that can be changed, and ink that sits in it as on the arms. */ body?: boolean }
 /** A colour held under the bloom, as the game's cloth and skin are (look/ped.ts `held`), for a picture's own texels. */
 const LIN = new Float32Array(256).map((_, i) => { const c = i / 255; return c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4 })
 function heldInto(o: Uint8ClampedArray, k: number, r: number, g: number, b: number) {
@@ -59,6 +59,8 @@ export class SkinPaint {
   readonly S: number
   private key: string
   private cloth: boolean
+  /** Over a plain colour (cloth, the body) and not a picture of skin. */
+  private plain: boolean
   private baseColour: [number, number, number] = [255, 255, 255]
   /** The middle of each forearm and hand, to look at. */
   readonly focus: { left: THREE.Vector3; right: THREE.Vector3 } = { left: new THREE.Vector3(), right: new THREE.Vector3() }
@@ -106,7 +108,7 @@ export class SkinPaint {
    */
   constructor(on: THREE.SkinnedMesh | Surface, own: HTMLCanvasElement | number, options: PaintOptions = {}) {
     const S = this.S = options.size ?? SKIN_SIZE
-    this.key = options.key ?? KEY; this.cloth = !!options.cloth
+    this.key = options.key ?? KEY; this.cloth = !!options.cloth; this.plain = this.cloth || !!options.body
     for (const c of [this.canvas, this.glowCanvas]) { c.width = S; c.height = S }
     this.g.imageSmoothingQuality = 'high'
     if (typeof own === 'number') { this.baseColour = [(own >> 16) & 255, (own >> 8) & 255, own & 255]; this.g.fillStyle = `rgb(${this.baseColour.join(',')})`; this.g.fillRect(0, 0, S, S) }
@@ -117,7 +119,7 @@ export class SkinPaint {
     const tex = (c: HTMLCanvasElement) => { const t = new THREE.CanvasTexture(c); t.flipY = false; t.colorSpace = THREE.SRGBColorSpace; t.wrapS = t.wrapT = THREE.RepeatWrapping; t.anisotropy = 8; return t }
     this.texture = tex(this.canvas); this.glowTexture = tex(this.glowCanvas)
     this.bake(on)
-    if (this.cloth) { const o = this.out.data, c = this.baseColour; for (let k = 0; k < o.length; k += 4) heldInto(o, k, c[0], c[1], c[2]); this.composeAll(); this.dirty = [0, 0, S - 1, S - 1]; this.flush() }
+    if (this.plain) { const o = this.out.data, c = this.baseColour; for (let k = 0; k < o.length; k += 4) heldInto(o, k, c[0], c[1], c[2]); this.composeAll(); this.dirty = [0, 0, S - 1, S - 1]; this.flush() }
     this.load()
   }
 
@@ -243,7 +245,7 @@ export class SkinPaint {
       this.armU[i] = right[ia] ? 1 - uu : uu
       this.armV[i] = wa * A_.v + wb * B_.v + wc * C_.v
       this.texel[i] = k
-      if (this.cloth) { this.base[i * 3] = this.baseColour[0]; this.base[i * 3 + 1] = this.baseColour[1]; this.base[i * 3 + 2] = this.baseColour[2] }
+      if (this.plain) { this.base[i * 3] = this.baseColour[0]; this.base[i * 3 + 1] = this.baseColour[1]; this.base[i * 3 + 2] = this.baseColour[2] }
       else { this.base[i * 3] = d[k * 4]; this.base[i * 3 + 1] = d[k * 4 + 1]; this.base[i * 3 + 2] = d[k * 4 + 2] }
       min.min(q.set(this.pos[i * 3], this.pos[i * 3 + 1], this.pos[i * 3 + 2])); max.max(q)
       i++
@@ -302,7 +304,7 @@ export class SkinPaint {
     const b = this.base, o = this.out.data, k = this.texel[i] * 4
     let r = b[i * 3], g = b[i * 3 + 1], bl = b[i * 3 + 2]
     // Ink sits under the skin: never quite opaque, and a touch of the skin's own light and shade stays in it.
-    const shade = this.cloth ? 1 : 0.72 + 0.28 * (r * 0.3 + g * 0.5 + bl * 0.2) / 200, most = this.cloth ? 1 : 0.93
+    const shade = this.cloth ? 1 : 0.72 + 0.28 * Math.min(1, (r * 0.3 + g * 0.5 + bl * 0.2) / 200), most = this.cloth ? 1 : 0.93
     const s = this.sleeve[i] / 255 * 0.86
     if (s > 0) { r = r * (1 - s) + INK[0] * s; g = g * (1 - s) + INK[1] * s; bl = bl * (1 - s) + INK[2] * s }
     let er = 0, eg = 0, eb = 0
@@ -314,7 +316,7 @@ export class SkinPaint {
       r = r * (1 - a) + lr * sh * a; g = g * (1 - a) + lg * sh * a; bl = bl * (1 - a) + lb * sh * a
       if (gl > 0) { const e = gl * a; er = Math.max(er * (1 - a), lr * e); eg = Math.max(eg * (1 - a), lg * e); eb = Math.max(eb * (1 - a), lb * e) } else { er *= 1 - a; eg *= 1 - a; eb *= 1 - a }
     }
-    if (this.cloth) heldInto(o, k, r, g, bl); else { o[k] = r; o[k + 1] = g; o[k + 2] = bl }
+    if (this.plain) heldInto(o, k, r, g, bl); else { o[k] = r; o[k + 1] = g; o[k + 2] = bl }
     const e = this.glowOut.data
     if (er + eg + eb > 0 || e[k] + e[k + 1] + e[k + 2] > 0) { e[k] = er; e[k + 1] = eg; e[k + 2] = eb; this.glowDirty = true; if (er + eg + eb > 0) this.hasGlow = true }
     this.mark(i)
@@ -504,6 +506,49 @@ export class SkinPaint {
     this.recount()
   }
 
+  /**
+   * Lift what is drawn round `p` (on skin facing `n`, `top` being up, `half` the reach) off as a picture of
+   * itself, so it can be kept and put somewhere else: on the other arm, or on the body. '' if nothing is there.
+   */
+  lift(p: THREE.Vector3, n: THREE.Vector3, top: THREE.Vector3, half: number) {
+    const R = 256, c = document.createElement('canvas'); c.width = c.height = R
+    const g = c.getContext('2d')!, img = g.createImageData(R, R), d = img.data
+    const t = top.clone().addScaledVector(n, -top.dot(n)).normalize(), b = new THREE.Vector3().crossVectors(n, t), q = new THREE.Vector3()
+    const P = this.pos, N = this.nor
+    let any = 0
+    this.near(p, half * 1.45, i => {
+      if (N[i * 3] * n.x + N[i * 3 + 1] * n.y + N[i * 3 + 2] * n.z < 0.1) return
+      q.set(P[i * 3] - p.x, P[i * 3 + 1] - p.y, P[i * 3 + 2] - p.z)
+      const x = -q.dot(b) / half, y = q.dot(t) / half
+      if (x < -1 || x > 1 || y < -1 || y > 1 || Math.abs(q.dot(n)) > half) return
+      // The paint, then the images over it, as they lie.
+      let r = 0, gr = 0, bl = 0, a = 0
+      for (const layer of [this.paint, this.stick]) {
+        const la = layer[i * 4 + 3] / 255
+        if (la <= 0) continue
+        const oa = la + a * (1 - la)
+        r = (layer[i * 4] * la + r * a * (1 - la)) / oa; gr = (layer[i * 4 + 1] * la + gr * a * (1 - la)) / oa; bl = (layer[i * 4 + 2] * la + bl * a * (1 - la)) / oa; a = oa
+      }
+      if (a <= 0.02) return
+      const k = (Math.round((0.5 - y * 0.5) * (R - 1)) * R + Math.round((x * 0.5 + 0.5) * (R - 1))) * 4
+      if (a * 255 > d[k + 3]) { d[k] = r; d[k + 1] = gr; d[k + 2] = bl; d[k + 3] = a * 255; any++ }
+    })
+    if (any < 12) return ''
+    // The picture's points are closer together than the skin's: the gaps between are filled from their neighbours.
+    for (let pass = 0; pass < 2; pass++) {
+      const from = d.slice()
+      for (let y = 1; y < R - 1; y++) for (let x = 1; x < R - 1; x++) {
+        const k = (y * R + x) * 4
+        if (from[k + 3]) continue
+        let r = 0, gr = 0, bl = 0, a = 0, m = 0
+        for (const o of [-4, 4, -R * 4, R * 4]) { const w = from[k + o + 3]; if (w) { r += from[k + o]; gr += from[k + o + 1]; bl += from[k + o + 2]; a += w; m++ } }
+        if (m >= 2) { d[k] = r / m; d[k + 1] = gr / m; d[k + 2] = bl / m; d[k + 3] = a / m }
+      }
+    }
+    g.putImageData(img, 0, 0)
+    return c.toDataURL('image/png')
+  }
+
   /** Keep the placed images as they now are. */
   commitStickers() { this.keepSoon() }
 
@@ -528,7 +573,7 @@ export class SkinPaint {
     const paint = this.layerUrl((i, o, k) => { const a = this.paint[i * 4 + 3]; if (!a) return false; o[k] = this.paint[i * 4]; o[k + 1] = this.paint[i * 4 + 1]; o[k + 2] = this.paint[i * 4 + 2]; o[k + 3] = a; return true })
     const glow = this.layerUrl((i, o, k) => { const a = this.glow[i]; if (!a) return false; o[k] = o[k + 1] = o[k + 2] = 255; o[k + 3] = a; return true })
     const saved: Saved = { v: 1, paint, glow, stickers: this.stickers }
-    try { if (this.cloth && !this.made) localStorage.removeItem(this.key); else localStorage.setItem(this.key, JSON.stringify(saved)); return true } catch { return false }
+    try { if (this.plain && !this.made) localStorage.removeItem(this.key); else localStorage.setItem(this.key, JSON.stringify(saved)); return true } catch { return false }
   }
 
   private load() {

@@ -17,6 +17,7 @@ export function loadPed(): Promise<THREE.Object3D | null> {
   return loading ??= new GLTFLoader().loadAsync(`${import.meta.env.BASE_URL}runner/ped.glb`).then(g => { template = g.scene; return template }, () => null)
 }
 export const pedReady = () => !!template
+export const pedTemplate = () => template
 
 // A piece of clothing: its mesh (geometry, the names of the bones it hangs on, their inverse binds), fetched once.
 type Cut = { geometry: THREE.BufferGeometry; bones: string[]; inverses: THREE.Matrix4[] }

@@ -45,6 +45,8 @@ import { ACTS, Recorder, actOf, ghostTimeAt, loadTape, sample, sampled, saveTape
 import { RunnerFigure } from './look/runner'
 import { RunnerPage, RunnerStage } from './ui/runnerPage'
 import { design } from './look/designs'
+import { bodyInk } from './look/bodyink'
+import { loadPed, pedTemplate } from './look/ped'
 import { piece, type Slot } from './look/clothes'
 import type { SkinPaint } from './look/skinpaint'
 import { Photo } from './ui/photo'
@@ -1076,10 +1078,26 @@ addEventListener('resize', () => {
   let afterStudio: (() => void) | null = null
   let clothMat: THREE.MeshStandardMaterial | null = null
   const stand = (paint: SkinPaint, material: THREE.Material) => studio ??= new Studio(paint, material, { onClose: () => { afterStudio?.(); afterStudio = null } })
-  const openStudio = () => {
+  let bodyMat: THREE.MeshStandardMaterial | null = null
+  const openStudio = (part: 'arms' | 'body' = 'arms'): boolean => {
+    if (part === 'body') {
+      // The runner itself: its skin, in the colour chosen for it.
+      const template = pedTemplate()
+      if (!template) { void loadPed().then(t => { if (t) openStudio('body') }); return false }
+      const d = bodyInk(template, prefs.runner.skin)
+      bodyMat ??= new THREE.MeshStandardMaterial({ roughness: 0.62, metalness: 0, envMapIntensity: 0.3 })
+      bodyMat.map = d.texture; bodyMat.needsUpdate = true
+      const st = stand(d, bodyMat)
+      st.use(d, bodyMat, 'body')
+      st.onPart = openStudio
+      afterStudio = () => { d.keep(); runnerStage?.apply(prefs.runner); stage.relook?.() }
+      st.resize(innerWidth, innerHeight); st.show()
+      return true
+    }
     if (!arms.paint || !arms.skinMaterial) return false
     const st = stand(arms.paint, arms.skinMaterial)
     st.use(arms.paint, arms.skinMaterial, 'arms')
+    st.onPart = openStudio
     st.resize(innerWidth, innerHeight)
     st.show()
     return true
@@ -1104,7 +1122,7 @@ addEventListener('resize', () => {
       prefs, camos, base: import.meta.env.BASE_URL, version: __VERSION__, boards: stage.boards, board: stage.board,
       onPlay: () => { if (stage.over?.()) restart(); lock() }, onPlace: i => { stage.startAt?.(i); lock() }, onPrefs: applyPrefs, onAgain: () => { restart(); lock() },
       onMove: name => { if (name === 'attack') arms.attack(); else if (name === 'draw') arms.draw(); else arms.inspect() },
-      onStudio: openStudio, running: () => stage.running?.() ?? furthest > 5, now: () => { const h = stage.hud?.(); return h?.sub ? `${h.sub} · ${h.top}` : '' }, studioOpen: () => !!studio?.open,
+      onStudio: () => openStudio(), running: () => stage.running?.() ?? furthest > 5, now: () => { const h = stage.hud?.(); return h?.sub ? `${h.sub} · ${h.top}` : '' }, studioOpen: () => !!studio?.open,
     })
     menu = m
     // The times already on this computer go to the leaderboards once the hub is listening.

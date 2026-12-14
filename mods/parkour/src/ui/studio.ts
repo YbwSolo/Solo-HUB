@@ -1,6 +1,7 @@
 import * as THREE from 'three'
 import { MeshBVH, acceleratedRaycast } from 'three-mesh-bvh'
 import { SkinPaint, type Brush, type Sticker } from '../look/skinpaint'
+import { dropStamp, saveStamp, stamps } from '../look/stamps'
 
 /**
  * The tattoo studio: your arms on a stand, to draw on. The brush paints where you point, on the arm itself;
@@ -49,8 +50,10 @@ export class Studio {
   private el = $('#studio')
   private view = $('#st-view')
 
-  /** What is on the stand: the arms (tattoos) or a piece of clothing. */
-  kind: 'arms' | 'cloth' = 'arms'
+  /** What is on the stand: the arms (the tattoos you see in your own hands), the runner's whole body, or a piece of clothing. */
+  kind: 'arms' | 'body' | 'cloth' = 'arms'
+  /** The tattoo studio's two halves: the other one was asked for. */
+  onPart: (part: 'arms' | 'body') => void = () => {}
   /** For a piece of clothing: its colour was changed here. */
   onBase: (colour: number) => void = () => {}
   private far = 2.5
@@ -75,7 +78,7 @@ export class Studio {
   }
 
   /** Put something else on the stand: the arms, or a piece of clothing with its own painting and material. */
-  use(paint: SkinPaint, material: THREE.Material, kind: 'arms' | 'cloth', name = '', base = 0xffffff) {
+  use(paint: SkinPaint, material: THREE.Material, kind: 'arms' | 'body' | 'cloth', name = '', base = 0xffffff) {
     this.paint = paint; this.kind = kind
     this.selected = null; this.placing = null
     paint.geometry.boundsTree ??= new MeshBVH(paint.geometry)
@@ -83,11 +86,12 @@ export class Studio {
     this.mesh.scale.setScalar(1 / paint.forearm)
     // Far enough back to see the whole of it.
     paint.geometry.computeBoundingSphere()
-    this.far = kind === 'cloth' ? Math.max(2.5, (paint.geometry.boundingSphere?.radius ?? 0.6) / paint.forearm * 3.7) : 2.5
+    this.far = kind !== 'arms' ? Math.max(2.5, (paint.geometry.boundingSphere?.radius ?? 0.6) / paint.forearm * 3.7) : 2.5
     this.el.dataset.kind = kind
     $('.st-title b').textContent = kind === 'cloth' ? `Clothes studio: ${name}` : 'Tattoo studio'
-    $('.st-title span').textContent = kind === 'cloth' ? 'Draw on it, add images and text. Drag off it to turn it, scroll to zoom.' : 'Paint on the arm. Drag off it to turn it, scroll to zoom.'
-    $('#st-mirror-label').textContent = kind === 'cloth' ? ' Mirror onto the other side' : ' Mirror onto the other arm'
+    $('.st-title span').textContent = kind === 'cloth' ? 'Draw on it, add images and text. Drag off it to turn it, scroll to zoom.' : kind === 'body' ? 'Your runner, as the others see it: face, neck, anywhere. Scroll to come close.' : 'Paint on the arm. Drag off it to turn it, scroll to zoom.'
+    $('#st-mirror-label').textContent = kind === 'arms' ? ' Mirror onto the other arm' : ' Mirror onto the other side'
+    document.querySelectorAll<HTMLElement>('#st-part button').forEach(b => b.classList.toggle('on', b.dataset.part === kind))
     $<HTMLInputElement>('#st-base').value = `#${base.toString(16).padStart(6, '0')}`
     this.focus(this.arm, true)
   }
@@ -129,7 +133,7 @@ export class Studio {
   private focus(arm: 'left' | 'right', now = false) {
     this.arm = arm
     this.goal.copy(this.paint.focus[arm]).multiplyScalar(1 / this.paint.forearm)
-    if (now) { this.target.copy(this.goal); this.theta = this.kind === 'cloth' ? 0.35 : arm === 'left' ? 0.45 : -0.45; this.phi = this.kind === 'cloth' ? 1.35 : 0.9; this.dist = this.far }
+    if (now) { this.target.copy(this.goal); this.theta = this.kind !== 'arms' ? 0.35 : arm === 'left' ? 0.45 : -0.45; this.phi = this.kind !== 'arms' ? 1.35 : 0.9; this.dist = this.far }
     document.querySelectorAll<HTMLElement>('#st-arm button').forEach(b => b.classList.toggle('on', b.dataset.arm === arm))
   }
 
@@ -285,6 +289,23 @@ export class Studio {
     $('#st-addtext').addEventListener('click', write)
     words.addEventListener('keydown', e => { e.stopPropagation(); if (e.code === 'Enter') write() })
 
+    // On the body: straight to a part of it.
+    const ZONES: Record<string, [number, number, number, number]> = { head: [0.72, 1.5, 0.3, 1.4], chest: [0.36, 2.4, 0.3, 1.4], back: [0.36, 2.4, Math.PI - 0.3, 1.4], arm: [0.2, 2.6, 1.3, 1.3], legs: [-0.5, 3.4, 0.3, 1.45], whole: [-0.1, 0, 0.35, 1.35] }
+    document.querySelectorAll<HTMLElement>('#st-zone button').forEach(b => b.addEventListener('click', () => {
+      const [y, dist, theta, phi] = ZONES[b.dataset.zone!]
+      this.goal.set(b.dataset.zone === 'arm' ? 0.38 / this.paint.forearm : 0, y / this.paint.forearm, 0); this.dist = dist || this.far; this.theta = theta; this.phi = phi
+    }))
+    // The tattoo studio's two halves, and the shelf of saved tattoos.
+    document.querySelectorAll<HTMLElement>('#st-part button').forEach(b => b.addEventListener('click', () => { if (b.dataset.part !== this.kind) this.onPart(b.dataset.part as 'arms' | 'body') }))
+    $('#st-lift').addEventListener('click', () => {
+      const h = this.hit(this.width / 2 + Math.min(340, this.width * 0.3) / 2, this.height / 2)
+      if (!h) { this.say('Turn it so what you drew is in the middle, then save.'); return }
+      const half = this.dist * Math.tan(this.camera.fov * Math.PI / 360) * 0.78 * this.paint.forearm
+      const src = this.paint.lift(h.p, h.n, new THREE.Vector3(0, 1, 0).applyQuaternion(this.camera.quaternion), half)
+      if (!src) { this.say('Nothing drawn in the middle of the view to save.'); return }
+      saveStamp(src); this.refresh(); this.say('Saved to your tattoos: put it on anything from the Image tab.')
+    })
+
     // Images.
     const file = $<HTMLInputElement>('#st-file')
     $('#st-import').addEventListener('click', () => file.click())
@@ -313,9 +334,19 @@ export class Studio {
     try { src = await SkinPaint.prepare(file) } catch { this.say('That file is not a picture this can read.'); return }
     if (this.paint.stickers.length >= 16) { this.say('Sixteen images is the most: remove one first.'); return }
     const cut = await this.paint.hasAlpha(src)
+    saveStamp(src)
     this.placing = { id: `s${Date.now().toString(36)}`, src, p: [0, 0, 0], n: [0, 1, 0], t: [0, 0, -1], size: this.kind === 'cloth' ? 0.9 : 0.45, rot: 0, alpha: this.kind === 'cloth' ? 1 : 0.9, ink: this.kind === 'cloth' ? false : !cut, tint: rgb(INKS[0][1]), glow: false }
     this.setTool('image')
     this.say(this.kind === 'cloth' ? 'Click on it to put it there.' : 'Click on the arm to put it there.')
+  }
+
+  /** A saved tattoo rides the pointer until it is clicked onto what is on the stand. */
+  private async place(src: string) {
+    if (this.paint.stickers.length >= 16) { this.say('Sixteen images is the most: remove one first.'); return }
+    const cloth = this.kind === 'cloth', cut = await this.paint.hasAlpha(src)
+    this.placing = { id: `s${Date.now().toString(36)}`, src, p: [0, 0, 0], n: [0, 1, 0], t: [0, 0, -1], size: cloth ? 0.9 : 0.5, rot: 0, alpha: cloth ? 1 : 0.92, ink: cloth ? false : !cut, tint: rgb(INKS[0][1]), glow: false }
+    this.setTool('image')
+    this.say('Click where it should go.')
   }
 
   /** Words come in as a picture of themselves, in the ink colour, and are placed like any image. */
@@ -330,6 +361,7 @@ export class Studio {
     g.font = style; g.textBaseline = 'middle'; g.textAlign = 'center'
     g.fillStyle = `#${this.colour.toString(16).padStart(6, '0')}`
     g.fillText(text, c.width / 2, c.height / 2, c.width - 20)
+    saveStamp(c.toDataURL('image/png'))
     this.placing = { id: `t${Date.now().toString(36)}`, src: c.toDataURL('image/png'), p: [0, 0, 0], n: [0, 1, 0], t: [0, 0, -1], size: Math.min(1.4, 0.25 + text.length * 0.07), rot: 0, alpha: 1, ink: false, tint: rgb(this.colour), glow: false }
     this.setTool('image')
     this.say(this.kind === 'cloth' ? 'Click on it to put the words there.' : 'Click on the arm to put the words there.')
@@ -372,6 +404,18 @@ export class Studio {
       list.append(b)
     }
     if (this.placing) { const b = document.createElement('button'); b.style.backgroundImage = `url(${this.placing.src})`; b.classList.add('placing'); list.append(b) }
+    // The saved tattoos: click one to carry it onto what is on the stand.
+    const shelf = $('#st-shelf')
+    shelf.textContent = ''
+    for (const k of stamps()) {
+      const b = document.createElement('button')
+      b.style.backgroundImage = `url(${k.src})`; b.title = 'Put it on'
+      b.addEventListener('click', () => { void this.place(k.src) })
+      const x = document.createElement('i'); x.textContent = '×'; x.title = 'Forget it'
+      x.addEventListener('click', e => { e.stopPropagation(); dropStamp(k.id); this.refresh() })
+      b.append(x); shelf.append(b)
+    }
+    $('#st-shelf-none').hidden = shelf.childElementCount > 0
     const s = this.selected
     $('#st-ictl').hidden = !s
     $('#st-empty').hidden = this.paint.stickers.length > 0 || !!this.placing

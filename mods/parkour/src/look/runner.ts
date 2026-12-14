@@ -4,7 +4,8 @@
  * on its head, the trail it leaves at speed, how much it glows. It is only ever drawn: nobody collides with it.
  */
 import * as THREE from 'three'
-import { PedRig, held, loadPed, pedReady } from './ped'
+import { PedRig, held, loadPed, pedReady, pedTemplate } from './ped'
+import { bodyInk, hasBodyInk } from './bodyink'
 import { ACTS } from './ghost'
 import { DEFAULT_DYE, DEFAULT_WEAR, SLOTS, cleanWear, type Slot } from './clothes'
 
@@ -217,7 +218,9 @@ export class RunnerFigure {
         for (const m of this.pedMats) m.dispose()
         // Of light: as it is, skin and clothes. Of anything else: all of it made of that.
         const plain = look.style === 'light', lit = (hex: number, rough: number) => new THREE.MeshStandardMaterial({ color: held(hex), roughness: rough, metalness: 0, envMapIntensity: 0.3 })
-        const parts = plain ? { skin: lit(look.skin, 0.62), eye: lit(0x1d1512, 0.25) } : { skin: this.bodyMat, eye: this.bodyMat }
+        // The player's own runner wears the tattoos made on it (the full body half of the tattoo studio).
+        const inked = plain && this.mine && hasBodyInk() && pedTemplate() ? new THREE.MeshStandardMaterial({ map: bodyInk(pedTemplate()!, look.skin).texture, roughness: 0.62, metalness: 0, envMapIntensity: 0.3 }) : null
+        const parts = plain ? { skin: inked ?? lit(look.skin, 0.62), eye: lit(0x1d1512, 0.25) } : { skin: this.bodyMat, eye: this.bodyMat }
         this.pedMats = plain ? [parts.skin, parts.eye] : []
         this.ped.wear(parts)
         this.ped.dress(look.wear, look.dye, plain ? null : this.bodyMat, () => this.showFigure(), this.mine)
