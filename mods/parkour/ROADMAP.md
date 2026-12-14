@@ -925,3 +925,22 @@ clothes studio, the tattoo studio in two halves with saved tattoos, the moves on
   again when a picture changes (`artV`). `test/runaway-race.mjs` sends one good picture, one for a piece that
   does not exist and one thing that is not a picture, and checks only the first arrives.
 
+## A smaller download: 0.30.1 (14 December 2026, midday)
+
+- `scripts/slim-glb.py` rewrites a GLB in place: normals as normalised bytes, weights as normalised bytes,
+  joints as bytes, indices as 16 bit where they fit; positions and UVs are not touched
+  (`KHR_mesh_quantization`). The ped and all 48 pieces: 28.3 MB to 19.3 MB. `look/bodyink.ts` copies the
+  attributes flat (`flat()`) before it merges the body's parts, because the byte strips are interleaved.
+- Nine heavy pieces brought in again from Shay's folder with fewer triangles (Decimate with the seam guard
+  off, `factor=0.0`): track tops 29,000 / 36,000 / 14,000, Mids and Loose 12,000, Chunky 12,000, Ski mask
+  12,700, Skull mask 10,000, chain set 14,000. `public/runner` is 18 MB; the whole game about 52 MB (62 before).
+- A standing runner breathes (`PedRig.breathe`: spine, neck and collar bones, on top of the held pose).
+- Checked: the nine on the ped in the Runner page, a stroke and a text on a slimmed tee in the clothes studio,
+  the breathing is bounded (no drift over 400 steps).
+
+### Next
+- Still over the 40 MB hoped for. The next cut is meshopt compression of the same files (three's
+  `MeshoptDecoder`; check first that the hub's window lets WebAssembly run) and a smaller sky.
+- The Saint hoodie and the backpack are still out: un-subdividing does nothing for them and Decimate shreds
+  the hoodie. They need a lighter export from Shay, or a remesh by hand.
+- Fingers on the clips, a real run's replay seen by eye, the pictures in IndexedDB if localStorage gets tight.

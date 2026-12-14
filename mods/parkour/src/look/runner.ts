@@ -289,7 +289,7 @@ export class RunnerFigure {
       else if (doing === 'climb' || doing === 'hang' || doing === 'zip') done = ped.move('hang', dt, 1, 0.2)
       else if (doing === 'swing') done = ped.move('swing', dt, 1, 0.2, SWING)
       else if (doing === 'air' || doing === 'surf') done = ped.move('fall', dt, 1, 0.22)
-      else if (speed < 0.4) done = ped.move('start-walk', dt, 1, 0.3, STAND)
+      else if (speed < 0.4) { done = ped.move('start-walk', dt, 1, 0.3, STAND); if (done) ped.breathe(dt) }
       else if (speed < 3.4) done = ped.move('walk', dt, Math.max(0.7, speed / 1.75), 0.2)
       else done = ped.move('run', dt, Math.max(0.9, Math.min(1.45, speed / 6.2)), 0.2)
       if (!done) ped.animate(this.phase, run, air)

@@ -171,3 +171,8 @@ cut into clips by `fps/arms.json`); textures from Poly Haven and ambientCG and p
   from Shay's own: three track tops, a vest, four more trousers, mids, crew socks, three masks, a chain set, a
   watch, an arm cast. The Clothes part of the Runner page shows one slot at a time. Everyone in a race must be
   on this version.
+- 0.30.1 (14 Dec 2026): a smaller download. The runner and every piece of clothing are stored tighter
+  (`mods/parkour/scripts/slim-glb.py`: the same shapes, bones and UVs; normals and weights in bytes), and nine
+  heavy pieces were brought in again with fewer triangles (the track tops, the Mids, the Loose shoes, Chunky,
+  the Ski and Skull masks, the chain set): the runner's files go from 28 MB to 18 MB. A standing runner
+  breathes. Nothing sent between players changes.

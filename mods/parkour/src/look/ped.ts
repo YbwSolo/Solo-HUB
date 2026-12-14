@@ -209,6 +209,17 @@ export class PedRig {
     return true
   }
 
+  private breath = 0
+  /** Standing: the chest rises and falls a little, on top of the pose it is in. */
+  breathe(dt: number) {
+    this.breath += dt
+    const s = Math.sin(this.breath * 1.7)
+    for (const [name, by] of [['SKEL_Spine2', -0.02], ['SKEL_Spine3', -0.016], ['SKEL_Neck_1', 0.022], ['SKEL_L_Clavicle', -0.012], ['SKEL_R_Clavicle', -0.012]] as const) {
+      const b = this.bones.get(name)
+      if (b) b.bone.quaternion.multiply(t.copy(b.inv).multiply(q.setFromAxisAngle(X, s * by)).multiply(b.world))
+    }
+  }
+
   /**
    * A stride: `phase` goes round as the ground goes by, `run` is 0 standing to 1 flat out, `air` tucks it up.
    * About x, a limb that hangs swings ahead with a negative angle; a knee folds back with a positive one.

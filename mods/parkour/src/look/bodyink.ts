@@ -8,6 +8,12 @@ import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
 import { SkinPaint } from './skinpaint'
 
 const KEY = 'runaway-body-ink'
+/** An attribute as plain floats of its own (the file keeps normals as bytes in a shared strip, which cannot be merged as they are). */
+function flat(a: THREE.BufferAttribute | THREE.InterleavedBufferAttribute) {
+  const out = new Float32Array(a.count * a.itemSize)
+  for (let i = 0; i < a.count; i++) for (let c = 0; c < a.itemSize; c++) out[i * a.itemSize + c] = a.getComponent(i, c)
+  return new THREE.BufferAttribute(out, a.itemSize)
+}
 let ink: SkinPaint | null = null
 
 export function hasBodyInk() {
@@ -24,7 +30,7 @@ export function bodyShape(template: THREE.Object3D, want: (name: string) => bool
     const m = o as THREE.SkinnedMesh
     if (!m.isSkinnedMesh || !want((m.material as THREE.Material).name)) return
     const g = new THREE.BufferGeometry()
-    for (const a of ['position', 'normal', 'uv']) g.setAttribute(a, m.geometry.getAttribute(a))
+    for (const a of ['position', 'normal', 'uv']) g.setAttribute(a, flat(m.geometry.getAttribute(a)))
     g.setIndex(m.geometry.getIndex())
     parts.push(g)
   })
@@ -39,7 +45,7 @@ export function bodyInk(template: THREE.Object3D, skin: number) {
       const m = o as THREE.SkinnedMesh
       if (!m.isSkinnedMesh || (m.material as THREE.Material).name.includes('eye')) return
       const g = new THREE.BufferGeometry()
-      for (const a of ['position', 'normal', 'uv']) g.setAttribute(a, m.geometry.getAttribute(a))
+      for (const a of ['position', 'normal', 'uv']) g.setAttribute(a, flat(m.geometry.getAttribute(a)))
       g.setIndex(m.geometry.getIndex())
       parts.push(g)
     })
