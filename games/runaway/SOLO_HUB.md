@@ -269,3 +269,8 @@ cut into clips by `fps/arms.json`); textures from Poly Haven and ambientCG and p
   run is said after the line that is up, not over it. The Unlocks page opens at the level being worked on.
   A run's result counts the feats it earned. In a race each runner's level is beside their name (racers
   need this version to send and see it; an older one just shows no level).
+- 0.38.3 (14 Dec 2026): two more tops, Track top (level 14) and Track top 2 (level 16). They were left out
+  because thinning shredded them: they are made of two layers of cloth a hair apart, and thinned together
+  the layers cut through each other. Only the outer layer is kept now (the one facing away from the body),
+  then thinned to 24,000 triangles. Nothing sent between players changes; a racer on an older version sees
+  these two as the hoodie.

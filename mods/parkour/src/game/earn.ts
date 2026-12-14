@@ -75,7 +75,7 @@ export type Need = { level: number; golds?: number }
 // ---- The clothes, slot by slot (look/clothes.json keys). A key that is not here is free.
 const WEAR: Record<string, Record<string, number>> = {
   hair: { curls: 2, top: 5, waves: 9, twists: 14 },
-  top: { settop: 1, zipup: 2, sweater: 3, loosetee: 4, quarterzip: 5, jean: 6, global: 7, workshirt: 8, imback: 10, knuckles: 11, fitted: 12, track3: 13, vale: 15, dreanch: 17, puffer: 19 },
+  top: { settop: 1, zipup: 2, sweater: 3, loosetee: 4, quarterzip: 5, jean: 6, global: 7, workshirt: 8, imback: 10, knuckles: 11, fitted: 12, track3: 13, track1: 14, vale: 15, track2: 16, dreanch: 17, puffer: 19 },
   legs: { set: 1, essentials: 3, jshorts: 4, flared: 6, chunky: 8, knees: 10, lost: 12, sagged: 14, chrome: 18 },
   feet: { highs: 2, loose: 5, mids: 9 },
   socks: { crew: 1 },

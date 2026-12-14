@@ -1395,3 +1395,16 @@ super fast like crazy speeds and pick up a lot of momentum". He agreed the plan 
 - Not done: hands on a zip line or rope (overhead: nothing to see looking ahead), the body going over with
   the view in a flip, hair 053 and track tops 1 and 2 (a remesh and weight transfer is the next thing to try).
 
+## Track tops 1 and 2: 0.38.3 (14 December 2026, evening)
+
+- Why they shredded: as they come (98,246 and 114,007 triangles) each is 35 closed shells with no open edge at
+  all: an outer and an inner layer of cloth well under a millimetre apart. Collapsing both together leaves
+  the two cutting through each other. (Welding at 1 mm joins them but leaves 6,502 edges with three faces.)
+- What works: for each face, the nearest place on `RW_body_w`; a face whose normal points back at the body is
+  the inner layer and goes (46,692 and 55,023 faces); what is left is collapsed to 24,000 and exported with
+  the runner's skeleton. Done in Shay's Blender on copies in `Runaway_runner_test` (`RW_top_track1_w`,
+  `RW_top_track2_w`; the raw imports were removed again). About 400 KB each packed.
+- Looked at standing, running and hanging, both sides: whole. In the game as Track top (14) and Track top 2 (16).
+- The same two-layer build may be why other heavy pieces thin badly: try this on hair 053 only if it is
+  layers and not cards (it is thousands of separate pieces, so probably cards).
+
