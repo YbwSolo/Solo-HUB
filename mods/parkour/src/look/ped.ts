@@ -6,6 +6,7 @@
 import * as THREE from 'three'
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js'
 import { clone } from 'three/addons/utils/SkeletonUtils.js'
+import { COVERS, SLOTS, type Slot } from './clothes'
 
 let template: THREE.Object3D | null = null
 let loading: Promise<THREE.Object3D | null> | null = null
@@ -14,6 +15,28 @@ export function loadPed(): Promise<THREE.Object3D | null> {
   return loading ??= new GLTFLoader().loadAsync(`${import.meta.env.BASE_URL}runner/ped.glb`).then(g => { template = g.scene; return template }, () => null)
 }
 export const pedReady = () => !!template
+
+// A piece of clothing: its mesh (geometry, the names of the bones it hangs on, their inverse binds), fetched once.
+type Cut = { geometry: THREE.BufferGeometry; bones: string[]; inverses: THREE.Matrix4[] }
+const cuts = new Map<string, Promise<Cut | null>>()
+function loadCut(slot: Slot, key: string) {
+  const id = `${slot}-${key}`
+  let c = cuts.get(id)
+  if (!c) cuts.set(id, c = new GLTFLoader().loadAsync(`${import.meta.env.BASE_URL}runner/clothes/${id}.glb`).then(g => {
+    let found: THREE.SkinnedMesh | null = null
+    g.scene.traverse(o => { if (!found && (o as THREE.SkinnedMesh).isSkinnedMesh) found = o as THREE.SkinnedMesh })
+    const m = found as THREE.SkinnedMesh | null
+    return m ? { geometry: m.geometry, bones: m.skeleton.bones.map(b => b.name), inverses: m.skeleton.boneInverses } : null
+  }, () => null))
+  return c
+}
+const cloths = new Map<string, THREE.Texture>()
+function cloth(slot: Slot, key: string, variant: string) {
+  const id = `${slot}-${key}-${variant}`
+  let t = cloths.get(id)
+  if (!t) { t = new THREE.TextureLoader().load(`${import.meta.env.BASE_URL}runner/clothes/${id}.jpg`); t.flipY = false; t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4; t.wrapS = t.wrapT = THREE.RepeatWrapping /* GTA pieces lay islands outside the square */; cloths.set(id, t) }
+  return t
+}
 
 type Driven = { bone: THREE.Bone; rest: THREE.Quaternion; world: THREE.Quaternion; inv: THREE.Quaternion }
 const X = new THREE.Vector3(1, 0, 0), Y = new THREE.Vector3(0, 1, 0), Z = new THREE.Vector3(0, 0, 1)
@@ -25,6 +48,12 @@ export class PedRig {
   readonly root = new THREE.Group()
   private bones = new Map<string, Driven>()
   private meshes: THREE.SkinnedMesh[] = []
+  private worn = new Map<Slot, { id: string; mesh: THREE.SkinnedMesh; material: THREE.MeshStandardMaterial }>()
+  private want = new Map<Slot, string>()
+  /** Dressed: a piece is on in every slot. Until then the ped is not shown at all. */
+  get dressed() { return SLOTS.every(s => this.worn.has(s)) }
+  /** A piece could not be had: the ped cannot be shown dressed, so it is not shown. */
+  broken = false
 
   constructor() {
     const model = clone(template!)
@@ -45,13 +74,50 @@ export class PedRig {
     })
   }
 
-  /** Dress it: each mesh by the name of the material it came with. */
+  /** Its own body: each mesh by the name of the material it came with. What a worn piece covers is not drawn. */
   wear(parts: PedParts) {
     for (const m of this.meshes) {
       const name = ((m.userData.was ??= (m.material as THREE.Material).name) as string)
-      m.material = name.includes('shorts') ? parts.cloth : name.includes('eye') ? parts.eye : parts.skin
+      m.material = name.includes('eye') ? parts.eye : parts.skin
+    }
+    this.cover()
+  }
+  private cover() {
+    const hidden = new Set<string>()
+    for (const s of SLOTS) if (this.worn.has(s)) for (const n of COVERS[s]) hidden.add(n)
+    for (const m of this.meshes) m.visible = !hidden.has(m.userData.was as string)
+  }
+
+  /**
+   * Put on a top, trousers and shoes ("key:variant" each). Pieces come in as they load; `changed` is called
+   * each time one goes on. `over`: a material to make every piece of (glass, chrome...), or null for its own cloth.
+   */
+  dress(wear: Record<Slot, string>, over: THREE.Material | null, changed: () => void) {
+    for (const slot of SLOTS) {
+      const id = wear[slot], [key, variant] = id.split(':')
+      this.want.set(slot, id)
+      const have = this.worn.get(slot)
+      if (have?.id === id) { have.mesh.material = over ?? have.material; continue }
+      void loadCut(slot, key).then(cut => {
+        if (!cut) { this.broken = true; changed(); return }
+        if (this.want.get(slot) !== id) return
+        const old = this.worn.get(slot)
+        if (old) { old.mesh.removeFromParent(); old.material.dispose() }
+        const material = new THREE.MeshStandardMaterial({ map: cloth(slot, key, variant), color: 0xc4c4c4, roughness: 0.9, metalness: 0, envMapIntensity: 0.3, side: THREE.DoubleSide })
+        const mesh = new THREE.SkinnedMesh(cut.geometry, over ?? material)
+        const bones = cut.bones.map(n => this.bones.get(n)?.bone).filter((b): b is THREE.Bone => !!b)
+        if (bones.length !== cut.bones.length) { this.broken = true; changed(); return }
+        // On the ped's own bones, beside its own body, so one stride moves both.
+        this.meshes[0].parent!.add(mesh)
+        mesh.bind(new THREE.Skeleton(bones, cut.inverses), this.meshes[0].bindMatrix)
+        mesh.frustumCulled = false; mesh.renderOrder = 5
+        this.worn.set(slot, { id, mesh, material })
+        this.cover(); changed()
+      })
     }
   }
+  /** Every material on it that is its own cloth (for fading a ghost). */
+  get cloths() { return [...this.worn.values()].map(w => w.material) }
 
   /** Turn a bone from its rest by a rotation given in the model's space (x: its left, y: up, z: ahead). */
   private turn(name: string, by: THREE.Quaternion) {

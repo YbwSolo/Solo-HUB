@@ -797,6 +797,7 @@ const photo = new Photo(renderer.domElement, () => composer.render())
 photo.onClose = () => { scene.remove(photoRunner.root); if (stage.replayer?.open) stage.replayer.figure.root.visible = true }
 photo.onRunner = shown => { photoRunner.root.visible = shown; if (stage.replayer?.open) stage.replayer.figure.root.visible = shown }
 let runnerStage: RunnerStage | null = null
+;(window as unknown as { __runner: () => RunnerStage | null }).__runner = () => runnerStage
 document.addEventListener('mousedown', e => { if (controls.locked && e.button === 0 && !stage.strike?.()) arms.attack() })
 
 /** After each step: the sharks, and the water. */
@@ -1060,7 +1061,10 @@ addEventListener('resize', () => {
   graphics.forEach(b => b.addEventListener('click', () => { quality = b.dataset.q!; try { localStorage.setItem(QUALITY_KEY, quality) } catch { /* not kept */ } applyQuality(); markGraphics() }))
   markGraphics()
   // The menu: play, places, loadout, the tattoo studio, settings.
-  const lock = () => renderer.domElement.requestPointerLock?.()
+  // Nobody plays before they have made their runner.
+  let making = COURSE && !prefs.made
+  const lock = () => { if (!making) renderer.domElement.requestPointerLock?.() }
+  document.addEventListener('pointerlockchange', () => { if (document.pointerLockElement && making) document.exitPointerLock() })
   const openStudio = () => {
     if (!arms.paint || !arms.skinMaterial) return false
     studio ??= new Studio(arms.paint, arms.skinMaterial, { onClose: () => {} })
@@ -1078,9 +1082,15 @@ addEventListener('resize', () => {
     menu = m
     // The times already on this computer go to the leaderboards once the hub is listening.
     setTimeout(() => stage.giveBests?.(), 5000)
-    new RunnerPage(prefs.runner, look => { prefs.runner = look; savePrefs(prefs); stage.relook?.(); race.relook() }, () => runnerStage ??= new RunnerStage(prefs.runner))
+    const runnerPage = new RunnerPage(prefs.runner, look => { prefs.runner = look; savePrefs(prefs); stage.relook?.(); race.relook() }, () => runnerStage ??= new RunnerStage(prefs.runner))
     const racePage = new RacePage(race, PLACES.map(p => p.name), sec => formatTime(sec, true), () => lock())
-    if (racePage.joinFromLink()) m.show('race')
+    const joining = racePage.joinFromLink()
+    if (joining) m.show('race')
+    // The first time in (the course only): make your runner, then the menu.
+    if (making) {
+      document.body.classList.add('making'); m.show('runner')
+      runnerPage.create(() => { making = false; prefs.made = true; savePrefs(prefs); document.body.classList.remove('making'); m.show(joining ? 'race' : 'home') })
+    }
     const refresh = () => { stats.save(); m.setStats(stats.cells()); if (stage.places) m.setPlaces(stage.places(), s => formatTime(s, true)); if (stage.bests) m.setBests(stage.bests()); if (stage.runs) m.setRuns(stage.runs()) }
     refresh()
     document.addEventListener('pointerlockchange', () => { if (!document.pointerLockElement) refresh() })

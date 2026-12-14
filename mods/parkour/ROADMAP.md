@@ -732,3 +732,37 @@ Ideas not built:
 - Friends' ghosts through the hub (must not change `relay/`; a tape is about 100 KB).
 - A tenth place; a daily seed of the endless city; a slow-motion replay of a run's best moment.
 - The endless city and the movement gym are still reachable from the menu's foot and have had none of this.
+
+### The ped's clothes, step 2: wearing them, and making your runner (done on `parkour`, 14 Dec; still held)
+
+- **In the game.** `src/look/clothes.ts` lists what can be worn: a slot (top, legs, feet), pieces, variants and
+  a colour to stand for each variant on its button. `PedRig.dress` (`look/ped.ts`) loads a piece's GLB once,
+  binds it to the ped's own bones by name and gives it its texture (`flipY` off, sRGB, **repeat wrapping**: GTA
+  pieces lay UV islands outside the square, and clamped they came out white down one leg). A worn piece hides
+  the body under it (`COVERS`: trousers the legs, shoes the feet, a top the torso and forearms; head and hands
+  stay). The ped is not drawn until all three slots are on, and nothing stands in for it meanwhile; the figure
+  of light only if its files cannot be had. Cloth is `MeshStandardMaterial` at 0.77 colour and 0.3 env, or light
+  cloth blows out white into the bloom. Glass, chrome and wire make the clothes of that too.
+- **A look** carries `top`, `legs`, `feet` as "key:variant" (`cleanWear` gives the first outfit for anything
+  unknown, so an old look or an old racer's look is fine).
+- **Making your runner.** `prefs.made` is false for everyone until they press Done. On the course, the first
+  thing the menu shows is the Runner page as "Create your runner" (`body.making`: no rail, no Play), on the ped
+  in the first outfit (hoodie, sweats, lows); the pointer cannot be locked until Done. Afterwards it is the
+  ordinary Runner page. The figure of light is still there to pick.
+- **What is in** (all Shay's own pieces): tops Hoodie, Pullover x3, Zip top x3; trousers Sweats, Joggers x3,
+  Sweatpants x3; shoes Lows.
+- **Marks.** `scripts/clothes-marks.py` holds every change to a texture, by box: names, labels, a waistband's
+  name and one real person's photograph painted out (inpainted, the weave's grain put back), the R put there.
+  Run it on the textures as exported and it writes `public/runner/clothes`. LOOK at each result.
+- **Left out, and why** (told to Shay once): the Puffer (its whole pattern is a fashion house's monogram), the
+  12s and the Loose4s (each is a famous trainer's whole design, not a mark that can be swapped). His call.
+- **The pipeline, as it stands** (it lives in his Blender session as `bpy.app.driver_namespace['rw_piece']`
+  and is lost when Blender closes; the text is in this section's history): import beside the skeleton; weld;
+  mark the points on a UV seam or open edge and, if over 24,000 triangles, decimate to 16,000 *sparing those
+  points* (plain decimation tore the UVs: black speckle down the sweats); one UV set, no colour layers, all
+  smooth; fold non-skeleton groups into their bone; export with the placeholder material. Do not weld a piece
+  that is not being decimated if it has inner and outer faces on the same points (the first hoodie lost its
+  front; its file is the unwelded one).
+- **Before this can be released** (0.29.0): `test/runaway.mjs` and `test/runaway-race.mjs` in the hub start
+  from a fresh profile and will meet the creator first; they must press Done. Then step 3 (the Mixamo clips).
+
