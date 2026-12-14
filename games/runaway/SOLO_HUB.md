@@ -208,3 +208,6 @@ cut into clips by `fps/arms.json`); textures from Poly Haven and ambientCG and p
   "from <their name>". What they drew on their clothes is never kept. Nothing new is sent between players.
 - 0.33.1 (14 Dec 2026): two of Shay's own hairs, Waves and Twists (Runner, Body), as plain models in any
   colour. Nothing sent between players changes.
+- 0.33.2 (14 Dec 2026): making your runner for the first time has room: the panel is as wide as the Runner
+  page's, and shows only what a new player needs (Surprise me and All white; saving and sharing outfits wait
+  for the Runner page). Nothing sent between players changes.

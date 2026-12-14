@@ -1171,3 +1171,13 @@ Shay, 14 December: he does not need the Saint hoodie or the backpack; every hair
 - Shay's new animations when they arrive (measure any sided clip before naming it).
 - The four card hairs, if he says to use their textures; `053` thinned.
 - A new player's first minute by eye (the creator), put off for the above.
+
+## A new player's first minute: 0.33.2 (14 December 2026, afternoon)
+
+- Seen with nothing kept (`/tmp/tools/pk-first.mjs` clears localStorage and reloads): the creator opened in a
+  panel 215 px wide, because with the menu's rail hidden it fell into the rail's 300 px column. Its tabs were
+  tiny and the Clothes part showed the outfit code box before any clothes.
+- Now `body.making #menu` gives it a 500 px column, and in the creator the code row and Save this outfit are
+  hidden; Surprise me and All white lead. After Done the menu and its news read well.
+- Still there: a dot of skin at the hoodie's elbow when the arm bends; the patch behind the tee's shoulder.
+- Shay's `RunAway Animations\New Animations` folder exists and is empty (15:10): his new clips go there.
