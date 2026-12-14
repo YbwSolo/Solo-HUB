@@ -9,12 +9,13 @@ import { clone } from 'three/addons/utils/SkeletonUtils.js'
 import { BARE, SLOTS, covers, piece, type Slot } from './clothes'
 import { clipsReady, loadClips, sample, type Clip } from './clips'
 import { design, hasDesign } from './designs'
+import { assetUrl } from './asset'
 
 let template: THREE.Object3D | null = null
 let loading: Promise<THREE.Object3D | null> | null = null
 /** The ped's file, fetched once; null if it cannot be had (the figure of light stays). */
 export function loadPed(): Promise<THREE.Object3D | null> {
-  return loading ??= new GLTFLoader().loadAsync(`${import.meta.env.BASE_URL}runner/ped.glb`).then(g => { template = g.scene; return template }, () => null)
+  return loading ??= assetUrl(`${import.meta.env.BASE_URL}runner/ped.glb`).then(url => new GLTFLoader().loadAsync(url)).then(g => { template = g.scene; return template }, () => null)
 }
 export const pedReady = () => !!template
 export const pedTemplate = () => template
@@ -25,7 +26,7 @@ const cuts = new Map<string, Promise<Cut | null>>()
 function loadCut(slot: Slot, key: string) {
   const id = `${slot}-${key}`
   let c = cuts.get(id)
-  if (!c) cuts.set(id, c = new GLTFLoader().loadAsync(`${import.meta.env.BASE_URL}runner/clothes/${id}.glb`).then(g => {
+  if (!c) cuts.set(id, c = assetUrl(`${import.meta.env.BASE_URL}runner/clothes/${id}.glb`).then(url => new GLTFLoader().loadAsync(url)).then(g => {
     let found: THREE.SkinnedMesh | null = null
     g.scene.traverse(o => { if (!found && (o as THREE.SkinnedMesh).isSkinnedMesh) found = o as THREE.SkinnedMesh })
     const m = found as THREE.SkinnedMesh | null

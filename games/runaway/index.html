@@ -5,8 +5,8 @@
   <meta name="viewport" content="width=device-width, initial-scale=1" />
   <title>Runaway</title>
   <meta name="claude:search" content="Runaway: first-person wall-running and parkour through nine places joined by rifts: run the walls, kick from wall to wall across chasms, jump hurdles, slide under ducts, surf steep ramps and climb terraces in one endless run that starts easy and slowly gets harder. Collect diamonds, build flow and speed, light a beacon in every district. Also a movement gym for tuning." />
-  <script type="module" crossorigin src="./assets/index-BVPXUQZw.js"></script>
-  <link rel="stylesheet" crossorigin href="./assets/index-huNSrXzh.css">
+  <script type="module" crossorigin src="./assets/index-D2UZbCrP.js"></script>
+  <link rel="stylesheet" crossorigin href="./assets/index-ruNVCyzz.css">
 </head>
 <body>
   <div id="game"></div>
@@ -57,10 +57,10 @@
               <div class="news">
                 <p class="kicker">New in <span id="news-ver"></span></p>
                 <ul>
-                  <li><b>Watch it back</b><span>Replay your run: cutting cameras, slow motion, photos</span></li>
-                  <li><b>The Eye, rebuilt</b><span>A rail into the wind, three swings through a giant ring</span></li>
-                  <li><b>A cleaner menu</b><span>Grouped, bigger on big screens, easier with a pad</span></li>
-                  <li><b>34 new camos</b><span>Leopards, liquid chrome, pours, swirls, fractals</span></li>
+                  <li><b>Create your runner</b><span>A real body: skin, hair, 17 tops, trousers, shoes, any colour</span></li>
+                  <li><b>Real moves</b><span>It runs, slides, wall-runs and flips where you did, in replays and races</span></li>
+                  <li><b>Clothes studio</b><span>Draw on any piece, add images and words</span></li>
+                  <li><b>Tattoo your body</b><span>Face and all, and saved tattoos to put anywhere</span></li>
                 </ul>
               </div>
               <button id="resume" class="next" hidden></button>
@@ -74,12 +74,12 @@
           </div>
         </section>
         <section id="tab-places" class="tab panel"><header><h2>Places</h2><p>Start a run from any place you have reached. Only a run from the first place counts for your best time.</p></header><div id="place-view"><i class="a"></i><i class="b"></i><button class="pv-arrow prev" aria-label="Previous place">‹</button><button class="pv-arrow next" aria-label="Next place">›</button><div class="pv-info"><u id="pv-num"></u><div><b id="pv-name"></b><small id="pv-weather"></small></div><em id="pv-best"></em><button class="go" id="pv-go">Run from here</button></div></div><div id="places"></div></section>
-        <section id="tab-race" class="tab panel"><header><h2>Race</h2><p>Run it against your friends: up to four in a room, everyone started together, each of you a runner of light to the others.</p></header>
+        <section id="tab-race" class="tab panel"><header><h2>Race</h2><p>Run it against your friends: up to four in a room, everyone started together, each of you the runner you made, to the others.</p></header>
           <div id="race-page"></div></section>
         <section id="tab-board" class="tab panel"><header><h2>Leaderboard</h2><p>The best time of every Solo Hub account, for the whole run and for each place. Your times go up by themselves when you finish.</p></header>
           <div id="board-picks"></div><div id="board-rows"></div><p id="board-foot" class="how"></p></section>
         <section id="tab-records" class="tab panel"><header><h2>Records</h2><p>Full runs from the first place, quickest first. While you run, the clock shows how far ahead of or behind your best run you are.</p></header><div id="runs"></div><button id="rec-watch" class="quiet" hidden>Watch your best run</button><h3>All time</h3><div id="totals" class="stats wrap"></div></section>
-        <section id="tab-runner" class="tab panel"><header><h2>Runner</h2><p>Make the runner the others see when you race. Your ghost wears it too.</p></header>
+        <section id="tab-runner" class="tab panel"><header><h2><span class="not-making">Runner</span><span class="only-making">Create your runner</span></h2><p class="not-making">Make the runner the others see when you race. Your ghost wears it too.</p><p class="only-making">Before the first run: pick a skin, a top, trousers and shoes. This is who the others see when you race.</p></header>
           <div id="runner-page"></div></section>
         <section id="tab-loadout" class="tab panel">
           <header><h2>Loadout</h2><p>Drag the hands to turn them.</p></header>
@@ -132,7 +132,7 @@
           <p class="how endless-only">Jump over the low stuff, slide under the high stuff, and run the walls. Wall-runs, wall jumps, clean jumps over obstacles, slide-hops and surfing all build <b>flow</b> (the bar under your speed), and flow raises your top speed. On a surf ramp, hold towards the ramp to keep your line; let go to slip down it. Big walls: run at them and jump.</p>
           <p class="how gym-only">Run at a wall beside you with W held and you run along it. Jump into a wall you are facing and you run up it. Sprint for the long gaps and the wall-runs. Hold slide as you land to dive into a slide. Jump at a ledge to climb it, or catch it if it is high. Low things you jump over; high ones you slide under.</p>
           <h3>Credits</h3>
-          <p class="how">Arms and knife: "FPS Butterfly Knife" by BURNER (Alexander_Ovelar on Sketchfab), CC BY 4.0. Textures and models: Poly Haven and ambientCG (CC0). Type: Barlow (SIL Open Font License). Camos and cover art: Shay.</p>
+          <p class="how">Arms and knife: "FPS Butterfly Knife" by BURNER (Alexander_Ovelar on Sketchfab), CC BY 4.0. Textures and models: Poly Haven and ambientCG (CC0). Type: Barlow (SIL Open Font License). Camos, cover art and clothes: Shay. The runner's body: made for Shay by a friend. The runner's moves: Mixamo.</p>
         </section>
         <section id="tab-results" class="tab panel">
           <header><p class="kicker" id="res-kicker">Run complete</p><h2 id="res-time">0:00.0</h2><p id="res-line"></p></header>
@@ -153,10 +153,12 @@
       <div id="st-view"></div>
       <header class="st-top">
         <div class="st-title"><b>Tattoo studio</b><span>Paint on the arm. Drag off it to turn it, scroll to zoom.</span></div>
-        <div class="seg" id="st-arm"><button data-arm="left">Left arm</button><button data-arm="right">Right arm</button></div>
+        <div class="seg ink-only" id="st-part"><button data-part="arms">FPS hands</button><button data-part="body">Full body</button></div>
+        <div class="seg body-only" id="st-zone"><button data-zone="head">Face</button><button data-zone="chest">Chest</button><button data-zone="back">Back</button><button data-zone="arm">Arm</button><button data-zone="legs">Legs</button><button data-zone="whole">All</button></div>
+        <div class="seg arms-only" id="st-arm"><button data-arm="left">Left arm</button><button data-arm="right">Right arm</button></div>
         <span class="grow"></span>
         <button id="st-undo" title="Ctrl+Z">Undo</button><button id="st-redo" title="Ctrl+Shift+Z">Redo</button><button id="st-clear">Clear paint</button>
-        <button id="st-hands">See it in your hands</button>
+        <button id="st-hands" class="arms-only">See it in your hands</button>
         <button id="st-done" class="go">Done</button>
       </header>
       <aside class="st-dock">
@@ -170,12 +172,18 @@
             <label><b>Strength</b><input type="range" id="st-opacity" min="5" max="100" step="1" /><span id="st-opacity-v"></span></label>
             <label><b>Soft edge</b><input type="range" id="st-soft" min="0" max="100" step="1" /><span id="st-soft-v"></span></label>
           </div>
-          <label class="switch-row"><input type="checkbox" id="st-glow" /><i></i> Glowing ink</label>
-          <label class="switch-row"><input type="checkbox" id="st-mirror" /><i></i> Mirror onto the other arm</label>
+          <label class="switch-row arms-only"><input type="checkbox" id="st-glow" /><i></i> Glowing ink</label>
+          <label class="switch-row"><input type="checkbox" id="st-mirror" /><i></i><span id="st-mirror-label"> Mirror onto the other arm</span></label>
+          <label class="colour cloth-only">Cloth colour <input type="color" id="st-base" /></label>
         </section>
         <section class="st-image">
           <button id="st-import" class="feature"><b>Bring in an image</b><small>PNG, JPG or WebP. You can also drop one here or paste it.</small></button>
           <input type="file" id="st-file" accept="image/*" hidden />
+          <div class="st-words"><input type="text" id="st-text" maxlength="28" placeholder="Words to put on it" /><select id="st-font"><option value="game">Bold</option><option value="block">Block</option><option value="serif">Serif</option><option value="hand">Script</option></select><button id="st-addtext">Add text</button></div>
+          <h3>Saved tattoos</h3>
+          <div id="st-shelf"></div>
+          <p class="how" id="st-shelf-none">Every image and text you bring in is kept here, to put on your hands, your body or your clothes.</p>
+          <button id="st-lift" class="quiet">Save what I drew (in the middle of the view)</button>
           <p class="how" id="st-empty">Pick an image, then click on the arm to put it there. Drag it to move it.</p>
           <div id="st-stickers"></div>
           <div id="st-ictl" hidden>
@@ -185,11 +193,11 @@
               <label><b>Strength</b><input type="range" id="st-ialpha" min="10" max="100" step="1" /><span></span></label>
             </div>
             <label class="switch-row"><input type="checkbox" id="st-iink" /><i></i> As ink (drops the white)</label>
-            <label class="switch-row"><input type="checkbox" id="st-iglow" /><i></i> Glowing</label>
+            <label class="switch-row arms-only"><input type="checkbox" id="st-iglow" /><i></i> Glowing</label>
             <div class="row gap"><button id="st-itint">Use my ink colour</button><button id="st-idel" class="danger">Remove</button></div>
           </div>
         </section>
-        <p class="how st-seen">In a run you mostly see your hands, wrists and the half of each forearm nearest them: that is where ink shows best.</p>
+        <p class="how st-seen arms-only">In a run you mostly see your hands, wrists and the half of each forearm nearest them: that is where ink shows best.</p>
         <p class="st-keys"><kbd>B</kbd> brush <kbd>E</kbd> eraser <kbd>I</kbd> image <kbd>[</kbd><kbd>]</kbd> size <kbd>Ctrl</kbd><kbd>Z</kbd> undo</p>
       </aside>
       <div id="st-note"></div>

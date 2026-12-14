@@ -178,3 +178,21 @@ def hair(key, grow, bump=0.0, sub=0):
     ob.parent = arm2; ob.matrix_parent_inverse = Matrix.Identity(4)
     ob.modifiers.new('Armature', 'ARMATURE').object = arm2
     return export(ob, os.path.join(OUT, f'hair-{key}.glb'))
+
+# A .ydd that Sollumz will not read ("Mip N has invalid layer size": a texture embedded in the file with
+# malformed smaller mips; the track tops and the 4s). No import setting skips textures, so for the length of
+# one call the function that unpacks an embedded texture is wrapped to fall back to the texture's first mip,
+# and put back after. His Sollumz files and preferences are not touched.
+def lenient(fn):
+    import sys, io
+    m = sys.modules['szio.gta5.native.adapters.texture']; orig = m._extract_embedded_texture_dds_g8
+    def first_mip(tex):
+        try: return orig(tex)
+        except RuntimeError:
+            while len(tex.mips) > 1: tex.mips.pop()
+            out = io.BytesIO(); tex.export_dds(out); return out.getvalue()
+    m._extract_embedded_texture_dds_g8 = first_mip
+    try: return fn()
+    finally: m._extract_embedded_texture_dds_g8 = orig
+# lenient(lambda: one('TrackSuitSet', 'jbib_012_u.ydd', 'top', 'track1'))
+

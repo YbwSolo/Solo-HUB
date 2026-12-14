@@ -4,3 +4,17 @@ Licensed under Creative Commons Attribution 4.0 (https://creativecommons.org/lic
 Changes: converted from FBX to glTF, textures resized to 1024 and saved as JPEG, unused nodes removed.
 arms.json cuts its one animation into clips (draw, idle, attack, attack2, inspect, inspect2, trick1-4; attack3 is
 both attacks run together, faster) and sets material roughness.
+
+runner/ped.glb: the ped's body was made for Shay by a friend, for a game of Shay's, and is Shay's to use (his
+word, 14 December 2026). Here it was bound to 54 SKEL_ bones with automatic weights, given plain materials
+and a pair of shorts made in this project, and exported without animation; the game moves its bones in code.
+
+The runner's moves (public/runner/clips.bin)
+  Animations from Mixamo (Adobe), chosen by Shay, carried onto the runner's own skeleton by
+  scripts/bake-clips.mjs. Mixamo's animations may be used in a game; the animation files themselves are not
+  passed on and are not in this game or its repository.
+
+The runner's clothes (public/runner/clothes)
+  Shay's own pieces, as plain models: none of their textures are used. The four cuts of hair were made for
+  this game from the runner's own head.
+

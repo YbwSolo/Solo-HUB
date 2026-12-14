@@ -2,13 +2,15 @@
  * The runner's moves: Shay's Mixamo clips, already carried over to the ped's skeleton by scripts/bake-clips.mjs
  * (runner/clips.bin: a header, then for every clip a turn for each bone at each frame and where the hips are).
  */
+import { assetUrl } from './asset'
+
 export type Clip = { name: string; loop: boolean; frames: number; length: number; quats: Int16Array; places: Int16Array }
 export type Clips = { fps: number; bones: string[]; clips: Map<string, Clip> }
 
 let clips: Clips | null = null
 let loading: Promise<Clips | null> | null = null
 export function loadClips(): Promise<Clips | null> {
-  return loading ??= fetch(`${import.meta.env.BASE_URL}runner/clips.bin`).then(r => r.ok ? r.arrayBuffer() : Promise.reject()).then(buf => {
+  return loading ??= assetUrl(`${import.meta.env.BASE_URL}runner/clips.bin`).then(url => fetch(url)).then(r => r.ok ? r.arrayBuffer() : Promise.reject()).then(buf => {
     const n = new DataView(buf).getUint32(0, true)
     const head = JSON.parse(new TextDecoder().decode(new Uint8Array(buf, 4, n))) as { fps: number; bones: string[]; clips: { name: string; loop: boolean; frames: number; quats: number; places: number }[] }
     const data = new Int16Array(buf.slice(4 + n)), nb = head.bones.length

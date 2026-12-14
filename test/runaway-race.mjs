@@ -37,6 +37,9 @@ const openGame = async (who) => {
   const [game] = await Promise.all([who.app.waitForEvent("window"), who.page.click('.card[data-key="builtin:runaway"] .btn.primary')]);
   await game.waitForFunction(() => !!window.__race && !!window.__course && !!window.__menu?.menu, null, { timeout: 90000, polling: 250 });
   await game.waitForTimeout(3000);
+  // A new player makes their runner first: Done, as it comes.
+  await game.evaluate(() => document.querySelector("#runner-done")?.click());
+  await game.waitForTimeout(500);
   return game;
 };
 const state = (game) => game.evaluate(() => { const r = window.__race; return { phase: r.phase, host: r.host, code: r.code, racers: [...r.racers.values()].map((x) => ({ id: x.id, name: x.name, time: x.time, heard: x.heard > 0, place: x.place })) }; });
@@ -54,10 +57,10 @@ try {
   await ga.waitForFunction(() => window.__race.racers.size === 2 && [...window.__race.racers.values()].some((r) => r.name === "Jooka"), null, { timeout: 90000, polling: 250 });
   await gb.waitForFunction(() => window.__race.racers.size === 2 && [...window.__race.racers.values()].some((r) => r.name === "Shay"), null, { timeout: 90000, polling: 250 });
   // The runner each one made travels with them: the guest changes theirs in the room, then the host.
-  await gb.evaluate(() => document.querySelector('#runner-page [data-set="style:chrome"]').click());
+  await gb.evaluate(() => { document.querySelector('#runner-page [data-part="style"]').click(); document.querySelector('#runner-page [data-set="style:chrome"]').click(); });
   await ga.waitForFunction(() => [...window.__race.racers.values()].some((r) => r.name === "Jooka" && r.look.style === "chrome"), null, { timeout: 90000, polling: 250 });
-  await ga.evaluate(() => document.querySelector('#runner-page [data-set="head:hood"]').click());
-  await gb.waitForFunction(() => [...window.__race.racers.values()].some((r) => r.name === "Shay" && r.look.head === "hood"), null, { timeout: 90000, polling: 250 });
+  await ga.evaluate(() => { document.querySelector('#runner-page [data-part="clothes"]').click(); document.querySelector('#runner-page [data-wear="top:tee"]').click(); document.querySelector('#runner-page [data-dye="top:11538480"]').click(); });
+  await gb.waitForFunction(() => [...window.__race.racers.values()].some((r) => r.name === "Shay" && r.look.figure === "ped" && r.look.wear.top === "tee" && r.look.dye.top === 11538480), null, { timeout: 90000, polling: 250 });
   check(true, "each sees the runner the other made");
   check(true, "the guest joined with the code; both pages list both names");
   check((await gb.textContent(".race-list")).includes("Shay") && (await gb.textContent("#race-page")).includes("Waiting for the host"), "the guest waits for the host");

@@ -31,6 +31,13 @@ try {
   win.on("console", (m) => m.type() === "error" && problems.push("console: " + m.text()));
   await win.waitForFunction(() => !!window.__parkour && !!window.__course, null, { timeout: 60000, polling: 500 }).catch((e) => { console.log(problems); throw e; });
   assert.equal(await win.title(), "Runaway");
+  // A new player makes their runner before anything else: the creator is up, there is no menu to play from,
+  // and Done keeps the runner (the ped, dressed) and gives the menu back.
+  await win.waitForFunction(() => document.body.classList.contains("making") && !!document.querySelector("#runner-done"), null, { timeout: 60000, polling: 500 });
+  assert.equal(await win.evaluate(() => !!document.querySelector("#menu .rail")?.offsetParent), false, "no menu until the runner is made");
+  await win.evaluate(() => { document.querySelector('#runner-page [data-part="clothes"]').click(); document.querySelector('#runner-page [data-dye="top:11538480"]').click(); document.querySelector("#runner-done").click(); });
+  const made = await win.evaluate(() => { const p = JSON.parse(localStorage.getItem(Object.keys(localStorage).find((k) => /prefs/.test(k)))); return { making: document.body.classList.contains("making"), made: p.made, figure: p.runner.figure, top: p.runner.wear.top, dye: p.runner.dye.top }; });
+  assert.deepEqual(made, { making: false, made: true, figure: "ped", top: "hoodie", dye: 11538480 }, "Done keeps the runner and gives the menu back");
   // Step the game by hand from here: the test machine draws slowly, and the loop would starve the loading.
   await win.evaluate(() => window.__parkour.advance(() => null, 0));
   await win.waitForFunction(() => window.__parkour.arms.loaded, null, { timeout: 60000, polling: 500 });

@@ -152,3 +152,15 @@ cut into clips by `fps/arms.json`); textures from Poly Haven and ambientCG and p
   or on (arrows), a bar to click along, and P for photo mode from where the camera is. Esc goes back to the
   menu. The world is held still while it plays, nothing counts, nothing is sent. It plays the tape of positions
   the ghost already keeps, so the runner runs and tucks but does not slide or wall-run in pose.
+- 0.29.0 (14 December 2026): **your own runner.** The first thing a player does now is make their runner
+  (they are asked once; it can be changed on the Runner page): a real body (made for Shay by a friend) with a
+  skin, a cut of hair, and Shay's own clothes as plain pieces in any colour: 17 tops, 7 trousers, 4 shoes. It
+  moves by Shay's Mixamo clips (baked into `runner/clips.bin`; the FBX files are not shipped): it runs, walks,
+  falls and lands, and in replays, as your ghost and to the others in a race it slides, wall-runs on the right
+  side, hangs and flips where you did (the tape and the race's `p` message now say what the runner is doing).
+  **Clothes studio**: on any piece, draw, add images and words, change its colour. **The tattoo studio has two
+  halves**: FPS hands as before, and Full body (face, neck, anywhere on the runner), with a shelf of saved
+  tattoos that can be put on either, or on clothes. Designs on clothes and tattoos on the body are kept on your
+  own computer and seen on your own runner (menu, photographs, replays, ghost); **the others in a race see your
+  body, clothes and colours but not yet the drawings**. Everyone in a race must be on this version. The
+  figure of light is still there to pick. None of the clothes' original textures are used.

@@ -881,3 +881,30 @@ make so they can transfer them right from the fps hands over to the full body mo
 - To do: the eyes are not on the stand in Full body (blank sockets there, though the runner has them); glow
   on the body; the body's ink in the race.
 
+## Your own runner: 0.29.0 (14 December 2026, late morning)
+
+Everything from "Shay's ped as the runner" down to here, released together once nobody could meet a
+placeholder: the creator on first load, the ped with Shay's Mixamo moves, every piece plain with a colour, the
+clothes studio, the tattoo studio in two halves with saved tattoos, the moves on the tape and in the race.
+
+- The Runner page is in parts (Body, Clothes, Style, Moves) with Done always in reach; in the clothes studio
+  the piece stands on the runner's body (head and hands for a top, shins and feet for trousers); Full body
+  shows the eyes.
+- Checks: `npm test` (movement, 198 course checks, endless) ok; `test/runaway.mjs` now meets the creator on a
+  fresh profile, picks a colour, presses Done and checks the runner is kept; `test/runaway-race.mjs` presses
+  Done for each hub and checks a made runner (ped, tee, its colour) crosses to the other.
+- The test machine draws at half a frame a second since it restarted, so in-game shots are scarce: the white
+  outfit was looked at in High Harbour (light, not blown out) and nowhere else.
+- Known and said in the notes: designs and body tattoos are seen only on your own computer; racers must be on
+  the same version; the clothes add 18 MB (quantising them would break how a piece is bound to the ped's
+  bones as it stands: `mesh.bind` with the ped's bind matrix, and the painting's map of the shape).
+
+### Next
+
+- Pieces brought in but not yet looked at on the ped, so not in the list: the three track tops and the 4s
+  (`lenient()` in scripts/blender-piece.py gets them past Sollumz); the Saint hoodie still to redo; slots for
+  the extras (mask, backpack, socks, chain, watch, arm cast, sagged, knees). Hair from Shay's folder waits for
+  his word on which are his.
+- A design and the body's ink riding the race; a breathing idle and fingers; the moves seen in a real run's
+  replay and between two hubs by eye; quantised pieces; IndexedDB for the pictures.
+
