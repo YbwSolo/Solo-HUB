@@ -41,10 +41,11 @@ import { SPOTS, buildGreybox } from './world/greybox'
 import { inWater, type Sharks } from './world/setpieces'
 import type { Space } from './world/space'
 import { Sound } from './audio/sound'
-import { Recorder, ghostTimeAt, loadTape, sample, saveTape } from './look/ghost'
+import { Recorder, ghostTimeAt, loadTape, sample, saveTape, type Tape } from './look/ghost'
 import { RunnerFigure } from './look/runner'
 import { RunnerPage, RunnerStage } from './ui/runnerPage'
 import { Photo } from './ui/photo'
+import { Replay } from './ui/replay'
 import { Stats } from './game/stats'
 import { RACER_COLOURS, Race, type RaceRules } from './game/race'
 import { RacePage, racerName } from './ui/racePage'
@@ -113,7 +114,7 @@ const applyQuality = () => { ao.enabled = quality === 'high'; renderer.setPixelR
 applyQuality()
 
 /** One world or the other: what the body runs in, what is drawn, where the sharks are, where the light goes. */
-type Stage = { course?: boolean; begin?: () => void; warm?: () => boolean; startAt?: (index: number) => void; places?: () => PlaceCard[]; bests?: () => [string, string][]; respawn?: () => boolean; restart?: () => void; running?: () => boolean; focus?: (held: boolean, realDt: number) => number; strike?: () => boolean; rush?: () => { charge: number; left: number }; boards?: () => string[]; board?: (i: number) => Promise<import('./ui/menu').BoardView | string>; giveBests?: () => void; relook?: () => void; air?: () => { rain: number; snow: number; wind: number; embers: number; works: number }; fire?: () => void; over?: () => boolean; runs?: () => { when: string; time: string; diamonds: string }[]; hud?: () => { top: string; sub?: string; progress?: number; gap?: { text: string; better: boolean } | null; right: string }; space: Space; start: THREE.Vector3; startYaw: number; sharks: () => Sharks[]; follow(at: THREE.Vector3): void; update(at: THREE.Vector3): void; metres(at: THREE.Vector3): number; tick(dt: number): RunEvent[] }
+type Stage = { course?: boolean; begin?: () => void; warm?: () => boolean; startAt?: (index: number) => void; places?: () => PlaceCard[]; bests?: () => [string, string][]; respawn?: () => boolean; restart?: () => void; running?: () => boolean; focus?: (held: boolean, realDt: number) => number; strike?: () => boolean; rush?: () => { charge: number; left: number }; boards?: () => string[]; board?: (i: number) => Promise<import('./ui/menu').BoardView | string>; giveBests?: () => void; relook?: () => void; replayer?: Replay; canReplay?: (which: 'last' | 'best') => boolean; replay?: (which: 'last' | 'best') => boolean; air?: () => { rain: number; snow: number; wind: number; embers: number; works: number }; fire?: () => void; over?: () => boolean; runs?: () => { when: string; time: string; diamonds: string }[]; hud?: () => { top: string; sub?: string; progress?: number; gap?: { text: string; better: boolean } | null; right: string }; space: Space; start: THREE.Vector3; startYaw: number; sharks: () => Sharks[]; follow(at: THREE.Vector3): void; update(at: THREE.Vector3): void; metres(at: THREE.Vector3): number; tick(dt: number): RunEvent[] }
 
 function cityStage(): Stage & { endless: Endless; goMetres(m: number): void } {
   const materials = makeMaterials(renderer)
@@ -272,6 +273,23 @@ function courseStage(): Stage {
   const recorder = new Recorder(), ghost = new RunnerFigure({ ...prefs.runner, trail: 'off' }), ghostAt = new THREE.Vector3(), ghostNext = new THREE.Vector3()
   ghost.dim = 0.75
   scene.add(ghost.root)
+  // Watch it back: the run just finished (or the best one), played again from cameras that cut.
+  let lastTape: Tape | null = null
+  const replay = new Replay(scene, {
+    enter: i => enter(i, false, true),
+    blocked: (from, to) => { const d = to.clone().sub(from), len = d.length(); return len > 0.01 ? here().world.raycast(from, d.multiplyScalar(1 / len), len)?.distance ?? null : null },
+    frame: (at, camera, dt) => {
+      clock += dt
+      progress = progressOf(at)
+      look.apply(blend(PLACES[index].start, PLACES[index].end, progress))
+      weather.update(look.look, camera.position, clock, dt)
+    },
+    name: i => PLACES[i].name,
+    time: s => formatTime(s, true),
+    photo: camera => { const e = new THREE.Euler().setFromQuaternion(camera.quaternion, 'YXZ'); photo.enter(camera, e.y, e.x) },
+    photoOpen: () => photo.open,
+    done: () => { enter(0, false, true); mover.vel.set(0, 0, 0); mover.flow = 0; ghost.hide() },
+  }, prefs.runner)
   let ghostHere: { x: number; z: number } | null = null, ghostCursor = 0, ghostTick = 0
   // A race: the run in hand belongs to it from the count to the line; the others are runners of light.
   let racing: { rules: RaceRules; goAt: number; counted: number } | null = null
@@ -358,7 +376,7 @@ function courseStage(): Stage {
   }
   const toCheckpoint = (c: Checkpoint) => { mover.teleport(c.at.clone()); view.yaw = c.yaw; view.pitch = 0 }
   /** Into place `i`: its world, its look, its lamps and diamonds; at its start, keeping your speed if you have any. */
-  const enter = (i: number, keep = false) => {
+  const enter = (i: number, keep = false, quiet = false) => {
     scene.remove(here().group)
     index = i
     const p = here()
@@ -375,8 +393,8 @@ function courseStage(): Stage {
     const vel = mover.vel.clone(), flow = mover.flow
     toCheckpoint(checkpoint)
     if (keep) { mover.vel.copy(vel); mover.flow = flow }
-    arms.draw()
-    if (i > (best.reached ?? 0)) { best.reached = i; keep_() }
+    if (!quiet) arms.draw()
+    if (!quiet && i > (best.reached ?? 0)) { best.reached = i; keep_() }
     minimap.setPlace(p.course.geometry, marksOf(i))
   }
   const marksOf = (i: number) => {
@@ -415,7 +433,7 @@ function courseStage(): Stage {
     return false
   }
   const progressOf = (feet: THREE.Vector3) => { const p = here(); return THREE.MathUtils.clamp((p.z0 - feet.z) / (p.z0 - p.course.finish.z), 0, 1) }
-  ;(window as unknown as { __course: unknown }).__course = { places, enter, toCheckpoint, warm, guards, ghost, strike: () => stage.strike?.(), focus: (held: boolean, dt: number) => stage.focus?.(held, dt), get index() { return index }, get course() { return here().course } }
+  ;(window as unknown as { __course: unknown }).__course = { places, enter, toCheckpoint, warm, guards, ghost, replay, watch: (t: Tape) => replay.start(t, prefs.runner), strike: () => stage.strike?.(), focus: (held: boolean, dt: number) => stage.focus?.(held, dt), get index() { return index }, get course() { return here().course } }
   race.onGo = (rules, goAt) => {
     // Everybody to the start of what is raced; nothing of it counts for bests, the ghost or the boards.
     recorder.reset(); ghost.hide(); downs = 0; meter = 1; marks = {}; gap = null; charge = 0; started = false; practice = true; finished = false; time = 0; got = 0; bonusGot = 0; splits.length = 0
@@ -502,6 +520,9 @@ function courseStage(): Stage {
     air: () => ({ rain: look.look.rain, snow: look.look.snow, wind: Math.hypot(look.look.wind[0], look.look.wind[1]), embers: PLACES[index].key === 'ember' ? 1 : 0, works: PLACES[index].key === 'deep' ? 1 : 0 }),
     fire() { if (charge >= 1 && mover.rush <= 0) { charge = 0; mover.rushNow(); say('Rush', 'Go', '', 900) } },
     over: () => finished,
+    replayer: replay,
+    canReplay: which => !racing && (!started || finished) && !!(which === 'best' ? tape : lastTape),
+    replay(which) { const t = which === 'best' ? tape : lastTape; if (!t || racing || (started && !finished)) return false; ghost.hide(); return replay.start(t, prefs.runner) },
     hud: () => ({
       sub: `${practice ? 'Practice · ' : ''}${String(index + 1).padStart(2, '0')} · ${PLACES[index].name}`,
       top: started || finished ? formatTime(time, true) : best.time ? `Best ${formatTime(best.time, true)}` : 'Ready',
@@ -639,6 +660,7 @@ function courseStage(): Stage {
             const leg = t - (i ? splits[i - 1] : 0), old = was && was.length === splits.length ? was[i] - (i ? was[i - 1] : 0) : null
             return { name: PLACES[i].name, colour: i === 0 ? 0xffd9a0 : PLACES[i].rift, medal: medalFor(leg, PAR[i]), time: formatTime(leg, true), delta: practice || old === null ? '' : `${leg <= old ? '−' : '+'}${Math.abs(leg - old).toFixed(1)} s`, better: practice || old === null ? null : leg <= old }
           })
+          if (!practice) lastTape = recorder.tape(LAYOUT, time)
           onResults({
             kicker: practice ? 'Practice run' : record ? (wasTime ? 'New best' : 'First run in the book') : 'Run complete', time: formatTime(time, true),
             seconds: time, bar: practice ? 0 : (n => { if (!n) return 1; const have = medalFor(time, RUN_PAR), from = have ? RUN_PAR * have.factor : RUN_PAR * 2.2; return Math.max(0.03, Math.min(1, (from - time) / (from - n.time))) })(nextMedal(time, RUN_PAR)),
@@ -772,8 +794,8 @@ function enterPhoto() {
 ;(window as unknown as { __photo: unknown }).__photo = enterPhoto
 const photoRunner = new RunnerFigure(prefs.runner)
 const photo = new Photo(renderer.domElement, () => composer.render())
-photo.onClose = () => scene.remove(photoRunner.root)
-photo.onRunner = shown => { photoRunner.root.visible = shown }
+photo.onClose = () => { scene.remove(photoRunner.root); if (stage.replayer?.open) stage.replayer.figure.root.visible = true }
+photo.onRunner = shown => { photoRunner.root.visible = shown; if (stage.replayer?.open) stage.replayer.figure.root.visible = shown }
 let runnerStage: RunnerStage | null = null
 document.addEventListener('mousedown', e => { if (controls.locked && e.button === 0 && !stage.strike?.()) arms.attack() })
 
@@ -900,9 +922,9 @@ function drawFrame() {
   if (rush) { hud.rush.style.setProperty('--p', `${Math.round((rush.left > 0 ? rush.left / 3.2 : rush.charge) * 100)}%`); hud.rush.classList.toggle('full', rush.charge >= 1 && rush.left <= 0); hud.rush.classList.toggle('on', rush.left > 0) }
   if (bannerUntil && performance.now() > bannerUntil) { hud.banner.classList.remove('on'); bannerUntil = 0 }
   if (!controls.live) showRecords()
-  const open = paused()
-  hud.overlay.hidden = !open || photo.open
-  document.body.classList.toggle('menu-open', open && !photo.open)
+  const open = paused(), rp = stage.replayer?.open ? stage.replayer : null
+  hud.overlay.hidden = !open || photo.open || !!rp
+  document.body.classList.toggle('menu-open', open && !photo.open && !rp)
   // What is drawn: the game, or (behind the menu) nothing at all, the game held still, your hands, or the studio.
   const mode = open ? menu?.mode() ?? 'cover' : 'game'
   grade.uniforms.speed.value = mode === 'game' ? Math.max(0, Math.min(1, (mover.speed - 9) / 12)) : 0
@@ -913,6 +935,15 @@ function drawFrame() {
   if (photo.open) {
     worldPass.scene = scene; worldPass.camera = photo.camera; ao.enabled = quality === 'high'; grade.uniforms.speed.value = 0
     photo.update(realDt, innerWidth / innerHeight)
+    composer.render()
+    return
+  }
+  // Watching a run back: the world through the replay's cameras.
+  if (rp) {
+    armsPass.enabled = false
+    rp.update(realDt, innerWidth / innerHeight)
+    stage.follow(rp.camera.position)
+    worldPass.scene = scene; worldPass.camera = rp.camera; ao.enabled = quality === 'high'; grade.uniforms.speed.value = 0
     composer.render()
     return
   }
@@ -1054,7 +1085,10 @@ addEventListener('resize', () => {
     refresh()
     document.addEventListener('pointerlockchange', () => { if (!document.pointerLockElement) refresh() })
     // A run ends: out of the game and onto its result.
-    onResults = r => { m.showResults(r); refresh(); if (document.pointerLockElement) document.exitPointerLock() }
+    const watch = () => { for (const [id, which] of [['#res-watch', 'last'], ['#rec-watch', 'best']] as const) { const b = document.querySelector<HTMLElement>(id); if (b) b.hidden = !stage.canReplay?.(which) } }
+    for (const [id, which] of [['#res-watch', 'last'], ['#rec-watch', 'best']] as const) document.querySelector(id)?.addEventListener('click', () => { stage.replay?.(which) })
+    document.querySelector('#menu .rail')?.addEventListener('click', watch); watch()
+    onResults = r => { m.showResults(r); watch(); refresh(); if (document.pointerLockElement) document.exitPointerLock() }
   })
   ;(window as unknown as { __menu: unknown }).__menu = { open: openStudio, get studio() { return studio }, get menu() { return menu } }
 }

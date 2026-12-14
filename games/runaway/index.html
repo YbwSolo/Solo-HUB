@@ -5,8 +5,8 @@
   <meta name="viewport" content="width=device-width, initial-scale=1" />
   <title>Runaway</title>
   <meta name="claude:search" content="Runaway: first-person wall-running and parkour through nine places joined by rifts: run the walls, kick from wall to wall across chasms, jump hurdles, slide under ducts, surf steep ramps and climb terraces in one endless run that starts easy and slowly gets harder. Collect diamonds, build flow and speed, light a beacon in every district. Also a movement gym for tuning." />
-  <script type="module" crossorigin src="./assets/index-C3EFd_ZS.js"></script>
-  <link rel="stylesheet" crossorigin href="./assets/index-B9fOgy9Y.css">
+  <script type="module" crossorigin src="./assets/index-BVPXUQZw.js"></script>
+  <link rel="stylesheet" crossorigin href="./assets/index-huNSrXzh.css">
 </head>
 <body>
   <div id="game"></div>
@@ -21,6 +21,7 @@
   <div id="hint" class="course-only"></div>
   <div id="race-hud" class="course-only" hidden></div>
   <div id="photo-bar"></div>
+  <div id="replay-bar"></div>
   <div id="banner"></div>
   <div id="flash"></div>
   <div id="crosshair"></div>
@@ -56,10 +57,10 @@
               <div class="news">
                 <p class="kicker">New in <span id="news-ver"></span></p>
                 <ul>
+                  <li><b>Watch it back</b><span>Replay your run: cutting cameras, slow motion, photos</span></li>
                   <li><b>The Eye, rebuilt</b><span>A rail into the wind, three swings through a giant ring</span></li>
                   <li><b>A cleaner menu</b><span>Grouped, bigger on big screens, easier with a pad</span></li>
                   <li><b>34 new camos</b><span>Leopards, liquid chrome, pours, swirls, fractals</span></li>
-                  <li><b>Your runner</b><span>Build how friends see you in a race</span></li>
                 </ul>
               </div>
               <button id="resume" class="next" hidden></button>
@@ -77,7 +78,7 @@
           <div id="race-page"></div></section>
         <section id="tab-board" class="tab panel"><header><h2>Leaderboard</h2><p>The best time of every Solo Hub account, for the whole run and for each place. Your times go up by themselves when you finish.</p></header>
           <div id="board-picks"></div><div id="board-rows"></div><p id="board-foot" class="how"></p></section>
-        <section id="tab-records" class="tab panel"><header><h2>Records</h2><p>Full runs from the first place, quickest first. While you run, the clock shows how far ahead of or behind your best run you are.</p></header><div id="runs"></div><h3>All time</h3><div id="totals" class="stats wrap"></div></section>
+        <section id="tab-records" class="tab panel"><header><h2>Records</h2><p>Full runs from the first place, quickest first. While you run, the clock shows how far ahead of or behind your best run you are.</p></header><div id="runs"></div><button id="rec-watch" class="quiet" hidden>Watch your best run</button><h3>All time</h3><div id="totals" class="stats wrap"></div></section>
         <section id="tab-runner" class="tab panel"><header><h2>Runner</h2><p>Make the runner the others see when you race. Your ghost wears it too.</p></header>
           <div id="runner-page"></div></section>
         <section id="tab-loadout" class="tab panel">
@@ -139,7 +140,7 @@
           <div id="res-cells" class="stats"></div>
           <h3>Splits</h3>
           <div id="res-splits"></div>
-          <div class="row gap"><button class="go" data-act="again">Run it again</button><button id="res-share">Copy to send to a friend</button><button data-tab="home">Menu</button></div>
+          <div class="row gap"><button class="go" data-act="again">Run it again</button><button id="res-watch" hidden>Watch it back</button><button id="res-share">Copy to send to a friend</button><button data-tab="home">Menu</button></div>
         </section>
       </main>
       <div class="show-acts"><button data-move="inspect">Flip it</button><button data-move="attack">Slash</button><button data-move="draw">Draw</button></div>

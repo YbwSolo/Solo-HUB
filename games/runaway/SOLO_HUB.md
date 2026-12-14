@@ -146,3 +146,9 @@ cut into clips by `fps/arms.json`); textures from Poly Haven and ambientCG and p
   kick between, the spire, and from its top a straight run to the rift. Its two secret lines moved (one cuts
   inside the bend past the ring). The layout number went up (16): best times, the ghost and the leaderboard
   boards start fresh, and racers must be on this version.
+- 0.28.0: Watch it back. The results card (after a run that counts) and the Records page (your best run) play
+  the run again with your runner in the world: a chase camera, a side-on tracking shot and a fixed camera the
+  runner passes, cut between by themselves or picked with C; slow motion (S), pause (Space), five seconds back
+  or on (arrows), a bar to click along, and P for photo mode from where the camera is. Esc goes back to the
+  menu. The world is held still while it plays, nothing counts, nothing is sent. It plays the tape of positions
+  the ghost already keeps, so the runner runs and tucks but does not slide or wall-run in pose.

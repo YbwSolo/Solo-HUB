@@ -623,6 +623,23 @@ Shay: "we need some better map design". One place at a time; The Eye was the pla
 
 Next places to compose the same way, plainest first by eye: The Deep, Whiteout.
 
+## Watch it back: 0.28.0 (14 December 2026, morning)
+
+- `ui/replay.ts`: `Replay` plays a `Tape` (look/ghost.ts) with a `RunnerFigure` and its own camera. Shots:
+  chase, side, fixed (a point the runner is about to pass, checked for a clear sight with the place's
+  collision world; falls back to the chase). Auto cuts 5 s / 4 s / until passed. Cameras come in along the line
+  from the runner when a wall is in the way. A fall put back at a checkpoint is a cut.
+- The stage gives it `enter(i, false, true)` (quiet: no knife draw, no "reached"), the look blend and weather
+  for where the runner is, and puts place 1 back when it closes. `canReplay` is false during a run or a race.
+- `lastTape` is the run just finished (kept only until the next one); the best run's tape is the ghost's.
+- `drawFrame` draws it like photo mode: the world's pass through the replay's camera, the arms' pass off.
+- Looked at with made-up tapes laid along the places' lines (`/tmp/tools/pk-rp*.mjs`): the three shots, the
+  bar, crossing from one place to the next, photo mode from a paused replay, Esc back to the Records page.
+  Not looked at: a real finished run's "Watch it back" on the results card (only the Records route was run).
+
+Not done: slide, wall-run and swing poses (the tape has positions only: record the mover's state and bump the
+tape's version); sound under it; a pad.
+
 ## Where it stands, and what is next
 
 Runaway is nine places on one clock (The Monolith Gate, Neon Downpour, Whiteout, The Eye, High Harbour, The
@@ -630,7 +647,7 @@ Deep, Emberfall, Golden Hour, Blue Hour), with: wall-runs and rising wall-runs, 
 speed, surf ramps, zip lines, rails, swings, vents, boost strips, rings, the big run; diamonds and rush; guards,
 slow-time lock and takedowns; two secret lines in every place; checkpoints, medals, ten best runs, all-time
 totals, the ghost of your best run with a live gap; hints; sound made in the game; the loadout (109 camos,
-finishes, skins), the tattoo studio, the runner studio; photo mode; a leaderboard and races through the hub;
+finishes, skins), the tattoo studio, the runner studio; photo mode; a replay of your run; a leaderboard and races through the hub;
 a minimap; nine place pictures in the menu.
 
 Needs Shay (nothing here can be judged from the workspace):
