@@ -15,8 +15,8 @@ The runner's moves (public/runner/clips.bin)
   passed on and are not in this game or its repository.
 
 The runner's clothes (public/runner/clothes)
-  Shay's own pieces, as plain models: none of their textures are used. The four cuts of hair were made for
-  this game from the runner's own head.
+  Shay's own pieces, as plain models: none of their textures are used. Four cuts of hair were made for
+  this game from the runner's own head; Waves and Twists are Shay's own hairs, as plain models.
 
 Reading the runner's packed files (src/vendor/meshopt-decoder.js)
   meshoptimizer's reference decoder, MIT, (c) Arseny Kapoulkine; the decoder by Jasper St. Pierre.

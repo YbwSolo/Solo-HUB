@@ -206,3 +206,5 @@ cut into clips by `fps/arms.json`); textures from Poly Haven and ambientCG and p
 - 0.33.0 (14 Dec 2026): keep another runner's outfit from a race. In the race room and on its results, "Keep
   outfit" beside each of the others saves the pieces and colours they are wearing to your outfits, marked
   "from <their name>". What they drew on their clothes is never kept. Nothing new is sent between players.
+- 0.33.1 (14 Dec 2026): two of Shay's own hairs, Waves and Twists (Runner, Body), as plain models in any
+  colour. Nothing sent between players changes.

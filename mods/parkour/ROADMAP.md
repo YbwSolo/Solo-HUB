@@ -1147,3 +1147,27 @@ the host's name with nothing else in it.
 ### Next
 - A new player's first minute, by eye: the creator (with Surprise me in it), the menu, the first run. It is
   what Shay's friends meet first.
+
+## Shay's hairs: 0.33.1 (14 December 2026, afternoon)
+
+Shay, 14 December: he does not need the Saint hoodie or the backpack; every hair in `Clothing\Hair` is his
+(the notice in one texture is his own, against theft); more Mixamo animations are coming.
+
+- All seven brought in as plain models (`one('Hair', 'hair_<n>_u.ydd', 'hair', 'h<n>')` under `lenient`) and
+  looked at on the runner:
+  - **In:** `hair_043` as **Waves** (8,273 triangles) and `hair_031` as **Twists** (51,057 thinned to 15,998).
+    Modelled hair: they read as hair in one colour. Slimmed and packed like every piece.
+  - **Wait on their textures:** `028`, `029`, `103`, `152` are built from flat cards that their texture's
+    see-through parts cut into strands; plain, they are a heap of shards. They need their own textures (the
+    see-through part at least), which Shay has not yet said to use.
+  - **Too heavy as it is:** `053` (curls, modelled, the best looking) is 142,000 triangles and will not thin
+    below 73,000 (its curls are thousands of separate pieces). Wants a weld first, or a lighter export.
+- Seen on the way: standing and walking, a patch of the upper arm's skin shows through the tee behind the
+  shoulder (the tee's sleeve sits close there). Not there running. To fix in the tee's fit or by hiding the
+  top of the upper arm under short sleeves.
+- A hood up over long hair: the hair comes through the hood. The game's own cuts are short enough not to.
+
+### Next
+- Shay's new animations when they arrive (measure any sided clip before naming it).
+- The four card hairs, if he says to use their textures; `053` thinned.
+- A new player's first minute by eye (the creator), put off for the above.

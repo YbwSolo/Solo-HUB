@@ -19,6 +19,16 @@
    "key": "top",
    "name": "High top",
    "covers": []
+  },
+  {
+   "key": "waves",
+   "name": "Waves",
+   "covers": []
+  },
+  {
+   "key": "twists",
+   "name": "Twists",
+   "covers": []
   }
  ],
  "top": [
