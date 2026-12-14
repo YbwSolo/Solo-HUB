@@ -103,6 +103,16 @@ try {
     return { level, locked, free, tried, jooka, camo: document.querySelectorAll("#camos button.locked").length > 50 && !document.querySelector('#camos button[data-key=""]').classList.contains("locked") };
   });
   assert.deepEqual(earn, { level: "Level 0", locked: true, free: true, tried: { top: "hoodie", note: "Puffer: Level 19 to wear it" }, jooka: { who: "", note: "Jooka, the rarest runner: Level 20 and gold on every place (0 of 9)" }, camo: true }, "what is not earned is not kept, and says what it takes");
+  // The Unlocks page lists where the points come from and every level; a place shows its feats.
+  const pages = await win.evaluate(() => {
+    document.querySelector('#menu .rail [data-tab="unlocks"]').click();
+    const rows = document.querySelectorAll("#ladder div").length, cells = document.querySelectorAll("#ledger div").length, next = document.querySelectorAll("#ladder div.next").length;
+    document.querySelector('#menu .rail [data-tab="places"]').click();
+    const feats = [...document.querySelectorAll("#pv-feats span b")].map((b) => b.textContent.replace(/^\S+\s/, ""));
+    document.querySelector('#menu .rail [data-tab="runner"]').click();
+    return { rows, cells, next, feats: feats.slice(0, 2) };
+  });
+  assert.deepEqual(pages, { rows: 31, cells: 9, next: 1, feats: ["Clean", "Every diamond"] }, "the Unlocks page and a place's feats are there");
   // Once he is the player's, Jooka can be chosen, and he is far faster on the same ground; then back to the runner.
   const fast = await win.evaluate(() => {
     const q = (sel) => document.querySelector("#runner-page " + sel), look = () => JSON.parse(localStorage.getItem(Object.keys(localStorage).find((k) => /prefs/.test(k)))).runner, p = window.__parkour;

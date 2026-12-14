@@ -1,6 +1,6 @@
 // The earning rules: points, levels, what is free and what the rarest thing takes. Run: npm test.
 import assert from 'node:assert/strict'
-import { JOOKA, LEVELS, NOTHING, earned, held, levelOf, need, points, pointsFor, standing, wants, type Progress } from '../src/game/earn'
+import { FEATS, JOOKA, LEVELS, NOTHING, earned, featId, featsOf, held, ledger, levelOf, need, points, pointsFor, standing, wants, type Progress } from '../src/game/earn'
 import { PAR } from '../src/game/medals'
 import clothes from '../src/look/clothes.json' with { type: 'json' }
 import { DEFAULT_WEAR } from '../src/look/clothes'
@@ -46,5 +46,14 @@ check(standing(both).level >= JOOKA.level && earned(JOOKA, both), 'level 20 and 
 check(earned(JOOKA, NOTHING, true), 'and what is already yours stays yours')
 check(wants(JOOKA, some) === 'Level 20 and gold on every place (4 of 9)' && wants(need('wear', 'top-puffer')!, NOTHING) === 'Level 19', 'what is still to do is said plainly')
 check(earned(need('wear', 'top-settop'), run) && !earned(need('wear', 'top-puffer'), run), 'a first run opens the first things and not the last')
+
+// Feats: each is worth its points once, and only a real one counts.
+check(featsOf({ falls: 0, got: 30, diamonds: 30, downs: 2, guards: 2 }).join() === 'clean,all,guards', 'a perfect go at a place is all three feats')
+check(featsOf({ falls: 1, got: 29, diamonds: 30, downs: 0, guards: 0 }).length === 0, 'a fall, a diamond missed and no guards to take down is none')
+check(featsOf({ falls: 0, got: 0, diamonds: 0, downs: 0, guards: 0 }).join() === 'clean', 'a place with no guards has no guards feat')
+const feats: Progress = { ...run, feats: [featId('clean', 0), featId('clean', 0), featId('all', 3), 'clean-99', 'nonsense-1', featId('guards', 8)] }
+check(points(feats) === points(run) + 100 + 150 + 100, 'feats add their points once each, and made-up ones add none')
+check(FEATS.every(f => f.points >= 50 && f.points <= 200), 'a feat is worth less than a gold medal')
+check(Math.floor(ledger(feats).reduce((sum, row) => sum + row[2], 0)) === points(feats) && ledger(NOTHING).every(row => row[2] === 0), 'the ledger adds up to the points')
 
 console.log(`earning checks: ok (${passed})`)

@@ -108,8 +108,9 @@ export class ParkourCamera {
     this.roll = approach(this.roll, rollTarget, state === 'wallrun' ? 5 : 4, dt)
 
     // A wider view the faster you go: from a run upwards.
-    const fast = Math.max(0, Math.min(1.4, (speed - 6.5) / 6))
-    this.fov = approach(this.fov, s.fov + (fast * 12 + (state === 'slide' || state === 'surf' ? 3 : state === 'swing' ? 5 : 0)) * s.speedFov, 4, dt)
+    // (And wider again past any plain sprint: Jooka at 28 m/s is not Jooka at 15.)
+    const fast = Math.max(0, Math.min(1.4, (speed - 6.5) / 6)), faster = Math.max(0, Math.min(1, (speed - 15) / 13))
+    this.fov = approach(this.fov, s.fov + (fast * 12 + faster * 9 + (state === 'slide' || state === 'surf' ? 3 : state === 'swing' ? 5 : 0)) * s.speedFov, 4, dt)
     if (Math.abs(this.camera.fov - this.fov) > 0.01) { this.camera.fov = this.fov; this.camera.updateProjectionMatrix() }
 
     const right = new THREE.Vector3(Math.cos(this.yaw), 0, -Math.sin(this.yaw))

@@ -15,7 +15,7 @@ import { MEDALS, PAR, RUN_PAR, medalFor, type Medal } from './medals'
 
 export type Kind = 'wear' | 'camo' | 'finish' | 'style' | 'trail' | 'tattoo' | 'runner'
 /** What a player has done, as the game keeps it. `legs`: the best time on each place (undefined: never finished it). */
-export type Progress = { diamonds: number; finished: number; metres: number; rifts: number; takedowns: number; wins: number; legs: (number | null | undefined)[]; run?: number }
+export type Progress = { diamonds: number; finished: number; metres: number; rifts: number; takedowns: number; wins: number; legs: (number | null | undefined)[]; run?: number; /** Feats done (`featId`). */ feats?: string[] }
 export const NOTHING: Progress = { diamonds: 0, finished: 0, metres: 0, rifts: 0, takedowns: 0, wins: 0, legs: [] }
 
 const MEDAL_POINTS: Record<Medal['key'], number> = { bronze: 60, silver: 150, gold: 320, diamond: 600 }
@@ -26,10 +26,40 @@ export function held(p: Progress, key: Medal['key']) {
   const least = MEDALS.findIndex(m => m.key === key)
   return medalsOf(p).filter(m => m && MEDALS.indexOf(m) <= least).length
 }
-export function points(p: Progress) {
-  const medals = medalsOf(p).reduce((sum, m) => sum + (m ? MEDAL_POINTS[m.key] : 0), 0), whole = medalFor(p.run, RUN_PAR)
-  return Math.floor(p.diamonds * 2 + p.rifts * 20 + p.finished * 150 + p.metres / 100 + p.takedowns * 5 + p.wins * 120 + medals + (whole ? MEDAL_POINTS[whole.key] * 3 : 0))
+/**
+ * Feats: three things to do in each place, each worth points once. Through it without a fall (going back to a
+ * checkpoint by hand counts as one); every diamond on the way in one go (not the bonus ones on the secret
+ * lines); every guard down (only in a place that has guards). Never as Jooka, never in a race.
+ */
+export const FEATS = [
+  { key: 'clean', name: 'Clean', what: 'Through it without a fall', points: 100 },
+  { key: 'all', name: 'Every diamond', what: 'Every diamond on the way, in one go', points: 150 },
+  { key: 'guards', name: 'No one standing', what: 'Every guard taken down', points: 100 },
+] as const
+export type FeatKey = typeof FEATS[number]['key']
+export const featId = (key: FeatKey, place: number) => `${key}-${place}`
+/** Which feats a go at a place earned. `diamonds` and `guards`: how many there were to get (the plain diamonds; the guards posted). */
+export function featsOf(go: { falls: number; got: number; diamonds: number; downs: number; guards: number }): FeatKey[] {
+  const out: FeatKey[] = []
+  if (go.falls === 0) out.push('clean')
+  if (go.diamonds > 0 && go.got >= go.diamonds) out.push('all')
+  if (go.guards > 0 && go.downs >= go.guards) out.push('guards')
+  return out
 }
+const featPoints = (p: Progress) => [...new Set(p.feats ?? [])].reduce((sum, id) => { const [key, place] = id.split('-'); const f = FEATS.find(f => f.key === key), n = Number(place); return sum + (f && Number.isInteger(n) && n >= 0 && n < PAR.length ? f.points : 0) }, 0)
+
+/** Where the points come from, line by line (what, how many, the points they are worth): they add up to `points`. */
+export function ledger(p: Progress): [string, string, number][] {
+  const medals = medalsOf(p), medalPoints = medals.reduce((sum, m) => sum + (m ? MEDAL_POINTS[m.key] : 0), 0), whole = medalFor(p.run, RUN_PAR)
+  const km = p.metres / 1000
+  return [
+    ['Diamonds', `${p.diamonds} x 2`, p.diamonds * 2], ['Places crossed', `${p.rifts} x 20`, p.rifts * 20], ['Runs finished', `${p.finished} x 150`, p.finished * 150],
+    ['Ground covered', `${km.toFixed(1)} km`, p.metres / 100], ['Takedowns', `${p.takedowns} x 5`, p.takedowns * 5], ['Races won', `${p.wins} x 120`, p.wins * 120],
+    ['Medals on places', `${medals.filter(m => m).length} of ${PAR.length}`, medalPoints], ['Medal on the whole run', whole ? whole.name : 'none yet', whole ? MEDAL_POINTS[whole.key] * 3 : 0],
+    ['Feats', `${new Set(p.feats ?? []).size} done`, featPoints(p)],
+  ]
+}
+export function points(p: Progress) { return Math.floor(ledger(p).reduce((sum, row) => sum + row[2], 0)) }
 export const LEVELS = 30
 /** The points level `n` takes. */
 export const pointsFor = (level: number) => 50 * level * (level + 1)

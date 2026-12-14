@@ -13,7 +13,7 @@ import { TATTOOS } from '../look/tattoos'
  * and dimmed) once you are in one, your own hands in the loadout, the arms on their stand in the tattoo studio.
  */
 type MedalMark = { name: string; colour: number }
-export type PlaceCard = { key: string; name: string; weather: string; colour: number; reached: boolean; leg?: number; medal?: MedalMark | null; next?: (MedalMark & { time: number }) | null }
+export type PlaceCard = { key: string; name: string; weather: string; colour: number; reached: boolean; leg?: number; medal?: MedalMark | null; next?: (MedalMark & { time: number }) | null; /** The feats to do here (game/earn.ts), and whether each is done. */ feats?: { name: string; what: string; points: number; done: boolean }[] }
 export type Results = {
   kicker: string; time: string; line: string; cells: [string, string][]
   /** The medal the whole run earned, and what the next one up takes (`bar`: how far towards it, 0 to 1). */
@@ -321,6 +321,7 @@ export class Menu {
     $('#pv-name').textContent = p.reached ? p.name : 'Not reached yet'
     $('#pv-weather').textContent = p.reached ? p.weather : 'Run through the rift before it'
     $('#pv-best').innerHTML = !p.reached ? '' : `${p.leg ? `Best ${this.placeTime(p.leg)}${p.medal ? ` <u class="medal" style="--m: ${hex(p.medal.colour)}">◆ ${p.medal.name}</u>` : ''}` : 'No time yet'}${p.next ? ` <span>· ${p.next.name} at ${this.placeTime(p.next.time)}</span>` : ''}`
+    $('#pv-feats').innerHTML = !p.reached ? '' : (p.feats ?? []).map(f => `<span class="${f.done ? 'done' : ''}" title="${f.what}"><b>${f.done ? '◆' : '◇'} ${f.name}</b><small>${f.done ? 'Done' : `${f.what} · +${f.points}`}</small></span>`).join('')
     const go = $<HTMLButtonElement>('#pv-go')
     go.disabled = !p.reached; go.textContent = i === 0 ? 'Start the run' : 'Run from here'
     $('#places').querySelectorAll('button').forEach((b, k) => b.classList.toggle('on', k === i))
@@ -398,6 +399,14 @@ export class Menu {
       ? got.rows.map(r => `<div class="${r.rank === 1 ? 'first ' : ''}${r.you ? 'you' : ''}"><i>${String(r.rank).padStart(2, '0')}</i><b>${escape(r.name)}${r.you ? ' <u>you</u>' : r.friend ? ' <u class="friend">friend</u>' : ''}</b><span>${r.time}${r.medal ? ` <u class="medal" style="--m: ${hex(r.medal.colour)}" title="${r.medal.name}">◆</u>` : ''}</span><em>${r.when}</em></div>`).join('')
       : `<p class="how">${jooka ? 'Nobody has a time here as Jooka yet. He is the rarest runner: level 20 and gold on every place.' : 'Nobody has a time here yet. Finish it and you are first.'}</p>`
     foot.textContent = `${got.with} of ${got.accounts} Solo Hub ${got.accounts === 1 ? 'account has' : 'accounts have'} a time here.${got.you && got.you.rank > 100 ? ` You are ${got.you.rank}th with ${got.you.time}.` : ''}`
+  }
+
+  /** The Unlocks page: where the points come from, and what each level opens (`have`: reached; `next`: the one being worked on). */
+  setUnlocks(ledger: [string, string, number][], ladder: { level: string; opens: string; note?: string; state: '' | 'have' | 'next' | 'rare' }[]) {
+    $('#ledger').innerHTML = ledger.map(([what, how, pts]) => `<div><small>${what} <em>${how}</em></small><b>${Math.floor(pts).toLocaleString()}</b></div>`).join('')
+    $('#ladder').innerHTML = ladder.map(r => `<div class="${r.state}"><b>${r.level}</b><span>${escape(r.opens)}${r.note ? `<small>${escape(r.note)}</small>` : ''}</span></div>`).join('')
+    const next = document.querySelector<HTMLElement>('#ladder .next'), box = $('#ladder')
+    if (next && !box.dataset.shown) { box.dataset.shown = '1'; box.scrollTop = Math.max(0, next.offsetTop - box.offsetTop - 60) }
   }
 
   /** Your ten best runs. */

@@ -57,6 +57,7 @@ import { RACER_COLOURS, Race, type RaceRules } from './game/race'
 import { RacePage, racerName } from './ui/racePage'
 import { boardsHere, giveTime, readBoard } from './game/board'
 import { Earned } from './game/earned'
+import { FEATS, LEVELS, featId, featsOf, ledger, pointsFor } from './game/earn'
 import { JOOKA_GIFT } from './movement/tuning'
 import { outfits } from './look/outfits'
 import { PAR, RUN_PAR, medalFor, nextMedal } from './game/medals'
@@ -123,7 +124,7 @@ const applyQuality = () => { ao.enabled = quality === 'high'; renderer.setPixelR
 applyQuality()
 
 /** One world or the other: what the body runs in, what is drawn, where the sharks are, where the light goes. */
-type Stage = { course?: boolean; legs?: () => (number | null | undefined)[]; bestRun?: () => number | undefined; inRace?: () => boolean; begin?: () => void; warm?: () => boolean; startAt?: (index: number) => void; places?: () => PlaceCard[]; bests?: () => [string, string][]; respawn?: () => boolean; restart?: () => void; running?: () => boolean; focus?: (held: boolean, realDt: number) => number; strike?: () => boolean; rush?: () => { charge: number; left: number }; boards?: () => string[]; board?: (i: number, jooka?: boolean) => Promise<import('./ui/menu').BoardView | string>; giveBests?: () => void; relook?: () => void; replayer?: Replay; canReplay?: (which: 'last' | 'best') => boolean; replay?: (which: 'last' | 'best') => boolean; air?: () => { rain: number; snow: number; wind: number; embers: number; works: number }; fire?: () => void; over?: () => boolean; runs?: () => { when: string; time: string; diamonds: string }[]; hud?: () => { top: string; sub?: string; progress?: number; gap?: { text: string; better: boolean } | null; right: string }; space: Space; start: THREE.Vector3; startYaw: number; sharks: () => Sharks[]; follow(at: THREE.Vector3): void; update(at: THREE.Vector3): void; metres(at: THREE.Vector3): number; tick(dt: number): RunEvent[] }
+type Stage = { course?: boolean; feats?: () => string[]; legs?: () => (number | null | undefined)[]; bestRun?: () => number | undefined; inRace?: () => boolean; begin?: () => void; warm?: () => boolean; startAt?: (index: number) => void; places?: () => PlaceCard[]; bests?: () => [string, string][]; respawn?: () => boolean; restart?: () => void; running?: () => boolean; focus?: (held: boolean, realDt: number) => number; strike?: () => boolean; rush?: () => { charge: number; left: number }; boards?: () => string[]; board?: (i: number, jooka?: boolean) => Promise<import('./ui/menu').BoardView | string>; giveBests?: () => void; relook?: () => void; replayer?: Replay; canReplay?: (which: 'last' | 'best') => boolean; replay?: (which: 'last' | 'best') => boolean; air?: () => { rain: number; snow: number; wind: number; embers: number; works: number }; fire?: () => void; over?: () => boolean; runs?: () => { when: string; time: string; diamonds: string }[]; hud?: () => { top: string; sub?: string; progress?: number; gap?: { text: string; better: boolean } | null; right: string }; space: Space; start: THREE.Vector3; startYaw: number; sharks: () => Sharks[]; follow(at: THREE.Vector3): void; update(at: THREE.Vector3): void; metres(at: THREE.Vector3): number; tick(dt: number): RunEvent[] }
 
 function cityStage(): Stage & { endless: Endless; goMetres(m: number): void } {
   const materials = makeMaterials(renderer)
@@ -272,6 +273,10 @@ function courseStage(): Stage {
   scene.add(figures.group)
   const guardTotal = courses.reduce((n, c) => n + (c.guards?.length ?? 0), 0)
   let locked: Guard | null = null, lockAge = 0, meter = 1, hitStop = 0, hitAt = Infinity, downs = 0
+  // Feats (game/earn.ts): what this go at this place has in it so far, and the feats ever done.
+  let legFalls = 0, legGot = 0, legDowns = 0
+  const FEATS_KEY = 'runaway-feats'
+  const feats = new Set<string>((() => { try { const l = JSON.parse(localStorage.getItem(FEATS_KEY) ?? '[]') as unknown; return Array.isArray(l) ? l.filter((x): x is string => typeof x === 'string') : [] } catch { return [] } })())
   const lockMark = document.querySelector<HTMLElement>('#lock')!, focusBar = document.querySelector<HTMLElement>('#hud-focus')!
   const sight = new THREE.Vector3(), chest = new THREE.Vector3()
   const heading = new THREE.Vector3(), boostPad = materials.get('boostPad') as THREE.MeshBasicMaterial | undefined
@@ -401,6 +406,7 @@ function courseStage(): Stage {
     mover.world = p.world
     look.setLamps(p.course.lights)
     guards.set(p.posts); figures.set(guards.list); locked = null; hitAt = Infinity
+    legFalls = 0; legGot = 0; legDowns = 0
     ghostCursor = 0
     ropes.set(p.swings)
     progress = 0
@@ -487,16 +493,16 @@ function courseStage(): Stage {
     startAt(i) { racing = null; recorder.reset(); ghost.hide(); downs = 0; meter = 1; marks = {}; gap = null; charge = 0; started = i === 0 ? false : true; practice = i > 0; asJooka = false; finished = false; time = 0; got = 0; bonusGot = 0; splits.length = 0; mover.vel.set(0, 0, 0); mover.flow = 0; enter(i) },
     places: () => PLACES.map((p, i) => {
       const leg = best.legs?.[i] ?? undefined, medal = medalFor(leg, PAR[i]), next = nextMedal(leg, PAR[i])
-      return { key: p.key, name: p.name, weather: p.weather, colour: i === 0 ? 0xffd9a0 : p.rift, reached: i <= (best.reached ?? 0), leg, medal, next: next ? { name: next.medal.name, colour: next.medal.colour, time: next.time } : null }
+      return { key: p.key, name: p.name, weather: p.weather, colour: i === 0 ? 0xffd9a0 : p.rift, reached: i <= (best.reached ?? 0), leg, medal, feats: FEATS.filter(f => f.key !== 'guards' || places[i].posts.length > 0).map(f => ({ name: f.name, what: f.what, points: f.points, done: feats.has(featId(f.key, i)) })), next: next ? { name: next.medal.name, colour: next.medal.colour, time: next.time } : null }
     }),
     runs: () => runs.map(r => ({ when: new Date(r.when).toLocaleDateString(undefined, { day: 'numeric', month: 'short' }), time: formatTime(r.time, true), diamonds: `${r.diamonds} / ${total}` })),
     bests: () => [['Best time', best.time ? `${formatTime(best.time, true)}${badge(medalFor(best.time, RUN_PAR))}` : '–'], ['Diamonds', best.diamonds ? `${best.diamonds} / ${total}` : `– / ${total}`], ['Places reached', `${(best.reached ?? 0) + 1} / ${places.length}`]],
     update: () => {},
     metres: () => 0,
-    respawn() { toCheckpoint(checkpoint); return true },
+    respawn() { toCheckpoint(checkpoint); legFalls++; return true },
     restart() { if (racing) { enter(racing.rules.whole ? 0 : racing.rules.place); mover.vel.set(0, 0, 0); return } recorder.reset(); ghost.hide(); downs = 0; meter = 1; marks = {}; gap = null; charge = 0; started = false; practice = false; asJooka = false; finished = false; time = 0; got = 0; bonusGot = 0; splits.length = 0; mover.vel.set(0, 0, 0); mover.flow = 0; enter(0) },
     running: () => started && !finished,
-    legs: () => best.legs ?? [], bestRun: () => best.time, inRace: () => !!racing,
+    legs: () => best.legs ?? [], bestRun: () => best.time, inRace: () => !!racing, feats: () => [...feats],
     /** Holding the lock: slows time while a guard is in sight and there is focus left. Returns how fast time should run. */
     focus(held, realDt) {
       if (hitStop > 0) { hitStop -= realDt; return 0.05 }
@@ -554,7 +560,7 @@ function courseStage(): Stage {
       // The guards: a shove if you run into one; the blow landing when a dash reaches its man.
       for (const _g of guards.update(dt, mover)) { say('Shoved', 'Strike first', 'Click when he is in front of you, or hold Q to lock on', 1700); flashThrough(0xff3a2a) }
       if (guards.clock >= hitAt) {
-        hitAt = Infinity; hitStop = 0.09; downs++
+        hitAt = Infinity; hitStop = 0.09; downs++; legDowns++
         fill(0.34); sound.hit(); stats.add('takedowns')
         flashThrough(0xffffff); say('Takedown', `${downs} / ${guardTotal}`, '', 1200); popRight()
       }
@@ -637,7 +643,7 @@ function courseStage(): Stage {
       for (let i = gems.length - 1; i >= 0; i--) {
         const g = gems[i]
         diamonds.animate(g, clock, dt)
-        if (g.root.position.distanceTo(body) < 1.5) { diamonds.burst(g); scene.remove(g.root); gems.splice(i, 1); got++; fill(g.bonus ? 0.34 : g.rare ? 0.2 : 0.1); sound.diamond(g.bonus ? 'bonus' : g.rare ? 'rare' : 'plain'); stats.add('diamonds'); if (g.bonus) { bonusGot++; say('Bonus', `${bonusGot} / ${bonusTotal}`, '', 1400) } mover.flow = Math.min(1, mover.flow + 0.05); popRight() }
+        if (g.root.position.distanceTo(body) < 1.5) { diamonds.burst(g); scene.remove(g.root); gems.splice(i, 1); got++; if (!g.bonus) legGot++; fill(g.bonus ? 0.34 : g.rare ? 0.2 : 0.1); sound.diamond(g.bonus ? 'bonus' : g.rare ? 'rare' : 'plain'); stats.add('diamonds'); if (g.bonus) { bonusGot++; say('Bonus', `${bonusGot} / ${bonusTotal}`, '', 1400) } mover.flow = Math.min(1, mover.flow + 0.05); popRight() }
       }
       const cps = p.course.checkpoints
       for (const c of cps) if (cps.indexOf(c) > cps.indexOf(checkpoint) && c.at.distanceTo(feet) < 4) {
@@ -648,7 +654,7 @@ function courseStage(): Stage {
         say('Checkpoint', c.name, started ? `${formatTime(time, true)}${against(best.marks?.[key])}` : '', 1800)
       }
       // A fall: well below the course hereabouts and still going down.
-      if (mover.vel.y < 0 && mover.state === 'air' && feet.y < floorNear(p.course.route, feet) - 10) { toCheckpoint(checkpoint); mover.flow = 0; stats.add('falls') }
+      if (mover.vel.y < 0 && mover.state === 'air' && feet.y < floorNear(p.course.route, feet) - 10) { toCheckpoint(checkpoint); mover.flow = 0; stats.add('falls'); legFalls++ }
       const f = p.course.finish
       if (!finished && feet.z < f.z && feet.x > f.x0 && feet.x < f.x1 && feet.y > f.y - 1) {
         splits.push(time)
@@ -668,13 +674,18 @@ function courseStage(): Stage {
         if (!practice) { best.legs ??= []; const was = best.legs[index]; if (was == null || legTime < was) { best.legs[index] = legTime; keep_() }; giveTime(LAYOUT, index, legTime, __VERSION__) }
         // (As Jooka, in a whole run from the start: the place's time goes on his board for it.)
         else if (asJooka && fromStart) giveTime(LAYOUT, index, legTime, __VERSION__, true)
+        // The feats this go at the place earned (never as Jooka, never in a race): new ones are kept and said.
+        const fresh = asJooka || racing ? [] : featsOf({ falls: legFalls, got: legGot, diamonds: p.course.diamonds.filter(d => !d.bonus).length, downs: legDowns, guards: p.posts.length }).filter(k => !feats.has(featId(k, index)))
+        for (const k of fresh) feats.add(featId(k, index))
+        if (fresh.length) try { localStorage.setItem(FEATS_KEY, JSON.stringify([...feats])) } catch { /* not kept */ }
+        const featLine = fresh.length ? ` · ${fresh.map(k => FEATS.find(f => f.key === k)!.name).join(', ')} +${fresh.reduce((n, k) => n + FEATS.find(f => f.key === k)!.points, 0)}` : ''
         flashThrough(PLACES[(index + 1) % PLACES.length].rift)
         if (index < places.length - 1) sound.rift()
         stats.add('rifts')
         if (index < places.length - 1) {
           enter(index + 1, true)
           const pl = PLACES[index], was = best.splits?.[index - 1]
-          say(`${String(index + 1).padStart(2, '0')} · ${pl.weather}`, pl.name, `${formatTime(time, true)}${against(was)}${legMedal ? ` · ${legMedal.name} for ${PLACES[index - 1].name}` : ''}`, 4200)
+          say(`${String(index + 1).padStart(2, '0')} · ${pl.weather}`, pl.name, `${formatTime(time, true)}${against(was)}${legMedal ? ` · ${legMedal.name} for ${PLACES[index - 1].name}` : ''}${featLine}`, 4200)
         } else {
           finished = true
           const record = !practice && (!best.time || time < best.time), was = best.splits ? [...best.splits] : null, wasTime = best.time
@@ -808,7 +819,7 @@ const city = GYM || COURSE ? null : cityStage()
 const stage: Stage = COURSE ? courseStage() : city ?? gymStage()
 // Earning (game/earn.ts): what the player has done is what the game already keeps.
 setTimeout(() => { levelKnown = Earned.standing.level }, 0)
-Earned.from(() => ({ diamonds: stats.t.diamonds, finished: stats.t.finished, metres: stats.t.metres, rifts: stats.t.rifts, takedowns: stats.t.takedowns, wins: stats.t.wins, legs: stage.legs?.() ?? [], run: stage.bestRun?.() }))
+Earned.from(() => ({ diamonds: stats.t.diamonds, finished: stats.t.finished, metres: stats.t.metres, rifts: stats.t.rifts, takedowns: stats.t.takedowns, wins: stats.t.wins, legs: stage.legs?.() ?? [], run: stage.bestRun?.(), feats: stage.feats?.() ?? [] }))
 
 // ---- Play.
 const mover = new Mover(stage.space, stage.start.clone())
@@ -945,6 +956,8 @@ const hud = {
   banner: document.querySelector<HTMLElement>('#banner')!, rush: document.querySelector<HTMLElement>('#hud-rush')!, records: document.querySelector<HTMLElement>('#records')!,
 }
 let bannerUntil = 0
+const speedFx = document.querySelector<HTMLElement>('#speed-fx')!
+let streaked = 0
 /** A message across the top: a small line, a big one, a line under. */
 function say(small: string, big: string, under: string, ms: number) {
   hud.banner.innerHTML = `<small>${small}</small><b>${big}</b><span>${under}</span>`
@@ -1017,6 +1030,9 @@ function drawFrame() {
   if (head !== headWas) { hud.distance.innerHTML = head; headWas = head }
   hud.sparks.innerHTML = own ? own.right : GYM ? '' : `<em>◆</em> ${run.sparks}<span>${run.glow}</span>`
   hud.flow.style.width = `${Math.round(mover.flow * 100)}%`
+  // Past any plain sprint (16 m/s and up: Jooka, a rush, a cable): streaks at the edges of the view.
+  const streak = Math.max(0, Math.min(1, (mover.speed - 16) / 11)) * (prefs.calm ? 0.35 : 1)
+  if (Math.abs(streak - streaked) > 0.02 || (streak === 0 && streaked !== 0)) { streaked = streak; speedFx.style.setProperty('--k', streak.toFixed(2)) }
   const rush = stage.rush?.()
   if (rush) { hud.rush.style.setProperty('--p', `${Math.round((rush.left > 0 ? rush.left / 3.2 : rush.charge) * 100)}%`); hud.rush.classList.toggle('full', rush.charge >= 1 && rush.left <= 0); hud.rush.classList.toggle('on', rush.left > 0) }
   if (bannerUntil && performance.now() > bannerUntil) { hud.banner.classList.remove('on'); bannerUntil = 0 }
@@ -1260,6 +1276,11 @@ addEventListener('resize', () => {
       // Your level, how far to the next, and what the next one opens.
       const opens = st.next ? Earned.opens(st.level + 1) : []
       if (level) level.innerHTML = `<b>Level ${st.level}</b><i><u style="width: ${Math.round(st.into * 100)}%"></u></i><small>${st.next ? `${st.next} to level ${st.level + 1}` : 'The top level'}</small>${opens.length ? `<em>Next: ${opens.slice(0, 2).join(', ')}${opens.length > 2 ? ` and ${opens.length - 2} more` : ''}</em>` : ''}`
+      const progress = Earned.progress
+      m.setUnlocks(ledger(progress), [
+        ...Array.from({ length: LEVELS }, (_, k) => k + 1).map(n => ({ level: `Level ${n}`, opens: Earned.opens(n).join(' · ') || 'Nothing new: keep going', note: n === st.level + 1 ? `${st.next} points to go` : n <= st.level ? '' : `${pointsFor(n).toLocaleString()} points`, state: n <= st.level ? 'have' as const : n === st.level + 1 ? 'next' as const : '' as const })),
+        { level: 'Jooka', opens: 'The rarest runner: his crow over his head, and far faster', note: Earned.wants('runner', 'jooka') || 'Yours', state: 'rare' as const },
+      ])
       m.locks(); stats.save(); m.setStats(stats.cells()); if (stage.places) m.setPlaces(stage.places(), s => formatTime(s, true)); if (stage.bests) m.setBests(stage.bests()); if (stage.runs) m.setRuns(stage.runs())
     }
     refresh()

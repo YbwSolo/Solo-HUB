@@ -252,3 +252,9 @@ cut into clips by `fps/arms.json`); textures from Poly Haven and ambientCG and p
   plate of its own over the cover. The leaderboard has a switch, Runners or As Jooka, and Jooka has a board
   for each place as well as the whole run. His crow keeps within a wing's length of him however fast he
   goes. Every place is now checked at his speed from every checkpoint. Nothing sent between players changes.
+- 0.38.0 (14 Dec 2026): feats, three to a place and worth points once each: through it without a fall (a
+  checkpoint taken by hand counts as one), every diamond on the way in one go, every guard down; shown on
+  the Places page and said as you cross the rift. A new Unlocks page: where your points come from, line by
+  line, and what every level opens, with Jooka at the end. Past 16 m/s (Jooka, a rush, a cable) the view
+  widens further and streaks come in at its edges (fainter with Calm on). Nothing sent between players
+  changes.

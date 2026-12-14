@@ -22,6 +22,7 @@
   <div id="replay-bar"></div>
   <div id="banner"></div>
   <div id="flash"></div>
+  <div id="speed-fx"></div>
   <div id="crosshair"></div>
   <div id="overlay">
     <div id="cover"></div>
@@ -43,6 +44,7 @@
         <span class="group">You</span>
         <button data-tab="loadout"><b>Loadout</b><small>Knife, finish, arms</small></button>
         <button data-tab="runner" class="course-only"><b>Runner</b><small>How the others see you</small></button>
+        <button data-tab="unlocks" class="course-only"><b>Unlocks</b><small>Your level and what it opens</small></button>
         <button data-act="studio"><b>Tattoo studio</b><small>Draw on your arms</small></button>
         <span class="group">Game</span>
         <button data-tab="settings"><b>Settings</b><small>Camera, sound, screen</small></button>
@@ -57,9 +59,9 @@
                 <p class="kicker">New in <span id="news-ver"></span></p>
                 <ul>
                   <li><b>Something to run for</b><span>Clothes, camos, finishes and trails are earned now: play raises your level, and what you already had on is yours</span></li>
+                  <li><b>Feats and Unlocks</b><span>Three feats in every place, worth points; the Unlocks page shows what every level opens</span></li>
                   <li><b>Jooka</b><span>The rarest runner: level 20 and gold on every place. His own crow, and far faster. Try him on under Runner</span></li>
                   <li><b>Your own hands</b><span>On an edge, up a wall, over the top: yours, in your own sleeves</span></li>
-                  <li><b>R, flip, roll</b><span>Tap R for the checkpoint, hold it to restart; right click flips; a long drop at a run is a roll</span></li>
                 </ul>
               </div>
               <button id="resume" class="next" hidden></button>
@@ -72,12 +74,14 @@
             <div id="lanes" class="gym-only"></div>
           </div>
         </section>
-        <section id="tab-places" class="tab panel"><header><h2>Places</h2><p>Start a run from any place you have reached. Only a run from the first place counts for your best time.</p></header><div id="place-view"><i class="a"></i><i class="b"></i><button class="pv-arrow prev" aria-label="Previous place">‹</button><button class="pv-arrow next" aria-label="Next place">›</button><div class="pv-info"><u id="pv-num"></u><div><b id="pv-name"></b><small id="pv-weather"></small></div><em id="pv-best"></em><button class="go" id="pv-go">Run from here</button></div></div><div id="places"></div></section>
+        <section id="tab-places" class="tab panel"><header><h2>Places</h2><p>Start a run from any place you have reached. Only a run from the first place counts for your best time. Each place has feats to do, worth points once each.</p></header><div id="place-view"><i class="a"></i><i class="b"></i><button class="pv-arrow prev" aria-label="Previous place">‹</button><button class="pv-arrow next" aria-label="Next place">›</button><div class="pv-info"><u id="pv-num"></u><div><b id="pv-name"></b><small id="pv-weather"></small></div><em id="pv-best"></em><button class="go" id="pv-go">Run from here</button></div></div><div id="pv-feats"></div><div id="places"></div></section>
         <section id="tab-race" class="tab panel"><header><h2>Race</h2><p>Run it against your friends: up to four in a room, everyone started together, each of you the runner you made, to the others.</p></header>
           <div id="race-page"></div></section>
         <section id="tab-board" class="tab panel"><header><h2>Leaderboard</h2><p>The best time of every Solo Hub account, for the whole run and for each place. Your times go up by themselves when you finish.</p></header>
           <div id="board-picks"></div><div id="board-rows"></div><p id="board-foot" class="how"></p></section>
         <section id="tab-records" class="tab panel"><header><h2>Records</h2><p>Full runs from the first place, quickest first. While you run, the clock shows how far ahead of or behind your best run you are.</p></header><div id="runs"></div><button id="rec-watch" class="quiet" hidden>Watch your best run</button><h3>All time</h3><div id="totals" class="stats wrap"></div></section>
+        <section id="tab-unlocks" class="tab panel"><header><h2>Unlocks</h2><p>Everything you do is worth points, and points are levels. This is where yours come from, and what every level opens.</p></header>
+          <div id="ledger" class="stats wrap"></div><div id="ladder"></div></section>
         <section id="tab-runner" class="tab panel"><header><h2><span class="not-making">Runner</span><span class="only-making">Create your runner</span></h2><p class="not-making">Make the runner the others see when you race. Your ghost wears it too.</p><p class="only-making">Before the first run: pick a skin, a top, trousers and shoes. This is who the others see when you race.</p></header>
           <div id="runner-page"></div></section>
         <section id="tab-loadout" class="tab panel">

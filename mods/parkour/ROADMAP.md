@@ -1350,3 +1350,15 @@ super fast like crazy speeds and pick up a lot of momentum". He agreed the plan 
   rope (overhead, so only seen looking up, and the knife arms would have to go for it). `New Animations` is
   still empty. The thinned tops are still to bring in again.
 
+## Feats, the Unlocks page, and speed you can see: 0.38.0 (14 December 2026, evening)
+
+- **Feats** (`FEATS`, `featsOf` in `game/earn.ts`; six more checks): clean 100, every diamond 150, every guard
+  100, once each a place; counted over one go at a place from its start (`legFalls`, `legGot`, `legDowns` in
+  the course stage, set back in `enter`), never as Jooka or in a race. Kept in `runaway-feats`.
+- **Unlocks** (`Menu.setUnlocks`, `ledger` in `game/earn.ts`): nine lines that add up to the points, thirty
+  levels with what each opens, the next one marked, Jooka last.
+- **Speed**: the view is up to 9 degrees wider again from 15 to 28 m/s, and `#speed-fx` draws streaks at the
+  edges from 16 m/s. Looked at as Jooka flat out (28 m/s, 117 degrees).
+- Still to do: the wall-run hand, the thinned tops, daily or weekly challenges if Shay wants them (they need
+  a clock that cannot be wound back to be fair; on one computer that is only the player's own).
+
