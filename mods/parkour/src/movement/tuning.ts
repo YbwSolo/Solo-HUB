@@ -125,6 +125,9 @@ export const LAND = {
   /** Landing this hard without slide held costs speed (and shakes the camera a little more). */
   hard: 15.5,
   keep: 0.9,
+  /** Landing this hard (a drop of about two and a half metres) while moving at least `rollSpeed` is a roll: no speed or flow lost. */
+  roll: 11.5,
+  rollSpeed: 4.5,
 }
 
 /**

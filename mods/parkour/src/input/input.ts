@@ -1,5 +1,5 @@
 /**
- * Keys and mouse. WASD or arrows to move, Shift to sprint, Space to jump, C or the right mouse button to slide
+ * Keys and mouse. WASD or arrows to move, Shift to sprint, Space to jump, C to slide, the right mouse button to flip
  * (not Ctrl: with W held, Ctrl+W closes the window).
  * The mouse looks once the pointer is locked (click the game). Movement reads `state()` once per simulation step.
  *
@@ -12,7 +12,6 @@ const DEAD = 0.18
 const stick = (v: number) => Math.abs(v) < DEAD ? 0 : Math.sign(v) * (Math.abs(v) - DEAD) / (1 - DEAD)
 export class Controls {
   private keys = new Set<string>()
-  private rightButton = false
   locked = false
   /** Called with mouse movement while locked. */
   onLook: (dx: number, dy: number) => void = () => {}
@@ -23,6 +22,7 @@ export class Controls {
   onPadStart: () => void = () => {}
   /** How fast the right stick turns the view (1: as it comes). */
   padSensitivity = 1
+  private flipUntil = 0
   private pad = { forward: 0, right: 0, jump: false, slide: false, sprint: false, focus: false }
   private was: boolean[] = []
 
@@ -36,10 +36,10 @@ export class Controls {
     addEventListener('keyup', e => this.keys.delete(e.code))
     addEventListener('blur', () => this.keys.clear())
     element.addEventListener('click', () => { if (!this.locked) element.requestPointerLock?.() })
-    document.addEventListener('pointerlockchange', () => { this.locked = document.pointerLockElement === element; if (!this.locked) { this.keys.clear(); this.rightButton = false } })
+    document.addEventListener('pointerlockchange', () => { this.locked = document.pointerLockElement === element; if (!this.locked) this.keys.clear() })
     document.addEventListener('mousemove', e => { if (this.locked) this.onLook(e.movementX, e.movementY) })
-    document.addEventListener('mousedown', e => { if (this.locked && e.button === 2) this.rightButton = true })
-    document.addEventListener('mouseup', e => { if (e.button === 2) this.rightButton = false })
+    // The right button is a flip: a jump (from the ground, or the second one in the air) that the game turns over.
+    document.addEventListener('mousedown', e => { if (this.locked && e.button === 2) { this.flipUntil = performance.now() + 280; this.onKey('MouseRight') } })
     document.addEventListener('contextmenu', e => e.preventDefault())
   }
 
@@ -77,8 +77,8 @@ export class Controls {
     return {
       forward: clamp((this.down('KeyW', 'ArrowUp') ? 1 : 0) - (this.down('KeyS', 'ArrowDown') ? 1 : 0) + (p?.forward ?? 0)),
       right: clamp((this.down('KeyD', 'ArrowRight') ? 1 : 0) - (this.down('KeyA', 'ArrowLeft') ? 1 : 0) + (p?.right ?? 0)),
-      jump: this.down('Space') || !!p?.jump,
-      slide: this.down('KeyC') || this.rightButton || !!p?.slide,
+      jump: this.down('Space') || performance.now() < this.flipUntil || !!p?.jump,
+      slide: this.down('KeyC') || !!p?.slide,
       sprint: this.down('ShiftLeft', 'ShiftRight') || !!p?.sprint,
     }
   }

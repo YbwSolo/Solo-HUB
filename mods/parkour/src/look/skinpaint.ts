@@ -230,7 +230,10 @@ export class SkinPaint {
       const ox = Math.floor(Math.min(uv.getX(ia), uv.getX(ib), uv.getX(ic)) + 1e-6), oy = Math.floor(Math.min(uv.getY(ia), uv.getY(ib), uv.getY(ic)) + 1e-6)
       const ax = (uv.getX(ia) - ox) * S, ay = (uv.getY(ia) - oy) * S, bx = (uv.getX(ib) - ox) * S, by = (uv.getY(ib) - oy) * S, cx = (uv.getX(ic) - ox) * S, cy = (uv.getY(ic) - oy) * S
       const area = (bx - ax) * (cy - ay) - (cx - ax) * (by - ay), px = (k % S) + 0.5, py = Math.floor(k / S) + 0.5
-      const wa = ((bx - px) * (cy - py) - (cx - px) * (by - py)) / area, wb = ((cx - px) * (ay - py) - (ax - px) * (cy - py)) / area, wc = 1 - wa - wb
+      let wa = ((bx - px) * (cy - py) - (cx - px) * (by - py)) / area, wb = ((cx - px) * (ay - py) - (ax - px) * (cy - py)) / area, wc = 1 - wa - wb
+      // A texel in the skirt lies just outside its triangle: it takes the nearest place on it. (Carried on outwards
+      // instead, a sliver of a triangle threw its skirt kilometres away, and the grid below could not be made.)
+      if (wa < 0 || wb < 0 || wc < 0) { wa = Math.max(0, wa); wb = Math.max(0, wb); wc = Math.max(0, wc); const sum = wa + wb + wc || 1; wa /= sum; wb /= sum; wc /= sum }
       for (let c = 0; c < 3; c++) {
         this.pos[i * 3 + c] = wa * P[ia * 3 + c] + wb * P[ib * 3 + c] + wc * P[ic * 3 + c]
         this.nor[i * 3 + c] = wa * N[ia * 3 + c] + wb * N[ib * 3 + c] + wc * N[ic * 3 + c]

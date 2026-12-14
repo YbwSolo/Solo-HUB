@@ -9,7 +9,7 @@ export const NO_INPUT: Input = { forward: 0, right: 0, jump: false, slide: false
 
 export type MoveState = 'ground' | 'air' | 'slide' | 'wallrun' | 'wallclimb' | 'vault' | 'mantle' | 'hang' | 'surf' | 'zip' | 'swing'
 export type MoveEvent = {
-  type: 'jump' | 'longjump' | 'land' | 'hardland' | 'slide' | 'dive' | 'slideEnd' | 'wallrun' | 'wallrunEnd' | 'walljump' | 'wallclimb' | 'vault' | 'mantle' | 'hang' | 'step' | 'respawn' | 'bitten' | 'splash' | 'surf' | 'surfEnd' | 'hurdle' | 'launch' | 'zip' | 'zipEnd' | 'boost' | 'rush' | 'hoop' | 'takedown' | 'shove' | 'doublejump' | 'swing' | 'swingEnd'
+  type: 'jump' | 'longjump' | 'land' | 'hardland' | 'roll' | 'slide' | 'dive' | 'slideEnd' | 'wallrun' | 'wallrunEnd' | 'walljump' | 'wallclimb' | 'vault' | 'mantle' | 'hang' | 'step' | 'respawn' | 'bitten' | 'splash' | 'surf' | 'surfEnd' | 'hurdle' | 'launch' | 'zip' | 'zipEnd' | 'boost' | 'rush' | 'hoop' | 'takedown' | 'shove' | 'doublejump' | 'swing' | 'swingEnd'
   /** How hard (landings: the speed you hit at); which side (wall-runs: +1 wall on the right). */
   strength?: number; side?: number; surface?: Surface
 }
@@ -465,7 +465,9 @@ export class Mover {
       this.startSlide(false)
       return
     }
-    if (impact > LAND.hard) { this.vel.x *= LAND.keep; this.vel.z *= LAND.keep; this.events.push({ type: 'hardland', strength: impact, surface: this.groundSurface }) }
+    // Out of a long drop at a run you roll: the fall goes into the roll, and none of the speed is lost.
+    if (impact > LAND.roll && this.speed > LAND.rollSpeed) this.events.push({ type: 'roll', strength: impact, surface: this.groundSurface })
+    else if (impact > LAND.hard) { this.vel.x *= LAND.keep; this.vel.z *= LAND.keep; this.events.push({ type: 'hardland', strength: impact, surface: this.groundSurface }) }
     else this.events.push({ type: 'land', strength: impact, surface: this.groundSurface })
     this.vel.y = 0
     this.setState('ground')

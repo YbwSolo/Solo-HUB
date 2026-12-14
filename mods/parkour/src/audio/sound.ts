@@ -249,6 +249,13 @@ export class Sound {
           if (hard) { this.hiss({ f: 1700, q: 0.8, d: 0.08, gain: 0.12 }); this.tone({ f: 62, to: 30, d: 0.35, gain: 0.32 }) }
           break
         }
+        case 'roll': {
+          // Two soft thumps and the scuff of cloth: shoulder, then feet.
+          const k = clamp(s / 18, 0.3, 1)
+          this.tone({ f: 104, to: 48, glide: 0.09, d: 0.14, gain: 0.16 + 0.16 * k }); this.hiss({ pink: true, type: 'lowpass', f: 900, to: 380, d: 0.42, a: 0.03, gain: 0.1 + 0.08 * k })
+          this.tone({ f: 92, to: 44, glide: 0.08, d: 0.12, at: 0.4, gain: 0.14 }); this.hiss({ pink: true, type: 'lowpass', f: 650, d: 0.08, at: 0.4, gain: 0.07 })
+          break
+        }
         case 'slide': this.tone({ f: 110, to: 70, glide: 0.08, d: 0.1, gain: 0.08, bus: 'move' }); this.hiss({ pink: true, f: 500, to: 320, d: 0.14, a: 0.008, gain: 0.05, bus: 'move' }); break
         case 'wallrun': this.step(8, e.side ?? 0); break
         case 'wallclimb': this.hiss({ pink: true, f: 900, d: 0.1, gain: 0.1 }); break

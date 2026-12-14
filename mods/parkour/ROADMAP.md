@@ -1242,3 +1242,30 @@ All eighteen tops walking, front-side and back-side, 300 px each (`/tmp/tools/pk
   `Downloads\Clothing` have to be found again first (the piece-to-file list was not written down: write it
   down this time).
 - Trousers and shoes were looked at in thumbnails last round and nothing stood out.
+
+## R, the flip, the roll, and the studio that would not open: 0.35.0 (14 December 2026, late afternoon)
+
+Shay, 16:24 and 16:25: R to a checkpoint and held to restart; right click a flip instead of the slide; Design
+it does nothing; a land-and-roll from height that keeps its speed; use the animations to make first person
+immersive.
+
+- **R**: `main.ts` arms on the key going down in the game (not in a text box), restarts after 550 ms held,
+  and on the key coming up before that goes to the checkpoint. Checked by stepping the game: in place two a
+  tap stays in place two, a hold is place one's start.
+- **The flip**: the right button holds jump for 280 ms (`input.ts`: so it is a jump from the ground and the
+  second jump in the air) and `PlayerCamera.flip()` turns the view right over forwards in 0.62 s. Only on
+  the ground, in the air and on a wall run. Your own body is not drawn while the view goes over. The others
+  see the flip clip as before (`flipUntil`).
+- **The roll**: `LAND.roll` 11.5 m/s down (a drop of about 2.5 m) at `LAND.rollSpeed` 4.5 m/s or more is a
+  `roll` event in place of `hardland`: no speed cut, no flow cut; the view goes over in 0.58 s, 0.85 m lower
+  at the middle (not when the landing setting is at nothing); its own sound. Three movement checks.
+- **Design it**: reproduced in the hub's own test and then outside it with the hoodie. `SkinPaint` gives each
+  texel just outside a triangle (the skirt, 2.5 texels) a place on the piece by carrying the triangle's
+  weights on outwards; for a sliver of a triangle that was kilometres away, the brush grid came to 48
+  thousand million boxes and the typed array could not be made. Such a texel now takes the nearest place
+  on its triangle. Texel counts and order are the same, so kept designs still fit. `test/runaway.mjs` now
+  opens the studio from Design it and leaves it by Done.
+- **Not done yet from 16:25**: the vault and the other clips in first person. The first-person body only
+  shows looking down or off the ground and holds no climbing or vaulting pose (`under`). Next: the hands
+  from the body's own clips on a mantle, a hang and a climb, in place of the knife arms for those moments.
+

@@ -785,6 +785,15 @@ const goTo = (index: number) => {
   mover.teleport(spot.at.clone().setY(spot.at.y + 0.05)); view.yaw = spot.yaw; view.pitch = 0
 }
 const restart = () => { if (stage.restart) stage.restart(); else if (GYM) goTo(0); else { mover.teleport(stage.start.clone()); view.yaw = stage.startYaw; view.pitch = 0; city!.endless.update(12) } }
+// R let go quickly is the last checkpoint; held for half a second it is the whole thing again. (`armedR`: it was
+// pressed in the game, not typed into a box on a page.)
+let holdR: ReturnType<typeof setTimeout> | undefined, heldR = false, armedR = false
+addEventListener('keyup', e => {
+  if (e.code !== 'KeyR' || !armedR) return
+  clearTimeout(holdR); armedR = false
+  if (!heldR) { if (stage.respawn) stage.respawn(); else restart() }
+  heldR = false
+})
 controls.onKey = code => {
   if (GYM) {
     const digit = /^Digit([0-9])$/.exec(code)
@@ -792,9 +801,14 @@ controls.onKey = code => {
     if (code === 'Minus') goTo(10)
     if (code === 'Equal') goTo(11)
   }
-  if (code === 'KeyR') restart()
-  // Back to the last checkpoint, the clock still running.
+  // R: back to the last checkpoint (the clock still running); held, the whole thing again. T is the checkpoint too.
+  if (code === 'KeyR' && !(document.activeElement instanceof HTMLInputElement || document.activeElement instanceof HTMLTextAreaElement)) {
+    clearTimeout(holdR); heldR = false; armedR = true
+    holdR = setTimeout(() => { if (armedR) { heldR = true; restart() } }, 550)
+  }
   if (code === 'KeyT') stage.respawn?.()
+  // The right button: a flip. The jump is the input's; the view goes over, and the others see the flip.
+  if (code === 'MouseRight' && (mover.state === 'ground' || mover.state === 'air' || mover.state === 'wallrun')) { flipUntil = performance.now() + 750; view.flip() }
   if (code === 'KeyF') arms.inspect()
   if (code === 'KeyE') stage.fire?.()
   if (code === 'PadStrike' && !stage.strike?.()) arms.attack()
@@ -987,7 +1001,7 @@ function drawFrame() {
     if (ownFor !== prefs.runner) { ownFor = prefs.runner; ownBody.apply(ownLook()) }
     // Running and looking ahead it is never in sight, so it is not drawn at all: only when you look down, or
     // your legs come up (a slide, a vault, the air, a wall).
-    if (mode === 'game') { if (view.pitch < -0.4 || mover.state !== 'ground') ownBody.own(mover.feet, view.yaw, view.pitch, mover.speed, frameDt, doing()); else if (ownBody.root.visible) ownBody.hide() }
+    if (mode === 'game') { if (!view.turningOver && (view.pitch < -0.4 || mover.state !== 'ground')) ownBody.own(mover.feet, view.yaw, view.pitch, mover.speed, frameDt, doing()); else if (ownBody.root.visible) ownBody.hide() }
   } else if (ownBody.root.visible) ownBody.hide()
   // Photo mode: the world as it stands, through the photographer's camera, nothing over it.
   armsPass.enabled = !photo.open

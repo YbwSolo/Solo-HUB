@@ -52,6 +52,14 @@ export class ParkourCamera {
     this.camera.rotation.order = 'YXZ'
   }
 
+  private flipping = -1
+  private flipTime = 0.62
+  private flipSink = 0
+  /** Turn the view right over forwards, once: a flip in the air, or (`sink` metres down on the way) a roll along the ground. */
+  flip(time = 0.62, sink = 0) { if (this.flipping < 0) { this.flipping = 0; this.flipTime = time; this.flipSink = sink } }
+  /** Whether the view is going over just now. */
+  get turningOver() { return this.flipping >= 0 }
+
   look(dx: number, dy: number) {
     const k = 0.0022 * this.settings.sensitivity
     this.yaw -= dx * k
@@ -63,6 +71,8 @@ export class ParkourCamera {
     for (const event of events) {
       if (event.type === 'land') this.dip.kick(-Math.min(1.1, (event.strength ?? 0) * 0.07) * s.landing)
       if (event.type === 'hardland') this.dip.kick(-Math.min(2, (event.strength ?? 0) * 0.11) * s.landing)
+      // A roll out of a long drop: the view goes over with the body, low to the ground, and comes up running.
+      if (event.type === 'roll') { this.dip.kick(-0.5 * s.landing); if (s.landing > 0.05) { this.flipping = -1; this.flip(0.58, 0.85) } }
       if (event.type === 'dive') this.dip.kick(-0.35 * s.landing)
       if (event.type === 'vault') this.nod.kick(-0.16 * s.landing)
       if (event.type === 'mantle') this.nod.kick(-0.5 * s.landing)
@@ -106,6 +116,13 @@ export class ParkourCamera {
     this.camera.position.set(feet.x, this.feetY + this.eyeHeight + bobY + this.dip.value * 0.18, feet.z).addScaledVector(right, bobX)
     // On a line the view follows the arc a little: down into the swoop, up as it throws you.
     this.arc = approach(this.arc, state === 'swing' ? Math.atan2(mover.vel.y, Math.max(4, speed)) * 0.3 * s.tilt : 0, 6, dt)
-    this.camera.rotation.set(this.pitch + this.nod.value * 0.06 + this.arc, this.yaw, this.roll)
+    // A flip: the view goes right over forwards, once, eased in and out.
+    let over = 0
+    if (this.flipping >= 0) {
+      this.flipping += dt / this.flipTime
+      if (this.flipping >= 1) this.flipping = -1
+      else { const u = this.flipping; over = -Math.PI * 2 * (u * u * (3 - 2 * u)); this.camera.position.y -= this.flipSink * Math.sin(Math.PI * u) }
+    }
+    this.camera.rotation.set(this.pitch + this.nod.value * 0.06 + this.arc + over, this.yaw, this.roll)
   }
 }

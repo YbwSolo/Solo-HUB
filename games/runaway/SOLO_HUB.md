@@ -225,3 +225,10 @@ cut into clips by `fps/arms.json`); textures from Poly Haven and ambientCG and p
   goes by cloth lying close over the skin (an open shirt's back by its armholes), and reaches up over the
   shoulders to the back of the neck (never the face or the front of the neck). Nothing sent between players
   changes.
+- 0.35.0 (14 Dec 2026): R let go quickly is the last checkpoint, held for half a second it is the whole run
+  again (T is still the checkpoint). The right mouse button is a flip (a jump, or the second jump in the
+  air, with the view going right over) and no longer slides: slide is C. A long drop (about two and a half
+  metres or more) landed at a run is a roll: the view goes over low to the ground and no speed or flow is
+  lost; landed standing it is the hard landing as before. Fixed: Design it did nothing on some pieces (the
+  hoodie among them): a sliver of a triangle in the piece's unwrap threw the paint grid out of all size
+  and the studio never opened. Nothing sent between players changes.

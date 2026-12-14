@@ -3,6 +3,7 @@
 import assert from 'node:assert/strict'
 import * as THREE from 'three'
 import { CollisionWorld } from '../src/world/collision'
+import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js'
 import { SPOTS, buildGreybox } from '../src/world/greybox'
 import { Mover, type Input, type MoveEvent } from '../src/movement/mover'
 import { RUN, SWING } from '../src/movement/tuning'
@@ -210,6 +211,28 @@ for (const jumps of [true, false]) {
     landed = swung && mover.state === 'ground'
   }
   check(swung && landed && !fell && mover.feet.z < p.roofs[1].z0 - 1 && mover.feet.z > p.roofs[1].z1 && mover.speed > into, `the swing${jumps ? '' : ' (run off the edge)'}: caught, round and onto the far roof, faster (${into.toFixed(1)} then ${mover.speed.toFixed(1)} m/s)`)
+}
+
+// ---- A long drop at a run is a roll: no speed lost. The same drop standing still is only a hard landing.
+{
+  const box = (x0: number, x1: number, y0: number, y1: number, z0: number, z1: number) => new THREE.BoxGeometry(x1 - x0, y1 - y0, z1 - z0).translate((x0 + x1) / 2, (y0 + y1) / 2, (z0 + z1) / 2)
+  const drop = new CollisionWorld(mergeGeometries([box(-6, 6, 0, 6, -10, 4), box(-6, 6, -1, 0, -80, -10)]))
+  const fall = (forward: number, from: THREE.Vector3) => {
+    const mover = new Mover(drop, from), events: MoveEvent[] = []
+    let before = 0, after = 0, landedAt = -1
+    for (let t = 0; t < 4; t += STEP) {
+      mover.step(STEP, { forward, right: 0, jump: false, slide: false, sprint: true, yaw: 0, pitch: 0 })
+      const got = mover.drain(); events.push(...got)
+      if (landedAt < 0 && mover.state === 'air' && mover.feet.y < 4) before = mover.speed
+      if (landedAt < 0 && got.some(e => e.type === 'roll' || e.type === 'hardland' || e.type === 'land') && mover.feet.y < 1) { landedAt = t; after = mover.speed }
+    }
+    return { events, before, after }
+  }
+  const ran = fall(1, new THREE.Vector3(0, 6.02, 2))
+  check(ran.events.some(e => e.type === 'roll') && !ran.events.some(e => e.type === 'hardland'), `a six metre drop at a run is a roll (${ran.events.map(e => e.type).join(' ')})`)
+  check(ran.after >= ran.before - 0.05, `and it keeps its speed (${ran.before.toFixed(2)} then ${ran.after.toFixed(2)} m/s)`)
+  const stood = fall(0, new THREE.Vector3(0, 6.02, -12))
+  check(!stood.events.some(e => e.type === 'roll') && stood.events.some(e => e.type === 'hardland'), `standing, the same drop is a hard landing (${stood.events.map(e => e.type).join(' ')})`)
 }
 
 console.log(`movement checks: ok (${passed})`)
