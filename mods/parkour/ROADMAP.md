@@ -678,6 +678,35 @@ Next: his clothes, once he names the ones that are his own meshes with no real b
 in his Blender, armature modifier to `RW_skeleton`, about 15k triangles an outfit, 1024 textures); then
 slide and wall-run poses (record the mover's state on the tape); cleaner weights at the shoulders and hips.
 
+## The ped's clothes, step 1: how a piece comes in (14 December 2026, 09:00; held with 0.29.0)
+
+Two pieces are in `public/runner/clothes/`: `legs-sweats.glb` + `legs-sweats-a.jpg`, `top-hoodie.glb` +
+`top-hoodie-a.jpg`. Nothing is wired into the game yet. How they were made, to do the rest the same way:
+
+- Shay gave the freemode skeleton (`mp_m_freemode_01.yft`); it is on his PC at
+  `Documents\SoloHubParkour\skeleton\` and is only a tool for importing: it is never shipped or committed.
+  Sollumz 2.9 keeps a piece's weights only if that `.yft` lies in the folder it imports from, so each `.ydd`
+  and `.ytd` is copied from `Downloads\Clothing` (read-only) to `Documents\SoloHubParkour\import\` beside it
+  and imported with `bpy.ops.sollumz.import_assets(directory=..., files=[{"name": ...}])` (the operator's own
+  skeleton arguments are ignored; his preferences are left alone). A `.ytd` imported the same way gives the
+  texture as a new image (2048); the mesh's own diffuse slot is empty.
+- Then, per piece: Decimate to about 13k triangles (`new_from_object` of the evaluated mesh), bake the object's
+  transform in, fold the weights of helper bones (MH_, RB_, SM_...) into the SKEL_ bone that carries them
+  (RB_x_ThighRoll into SKEL_x_Thigh), drop the doubled `.001` vertex groups, parent to `RW_skeleton` with an
+  armature modifier, export a GLB of [RW_skeleton, piece] with deform bones only, UVs, and
+  `export_materials='PLACEHOLDER'`. The texture is written at 1024 by copying its pixels into a new image
+  (`foreach_set`) and saving JPEG; a `.copy()` of a scaled image will not save.
+- Every texture is LOOKED AT before it ships. The sweats carried a real house's name on a black label, a bar
+  code, and a red and green band: here the label was made plain black with Shay's R on it and the band turned
+  to the R's purple and silver (done with PIL on the staged JPEG; the original is untouched on his PC). The
+  hoodie (black, rows of small grey marks) carried no brand.
+- `ped.glb` was exported again with the body in parts by material name: RW_skin (head and neck), RW_eye,
+  RW_torso, RW_forearms, RW_hands, RW_legs, RW_feet. Shay: "some clothes might need the body and arms removed
+  keeping the head and hands". He deleted the grey shorts himself; the file has none now, so `PedRig.wear`
+  must not expect them. Without the torso hidden, skin shows through the hoodie.
+- To fix: `legs-sweats.glb` is 2.1 MB (18k vertices with two UV sets and colours): export without the second
+  UV set and the colour layers. Still to bring in: a second top and trousers, shoes, and the texture variants.
+
 ## Where it stands, and what is next
 
 Runaway is nine places on one clock (The Monolith Gate, Neon Downpour, Whiteout, The Eye, High Harbour, The
