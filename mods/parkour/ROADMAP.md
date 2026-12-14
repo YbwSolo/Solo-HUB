@@ -1428,3 +1428,32 @@ super fast like crazy speeds and pick up a lot of momentum". He agreed the plan 
   Those want their weights done by hand in Blender, piece by piece.
 - `New Animations` was empty at 20:40.
 
+## Smoothness: 0.39.0 (14 December 2026, night)
+
+Shay: a friend gets lag spikes, mostly on diamonds; make it as smooth as it can be, over 300 fps.
+
+- How it was measured (the test machine draws in software, so times mean little; counts are exact):
+  `renderer.info` with `autoReset` off for draw calls and triangles over all passes; the WebGL context's calls
+  wrapped and counted; `linkProgram` counted for shaders made mid-game. Scripts in /tmp/tools: `pk-count.mjs`
+  (a frame's calls, steady and on a diamond brought to the runner), `pk-pass.mjs` (which pass draws what),
+  `pk-census.mjs` (draws by kind of thing), `pk-links.mjs` (shaders made after the game is up), `pk-gem.mjs`.
+- What a frame was, place 01 from the start line, High: the whole place drawn four times (755,000 triangles
+  each): the view, a copy for the see-through diamonds to bend, the sun's shadow (1.17 million: all of the
+  place, though the shadow only reaches 45 m), the ambient shadow's normals. 559 draw calls.
+- Done: see `games/runaway/SOLO_HUB.md` 0.39.0. `look/chunks.ts` cuts a place's big decor geometries by 320 m
+  squares (160 m drew fewer triangles but 130 more calls; 320 m is fewer calls than before, 533).
+- Where the draw calls still go (533 a frame at the start of 01; `pk-census.mjs`): props are one mesh each
+  and drawn in three passes (about 125 of the 371 view-pass draws: cement bags, air conditioners, propane,
+  crates, the generator's five parts); each diamond is three draws (the stone and two sprites), 66 in a place
+  of 22; the place's lamps and windows are 36 meshes a pass. Next: props as instanced meshes by kind, the
+  diamonds as one instanced mesh and one cloud of points, then look again.
+- 300 frames a second: the game is drawn once for each refresh of the screen (the hub's game window is an
+  ordinary Electron window), so a 144 Hz screen shows 144 however little a frame costs. Past that needs the
+  hub to run the game with `disable-frame-rate-limit` and `disable-gpu-vsync`, as it already does for
+  Zombies 2.0 in a process of its own (`main/zombies.js`, `uncapped`). That is a change to `main/`, and a
+  process of its own means its own storage, so players' bests and what they have earned would have to be
+  carried over. Not done: Shay to say.
+- Parked while this was done (git stash "one skin"): the arms taking the runner's skin colour. The arm is
+  still lighter and pinker than the body's hand next to it; the body's colour is `held()` down and lit by
+  the place, the arms by their own lamps.
+

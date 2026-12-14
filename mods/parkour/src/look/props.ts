@@ -23,7 +23,13 @@ export class Props {
         // Its base at its origin, so a placement's y is where it stands.
         const box = new THREE.Box3().setFromObject(model)
         model.position.y -= box.min.y
-        model.traverse(o => { if ((o as THREE.Mesh).isMesh) { o.castShadow = true; o.receiveShadow = true } })
+        model.traverse(o => {
+          if (!(o as THREE.Mesh).isMesh) return
+          o.castShadow = true; o.receiveShadow = true
+          // Glass that shows the world through it would have the renderer draw the whole place twice (see
+          // look/diamonds.ts): it is plain see-through glass here.
+          for (const m of [(o as THREE.Mesh).material].flat() as THREE.MeshPhysicalMaterial[]) if (m.transmission > 0) { m.transmission = 0; m.thickness = 0; m.transparent = true; m.opacity = 0.35; m.depthWrite = false; m.needsUpdate = true }
+        })
         const holder = new THREE.Group(); holder.add(model)
         this.models.set(name, holder)
         this.waiting = this.waiting.filter(w => w.prop.name !== name || (this.put(w.prop, w.into), false))

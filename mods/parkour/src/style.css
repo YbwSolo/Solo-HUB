@@ -27,7 +27,7 @@ kbd { display: inline-block; min-width: 22px; padding: 1px 6px; margin: 0 2px; f
 #hud small { font: 600 13px/1 var(--display); letter-spacing: 0.2em; text-transform: uppercase; color: var(--dim); }
 #hud-state { margin-bottom: 6px; padding: 3px 10px 3px 9px; font: 600 12px/1.2 var(--display); letter-spacing: 0.24em; text-transform: uppercase; color: var(--ink); background: rgba(7, 7, 11, 0.5); border-left: 3px solid var(--pink); clip-path: var(--cut-s); }
 #hud-flow { position: fixed; left: 28px; bottom: 88px; width: 230px; height: 7px; background: rgba(255, 255, 255, 0.13); transform: skewX(-18deg); overflow: hidden; pointer-events: none; }
-#hud-flow i { display: block; height: 100%; width: 0; background: linear-gradient(90deg, var(--cyan), var(--pink)); box-shadow: 0 0 14px var(--pink); transition: width 0.15s linear; }
+#hud-flow i { display: block; height: 100%; width: 100%; transform: scaleX(0); transform-origin: 0 50%; background: linear-gradient(90deg, var(--cyan), var(--pink)); box-shadow: 0 0 14px var(--pink); transition: transform 0.15s linear; will-change: transform; }
 #hud-flow::after { content: ""; position: absolute; inset: 0; background: repeating-linear-gradient(90deg, transparent 0 21px, rgba(7, 7, 11, 0.85) 21px 23px); }
 body.gym #hud-flow { display: none; }
 #hud-rush { position: fixed; left: 28px; bottom: 104px; width: 230px; display: flex; align-items: center; gap: 8px; padding: 3px 0; font: 600 12px/1 var(--display); letter-spacing: 0.26em; text-transform: uppercase; color: var(--dim); pointer-events: none; }
@@ -68,8 +68,8 @@ body.menu-open #focus-fx { display: none; }
 #hud-distance em.down { color: #ff7a7a; text-shadow: 0 0 12px rgba(255, 122, 122, 0.6); }
 #hud-distance i { position: absolute; left: 16px; right: 16px; bottom: 0; height: 2px; background: linear-gradient(90deg, var(--pink) var(--p, 0%), rgba(255, 255, 255, 0.16) var(--p, 0%)); }
 #hud-sparks { position: fixed; top: 18px; right: 26px; font: italic 800 26px/1 var(--display); font-variant-numeric: tabular-nums; color: #fff; text-align: right; text-shadow: 0 2px 10px rgba(0, 0, 0, 0.5); pointer-events: none; white-space: pre; }
-#hud-sparks.pop { animation: pop 0.35s ease-out; }
-@keyframes pop { from { transform: scale(1.25); color: var(--cyan); } to { transform: scale(1); } }
+#fps { position: fixed; right: 26px; bottom: 20px; font: 600 12px/1.35 ui-monospace, Menlo, Consolas, monospace; font-variant-numeric: tabular-nums; color: #d8f4ff; text-align: right; text-shadow: 0 1px 6px rgba(0, 0, 0, 0.8); pointer-events: none; white-space: pre; z-index: 3; }
+body:not(.show-fps) #fps, body.photo #fps, body.replay #fps { display: none; }
 #hud-sparks em { font-style: normal; color: #bff0ff; text-shadow: 0 0 12px rgba(140, 220, 255, 0.95); margin-right: 4px; }
 #hud-sparks span { display: block; margin-top: 5px; font: 600 12px/1 var(--display); letter-spacing: 0.2em; text-transform: uppercase; color: var(--dim); }
 #banner { position: fixed; top: 124px; left: 50%; transform: translate(-50%, -10px); opacity: 0; transition: opacity 0.35s, transform 0.35s; text-align: center; color: #fff; text-shadow: 0 2px 16px rgba(0, 0, 0, 0.55); pointer-events: none; }

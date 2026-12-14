@@ -2,9 +2,13 @@ import * as THREE from 'three'
 
 /**
  * The diamonds you collect: a brilliant cut (a flat table, a crown of facets, the girdle, a pavilion down to a
- * point), clear and fiery: they bend the city behind them, split the light into colours and catch the sky. Each
- * turns slowly and bobs; a sparkle flashes on it now and then; taken, it bursts into shards. One in five is a
- * rose diamond, worth more.
+ * point), every facet a little mirror with a film of colour on it, lit from inside. Each turns slowly and bobs;
+ * a sparkle flashes on it now and then; taken, it bursts into shards. One in five is a rose diamond, worth more.
+ *
+ * They do not let the world show through them (they did, up to 0.38.4): a see-through thing makes the renderer
+ * draw the whole place a second time, every frame one is in sight, to have something to bend. That was a
+ * quarter of all the triangles drawn. And taking one makes nothing new: the shards are a few dozen made once
+ * and used again, with two looks between them (they were twelve new materials a diamond, and a stutter).
  */
 
 function brilliant(): THREE.BufferGeometry {
@@ -43,28 +47,41 @@ function sparkleTexture() {
   return new THREE.CanvasTexture(c)
 }
 
+/** How many shards there are to go round (twelve a diamond, each gone in under a second). */
+const SHARDS = 72
+const at = new THREE.Vector3()
+
 export type Gem = { root: THREE.Group; rare: boolean; phase: number; bonus?: boolean }
 
 export class Diamonds {
   private shape = brilliant()
   private clear = new THREE.MeshPhysicalMaterial({
-    color: 0xd8f4ff, metalness: 0.1, roughness: 0, transmission: 0.82, thickness: 0.8, ior: 2.4, dispersion: 5,
-    attenuationColor: new THREE.Color(0x7fd8ff), attenuationDistance: 0.6,
-    iridescence: 0.5, iridescenceIOR: 1.7, specularIntensity: 1, envMapIntensity: 3.2, emissive: 0x2f8fb4, emissiveIntensity: 0.9,
+    color: 0xcfeeff, metalness: 0.9, roughness: 0.03, iridescence: 1, iridescenceIOR: 1.9, iridescenceThicknessRange: [180, 620],
+    specularIntensity: 1, envMapIntensity: 3.4, emissive: 0x2f8fb4, emissiveIntensity: 0.95, flatShading: true,
   })
   private rose = this.clear.clone()
   private sparkle = new THREE.SpriteMaterial({ map: sparkleTexture(), blending: THREE.AdditiveBlending, depthWrite: false, fog: false, color: 0xffffff })
   /** A soft glow round each one, so it reads from a distance against any sky. */
   private halo = new THREE.SpriteMaterial({ map: sparkleTexture(), blending: THREE.AdditiveBlending, depthWrite: false, fog: false, opacity: 0.45 })
   private roseHalo = this.halo.clone()
-  private shards: { mesh: THREE.Mesh; vel: THREE.Vector3; life: number }[] = []
+  // The shards: made once, shown when a diamond is taken and put away again (they shrink to nothing as they go).
+  private shards: { mesh: THREE.Mesh; vel: THREE.Vector3; life: number; whole: number }[] = []
+  private next = 0
   private shardShape = new THREE.OctahedronGeometry(0.07, 0)
   private shardLook = new THREE.MeshBasicMaterial({ color: new THREE.Color(2.4, 3.2, 3.6), transparent: true })
   private roseShardLook = new THREE.MeshBasicMaterial({ color: new THREE.Color(3.6, 1.6, 2.4), transparent: true })
+  /** Seconds still to go in which one shard of each look is drawn (too small to see), so their shader is made at the start of a run and not at the first diamond. */
+  private prime = 0.5
 
-  constructor(private scene: THREE.Scene) {
-    this.rose.color.set(0xffd0e4); this.rose.emissive.set(0xc0406e); this.rose.attenuationColor.set(0xff7fb0)
+  constructor(scene: THREE.Scene) {
+    this.rose.color.set(0xffd0e4); this.rose.emissive.set(0xc0406e)
     this.halo.color.set(0x8fdcff); this.roseHalo.color.set(0xff9cc4)
+    for (let i = 0; i < SHARDS; i++) {
+      const mesh = new THREE.Mesh(this.shardShape, this.shardLook)
+      mesh.visible = false; mesh.frustumCulled = false; mesh.matrixAutoUpdate = true
+      scene.add(mesh)
+      this.shards.push({ mesh, vel: new THREE.Vector3(), life: 0, whole: 1 })
+    }
   }
 
   make(at: THREE.Vector3, rare: boolean): Gem {
@@ -93,25 +110,30 @@ export class Diamonds {
 
   /** Taken: shards fly out of it. */
   burst(gem: Gem) {
-    const at = gem.root.getWorldPosition(new THREE.Vector3())
+    gem.root.getWorldPosition(at)
     for (let i = 0; i < 12; i++) {
-      const mesh = new THREE.Mesh(this.shardShape, (gem.rare ? this.roseShardLook : this.shardLook).clone())
-      mesh.position.copy(at)
-      const dir = new THREE.Vector3(Math.random() - 0.5, Math.random() * 0.8, Math.random() - 0.5).normalize()
-      this.shards.push({ mesh, vel: dir.multiplyScalar(3 + Math.random() * 3), life: 0.5 + Math.random() * 0.3 })
-      this.scene.add(mesh)
+      const s = this.shards[this.next]; this.next = (this.next + 1) % SHARDS
+      s.mesh.material = gem.rare ? this.roseShardLook : this.shardLook
+      s.mesh.position.copy(at); s.mesh.scale.setScalar(1); s.mesh.visible = true
+      s.vel.set(Math.random() - 0.5, Math.random() * 0.8, Math.random() - 0.5).normalize().multiplyScalar(3 + Math.random() * 3)
+      s.life = s.whole = 0.5 + Math.random() * 0.3
     }
   }
 
   update(dt: number) {
-    for (let i = this.shards.length - 1; i >= 0; i--) {
-      const s = this.shards[i]
+    for (const s of this.shards) {
+      if (s.life <= 0) continue
       s.life -= dt
+      if (s.life <= 0) { s.mesh.visible = false; continue }
       s.vel.y -= 9 * dt
       s.mesh.position.addScaledVector(s.vel, dt)
       s.mesh.rotation.x += dt * 9; s.mesh.rotation.y += dt * 7
-      ;(s.mesh.material as THREE.MeshBasicMaterial).opacity = Math.max(0, s.life * 2)
-      if (s.life <= 0) { this.scene.remove(s.mesh); (s.mesh.material as THREE.Material).dispose(); this.shards.splice(i, 1) }
+      s.mesh.scale.setScalar(Math.min(1, s.life / s.whole * 2))
+    }
+    if (this.prime > 0) {
+      this.prime -= dt
+      const a = this.shards[SHARDS - 1], b = this.shards[SHARDS - 2]
+      if (a.life <= 0 && b.life <= 0) { a.mesh.material = this.shardLook; b.mesh.material = this.roseShardLook; for (const s of [a, b]) { s.mesh.scale.setScalar(1e-4); s.mesh.visible = this.prime > 0 } }
     }
   }
 }

@@ -41,6 +41,7 @@ import { SPOTS, buildGreybox } from './world/greybox'
 import { inWater, type Sharks } from './world/setpieces'
 import type { Space } from './world/space'
 import { Sound } from './audio/sound'
+import { chunked } from './look/chunks'
 import { ACTS, Recorder, actOf, ghostTimeAt, loadTape, sample, sampled, saveTape, type Tape } from './look/ghost'
 import { RunnerFigure } from './look/runner'
 import { RunnerPage, RunnerStage } from './ui/runnerPage'
@@ -120,7 +121,15 @@ const grade = new ShaderPass(GradeShader)
 composer.addPass(grade)
 const QUALITY_KEY = 'parkour-graphics'
 let quality = (() => { try { return localStorage.getItem(QUALITY_KEY) ?? 'high' } catch { return 'high' } })()
-const applyQuality = () => { ao.enabled = quality === 'high'; renderer.setPixelRatio(quality === 'high' ? Math.min(devicePixelRatio, 1.5) : 1); composer.setSize(innerWidth, innerHeight) }
+// High: ambient occlusion, a sharper picture on a dense screen. Fast: neither. Fastest: nor are edges smoothed
+// (the picture is not drawn four samples a pixel), which is the dearest thing left on a slow graphics card.
+const applyQuality = () => {
+  ao.enabled = quality === 'high'
+  renderer.setPixelRatio(quality === 'high' ? Math.min(devicePixelRatio, 1.5) : 1)
+  const samples = quality === 'max' ? 0 : 4
+  for (const t of [composer.renderTarget1, composer.renderTarget2]) if (t.samples !== samples) { t.samples = samples; t.dispose() }
+  composer.setSize(innerWidth, innerHeight)
+}
 applyQuality()
 
 /** One world or the other: what the body runs in, what is drawn, where the sharks are, where the light goes. */
@@ -237,10 +246,13 @@ function courseStage(): Stage {
     solid.castShadow = solid.receiveShadow = true
     group.add(solid)
     for (const [key, g] of course.decor) {
-      const mesh = new THREE.Mesh(g, materials.get(key) ?? materials.get('grey')!)
-      mesh.castShadow = !/^(light|lamp|neon|gold|warn|ice)/.test(key) && key !== 'chevron' && key !== 'iceStrip'
-      mesh.receiveShadow = true
-      group.add(mesh)
+      // (In pieces by where it is, so that only what a pass can see is drawn: look/chunks.ts.)
+      for (const piece of chunked(g)) {
+        const mesh = new THREE.Mesh(piece, materials.get(key) ?? materials.get('grey')!)
+        mesh.castShadow = !/^(light|lamp|neon|gold|warn|ice)/.test(key) && key !== 'chevron' && key !== 'iceStrip'
+        mesh.receiveShadow = true
+        group.add(mesh)
+      }
     }
     props.place(course.props, group)
     // The way on: a rift into the next place, or (in the last) back home, which ends the run.
@@ -315,6 +327,7 @@ function courseStage(): Stage {
     done: () => { enter(0, false, true); mover.vel.set(0, 0, 0); mover.flow = 0; ghost.hide() },
   }, prefs.runner)
   let ghostHere: { x: number; z: number } | null = null, ghostCursor = 0, ghostTick = 0
+  let mapAt = 0, primeGhost = 0.25
   // A race: the run in hand belongs to it from the count to the line; the others are runners of light.
   let racing: { rules: RaceRules; goAt: number; counted: number } | null = null
   const others = new Map<number, { fig: RunnerFigure; tag: THREE.Sprite; at: THREE.Vector3; to: THREE.Vector3; seen: boolean; look: string }>()
@@ -475,7 +488,10 @@ function courseStage(): Stage {
     follow: at => {
       look.flash = weather.flash * (prefs.calm ? 0.2 : 1)
       look.follow(at, clock)
-      if (prefs.minimap) {
+      // (The map is drawn some seventy times a second at most, however fast the game itself is drawn.)
+      const mapNow = performance.now()
+      if (prefs.minimap && mapNow - mapAt >= 12) {
+        mapAt = mapNow
         const cps = here().course.checkpoints, n = cps.indexOf(checkpoint) + 1, f = here().course.finish
         const next = n < cps.length ? cps[n].at : new THREE.Vector3((f.x0 + f.x1) / 2, f.y, f.z)
         minimap.draw(mover.feet, view.yaw, gems.map(g => ({ x: g.root.position.x, z: g.root.position.z, rare: g.rare, bonus: g.bonus })), next, guards.list.filter(g => g.state === 'stand').map(g => g.at), ghostHere, [...others.values()].filter(o => o.seen).map(o => ({ x: o.at.x, z: o.at.z, colour: `#${o.fig.colour.toString(16).padStart(6, '0')}` })))
@@ -620,6 +636,9 @@ function courseStage(): Stage {
       if (started && !finished && !asJooka && mover.gift) { asJooka = true; fromStart = !practice; practice = true; ghost.hide() }
       if (started && !finished && !practice) recorder.add(index, time, feet, doing())
       if (prefs.ghost && tape && started && !finished && !practice && sample(tape, index, time, ghostAt, ghostNext)) { ghost.set(ghostAt, ghostNext, dt / Math.max(0.05, timeScale), view.camera.position, sampled.act); ghostHere = { x: ghostAt.x, z: ghostAt.z } }
+      // (In the first moments of the game the ghost is drawn once, far under you, so that what it takes to draw
+      // it is made then and not as you cross the start line.)
+      else if (primeGhost > 0) { if (ghost.drawn) primeGhost -= dt; ghostAt.copy(feet).setY(feet.y - 60); ghostNext.copy(ghostAt).setZ(ghostAt.z - 1); ghost.set(ghostAt, ghostNext, dt, null); ghostHere = null }
       else { ghost.hide(); ghostHere = null }
       // Ahead of the ghost or behind it, where you are now (a few times a second).
       if (prefs.ghost && tape && started && !finished && !practice && (ghostTick += dt) > 0.25) {
@@ -816,6 +835,7 @@ function applyPrefs() {
   document.body.classList.toggle('no-minimap', !prefs.minimap)
   document.body.classList.toggle('no-speed', !prefs.speed)
   document.body.classList.toggle('no-crosshair', !prefs.crosshair)
+  document.body.classList.toggle('show-fps', prefs.fps)
 }
 applyPrefs()
 
@@ -961,6 +981,8 @@ const hud = {
   banner: document.querySelector<HTMLElement>('#banner')!, rush: document.querySelector<HTMLElement>('#hud-rush')!, records: document.querySelector<HTMLElement>('#records')!,
 }
 let bannerUntil = 0
+const shownHud = { state: '', speed: '', right: '', flow: -1, rush: -1 }
+let primeBody = true
 const speedFx = document.querySelector<HTMLElement>('#speed-fx')!
 let streaked = 0
 /** A message across the top: a small line, a big one, a line under. */
@@ -975,11 +997,13 @@ function flashThrough(colour: number) {
   el.style.background = `radial-gradient(circle, #fff 0%, #${colour.toString(16).padStart(6, '0')} 45%, #000 120%)`
   el.classList.remove('on'); void el.offsetWidth; el.classList.add('on')
 }
-function popRight() { hud.sparks.classList.remove('pop'); void hud.sparks.offsetWidth; hud.sparks.classList.add('pop') }
+/** The count at the top right jumps as it goes up. (Started as an animation of its own: taking the class off and putting it back on made the page lay itself out again in the middle of a frame.) */
+const POP: Keyframe[] = [{ transform: 'scale(1.25)', color: '#8fe6ff' }, { transform: 'scale(1)' }]
+function popRight() { hud.sparks.animate(POP, { duration: 350, easing: 'ease-out' }) }
 /** What the run says back: a spark's worth, a beacon's split against your best. */
 function announce(events: RunEvent[]) {
   for (const e of events) {
-    if (e.type === 'spark') { hud.sparks.classList.remove('pop'); void hud.sparks.offsetWidth; hud.sparks.classList.add('pop') }
+    if (e.type === 'spark') popRight()
     if (e.type === 'beacon') {
       const versus = e.best === null ? 'first time' : e.split <= e.best ? `best by ${(e.best - e.split).toFixed(1)} s` : `best ${formatTime(e.best)}`
       hud.banner.innerHTML = `<small>Beacon ${e.index} lit</small><b>${DISTRICT_NAMES[e.district]}</b><span>${formatTime(e.split)} · ${versus}</span>`
@@ -1026,20 +1050,29 @@ let roomEnv: THREE.Texture | null = null
 const room = () => roomEnv ??= (() => { const p = new THREE.PMREMGenerator(renderer), t = p.fromScene(new RoomEnvironment(), 0.03).texture; p.dispose(); return t })()
 function drawFrame() {
   stage.follow(view.camera.position)
-  hud.state.textContent = mover.grinding ? 'grind' : mover.state
-  hud.speed.textContent = mover.speed.toFixed(1)
+  // (What is written on the screen is only written when it has changed: writing the same words again every
+  // frame still has the page work them out again.)
+  const state = mover.grinding ? 'grind' : mover.state, speed = mover.speed.toFixed(1)
+  if (state !== shownHud.state) hud.state.textContent = shownHud.state = state
+  if (speed !== shownHud.speed) hud.speed.textContent = shownHud.speed = speed
   furthest = Math.max(furthest, stage.metres(mover.feet))
   const own = stage.hud?.()
   const top = own ? own.top : GYM ? '' : furthest < 1000 ? `${Math.floor(furthest)} m` : `${(furthest / 1000).toFixed(2)} km`
   const head = top ? `<small>${own?.sub ?? 'Distance'}</small><b>${top}</b>${own?.gap ? `<em class="${own.gap.better ? 'up' : 'down'}">${own.gap.text}</em>` : ''}<i style="--p: ${Math.round((own?.progress ?? 0) * 100)}%"></i>` : ''
   if (head !== headWas) { hud.distance.innerHTML = head; headWas = head }
-  hud.sparks.innerHTML = own ? own.right : GYM ? '' : `<em>◆</em> ${run.sparks}<span>${run.glow}</span>`
-  hud.flow.style.width = `${Math.round(mover.flow * 100)}%`
+  const right = own ? own.right : GYM ? '' : `<em>◆</em> ${run.sparks}<span>${run.glow}</span>`
+  if (right !== shownHud.right) hud.sparks.innerHTML = shownHud.right = right
+  const flow = Math.round(mover.flow * 100)
+  if (flow !== shownHud.flow) { shownHud.flow = flow; hud.flow.style.transform = `scaleX(${flow / 100})` }
   // Past any plain sprint (16 m/s and up: Jooka, a rush, a cable): streaks at the edges of the view.
   const streak = Math.max(0, Math.min(1, (mover.speed - 16) / 11)) * (prefs.calm ? 0.35 : 1)
   if (Math.abs(streak - streaked) > 0.02 || (streak === 0 && streaked !== 0)) { streaked = streak; speedFx.style.setProperty('--k', streak.toFixed(2)) }
   const rush = stage.rush?.()
-  if (rush) { hud.rush.style.setProperty('--p', `${Math.round((rush.left > 0 ? rush.left / 3.2 : rush.charge) * 100)}%`); hud.rush.classList.toggle('full', rush.charge >= 1 && rush.left <= 0); hud.rush.classList.toggle('on', rush.left > 0) }
+  if (rush) {
+    const p = Math.round((rush.left > 0 ? rush.left / 3.2 : rush.charge) * 100)
+    if (p !== shownHud.rush) { shownHud.rush = p; hud.rush.style.setProperty('--p', `${p}%`) }
+    hud.rush.classList.toggle('full', rush.charge >= 1 && rush.left <= 0); hud.rush.classList.toggle('on', rush.left > 0)
+  }
   if (bannerUntil && performance.now() > bannerUntil) { hud.banner.classList.remove('on'); bannerUntil = 0 }
   if (!controls.live) showRecords()
   const open = paused(), rp = stage.replayer?.open ? stage.replayer : null
@@ -1061,7 +1094,9 @@ function drawFrame() {
     if (ownFor !== prefs.runner) { ownFor = prefs.runner; ownBody.apply(ownLook()) }
     // Running and looking ahead it is never in sight, so it is not drawn at all: only when you look down, or
     // your legs come up (a slide, a vault, the air, a wall).
-    if (mode === 'game') { if (!view.turningOver && (view.pitch < -0.4 || mover.state !== 'ground' || ownBody.gripping > 0.04)) ownBody.own(mover.feet, view.yaw, view.pitch, mover.speed, frameDt, doing(), mover.grip); else if (ownBody.root.visible) ownBody.hide() }
+    // (And in the first frame of the game it can be drawn in, whatever you are doing: so that what it takes to
+    // draw it is made then, not at your first jump.)
+    if (mode === 'game') { if (primeBody && ownBody.drawn) primeBody = false; if (!view.turningOver && (primeBody || view.pitch < -0.4 || mover.state !== 'ground' || ownBody.gripping > 0.04)) ownBody.own(mover.feet, view.yaw, view.pitch, mover.speed, frameDt, doing(), mover.grip); else if (ownBody.root.visible) ownBody.hide() }
   } else if (ownBody.root.visible) ownBody.hide()
   // Photo mode: the world as it stands, through the photographer's camera, nothing over it.
   armsPass.enabled = !photo.open
@@ -1100,7 +1135,14 @@ function drawFrame() {
   if (GYM && !stand) renderer.render(scene, view.camera); else composer.render()
 }
 
+// The frame rate, for those who ask to see it: how many frames in the last half second, and the slowest of them.
+const fpsEl = document.querySelector<HTMLElement>('#fps')!
+let fpsFrames = 0, fpsSince = 0, fpsWorst = 0
 function frame(now: number) {
+  if (prefs.fps) {
+    fpsFrames++; fpsWorst = Math.max(fpsWorst, now - last)
+    if (now - fpsSince >= 500) { const each = (now - fpsSince) / fpsFrames; fpsEl.textContent = `${Math.round(1000 / each)} fps\n${each.toFixed(1)} ms · slowest ${fpsWorst.toFixed(1)}`; fpsFrames = 0; fpsSince = now; fpsWorst = 0 }
+  }
   let dt = Math.min(0.1, (now - last) / 1000)
   last = now
   realDt = dt

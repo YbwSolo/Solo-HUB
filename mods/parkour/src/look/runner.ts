@@ -259,6 +259,8 @@ export class RunnerFigure {
     this.body.visible = !ped || lost
     this.shade()
   }
+  /** There is something of it being drawn: it is shown, and if it is a body with clothes, they are all on. */
+  get drawn() { return this.root.visible && (this.look.figure !== 'ped' || !!this.ped?.root.visible) }
   private shade() {
     const k = this.fade * this.dim, m = this.bodyMat as THREE.MeshBasicMaterial
     if (this.look.style !== 'chrome') m.opacity = (this.look.style === 'light' ? 0.78 : this.look.style === 'glass' ? 0.5 : 0.95) * k

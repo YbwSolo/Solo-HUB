@@ -280,3 +280,17 @@ cut into clips by `fps/arms.json`); textures from Poly Haven and ambientCG and p
   fetched (a third of a second at most on the test machine) and only for pieces marked `pit` in
   `clothes.json`: every top was tried, and the others were as good or better as they came. Nothing sent
   between players changes.
+- 0.39.0 (14 Dec 2026): smoother. Shay's friend had stutters, mostly on taking a diamond. Measured on the
+  test machine at the start of place 01, before and after: 3.45 million triangles a frame down to 1.93 million,
+  2,356 calls to the graphics card down to 1,961, and no shader made after the game is up (there were one on
+  the first diamond, three the first time you saw your own body, five as the ghost appeared).
+  What changed: diamonds are no longer see-through (a see-through thing had the whole place drawn a second
+  time every frame one was in sight); their shards are made once and used again (twelve new materials a
+  diamond before); the count at the top right no longer has the page lay itself out mid-frame, and the words
+  on the screen are only written when they change; the minimap is drawn about seventy times a second at most;
+  each place's big meshes are cut into 320 m squares so a pass draws only what it can see (the sun's shadow
+  pass went from 1.17 million triangles to 0.39 million); your body, the ghost and the shards are drawn once,
+  out of sight, in the first half second of a game so nothing is compiled later. New in Settings: Graphics
+  has Fastest (as Fast, and edges are not smoothed), and Screen has Frame rate (frames a second, and the
+  slowest frame of the last half second). The test machine has no graphics card, so these are counts of
+  work, not frame rates: nobody has yet measured this on a real one. Nothing sent between players changes.
