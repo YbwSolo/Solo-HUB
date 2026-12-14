@@ -71,7 +71,9 @@ try {
   await ga.waitForFunction((pic) => [...window.__race.racers.values()].some((r) => r.name === "Jooka" && r.art["top:hoodie"] === pic), pic, { timeout: 90000, polling: 250 });
   check(await ga.evaluate(() => Object.keys([...window.__race.racers.values()].find((r) => r.name === "Jooka").art).join()) === "top:hoodie", "a picture of what one made on a piece crosses; an unknown piece and a thing that is not a picture do not");
   check(true, "the guest joined with the code; both pages list both names");
-  check((await gb.textContent(".race-list")).includes("Shay") && (await gb.textContent("#race-page")).includes("Waiting for the host"), "the guest waits for the host");
+  // (As long a wait as every other here: both hubs draw in software on the test machine, and a page making its
+  // shaders behind the menu can be a while answering.)
+  check((await gb.textContent(".race-list", { timeout: 90000 })).includes("Shay") && (await gb.textContent("#race-page", { timeout: 90000 })).includes("Waiting for the host"), "the guest waits for the host");
   // The guest keeps what the host is wearing: the pieces and colours under the host's name, and nothing else.
   const kept = await gb.evaluate(() => { const b = document.querySelector('.race-list [data-race="keep"]'); if (!b) return null; b.click(); const o = JSON.parse(localStorage.getItem("runaway-outfits") || "[]")[0]; return { from: o?.from, top: o?.wear?.top, dye: o?.dye?.top, button: document.querySelector(".race-list .keep")?.textContent, keys: Object.keys(o ?? {}).sort().join() }; });
   check(kept && kept.from === "Shay" && kept.top === "tee" && kept.dye === 11538480 && kept.button === "Kept" && kept.keys === "dye,from,wear", `the guest keeps the host's outfit, with the host's name (${JSON.stringify(kept)})`);

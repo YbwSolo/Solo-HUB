@@ -4,6 +4,9 @@ import { assetUrl } from './asset'
 import type { Tattoo } from './tattoos'
 import { SkinPaint } from './skinpaint'
 import { gltfLoader } from './gltf'
+import { held } from './ped'
+
+const toEye = new THREE.Quaternion()
 
 /** How the knife is finished. */
 export type Finish = {
@@ -166,12 +169,23 @@ export class Viewmodel {
   private maskSteel: Uint8Array | null = null
   private knifeGlow: THREE.CanvasTexture | null = null
   private wantCamo: { url: string; full: boolean } | null = null
-  private wantSkin = 0xffffff
+  private wantSkin = 0xc68e6f
+  /** The arms' own picture, on the whole: the colour of their skin as they come (null until they are in). */
+  private ownSkin: THREE.Color | null = null
   private finish: Finish = { ...FACTORY }
   private clock = 0
 
-  /** The arms' skin: their own colour times this. */
-  setSkin(tint: number) { this.wantSkin = tint; this.skin?.color.setHex(tint) }
+  /**
+   * The arms' skin: the colour it is to be, the same as the runner's body. The arms come with a picture of skin
+   * (veins, knuckles, nails), so the picture is tinted by whatever takes its own colour, on the whole, to that one.
+   */
+  setSkin(colour: number) {
+    this.wantSkin = colour
+    if (!this.skin) return
+    // (`held`: the body's skin is drawn held down from the colour chosen, so that it does not burn out in the sun; so is this.)
+    const c = this.skin.color.copy(held(colour)), own = this.ownSkin
+    if (own) c.setRGB(Math.min(2, c.r / own.r), Math.min(2, c.g / own.g), Math.min(2, c.b / own.b))
+  }
 
   /**
    * Dress the knife in a camo (a tiling picture), `'steel'` for bare metal handles, or `null` for its own paint.
@@ -310,10 +324,14 @@ export class Viewmodel {
         }
         if (m.name === 'Textura' && m.map && !this.skin) {
           this.skin = m
+          // (As much of the sky in it as the body's own skin has, and as much shine.)
+          m.envMapIntensity = 0.3; m.roughness = 0.62
           if ((o as THREE.SkinnedMesh).isSkinnedMesh) this.arms = o as THREE.SkinnedMesh
           const img = m.map.image as CanvasImageSource & { width: number; height: number }
           const c = document.createElement('canvas'); c.width = img.width; c.height = img.height
-          c.getContext('2d', { willReadFrequently: true })!.drawImage(img, 0, 0)
+          const g2 = c.getContext('2d', { willReadFrequently: true })!
+          g2.drawImage(img, 0, 0)
+          this.ownSkin = skinOf(g2.getImageData(0, 0, c.width, c.height), o as THREE.SkinnedMesh)
           if (this.arms) {
             this.paint = new SkinPaint(this.arms, c)
             m.map.dispose(); m.map = this.paint.texture
@@ -324,7 +342,7 @@ export class Viewmodel {
       }
     })
     if (this.wantTattoo) this.setTattoo(this.wantTattoo)
-    this.skin?.color.setHex(this.wantSkin)
+    this.setSkin(this.wantSkin)
     this.setCamo(this.wantCamo?.url ?? null, this.wantCamo?.full)
     this.setFinish(this.finish)
   }
@@ -343,7 +361,7 @@ export class Viewmodel {
   present(dt: number, environment: THREE.Texture | null, turn: { x: number; y: number }) {
     this.scene.environment = environment
     // A dark room: less light on the skin than out under a sky, so nothing burns out.
-    this.scene.environmentIntensity = 0.6; this.hemi.intensity = 0.7; this.key.intensity = 1.3
+    this.scene.environmentIntensity = 0.6; this.hemi.color.setHex(0xffffff); this.hemi.groundColor.setHex(0x444444); this.hemi.position.set(0, 1, 0); this.hemi.intensity = 0.7; this.key.color.setHex(0xffffff); this.key.position.set(0.6, 1, 0.4); this.key.intensity = 1.3
     if (!this.loaded) return
     this.mixer!.update(dt)
     this.clock += dt
@@ -365,10 +383,27 @@ export class Viewmodel {
     if (Math.abs(this.camera.fov - want) > 0.01) { this.camera.fov = want; this.camera.updateProjectionMatrix() }
   }
 
+  /**
+   * The light of the place you are in, to fall on your arms as it falls on the rest of you: its sky and ground
+   * light, and its sun from where the sun is (as the eye sees it), less as you stand in shadow (`sunlit`, 0 to 1).
+   * Without it (`sky` null) the arms have their own plain lamps. They are drawn in a scene of their own, so
+   * they had those always, and beside your own body's hand (on a wall, on an edge) they were another colour.
+   */
+  light(sky: THREE.HemisphereLight | null, sun: THREE.DirectionalLight | null, eye: THREE.Camera, sunlit: number, env: number) {
+    this.placed = !!sky
+    if (!sky) return
+    toEye.copy(eye.quaternion).invert()
+    this.hemi.color.copy(sky.color); this.hemi.groundColor.copy(sky.groundColor); this.hemi.intensity = sky.intensity
+    this.hemi.position.set(0, 1, 0).applyQuaternion(toEye)
+    if (sun) { this.key.color.copy(sun.color); this.key.intensity = sun.intensity * sunlit; this.key.position.subVectors(sun.position, sun.target.position).normalize().applyQuaternion(toEye) } else this.key.intensity = 0
+    this.scene.environmentIntensity = env
+  }
+  private placed = false
+
   /** Sway with looking, bob with running, dip in a slide, lean on a wall. */
   update(dt: number, mover: Mover, yaw: number, pitch: number, environment: THREE.Texture | null, away = 0, leftAway = 0) {
     this.scene.environment = environment
-    this.scene.environmentIntensity = 1; this.hemi.intensity = 1.6; this.key.intensity = 2.2
+    if (!this.placed) { this.scene.environmentIntensity = 1; this.hemi.color.setHex(0xffffff); this.hemi.groundColor.setHex(0x444444); this.hemi.position.set(0, 1, 0); this.hemi.intensity = 1.6; this.key.color.setHex(0xffffff); this.key.position.set(0.6, 1, 0.4); this.key.intensity = 2.2 }
     if (!this.loaded) return
     this.mixer!.update(dt)
     // `leftAway`: your own left hand is out on a wall, so this left arm is folded to nothing (after the clip has
@@ -394,4 +429,39 @@ export class Viewmodel {
     this.sway.position.set(this.offset.x + this.lag.x * 0.4 + Math.sin(this.phase) * 0.012 * bob, this.offset.y - this.lag.y * 0.4 - Math.abs(Math.cos(this.phase)) * 0.014 * bob - this.low - away * 0.55, this.offset.z)
     this.sway.rotation.set(this.lag.y * 0.8 - away * 0.7, this.lag.x * 0.8, this.roll)
   }
+}
+
+/**
+ * The colour of the skin in a picture of arms, on the whole (in the renderer's own working colours). The picture
+ * is of a whole character, clothes and all, and the model has more of that character in it than is ever seen:
+ * so it is read where the triangles that hang on the forearms' and hands' bones are in it (what is seen of the
+ * arms in play), each counting for as much
+ * as there is of it.
+ */
+function skinOf(picture: ImageData, arms: THREE.SkinnedMesh) {
+  const lin = (v: number) => { const x = v / 255; return x <= 0.04045 ? x / 12.92 : ((x + 0.055) / 1.055) ** 2.4 }
+  const geometry = arms.geometry, uv = geometry.attributes.uv as THREE.BufferAttribute | undefined, at = geometry.attributes.position as THREE.BufferAttribute, index = geometry.index
+  const joints = geometry.attributes.skinIndex as THREE.BufferAttribute | undefined, weights = geometry.attributes.skinWeight as THREE.BufferAttribute | undefined
+  const d = picture.data, W = picture.width, H = picture.height
+  if (!uv) return null
+  const armBone = arms.skeleton ? arms.skeleton.bones.map(b => /forearm|hand/i.test(b.name)) : null
+  /** Is this point on a forearm or a hand (by the bone it hangs on most)? */
+  const onArm = (i: number) => {
+    if (!armBone || !joints || !weights) return true
+    let best = 0, most = -1
+    for (let c = 0; c < 4; c++) { const w = weights.getComponent(i, c); if (w > most) { most = w; best = joints.getComponent(i, c) } }
+    return armBone[best]
+  }
+  const a = new THREE.Vector3(), b = new THREE.Vector3(), c = new THREE.Vector3()
+  let r = 0, g = 0, bl = 0, n = 0
+  for (let t = 0, count = index ? index.count : at.count; t < count; t += 3) {
+    const i = index ? index.getX(t) : t, j = index ? index.getX(t + 1) : t + 1, k = index ? index.getX(t + 2) : t + 2
+    if (!onArm(i) || !onArm(j) || !onArm(k)) continue
+    const area = b.fromBufferAttribute(at, j).sub(a.fromBufferAttribute(at, i)).cross(c.fromBufferAttribute(at, k).sub(a)).length()
+    if (!(area > 0)) continue
+    const u = (uv.getX(i) + uv.getX(j) + uv.getX(k)) / 3, v = (uv.getY(i) + uv.getY(j) + uv.getY(k)) / 3
+    const x = Math.min(W - 1, Math.max(0, Math.floor((u % 1 + 1) % 1 * W))), y = Math.min(H - 1, Math.max(0, Math.floor((v % 1 + 1) % 1 * H))), p = (y * W + x) * 4
+    r += lin(d[p]) * area; g += lin(d[p + 1]) * area; bl += lin(d[p + 2]) * area; n += area
+  }
+  return n ? new THREE.Color(r / n, g / n, bl / n) : null
 }

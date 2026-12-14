@@ -83,7 +83,7 @@ const WEAR: Record<string, Record<string, number>> = {
   neck: { chromeset: 16 },
   wrist: { cast: 3, watch: 11 },
 }
-const FINISH: Record<string, number> = { candy: 4, chrome: 6, 'black-chrome': 9, 'rose-gold': 12, gold: 15, pearl: 18, oil: 22 }
+const FINISH: Record<string, number> = { candy: 4, chrome: 6, voltage: 8, 'black-chrome': 9, 'rose-gold': 12, magma: 13, gold: 15, phantom: 17, pearl: 18, royal: 21, oil: 22, solar: 25, void: 29 }
 const STYLE: Record<string, number> = { glass: 5, wire: 9, chrome: 15 }
 const TRAIL: Record<string, number> = { sparks: 3, echo: 10 }
 /** Camos are free for the first few in the list, then a level every four of them. `index`: its place in camos.json. */

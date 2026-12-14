@@ -303,3 +303,15 @@ cut into clips by `fps/arms.json`); textures from Poly Haven and ambientCG and p
   hands, the ambient shadow, bloom and grade, the diamonds, your body and the ghost are drawn once behind
   the menu (shaders made at Play: 23 before, 1 now). Counts from the test machine, not frame rates. Nothing
   sent between players changes.
+- 0.40.0 (14 Dec 2026): one skin, and six finishes to earn. The arms and the runner's body were two choices
+  (Loadout, Arms and Runner, Skin) and could disagree; now there is one, `runner.skin`, and either page sets
+  it. Where a player's two differed, the body's is kept if their runner has a body, the arms' if it is a
+  figure of light (once, `oneSkin`). The arms are tinted so that the skin of their own picture comes out the
+  colour chosen, held down as the body's is, and they are lit by the place you are in (its sky light, its sun
+  from where the sun is, less in shadow) instead of by lamps of their own, so the knife hand and your own
+  hand on a wall are the same skin in the same light. Measured side by side in place 01: within a twentieth
+  for the three lighter skins; the two darkest come out darker on the knife arm than on the body (about a
+  fifth to a third). Six finishes lit from inside, all earned: Voltage (8), Magma (13), Phantom (17), Royal
+  (21), Solar flare (25), Void (29). Window slits, strips and pools of light, lane marks and pads no longer
+  cast shadows (264 draw calls at the start of 01). The frame rate readout is hidden in the menu. Nothing
+  sent between players changes.

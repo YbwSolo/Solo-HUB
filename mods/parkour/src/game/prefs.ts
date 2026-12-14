@@ -1,6 +1,6 @@
 import { FACTORY, type Finish } from '../look/viewmodel'
 import { DEFAULT_VOLUMES, type Volumes } from '../audio/sound'
-import { DEFAULT_LOOK, cleanLook, type RunnerLook } from '../look/runner'
+import { DEFAULT_LOOK, SKIN_TONES, cleanLook, type RunnerLook } from '../look/runner'
 
 /** What the player has chosen, kept on this computer: the knife's camo and finish, their skin, what is on the screen. */
 export type Prefs = {
@@ -11,7 +11,10 @@ export type Prefs = {
   /** The knife's finish, and which ready-made one it started as ('' once changed by hand). */
   finish: Finish
   finishKey: string
+  /** Which of the skins (`SKINS`) the runner's skin is nearest: the arms and the body are one skin, `runner.skin`. */
   skin: number
+  /** The arms' skin and the runner's have been made one (they were chosen apart before 0.40.0). */
+  oneSkin?: boolean
   /** A tattoo's key (look/tattoos.ts), or '' for bare arms. */
   tattoo: string
   minimap: boolean
@@ -38,15 +41,24 @@ export type Prefs = {
 export const DEFAULT_PREFS: Prefs = { camo: '', wrap: 'handles', finish: { ...FACTORY }, finishKey: 'factory', skin: 0, tattoo: '', minimap: true, speed: true, arms: true, body: true, crosshair: true, fps: false, ghost: true, hints: true, invertY: false, calm: false, made: false, runner: { ...DEFAULT_LOOK }, volumes: { ...DEFAULT_VOLUMES } }
 const KEY = 'runaway-prefs'
 export function loadPrefs(): Prefs {
-  try { const kept = JSON.parse(localStorage.getItem(KEY) ?? '{}'); return { ...DEFAULT_PREFS, ...kept, finish: { ...FACTORY, ...(kept.finish ?? {}) }, volumes: { ...DEFAULT_VOLUMES, ...(kept.volumes ?? {}) }, runner: cleanLook(kept.runner) } } catch { return { ...DEFAULT_PREFS, finish: { ...FACTORY }, volumes: { ...DEFAULT_VOLUMES } } }
+  let prefs: Prefs
+  try { const kept = JSON.parse(localStorage.getItem(KEY) ?? '{}'); prefs = { ...DEFAULT_PREFS, ...kept, finish: { ...FACTORY, ...(kept.finish ?? {}) }, volumes: { ...DEFAULT_VOLUMES, ...(kept.volumes ?? {}) }, runner: cleanLook(kept.runner) } } catch { prefs = { ...DEFAULT_PREFS, finish: { ...FACTORY }, volumes: { ...DEFAULT_VOLUMES }, runner: { ...DEFAULT_LOOK } } }
+  // One skin: where the two were chosen apart, the body's is kept if the runner has a body with skin to see,
+  // and the arms' if it is a figure of light.
+  if (!prefs.oneSkin) { if (prefs.runner.figure !== 'ped') prefs.runner = { ...prefs.runner, skin: SKIN_TONES[prefs.skin] ?? prefs.runner.skin }; prefs.oneSkin = true }
+  prefs.skin = nearestSkin(prefs.runner.skin)
+  return prefs
 }
 export function savePrefs(prefs: Prefs) { try { localStorage.setItem(KEY, JSON.stringify(prefs)) } catch { /* not kept */ } }
 
-/** Skin tones: what the arms' own colour is multiplied by. */
-export const SKINS: { name: string; tint: number }[] = [
-  { name: 'Light', tint: 0xffffff }, { name: 'Warm', tint: 0xf0cdb0 }, { name: 'Tan', tint: 0xd6a67e },
-  { name: 'Brown', tint: 0xa87550 }, { name: 'Deep', tint: 0x74503a }, { name: 'Dark', tint: 0x4f3628 },
-]
+/** The skins, lightest first: each is the colour of the same place in `SKIN_TONES` (the runner's body and the arms alike). */
+export const SKINS: { name: string }[] = [{ name: 'Light' }, { name: 'Warm' }, { name: 'Tan' }, { name: 'Brown' }, { name: 'Deep' }, { name: 'Dark' }]
+/** Which skin a colour is nearest. */
+export function nearestSkin(colour: number) {
+  let best = 0, least = Infinity
+  SKIN_TONES.forEach((t, i) => { const d = ((t >> 16) - (colour >> 16)) ** 2 + (((t >> 8) & 255) - ((colour >> 8) & 255)) ** 2 + ((t & 255) - (colour & 255)) ** 2; if (d < least) { least = d; best = i } })
+  return best
+}
 
 /** Ready-made finishes for the knife. `camo` (if given) is put on with it: 'steel' strips the handles to bare metal. */
 export const FINISHES: { key: string; name: string; camo?: string; finish: Finish }[] = [
@@ -64,4 +76,11 @@ export const FINISHES: { key: string; name: string; camo?: string; finish: Finis
   { key: 'toxic', name: 'Toxic', finish: { ...FACTORY, metal: 0.3, polish: 0.5, tint: 0xd8ffd0, glow: 0x4dff6a, glowPower: 1.1 } },
   { key: 'ember', name: 'Ember', finish: { ...FACTORY, metal: 0.2, polish: 0.3, tint: 0x55504c, glow: 0xff6a1a, glowPower: 2.6, glowOn: 'inlay', pulse: true } },
   { key: 'ice', name: 'Ice', camo: 'steel', finish: { ...FACTORY, metal: 0.8, polish: 0.9, pearl: 0.6, tint: 0xdff4ff, glow: 0x39d5ff, glowPower: 1.4, glowOn: 'blade' } },
+  // Earned, every one (game/earn.ts): steel that is lit from inside.
+  { key: 'voltage', name: 'Voltage', camo: 'steel', finish: { ...FACTORY, metal: 1, polish: 0.95, tint: 0xcfe6ff, glow: 0x3a8bff, glowPower: 2.2, glowOn: 'blade', pulse: true } },
+  { key: 'magma', name: 'Magma', camo: 'steel', finish: { ...FACTORY, metal: 0.2, polish: 0.25, tint: 0x2a2220, glow: 0xff3b12, glowPower: 3, glowOn: 'blade', pulse: true } },
+  { key: 'phantom', name: 'Phantom', camo: 'steel', finish: { ...FACTORY, metal: 0.3, polish: 0.85, coat: 1, pearl: 0.8, tint: 0xf2ecff, glow: 0x9a5cff, glowPower: 2, glowOn: 'inlay' } },
+  { key: 'royal', name: 'Royal', camo: 'steel', finish: { ...FACTORY, metal: 1, polish: 0.94, tint: 0xffc35a, glow: 0xb04cff, glowPower: 1.8, glowOn: 'inlay' } },
+  { key: 'solar', name: 'Solar flare', camo: 'steel', finish: { ...FACTORY, metal: 0.9, polish: 0.9, tint: 0xfff0c8, glow: 0xffb21a, glowPower: 2.6, glowOn: 'blade', pulse: true } },
+  { key: 'void', name: 'Void', camo: 'steel', finish: { ...FACTORY, metal: 1, polish: 0.97, pearl: 1, tint: 0x16171c, glow: 0x7df9ff, glowPower: 2.6, glowOn: 'inlay', pulse: true } },
 ]

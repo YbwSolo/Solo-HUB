@@ -1,4 +1,5 @@
-import { FINISHES, SKINS, savePrefs, type Prefs } from '../game/prefs'
+import { FINISHES, SKINS, nearestSkin, savePrefs, type Prefs } from '../game/prefs'
+import { SKIN_TONES } from '../look/runner'
 import type { Finish } from '../look/viewmodel'
 import { Earned } from '../game/earned'
 import type { Kind } from '../game/earn'
@@ -37,6 +38,8 @@ export type MenuHost = {
   onPlay(): void
   onPlace(index: number): void
   onPrefs(): void
+  /** The player picks a skin on the Arms page (the runner's body takes it too). */
+  onSkin(colour: number): void
   onAgain(): void
   /** Play one of the knife's moves in the loadout. */
   onMove(name: string): void
@@ -178,6 +181,9 @@ export class Menu {
     return !!w
   }
 
+  /** The skin has been chosen (here or on the runner's page): the Arms page shows which. */
+  skinIs(colour: number) { const i = nearestSkin(colour); document.querySelectorAll('#skins button').forEach((x, k) => x.classList.toggle('on', k === i)) }
+
   show(name: string) {
     this.tab = name
     this.locks(); $('#lock-say').hidden = true
@@ -281,9 +287,9 @@ export class Menu {
     const skins = $('#skins')
     SKINS.forEach((s, i) => {
       const b = document.createElement('button')
-      b.title = s.name; b.style.background = `linear-gradient(135deg, ${hex(mix(0xf2c6a8, s.tint))}, ${hex(mix(0xc98f6e, s.tint))})`
+      b.title = s.name; b.style.background = hex(SKIN_TONES[i])
       b.classList.toggle('on', prefs.skin === i)
-      b.addEventListener('click', () => { prefs.skin = i; savePrefs(prefs); host.onPrefs(); skins.querySelectorAll('button').forEach((x, k) => x.classList.toggle('on', k === i)) })
+      b.addEventListener('click', () => host.onSkin(SKIN_TONES[i]))
       skins.append(b)
     })
     const tats = $('#tattoos')

@@ -141,6 +141,8 @@ export class RunnerPage {
 
   /** The player wants to design the piece in a slot (the clothes studio). */
   onDesign: (slot: Slot) => void = () => {}
+  /** The skin, chosen from outside (the Arms page): the runner's body and the arms are one skin. The stage is not made for it. */
+  skin(colour: number) { this.look = cleanLook({ ...this.look, skin: colour }); this.changed(this.look); if (this.root.offsetParent) this.draw() }
   /** The look as it now is; and a colour for a slot's piece from outside (the studio's cloth colour). */
   get current() { return this.look }
   dye(slot: Slot, colour: number) { this.set({ dye: { ...this.look.dye, [slot]: colour } }, false) }

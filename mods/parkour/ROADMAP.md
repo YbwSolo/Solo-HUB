@@ -1482,3 +1482,29 @@ Shay: a friend gets lag spikes, mostly on diamonds; make it as smooth as it can 
 - Not done: only the scene's target needing four samples (the composer swaps its two targets; it would hang on
   there always being an even number of swaps a frame).
 
+## One skin: 0.40.0 (14 December 2026, late)
+
+- `prefs.runner.skin` is the skin; `prefs.skin` is only which of the six it is nearest (for the Arms page).
+  `Viewmodel.setSkin(colour)` tints the arms' picture by `held(colour)` over the picture's own skin colour
+  (`skinOf`: the picture is a whole character's, clothes and all, and the model has that character's upper
+  arms and shirt in it out of sight, so only triangles on forearm and hand bones are read, by area).
+- `Viewmodel.light(sky, sun, eye, sunlit, env)`, called each game frame by `lightArms()` in `main.ts`: the
+  arms' two lamps take the place's hemisphere light and sun, turned into the eye's space; `sunlit` is a ray
+  from the eye to the sun through the place's collision world, six times a second, eased. The showroom
+  (`present`) keeps its own lamps. The arms' skin has the body's shine now (roughness 0.62, sky 0.3).
+- Measured with `/tmp/tools/pk-one.mjs` (the body's left hand held out as on a wall, the knife arm beside it)
+  and `one-measure.py` (the middle colour of a box on each): body over arm, red green blue: skin 1 1.05 1.04
+  1.10, skin 3 1.05 1.05 1.12, skin 5 1.11 1.19 1.36, skin 6 1.23 1.37 1.54. The darker the skin the more
+  what is left is shine, not colour (the body's arm lies flat under the sky, the knife arm on its side).
+- Earned finishes: `FINISHES` in `game/prefs.ts`, levels in `FINISH` in `game/earn.ts`, one check in
+  `scripts/earn-checks.ts` (115 now).
+- `New Animations` was empty at 23:10.
+- Warming again: the race test timed out once more on the guest's page (the same 30 s wait), so the place you
+  stand in is now made ready six of its things at a time, then the hands, then the whole picture (`warmHere`
+  in `main.ts`), and that one wait in `test/runaway-race.mjs` is 90 s like every other in the file. Passed
+  twice in a row after. Shaders made at Play: 1. Stepping into places 2, 3, 6 and 9 after the menu has
+  finished: none (`/tmp/tools/pk-enter-links.mjs`).
+- Shay, 23:09: "i approve of anything u think is best to get this to a fully finished addictive game packed
+  with features that make sense to the game". Taken as leave to choose what goes in next without asking each
+  time; not taken as an answer about running the game uncapped in a process of its own (left as it is).
+

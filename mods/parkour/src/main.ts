@@ -29,7 +29,7 @@ import { GuardFigures } from './look/guardFigures'
 import { Menu, syncRanges, type PlaceCard, type Results } from './ui/menu'
 import { Studio } from './ui/studio'
 import { Minimap } from './ui/minimap'
-import { SKINS, loadPrefs, savePrefs } from './game/prefs'
+import { loadPrefs, nearestSkin, savePrefs } from './game/prefs'
 import { TATTOOS } from './look/tattoos'
 import { Run, DISTRICT_NAMES, formatTime, type RunEvent } from './game/run'
 import { ParkourCamera, DEFAULT_SETTINGS, saveSettings, type CameraSettings } from './camera/camera'
@@ -249,7 +249,9 @@ function courseStage(): Stage {
       // (In pieces by where it is, so that only what a pass can see is drawn: look/chunks.ts.)
       for (const piece of chunked(g)) {
         const mesh = new THREE.Mesh(piece, materials.get(key) ?? materials.get('grey')!)
-        mesh.castShadow = !/^(light|lamp|neon|gold|warn|ice)/.test(key) && key !== 'chevron' && key !== 'iceStrip'
+        // (Nothing lit from inside and nothing painted flat on the ground throws a shadow: window slits, lamps,
+        // strips of light, pools of light, lane marks, pads.)
+        mesh.castShadow = !/^(light|lamp|neon|gold|warn|ice|slit|pool|shaft)|Strip$/.test(key) && !['chevron', 'laneMark', 'boostPad', 'glassRoof'].includes(key)
         mesh.receiveShadow = true
         group.add(mesh)
       }
@@ -446,30 +448,53 @@ function courseStage(): Stage {
    */
   const warmed = new Set<number>()
   const eye = new THREE.OrthographicCamera(-400, 400, 400, -400, 1, 2000), small = new THREE.WebGLRenderTarget(32, 32)
-  let warmedHere = 0
+  // The place you are standing in comes first, so that pressing Play has nothing left to make. A few of its
+  // things at a time (each call draws the next few once, small, from above, the rest out of sight), then your
+  // hands, then one whole picture as the game draws it: on a slow machine each shader is a moment's work, and
+  // all of a place's at once held the page still for seconds.
+  let warmHere: { things: THREE.Object3D[]; at: number; step: number } | null = { things: [], at: -1, step: 0 }
+  const SLICE = 6
   const warm = () => {
-    // First the place you are standing in, so that pressing Play has nothing left to make: its own shaders,
-    // meshes and pictures (drawn once, small, from above, like the others)...
-    if (warmedHere === 0) {
-      warmedHere = 1
-      const p = here(), mid = p.course.route[Math.floor(p.course.route.length / 2)].at, unculled: THREE.Object3D[] = []
+    const w = warmHere
+    if (w && w.step === 0) {
+      const p = here()
+      if (w.at < 0) {
+        w.things = p.group.children.slice(); w.at = 0
+        // (With the diamonds set out, a shard, your own body and the ghost, if they are ready to be drawn.)
+        diamonds.update(0); for (const g of gems) diamonds.animate(g, clock, 0)
+      }
+      const mid = p.course.route[Math.floor(p.course.route.length / 2)].at, unculled: THREE.Object3D[] = [], hidden: THREE.Object3D[] = []
+      w.things.forEach((o, k) => { if (o.visible && o.parent === p.group && (k < w.at || k >= w.at + SLICE)) { o.visible = false; hidden.push(o) } })
       p.group.traverse(o => { if (o.frustumCulled) { o.frustumCulled = false; unculled.push(o) } })
+      if (w.at === 0) {
+        if (prefs.body && prefs.runner.figure === 'ped') ownBody.own(mover.feet, view.yaw, view.pitch, 0, 1 / 60, doing(), null)
+        ghostAt.copy(mover.feet).setY(mover.feet.y - 60); ghostNext.copy(ghostAt).setZ(ghostAt.z - 1); ghost.set(ghostAt, ghostNext, 1 / 60, null)
+      }
       eye.position.set(mid.x, mid.y + 600, mid.z); eye.lookAt(mid)
-      renderer.compile(scene, eye)
       const target = renderer.getRenderTarget()
       renderer.setRenderTarget(small); renderer.render(scene, eye); renderer.setRenderTarget(target)
       for (const o of unculled) o.frustumCulled = true
+      for (const o of hidden) o.visible = true
+      if (w.at === 0) ghost.hide()
+      w.at += SLICE
+      if (w.at >= w.things.length) w.step = 1
       return false
     }
-    // ...then (the next time round) one whole picture as the game draws it, behind the menu's cover where it is
-    // not seen: your hands, the ambient shadow, the bloom and the grade are made by being drawn once. With the
-    // diamonds set out, a shard, your own body and the ghost in it, if they are ready to be drawn.
-    if (warmedHere === 1) {
-      warmedHere = 2
+    if (w && w.step === 1) {
+      w.step = 2
+      arms.scene.environment = scene.environment
+      const target = renderer.getRenderTarget()
+      renderer.setRenderTarget(small); renderer.render(arms.scene, arms.camera); renderer.setRenderTarget(target)
+      return false
+    }
+    // (Behind the menu's cover, where it is not seen: the ambient shadow, the bloom and the grade are made by
+    // being drawn once.)
+    if (w && w.step === 2) {
+      warmHere = null
       diamonds.update(0); for (const g of gems) diamonds.animate(g, clock, 0)
+      // (Your body and the ghost again: their clothes may not have been in yet the first time.)
       if (prefs.body && prefs.runner.figure === 'ped') ownBody.own(mover.feet, view.yaw, view.pitch, 0, 1 / 60, doing(), null)
       ghostAt.copy(mover.feet).setY(mover.feet.y - 60); ghostNext.copy(ghostAt).setZ(ghostAt.z - 1); ghost.set(ghostAt, ghostNext, 1 / 60, null)
-      arms.scene.environment = scene.environment
       worldPass.scene = scene; worldPass.camera = view.camera; armsPass.enabled = true; armsPass.scene = arms.scene; armsPass.camera = arms.camera; ao.enabled = quality === 'high'
       composer.render()
       ghost.hide()
@@ -855,7 +880,7 @@ document.addEventListener('visibilitychange', () => { const c = sound.ctx as Aud
 sound.bindUi()
 function applyPrefs() {
   sound.setVolumes(prefs.volumes)
-  arms.setSkin(SKINS[prefs.skin]?.tint ?? 0xffffff)
+  arms.setSkin(prefs.runner.skin)
   arms.setCamo(prefs.camo === 'steel' ? 'steel' : prefs.camo ? `${import.meta.env.BASE_URL}camos/${prefs.camo}.jpg` : null, prefs.wrap === 'full')
   arms.setFinish(prefs.finish)
   arms.shown = prefs.arms
@@ -943,6 +968,17 @@ const shadowMan = new RunnerFigure({ ...prefs.runner, figure: 'light', head: 'ba
 const shadowAhead = new THREE.Vector3()
 let sunLight: THREE.DirectionalLight | null = null, sunLooked = 0
 /** The light that casts the shadows where you are now (each stage has its own), looked for again now and then. */
+// The place's light on your arms (look/viewmodel.ts): its sky light and its sun, the sun less when something
+// stands between you and it (looked for a few times a second, and eased).
+let skyLight: THREE.HemisphereLight | null = null, skyLooked = 0, sunlit = 1, sunlitWant = 1, sunlitTick = 0
+const toSun = new THREE.Vector3()
+function lightArms() {
+  if (!skyLight?.parent) { skyLight = null; if (skyLooked-- <= 0) { skyLooked = 90; scene.traverse(o => { const l = o as THREE.HemisphereLight; if (!skyLight && l.isHemisphereLight && l.visible) skyLight = l }) } }
+  const sun = theSun()
+  if (sun && ++sunlitTick % 6 === 0) { toSun.subVectors(sun.position, sun.target.position).normalize(); sunlitWant = toSun.y > 0.02 && mover.world.raycast(view.camera.position, toSun, 400) ? 0 : 1 }
+  sunlit += (sunlitWant - sunlit) * Math.min(1, Math.max(frameDt, 1 / 240) * 8)
+  arms.light(skyLight, sun, view.camera, sunlit, scene.environmentIntensity)
+}
 function theSun() {
   if (sunLight?.parent && sunLight.castShadow && sunLight.visible) return sunLight
   sunLight = null
@@ -1156,7 +1192,7 @@ function drawFrame() {
     arms.present(realDt, room(), mode === 'show' && menu ? menu.turn : STILL)
   } else {
     arms.showAt(null)
-    if (mode === 'game') arms.update(frameDt, mover, view.yaw, view.pitch, scene.environment, ownBody.leftOnly ? 0 : ownBody.gripping, ownBody.leftOnly ? ownBody.gripping : 0)
+    if (mode === 'game') { lightArms(); arms.update(frameDt, mover, view.yaw, view.pitch, scene.environment, ownBody.leftOnly ? 0 : ownBody.gripping, ownBody.leftOnly ? ownBody.gripping : 0) }
   }
   if (onStand) studio!.update(realDt, room())
   if (mode === 'cover') return
@@ -1328,14 +1364,14 @@ addEventListener('resize', () => {
     Earned.camos(camos)
     const m = new Menu({
       prefs, camos, base: import.meta.env.BASE_URL, version: __VERSION__, boards: stage.boards, board: stage.board,
-      onPlay: () => { if (stage.over?.()) restart(); lock() }, onPlace: i => { stage.startAt?.(i); lock() }, onPrefs: applyPrefs, onAgain: () => { restart(); lock() },
+      onPlay: () => { if (stage.over?.()) restart(); lock() }, onPlace: i => { stage.startAt?.(i); lock() }, onPrefs: applyPrefs, onAgain: () => { restart(); lock() }, onSkin: colour => { runnerPage.skin(colour); runnerStage?.apply(prefs.runner) },
       onMove: name => { if (name === 'attack') arms.attack(); else if (name === 'draw') arms.draw(); else arms.inspect() },
       onStudio: () => openStudio(), running: () => stage.running?.() ?? furthest > 5, now: () => { const h = stage.hud?.(); return h?.sub ? `${h.sub} · ${h.top}` : '' }, studioOpen: () => !!studio?.open,
     })
     menu = m
     // The times already on this computer go to the leaderboards once the hub is listening.
     setTimeout(() => stage.giveBests?.(), 5000)
-    const runnerPage: RunnerPage = new RunnerPage(prefs.runner, look => { prefs.runner = look; savePrefs(prefs); stage.relook?.(); race.relook() }, () => runnerStage ??= new RunnerStage(prefs.runner))
+    const runnerPage: RunnerPage = new RunnerPage(prefs.runner, look => { prefs.runner = look; prefs.skin = nearestSkin(look.skin); savePrefs(prefs); arms.setSkin(look.skin); m.skinIs(look.skin); stage.relook?.(); race.relook() }, () => runnerStage ??= new RunnerStage(prefs.runner))
     runnerPage.onDesign = slot => openClothStudio(slot, runnerPage)
     runnerPage.onInk = () => { openStudio('body'); const was = afterStudio; afterStudio = () => { was?.(); runnerPage.again() } }
     const racePage = new RacePage(race, PLACES.map(p => p.name), sec => formatTime(sec, true), () => lock())

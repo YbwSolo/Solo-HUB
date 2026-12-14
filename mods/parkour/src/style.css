@@ -69,7 +69,7 @@ body.menu-open #focus-fx { display: none; }
 #hud-distance i { position: absolute; left: 16px; right: 16px; bottom: 0; height: 2px; background: linear-gradient(90deg, var(--pink) var(--p, 0%), rgba(255, 255, 255, 0.16) var(--p, 0%)); }
 #hud-sparks { position: fixed; top: 18px; right: 26px; font: italic 800 26px/1 var(--display); font-variant-numeric: tabular-nums; color: #fff; text-align: right; text-shadow: 0 2px 10px rgba(0, 0, 0, 0.5); pointer-events: none; white-space: pre; }
 #fps { position: fixed; right: 26px; bottom: 20px; font: 600 12px/1.35 ui-monospace, Menlo, Consolas, monospace; font-variant-numeric: tabular-nums; color: #d8f4ff; text-align: right; text-shadow: 0 1px 6px rgba(0, 0, 0, 0.8); pointer-events: none; white-space: pre; z-index: 3; }
-body:not(.show-fps) #fps, body.photo #fps, body.replay #fps { display: none; }
+body:not(.show-fps) #fps, body.photo #fps, body.replay #fps, body.menu-open #fps { display: none; }
 #hud-sparks em { font-style: normal; color: #bff0ff; text-shadow: 0 0 12px rgba(140, 220, 255, 0.95); margin-right: 4px; }
 #hud-sparks span { display: block; margin-top: 5px; font: 600 12px/1 var(--display); letter-spacing: 0.2em; text-transform: uppercase; color: var(--dim); }
 #banner { position: fixed; top: 124px; left: 50%; transform: translate(-50%, -10px); opacity: 0; transition: opacity 0.35s, transform 0.35s; text-align: center; color: #fff; text-shadow: 0 2px 16px rgba(0, 0, 0, 0.55); pointer-events: none; }
