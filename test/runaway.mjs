@@ -54,6 +54,17 @@ try {
   await win.evaluate(() => window.__parkour.advance(() => null, 0));
   await win.waitForFunction(() => window.__parkour.arms.loaded, null, { timeout: 60000, polling: 500 });
   assert.ok((await win.evaluate(() => window.__parkour.arms.clipNames)).includes("idle"), "the knife's clips are cut");
+  // An outfit's code: copied, something else put on, the code pasted back; and a thing that is not a code is refused.
+  const coded = await win.evaluate(() => {
+    const q = (sel) => document.querySelector("#runner-page " + sel), look = () => JSON.parse(localStorage.getItem(Object.keys(localStorage).find((k) => /prefs/.test(k)))).runner;
+    const type = (v) => { const i = q("#fit-code"); i.value = v; i.dispatchEvent(new Event("change", { bubbles: true })); };
+    q('[data-outfit="copy"]').click(); const code = q("#fit-code").value;
+    q('[data-wear="top:tee"]').click(); q('[data-dye="top:2060287"]').click();
+    type("not a code"); q('[data-outfit="paste"]').click(); const refused = look().wear.top === "tee";
+    type(code); q('[data-outfit="paste"]').click();
+    return { ours: code.startsWith("RW1."), refused, top: look().wear.top, dye: look().dye.top };
+  });
+  assert.deepEqual(coded, { ours: true, refused: true, top: "hoodie", dye: 11538480 }, "an outfit goes into a code and comes back out of it");
   // Your own body: there when you look down, not drawn when you look ahead.
   const own = await win.evaluate(() => { const p = window.__parkour; p.view.pitch = -1; p.advance(() => ({}), 0.1); const down = p.body.root.visible; p.view.pitch = 0; p.advance(() => ({}), 0.1); return { down, ahead: p.body.root.visible }; });
   assert.deepEqual(own, { down: true, ahead: false }, "your own body is under you when you look down");

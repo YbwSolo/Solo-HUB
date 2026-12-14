@@ -1036,3 +1036,20 @@ clothes studio, the tattoo studio in two halves with saved tattoos, the moves on
 ### Next
 - Your own shadow on the ground; the body in a real wall run with the camera's lean.
 - Outfits and designs to give to a friend; the others' outfits kept from a race.
+
+## An outfit as a code: 0.32.1 (14 December 2026, afternoon)
+
+- `outfitCode` / `outfitFrom` (look/outfits.ts): "RW1." and, for each Clothes slot, the piece's key and its
+  colour in base 36 (`RW1.hoodie~9zckq.jshorts~9zldr...`, "-" for an empty slot). Read back strictly (the
+  shape, the characters, the count) and then through the same `clean` as anything kept, so a piece this
+  version does not have comes out as the slot's usual one. The Runner page's Clothes part has Copy this
+  outfit's code, a box, and Wear it; the code is left in the box where the clipboard is not allowed.
+- **Your own shadow: tried, not in.** A plain figure drawn with nothing written to the screen does cast a
+  shadow, but the picture's later passes still pick its shape up (a pale dome over the view, outlines
+  against the sky), and three's shadow pass will not draw a thing the camera's layers leave out. What would
+  work: the caster stood a hundred metres up the sun's line (same shadow, out of sight), which needs the
+  sun's direction from each of the three stages. Left for a round of its own.
+- **Loading.** The two-hub race check twice ran past its 90 s wait for the second game. Not the packed files:
+  unpacking every prop, the arms, the ped and a first outfit takes about 70 ms in all (measured in Node with
+  the game's own decoder). It is two Electron hubs starting at once on a two-core machine with no GPU; the
+  wait is 180 s now.

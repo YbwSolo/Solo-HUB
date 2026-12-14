@@ -45,3 +45,26 @@ export function randomOutfit(rand: () => number = Math.random): Outfit {
   }
   return out
 }
+
+/**
+ * An outfit as a short code to give to a friend: the pieces and colours of the Clothes slots, nothing else (a
+ * design is a picture and stays with whoever drew it). "RW1." and then, slot by slot, the piece's place in the
+ * list and its colour; read back with the same care as anything from outside (`clean`).
+ */
+export function outfitCode(wear: Record<Slot, string>, dye: Record<Slot, number>) {
+  const now = clean({ wear, dye })!
+  return 'RW1.' + WORN.map(slot => `${now.wear[slot] || '-'}~${(now.dye[slot] ?? 0xffffff).toString(36)}`).join('.')
+}
+/** The outfit a code holds, or null if it is not one of ours. Pieces this game does not have come out as the slot's usual one. */
+export function outfitFrom(code: string): Outfit | null {
+  const parts = code.trim().split('.')
+  if (parts[0] !== 'RW1' || parts.length !== WORN.length + 1) return null
+  const wear: Record<string, string> = {}, dye: Record<string, number> = {}
+  for (const [i, slot] of WORN.entries()) {
+    const [key, colour] = parts[i + 1].split('~')
+    if (!/^[a-z0-9-]{1,24}$/.test(key ?? '') || !/^[0-9a-z]{1,5}$/.test(colour ?? '')) return null
+    wear[slot] = key === '-' ? '' : key; dye[slot] = parseInt(colour, 36)
+  }
+  return clean({ wear, dye })
+}
+

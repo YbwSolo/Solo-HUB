@@ -566,6 +566,11 @@ body.making .not-making, body.making #menu .rail, body.making #bests { display: 
 #runner-page .fits .add { color: #06090d; background: var(--cyan); }
 #runner-page .fits .add:hover { color: #06090d; filter: brightness(1.1); }
 #runner-page .fits .quiet { margin-top: 0; opacity: 1; background: transparent; border: 1px solid rgba(255, 255, 255, 0.16); }
+#runner-page .fit-share { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; margin: -4px 0 12px; }
+#runner-page .fit-share button { margin-top: 0; opacity: 1; padding: 7px 10px; background: transparent; border: 1px solid rgba(255, 255, 255, 0.16); color: var(--dim); font: 600 11px/1 var(--display); letter-spacing: 0.12em; text-transform: uppercase; cursor: pointer; }
+#runner-page .fit-share button:hover { color: #fff; }
+#runner-page .fit-share input { flex: 1 1 150px; min-width: 0; padding: 7px 8px; background: rgba(0, 0, 0, 0.35); border: 1px solid rgba(255, 255, 255, 0.16); color: #fff; font: 12px/1 ui-monospace, monospace; }
+#runner-page .fit-share small { flex: 1 1 100%; font-size: 11px; opacity: 0.6; }
 #runner-page .slots { display: flex; flex-wrap: wrap; gap: 4px; margin: 2px 0 4px; }
 #runner-page .slots button { padding: 7px 10px 6px; background: transparent; border: 1px solid rgba(255, 255, 255, 0.16); color: var(--dim); font: 600 12px/1 var(--display); letter-spacing: 0.12em; text-transform: uppercase; cursor: pointer; }
 #runner-page .slots button.none { opacity: 0.6; }

@@ -6,7 +6,7 @@
 import * as THREE from 'three'
 import { RunnerFigure, SKIN_TONES, cleanLook, type RunnerLook } from '../look/runner'
 import { BARE, CLOTHES, DEFAULT_DYE, SLOT_NAMES, WORN, piece, type Slot } from '../look/clothes'
-import { OUTFITS_MOST, outfitIs, outfits, randomOutfit, removeOutfit, saveOutfit } from '../look/outfits'
+import { OUTFITS_MOST, outfitCode, outfitFrom, outfitIs, outfits, randomOutfit, removeOutfit, saveOutfit } from '../look/outfits'
 import { clearDesign, hasDesign } from '../look/designs'
 import { hasBodyInk } from '../look/bodyink'
 
@@ -54,6 +54,9 @@ export class RunnerStage {
 export class RunnerPage {
   private root = document.querySelector<HTMLElement>('#runner-page')!
   private tab = 'body'
+  /** The outfit code in the box, and what was last said about it. */
+  private code = ''
+  private said = ''
   /** Which slot the Clothes part is showing. */
   private slot: Slot = 'top'
   /** The player wants to tattoo the runner's body (the tattoo studio's Full body half). */
@@ -82,6 +85,16 @@ export class RunnerPage {
         if (what === 'save') { saveOutfit(this.look.wear, this.look.dye); this.draw() }
         else if (what === 'random') { const o = randomOutfit(); this.set({ wear: { ...this.look.wear, ...o.wear }, dye: { ...this.look.dye, ...o.dye } }) }
         else if (what === 'white') this.set({ dye: { ...this.look.dye, ...Object.fromEntries(WORN.map(sl => [sl, piece(sl, this.look.wear[sl])?.metal ? DEFAULT_DYE[sl] : 0xffffff])) } })
+        else if (what === 'copy') {
+          // The code is put in the box as well, for where the clipboard is not allowed.
+          const code = outfitCode(this.look.wear, this.look.dye); this.code = code; this.said = 'Copied: send it to a friend'
+          try { void navigator.clipboard?.writeText(code).catch(() => { this.said = 'Copy it from the box'; this.draw() }) } catch { this.said = 'Copy it from the box' }
+          this.draw(); this.root.querySelector<HTMLInputElement>('#fit-code')?.select()
+        }
+        else if (what === 'paste') {
+          const o = outfitFrom(this.root.querySelector<HTMLInputElement>('#fit-code')?.value ?? '')
+          if (o) { this.code = ''; this.said = 'Wearing it'; this.set({ wear: { ...this.look.wear, ...o.wear }, dye: { ...this.look.dye, ...o.dye } }) } else { this.said = 'That is not an outfit code'; this.draw() }
+        }
         else if (what.startsWith('x')) { removeOutfit(Number(what.slice(1))); this.draw() }
         else { const o = outfits()[Number(what)]; if (o) this.set({ wear: { ...this.look.wear, ...o.wear }, dye: { ...this.look.dye, ...o.dye } }) }
         return
@@ -101,7 +114,7 @@ export class RunnerPage {
       if (t.dataset.hue) this.set({ [t.dataset.hue]: new THREE.Color().setHSL(Number(t.value) / 360, 0.95, 0.62).getHex() } as Partial<RunnerLook>, false)
       if (t.id === 'runner-aura') this.set({ aura: Number(t.value) / 100 }, false)
     })
-    this.root.addEventListener('change', () => this.draw())
+    this.root.addEventListener('change', e => { if ((e.target as HTMLElement).id === 'fit-code') { this.code = (e.target as HTMLInputElement).value.replace(/[^A-Za-z0-9.~-]/g, '').slice(0, 200); return } this.draw() })
     // Drag anywhere off the panel to turn it.
     let drag: number | null = null
     addEventListener('pointerdown', e => { if (this.root.offsetParent && !(e.target as HTMLElement).closest('.panel, .rail, button, input')) drag = e.clientX })
@@ -143,7 +156,8 @@ export class RunnerPage {
     const fits = () => {
       const list = outfits(), on = outfitIs(l.wear, l.dye)
       const chip = (o: (typeof list)[number], i: number) => `<span class="fit${i === on ? ' on' : ''}"><button data-outfit="${i}" title="Wear this outfit">${(['top', 'legs', 'feet'] as Slot[]).map(sl => `<i style="--c: ${hex(o.dye[sl] ?? 0xffffff)}"></i>`).join('')}<b>${piece('top', o.wear.top ?? '')?.name ?? 'Outfit'}</b></button><button data-outfit="x${i}" class="x" aria-label="Forget this outfit" title="Forget this outfit">×</button></span>`
-      return `<h3>Outfits</h3><div class="fits">${list.map(chip).join('')}${on < 0 && list.length < OUTFITS_MOST ? '<button data-outfit="save" class="add">Save this outfit</button>' : ''}<button data-outfit="random" class="quiet">Surprise me</button><button data-outfit="white" class="quiet">All white</button></div>`
+      return `<h3>Outfits</h3><div class="fits">${list.map(chip).join('')}${on < 0 && list.length < OUTFITS_MOST ? '<button data-outfit="save" class="add">Save this outfit</button>' : ''}<button data-outfit="random" class="quiet">Surprise me</button><button data-outfit="white" class="quiet">All white</button></div>
+        <div class="fit-share"><button data-outfit="copy" class="quiet">Copy this outfit's code</button><input id="fit-code" type="text" spellcheck="false" autocomplete="off" maxlength="200" placeholder="Paste a friend's outfit code" value="${this.code}"><button data-outfit="paste" class="quiet">Wear it</button>${this.said ? `<small>${this.said}</small>` : '<small>Pieces and colours travel in a code; designs stay with whoever drew them.</small>'}</div>`
     }
     const MOVES = [['slide', 'Slide'], ['flip', 'Flip'], ['flip-twist', 'Twist'], ['flip-kick', 'Flip kick'], ['wall-r', 'Wall run'], ['wall-l', 'Wall run, left'], ['vault', 'Vault'], ['roll', 'Roll'], ['land-roll', 'Land and roll'], ['land', 'Hard landing']]
     // The page in parts, so nothing is a long way down: who it is, what it wears, how it shows, what it does.

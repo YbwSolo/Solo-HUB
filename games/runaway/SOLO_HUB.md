@@ -194,3 +194,6 @@ cut into clips by `fps/arms.json`); textures from Poly Haven and ambientCG and p
   your shoes, striding, sliding with your legs out ahead, hanging in the air. Its head and arms are folded
   away (the first-person arms are drawn apart) and its back is held straight; it is not drawn at all while
   you run looking ahead. Settings: "Your body when you look down" (on). Nothing sent between players changes.
+- 0.32.1 (14 Dec 2026): an outfit as a code to give to a friend. Runner, Clothes: "Copy this outfit's code"
+  (it starts RW1.), and a box to paste a friend's into and wear it. Only the pieces and colours are in it;
+  designs stay with whoever drew them. Nothing sent between players changes.
