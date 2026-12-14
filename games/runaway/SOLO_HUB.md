@@ -199,3 +199,7 @@ cut into clips by `fps/arms.json`); textures from Poly Haven and ambientCG and p
   designs stay with whoever drew them. Nothing sent between players changes.
 - 0.32.2 (14 Dec 2026): your shadow. You cast one now, on the ground and the walls, soft or sharp as the
   place's light is; it leaves your feet when you jump. Nothing sent between players changes.
+- 0.32.3 (14 Dec 2026): the wall run was the wrong way round. The runner leaned into the wall with its feet
+  out in the air; now the feet are on the wall and the body leans away, on both sides, for everyone who sees
+  a runner (races, replays, ghosts) and for your own legs when you look down. Nothing sent between players
+  changes.

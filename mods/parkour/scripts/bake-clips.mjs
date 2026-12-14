@@ -52,7 +52,8 @@ const CLIPS = [
   { name: 'roll', file: 'Sprinting Forward Roll', ground: 'pin' },
   { name: 'slide', file: 'Running Slide', ground: 'pin' },
   { name: 'vault', file: 'Vaulting', ground: 'pin' },
-  { name: 'wall-r', file: 'Wall Run', ground: 'pin', height: 'flat', mirror: 'wall-l' },
+  // Mixamo's wall run has the wall on the runner's left (the feet reach left, the head leans right).
+  { name: 'wall-l', file: 'Wall Run', ground: 'pin', height: 'flat', mirror: 'wall-r' },
   { name: 'wall-jump', file: 'Jump From Wall', ground: 'pin', height: 'flat' },
   { name: 'flip', file: 'Front Flip', ground: 'pin', height: 'flat' },
   { name: 'flip-twist', file: 'Front Twist Flip', ground: 'pin', height: 'flat' },

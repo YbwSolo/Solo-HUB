@@ -1071,3 +1071,20 @@ clothes studio, the tattoo studio in two halves with saved tattoos, the moves on
 ### Next
 - A real wall run from inside, with the camera's lean (only seen with the move forced on flat ground).
 - The shadow sliding and hanging as you do (the caster could be the ped itself, whole, with its clips).
+
+## The wall run the right way round: 0.32.3 (14 December 2026, afternoon)
+
+- Seen from inside on a real wall run (the gym's wall-run lane, `?gym`, driven as `movement-checks.ts` drives
+  it): with the wall on the right, your own feet reached left, into the air. Measured on the baked clips:
+  in the one called `wall-r` the feet were 0.35 m left of the hips and the head 0.24 m right. Mixamo's
+  "Wall Run" has its wall on the runner's left; `bake-clips.mjs` had named it for the right. The names are
+  swapped in the bake (`wall-l` is Mixamo's own, `wall-r` its mirror) and the clips baked again. The mover's
+  `wallSide` is +1 for a wall on the right, which `actOf` turns into `wall-r`.
+- This was wrong for every figure since 0.29.0 (races, replays, ghosts); the replay's side-on camera on the
+  open side did not show it. From inside it is plain.
+- After: feet on the wall, legs striding along it, nothing through the view looking ahead.
+- Not done this round: the shadow in a sunnier place.
+
+### Next: one of the big ones
+- The others' outfits kept from a race (wear theirs, with a nod to whose it is).
+- The shadow sliding and hanging as you do (the caster as the whole ped with its clips).
