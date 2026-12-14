@@ -1380,3 +1380,18 @@ super fast like crazy speeds and pick up a lot of momentum". He agreed the plan 
   of separate shells) and are still shredded when they do: they stay out.
 - The result of a run has two more cells: the points it was worth, and the level.
 
+## The game as a new player meets it: 0.38.2 (14 December 2026, evening)
+
+`/tmp/tools/pk-new.mjs`: everything cleared, the runner made, the run started and each place's line crossed
+(carried to it), reading what the game said, then the result and the pages.
+
+- The feat line is said with the place's name ("0:04.4 · Diamond for The Monolith Gate · Clean +100"), the
+  points and level come out on the result, the Unlocks ledger adds up.
+- **Found**: `.pv-info u` (meant for the place's number) also caught the medal in the place's best line, so a
+  place with a medal had its medal's name 70 px tall over the place's name. Now `.pv-info > u`. The level-up
+  line would have replaced a place's line a moment after it went up: it waits for `bannerUntil`. The Unlocks
+  ladder was scrolled before the page was shown (so not at all): now on `show('unlocks')`.
+- `RunnerLook.level`, set as the look is sent, shown on the race page beside the name.
+- Not done: hands on a zip line or rope (overhead: nothing to see looking ahead), the body going over with
+  the view in a flip, hair 053 and track tops 1 and 2 (a remesh and weight transfer is the next thing to try).
+

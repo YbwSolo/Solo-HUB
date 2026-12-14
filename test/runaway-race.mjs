@@ -63,6 +63,7 @@ try {
   await ga.evaluate(() => { document.querySelector('#runner-page [data-part="clothes"]').click(); document.querySelector('#runner-page [data-wear="top:tee"]').click(); document.querySelector('#runner-page [data-dye="top:11538480"]').click(); });
   await gb.waitForFunction(() => [...window.__race.racers.values()].some((r) => r.name === "Shay" && r.look.figure === "ped" && r.look.wear.top === "tee" && r.look.dye.top === 11538480), null, { timeout: 90000, polling: 250 });
   check(true, "each sees the runner the other made");
+  check(await gb.evaluate(() => [...window.__race.racers.values()].every((r) => Number.isInteger(r.look.level))), "and each one's level travels with their runner");
   // What a runner made rides with them: a picture for a piece crosses; one for a piece that does not exist, or
   // that is not a picture at all, does not.
   const pic = await gb.evaluate(() => { const c = document.createElement("canvas"); c.width = c.height = 32; c.getContext("2d").fillRect(0, 0, 16, 16); return c.toDataURL("image/jpeg", 0.7); });

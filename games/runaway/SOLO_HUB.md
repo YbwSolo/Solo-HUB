@@ -264,3 +264,8 @@ cut into clips by `fps/arms.json`); textures from Poly Haven and ambientCG and p
   top 3 are brought in again thinned far less (24,000 triangles each for 16,000, with no un-subdividing):
   their torn hems and the holes in them are gone; designs drawn on them still fit. A run's result says the
   points it was worth and where your level stands. Nothing sent between players changes.
+- 0.38.2 (14 Dec 2026): fixed: on the Places page a place with a medal drew the medal's name seventy pixels
+  tall across the place's own name (it has done so since medals went on that page). A level gained during a
+  run is said after the line that is up, not over it. The Unlocks page opens at the level being worked on.
+  A run's result counts the feats it earned. In a race each runner's level is beside their name (racers
+  need this version to send and see it; an older one just shows no level).

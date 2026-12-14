@@ -182,6 +182,8 @@ export class Menu {
     this.tab = name
     this.locks(); $('#lock-say').hidden = true
     if (name === 'board') this.showBoard(this.boardAt)
+    // The Unlocks page opens at the level being worked on.
+    if (name === 'unlocks') requestAnimationFrame(() => { const next = document.querySelector<HTMLElement>('#ladder .next'), box = $('#ladder'); if (next) box.scrollTop = Math.max(0, next.offsetTop - box.offsetTop - 48) })
     document.querySelectorAll('.tab').forEach(t => t.classList.toggle('on', t.id === `tab-${name}`))
     document.querySelectorAll<HTMLButtonElement>('.rail [data-tab]').forEach(b => b.classList.toggle('on', b.dataset.tab === name))
     syncRanges()
@@ -405,8 +407,6 @@ export class Menu {
   setUnlocks(ledger: [string, string, number][], ladder: { level: string; opens: string; note?: string; state: '' | 'have' | 'next' | 'rare' }[]) {
     $('#ledger').innerHTML = ledger.map(([what, how, pts]) => `<div><small>${what} <em>${how}</em></small><b>${Math.floor(pts).toLocaleString()}</b></div>`).join('')
     $('#ladder').innerHTML = ladder.map(r => `<div class="${r.state}"><b>${r.level}</b><span>${escape(r.opens)}${r.note ? `<small>${escape(r.note)}</small>` : ''}</span></div>`).join('')
-    const next = document.querySelector<HTMLElement>('#ladder .next'), box = $('#ladder')
-    if (next && !box.dataset.shown) { box.dataset.shown = '1'; box.scrollTop = Math.max(0, next.offsetTop - box.offsetTop - 60) }
   }
 
   /** Your ten best runs. */
