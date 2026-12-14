@@ -1130,3 +1130,20 @@ the host's name with nothing else in it.
 ### Next
 - The shadow sliding and hanging as you do; the shadow seen in a sunny place.
 - A "let others keep my outfit" switch, if Shay wants one.
+
+## The shadow in a sunny place, and in a slide (14 December 2026, afternoon; nothing to release)
+
+- Golden Hour (`__course.enter(7)`): the sun is 9 degrees up, so your shadow is a long soft band, eleven metres
+  of it, lying away behind you. It is there and nothing else shows. On that rough ground it reads as a long
+  evening shadow more than as a figure.
+- A slide: pressing the plain caster to half its height while the mover slides was tried
+  (`shadowMan.pivot.scale.y`). It could not be judged from inside: looking back at your shadow in a slide,
+  your own legs are what you see (your body faces the way you look, not the way you slide). Not kept; the
+  shadow still only strides and jumps.
+- Noted on the way: your own body always faces the way you look. Sliding or running one way while looking
+  another, the legs point where you look. Right most of the time (you look where you go); the fix, if it
+  matters, is to face the body along the mover's heading once the two differ by more than a quarter turn.
+
+### Next
+- A new player's first minute, by eye: the creator (with Surprise me in it), the menu, the first run. It is
+  what Shay's friends meet first.
