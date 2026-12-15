@@ -19,10 +19,11 @@
 export type Racer = { id: number; name: string; look: RunnerLook; place: number; x: number; y: number; z: number; g: number; /** What it is doing (look/ghost ACTS). */ a: number; heard: number; time: number | null; /** The pictures of what it has made, by piece (look/art.ts), and a count that goes up when they change. */ art: Art; artV: number }
 export type RacePhase = 'off' | 'joining' | 'room' | 'count' | 'racing' | 'done'
 /** What is raced: the whole run, or one place. `tag`: not a race at all but a round of tag in that place (game/tag.ts). */
-export type RaceRules = { whole: boolean; place: number; tag?: boolean; /** Tag: how long the round is (one of game/tag.ts ROUNDS; the usual if absent). */ round?: number; /** Tag: the arena it is played in (one of game/tag.ts ARENAS), or none: the place `place`. */ arena?: string; /** A race on a surf map (`place` is which): the room is one of the surf page's. */ surf?: boolean }
+export type RaceRules = { whole: boolean; place: number; tag?: boolean; /** Tag: how long the round is (one of game/tag.ts ROUNDS; the usual if absent). */ round?: number; /** Tag: the arena it is played in (one of game/tag.ts ARENAS), or none: the place `place`. */ arena?: string; /** A race on a surf map (`place` is which): the room is one of the surf page's. */ surf?: boolean; /** A race on the host's own map (from 0.58.0): the room is one of the editor's page's. */ own?: OwnRace | null }
 import { DEFAULT_LOOK, cleanLook, type RunnerLook } from '../look/runner'
 import { ART_COUNT, cleanArt, type Art } from '../look/art'
 import { cleanArena, cleanRound, tagHeld, tagLeft, tagOver, tagResult, tagStart, tagTouch, type Tag } from './tag'
+import { Pieces, cleanOwnRace, piecesOf, type OwnRace } from './ownrace'
 
 type Message = { t: string; from?: number; [key: string]: unknown }
 
@@ -59,8 +60,19 @@ export class Race {
 
   /** `surf`: this page is the surf maps' (main.ts SURF), so a room hosted from it races those. */
   constructor(private name: () => string, private version: string, private look: () => RunnerLook = () => DEFAULT_LOOK, readonly surf = false) {}
-  /** The room joined is the other way of playing's: leave, and open it that way (`code`: the room). */
-  onWrongWay: (surf: boolean, code: string) => void = () => {}
+  /** The room joined is the other way of playing's: leave, and open it that way (`code`: the room; `own`: a room on someone's own map, which is on the editor's page). */
+  onWrongWay: (surf: boolean, code: string, own?: boolean) => void = () => {}
+  /** This page is the editor's (main.ts EDIT): its rooms race a map of one's own, and only those. */
+  ownPage = false
+  /** The host: the map of one's own this room races (set by the game), and its text as kept, to send to whoever asks. */
+  ownMap: OwnRace | null = null
+  mapText: () => string | null = () => null
+  /** A guest: the host's map has all come (its text, not yet cleaned), or what has come so far (0 to 1). */
+  onMap: (text: string, own: OwnRace) => void = () => {}
+  mapPart = 0
+  private pieces: Pieces | null = null
+  /** A guest: ask the host for its map (once its roster has named it). */
+  askMap() { if (!this.host && this.rules.own) { this.pieces = new Pieces(this.rules.own); this.mapPart = 0; this.send({ t: 'getmap', id: this.rules.own.id }) } }
   /** The pictures of what you have made, as they now are (set by the game; see look/art.ts). */
   myArt: () => Art = () => ({})
   private told: Art = {}
@@ -94,7 +106,7 @@ export class Race {
   /** Racing or about to: the run in hand belongs to the race. */
   get live() { return this.phase === 'count' || this.phase === 'racing' }
   /** The link that brings a friend into this room. */
-  get link() { return `index.html?${this.surf ? 'mode=surf&' : ''}join=${this.code}` }
+  get link() { return `index.html?${this.ownPage ? 'edit&' : this.surf ? 'mode=surf&' : ''}join=${this.code}` }
 
   open(code = '') {
     if (!this.url || this.ws) return
@@ -130,7 +142,7 @@ export class Race {
   }
   /** The host tells everyone who is here and what is to be raced. */
   private roster() {
-    if (this.host) this.send({ t: 'roster', who: [...this.racers.values()].map(r => ({ id: r.id, name: r.name, time: r.time, look: r.look })), whole: this.rules.whole, place: this.rules.place, tag: this.rules.tag === true, round: cleanRound(this.rules.round), arena: this.rules.tag ? cleanArena(this.rules.arena) : '', surf: this.surf, phase: this.phase, left: Math.max(0, this.goAt - performance.now()) })
+    if (this.host) this.send({ t: 'roster', who: [...this.racers.values()].map(r => ({ id: r.id, name: r.name, time: r.time, look: r.look })), whole: this.rules.whole, place: this.rules.place, tag: this.rules.tag === true, round: cleanRound(this.rules.round), arena: this.rules.tag ? cleanArena(this.rules.arena) : '', surf: this.surf, own: this.ownPage ? this.ownMap : null, phase: this.phase, left: Math.max(0, this.goAt - performance.now()) })
     this.onChange()
   }
 
@@ -180,11 +192,13 @@ export class Race {
       this.stop(String(m.reason ?? 'The host turned you away.'))
     } else if (m.t === 'roster' && !this.host) {
       // (The room is the other way of playing's: round to it.)
-      if ((m.surf === true) !== this.surf) { const code = this.code; this.stop(''); this.onWrongWay(m.surf === true, code); return }
+      if ((m.surf === true) !== this.surf || (!!m.own) !== this.ownPage) { const code = this.code; this.stop(''); this.onWrongWay(m.surf === true, code, !!m.own); return }
       const who = Array.isArray(m.who) ? m.who as { id: number; name: string; time: number | null; look?: unknown }[] : []
       for (const id of [...this.racers.keys()]) if (!who.some(w => w.id === id)) this.racers.delete(id)
       for (const w of who) { const r = this.racer(Number(w.id)); r.name = String(w.name ?? 'Runner').slice(0, 16); r.time = typeof w.time === 'number' ? w.time : null; if (r.id !== this.id) r.look = cleanLook(w.look) }
-      this.rules = { whole: m.whole === true, place: Number(m.place) || 0, tag: m.tag === true, round: cleanRound(m.round), arena: m.tag === true ? cleanArena(m.arena) : '', surf: this.surf }
+      const own = this.ownPage ? cleanOwnRace(m.own) : null, was = this.rules.own
+      this.rules = { whole: m.whole === true, place: Number(m.place) || 0, tag: m.tag === true, round: cleanRound(m.round), arena: m.tag === true ? cleanArena(m.arena) : '', surf: this.surf, own }
+      if (own && (!was || was.id !== own.id || was.print !== own.print)) this.pieces = null
       // Joined while a race is on: wait in the room for the next one.
       if (this.phase === 'room' || m.phase === 'room') this.phase = 'room'
       this.onChange()
@@ -195,8 +209,19 @@ export class Race {
       r.place = Number(m.p) || 0; r.x = Number(m.x) || 0; r.y = Number(m.y) || 0; r.z = Number(m.z) || 0; r.g = Number(m.g) || 0; r.a = Math.max(0, Math.min(31, Math.round(Number(m.a)) || 0)); r.heard = performance.now()
       if (this.host) this.send({ t: 'p', id, p: r.place, x: r.x, y: r.y, z: r.z, g: r.g, a: r.a, skip: id })
     } else if (m.t === 'go' && !this.host) {
-      if ((m.surf === true) !== this.surf) return
-      this.begin({ whole: m.whole === true, place: Number(m.place) || 0, tag: m.tag === true, round: cleanRound(m.round), arena: m.tag === true ? cleanArena(m.arena) : '', surf: this.surf }, Number(m.in) || COUNT, Number(m.it) || 0)
+      if ((m.surf === true) !== this.surf || (!!m.own) !== this.ownPage) return
+      this.begin({ whole: m.whole === true, place: Number(m.place) || 0, tag: m.tag === true, round: cleanRound(m.round), arena: m.tag === true ? cleanArena(m.arena) : '', surf: this.surf, own: this.ownPage ? cleanOwnRace(m.own) : null }, Number(m.in) || COUNT, Number(m.it) || 0)
+    } else if (m.t === 'getmap' && this.host && from > 0 && this.ownMap && m.id === this.ownMap.id) {
+      // A guest asks for the map: it goes to them alone, a piece at a time.
+      const text = this.mapText()
+      if (!text || text.length !== this.ownMap.size) return
+      const parts = piecesOf(text)
+      parts.forEach((part, i) => this.send({ t: 'mappart', to: from, i, n: parts.length, s: part }))
+    } else if (m.t === 'mappart' && !this.host && this.pieces) {
+      const text = this.pieces.add(m.i, m.n, m.s)
+      this.mapPart = Math.min(1, (Number(m.i) + 1) / Math.max(1, Number(m.n) || 1))
+      if (text) { const own = this.pieces.want; this.pieces = null; this.mapPart = 1; this.onMap(text, own) }
+      this.onChange()
     } else if (m.t === 'fin') {
       const id = this.host ? from : Number(m.id), time = Number(m.time)
       if (!(id >= 0) || !(time > 0)) return
@@ -223,7 +248,7 @@ export class Race {
   }
 
   /** The host: what is to be raced. */
-  setRules(rules: RaceRules) { if (this.host && this.phase === 'room') { this.rules = this.surf ? { whole: false, place: rules.place, tag: false, surf: true } : rules.tag ? { ...rules, whole: false, arena: cleanArena(rules.arena) } : { ...rules, arena: '' }; this.roster() } }
+  setRules(rules: RaceRules) { if (this.host && this.phase === 'room') { this.rules = this.ownPage ? { whole: false, place: 0, tag: false, own: this.ownMap } : this.surf ? { whole: false, place: rules.place, tag: false, surf: true } : rules.tag ? { ...rules, whole: false, arena: cleanArena(rules.arena) } : { ...rules, arena: '' }; this.roster() } }
   /** The host: start it for everyone. */
   start() {
     if (!this.host || this.phase !== 'room') return
@@ -232,9 +257,11 @@ export class Race {
     else this.rules = { ...this.rules, arena: '' }
     // (A surf map is raced one at a time, and is never tag.)
     if (this.surf) this.rules = { whole: false, place: this.rules.place, tag: false, surf: true }
+    // (A map of one's own is raced from its start; tag on one is for later.)
+    if (this.ownPage) { if (!this.ownMap) return; this.rules = { whole: false, place: 0, tag: false, own: this.ownMap } }
     if (this.rules.tag && this.racers.size < 2) { this.note = 'Tag takes two or more.'; this.onChange(); return }
     const it = this.rules.tag ? tagStart([...this.racers.keys()], Math.random()).it : 0
-    this.send({ t: 'go', whole: this.rules.whole, place: this.rules.place, tag: this.rules.tag === true, round: cleanRound(this.rules.round), arena: this.rules.arena ?? '', surf: this.surf, it, in: COUNT })
+    this.send({ t: 'go', whole: this.rules.whole, place: this.rules.place, tag: this.rules.tag === true, round: cleanRound(this.rules.round), arena: this.rules.arena ?? '', surf: this.surf, own: this.rules.own ?? null, it, in: COUNT })
     this.begin(this.rules, COUNT, it)
   }
   private begin(rules: RaceRules, wait: number, it = 0) {

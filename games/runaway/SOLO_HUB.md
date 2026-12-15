@@ -482,4 +482,9 @@ cut into clips by `fps/arms.json`); textures from Poly Haven and ambientCG and p
   maps down at once; reports are kept for him. In the game: a Community maps page (hidden), downloads that become
   maps of one's own marked as from the community, Post to Community maps in the editor (hidden). A map of one's own
   can now say it came from the community (written only when it did). Nothing else changes for players.
+- 0.58.0: race your own maps with friends. On a map's card (My maps, Play), "Race it with friends" opens a room on
+  that map; friends join with the code or the link (a code typed on the Race page goes round by itself) and the
+  map comes to them through the room and becomes theirs, made by you. Everyone starts on the map's Start after the
+  count, on one clock, and the map's finish ends it; the standings are shown on the card. Nothing raced counts as a
+  best. Racers must be on the same version. Also: asking for the pointer when it is refused is no longer an error.
 

@@ -4059,3 +4059,33 @@ posted maps are to be looked after.
 
 **Not done:** maps in rooms (the host picks a map and the others get a download prompt): after Community maps is
 on. Searching and sorting the list; a page of a map's own before downloading.
+
+## Racing your own maps with friends: 0.58.0 (15 December 2026, evening)
+
+- **Where it runs**: on the editor's page, as a map of one's own is played from My maps (`?edit&play=<id>`, the
+  editor put away). A room hosted from there races that map; its link is `index.html?edit&join=<code>`, and a
+  guest who types the code on the run's page is sent round to it (`Race.onWrongWay`, as the surf page does).
+  Why there and not on the run's page: the map's pieces, words, pictures and the things that do something are
+  drawn and done by the editor and its host (`Editor`, `EditHost`), which only that page has; the run's page and
+  its nine places stay as they were, and nothing raced on an own map can touch the run's bests, boards or
+  challenges (the page's storage guard refuses it all).
+- **The map goes through the room** (`game/ownrace.ts`, checked by `scripts/ownrace-checks.ts`): the roster names
+  it (`RaceRules.own`: the host's map id, name, fingerprint and length, cleaned by `cleanOwnRace`); a guest who does
+  not have it as it is asks (`getmap`), and the host sends it to them alone in pieces of 200 000 characters
+  (`mappart`; a relay frame is 400 KB), up to 2 million in all. Put together, it is cleaned as a download is
+  (`installed`) and kept as a map of the guest's own, made by the host (`Own.from` is the host's map's id, `by`
+  the host's name): theirs to play and change afterwards, never to post as theirs. A guest who already has it,
+  unchanged, is not sent it again.
+- **The race**: the race's own count, clock and standings (game/race.ts); everyone starts on the map's Start, side
+  by side; the map's finish ends it for each (`race.finish()`); falls are the map's own rule. Nothing is kept as a
+  best on the map. The card on the editor's page (`ui/ownroom.ts`) is the room: who is in it, Start / Race again,
+  Copy link, Invite (hub friends online), Leave, and the standings after.
+- **Pointer**: a guest's count starts without a click of theirs, so the pointer is asked for and may be refused;
+  the count goes on, and a click on the game takes it (`askLock` never throws).
+- **Checks**: `scripts/ownrace-checks.ts`; `test/runaway-ownrace.mjs` (two hubs: the card offers a room; the guest
+  types the code on the run's page and is sent round; the map comes through the room and is theirs, made by the
+  host; both counted in at its start; both through; the same standings; no best kept). `runaway-race` and
+  `runaway-tag` are unchanged.
+
+**Next:** tag on an own map (a room's own map with Tag: who is it, on the map, from its start); a room picking a
+Community map (once Community maps is on).

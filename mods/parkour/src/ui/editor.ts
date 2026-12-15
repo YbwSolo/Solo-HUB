@@ -679,7 +679,7 @@ export class Editor {
         <label>Name <input id="ed-name" type="text" maxlength="32" value="${esc(own.name)}" spellcheck="false"></label>
         <label>Sky <select id="ed-look">${this.host.looks.map(l => `<option value="${l.key}" ${l.key === own.look ? 'selected' : ''}>${esc(l.name)}</option>`).join('')}</select></label>
         <label title="How far a player may fall before being put back where they last stood. The game's own is ${LIMITS.drop[0]} metres.">Longest fall <span><input id="ed-drop" type="number" min="${LIMITS.drop[0]}" max="${LIMITS.drop[1]}" step="1" value="${e.drop ?? LIMITS.drop[2]}"><i>m</i></span></label>
-        ${own.from ? `<p class="does">From Community maps, by ${esc(own.by ?? 'someone')}.</p>` : communityOn() ? '<button data-ed="post" title="Everyone with Runaway can then download and play it. The picture is taken from the view as it is now.">Post to Community maps</button>' : ''}
+        ${own.from ? `<p class="does">Made by ${esc(own.by ?? 'someone')}: yours to play and change, not to post as yours.</p>` : communityOn() ? '<button data-ed="post" title="Everyone with Runaway can then download and play it. The picture is taken from the view as it is now.">Post to Community maps</button>' : ''}
         <div class="ed-acts"><button data-ed="dupmap">Duplicate</button><button data-ed="delmap" class="${this.sure ? 'warn' : ''}">${this.sure ? 'Really delete it?' : 'Delete map'}</button></div>
         <p>Click a thing to pick it. The sky also decides what a piece with no material of its own is made of.</p>` : `
         <h4>Nothing picked</h4><p>Click a thing to pick it. For a map that is all your own, press New map.</p>`}

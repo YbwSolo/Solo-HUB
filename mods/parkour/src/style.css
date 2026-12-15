@@ -791,3 +791,12 @@ body.editing > div:not(#game):not(#editor):not(#ed-pad):not(#myplay) { display: 
 .cm-note { color: var(--gold); margin: 0; }
 .cm-queue { margin: 0; color: var(--dim); }
 #menu .rail [hidden] { display: none !important; }
+/* A room on one's own map (0.58.0), on the play card. */
+#myplay .mp-racers { display: grid; gap: 4px; width: 100%; }
+#myplay .mp-racers div { display: grid; grid-template-columns: 10px minmax(0, 1fr) auto; gap: 8px; align-items: center; padding: 6px 8px; background: var(--plate); border: 1px solid var(--line); }
+#myplay .mp-racers div.you { border-color: var(--gold); }
+#myplay .mp-racers i { width: 10px; height: 10px; border-radius: 50%; }
+#myplay .mp-racers b { font: 600 15px/1.1 var(--display); text-transform: none; letter-spacing: 0.02em; }
+#myplay .mp-racers span { color: var(--dim); font-variant-numeric: tabular-nums; }
+#myplay .mp-note { color: var(--gold); }
+#myplay .mp-friends button { font-size: 12px; padding: 7px 10px; }

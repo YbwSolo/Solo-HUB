@@ -65,7 +65,8 @@ import { Stats } from './game/stats'
 import { Editor, type EditHost } from './ui/editor'
 import { isOwnId, solidsOf, type Edit, type Own } from './game/edit'
 import { TIMES_KEY, countable, printOf as courseOf, readTimes, record } from './game/mytimes'
-import { drawMyMaps, myMaps } from './ui/mymaps'
+import { drawMyMaps } from './ui/mymaps'
+import { PlayCard } from './ui/ownroom'
 import { CommunityPage, communityOn, thumbFrom } from './ui/community'
 import { BLANK as BLANK_RULES, buildBlank } from './world/blank'
 import { PLAY as EDIT_PLAY, boostOf, colourOf, doingOf, finishAt, onPad, portalAt, reached, through, upFor, type Doing } from './game/edit-play'
@@ -86,6 +87,8 @@ const STEP = 1 / 120
 let timeScale = 1
 /** `?gym` opens the movement greybox instead of the city. */
 const PARAMS = new URLSearchParams(location.search)
+/** Ask for the pointer: refused without a click (a race's count, an unfocused window), and that is no error. */
+const askLock = () => { try { (renderer.domElement.requestPointerLock?.() as unknown as Promise<void> | undefined)?.catch?.(() => {}) } catch { /* refused */ } }
 const GYM = PARAMS.has('gym')
 /** The run through the places is the game; `?mode=endless` opens the endless city (a preview). */
 const COURSE = !GYM && PARAMS.get('mode') !== 'endless'
@@ -98,6 +101,8 @@ const SURF = COURSE && PARAMS.get('mode') === 'surf'
 const EDIT = COURSE && !SURF && PARAMS.has('edit')
 /** `?edit&play=<id>`: a map of one's own, only to be run (from the menu's My maps); the editor is not shown. */
 const MYPLAY = EDIT && isOwnId(PARAMS.get('play')) ? PARAMS.get('play')! : null
+/** `?edit&join=<code>`: a friend's room on their own map (from 0.58.0): their map comes through the room, and is raced here. */
+const MYJOIN = EDIT && /^[A-Za-z0-9]{4,8}$/.test(PARAMS.get('join') ?? '') ? PARAMS.get('join')! : null
 if (EDIT) {
   const set = Storage.prototype.setItem, remove = Storage.prototype.removeItem
   Storage.prototype.setItem = function (key: string, value: string) { if (this !== localStorage || key.startsWith('runaway-edit')) set.call(this, key, value) }
@@ -756,6 +761,16 @@ function courseStage(): Stage {
   ;(window as unknown as { __course: unknown }).__course = { places, enter, toCheckpoint, warm, guards, ghost, replay, others, here, visitYard: () => { if (YARD >= 0) { yardVisit = true; enter(YARD, false, true) } }, watch: (t: Tape) => replay.start(t, prefs.runner), strike: () => stage.strike?.(), focus: (held: boolean, dt: number) => stage.focus?.(held, dt), get index() { return index }, get course() { return here().course } }
   race.onGo = (rules, goAt) => {
     if (SURF !== (rules.surf === true)) return
+    // A race on a map of one's own: on the editor's page, the map that is open, from its start.
+    if (rules.own) {
+      if (!EDIT || !editor) return
+      const e = editor.edit
+      if (!e.own || courseOf(e) !== rules.own.print) { say('Race', 'Not ready', 'The map is still on its way', 2500); return }
+      const card = document.querySelector<HTMLElement>('#myplay'); if (card) card.hidden = true
+      editor.run()
+      racing = { rules, goAt, counted: 99 }; editRun = null
+      return
+    }
     // Everybody to the start of what is raced; nothing of it counts for bests, the ghost or the boards.
     recorder.reset(); ghost.hide(); downs = 0; meter = 1; marks = {}; gap = null; charge = 0; started = false; practice = true; asJooka = false; pointsAt = Earned.standing.points; runFeats = 0; finished = false; time = 0; got = 0; bonusGot = 0; splits.length = 0
     mover.vel.set(0, 0, 0); mover.flow = 0
@@ -886,12 +901,12 @@ function courseStage(): Stage {
       if (racing) {
         const left = (racing.goAt - performance.now()) / 1000
         if (left > 0) {
-          const c = here().course.checkpoints[0], kind = racing.rules.tag ? 'Tag' : 'Race'
+          const c = racing.rules.own && editStart ? editStart : here().course.checkpoints[0], kind = racing.rules.tag ? 'Tag' : 'Race'
           // (In tag everyone starts side by side and out of reach, so that nobody starts inside the one who is it.)
-          mover.feet.copy(c.at); if (racing.rules.tag || SURF) mover.feet.x += (race.id - 1.5) * 2.3
+          mover.feet.copy(c.at); if (racing.rules.tag || SURF || racing.rules.own) mover.feet.x += (race.id - 1.5) * 2.3
           mover.vel.set(0, 0, 0)
           const n = Math.ceil(left)
-          if (n !== racing.counted) { racing.counted = n; if (n <= 3) { say(kind, String(n), racing.rules.whole ? 'The whole run' : meta(whereOf(racing.rules)).name, 950); sound.menu('tab') } else say(kind, 'Get ready', controls.live ? '' : 'Click the game to take control', 1900) }
+          if (n !== racing.counted) { racing.counted = n; if (n <= 3) { say(kind, String(n), racing.rules.whole ? 'The whole run' : racing.rules.own ? racing.rules.own.name : meta(whereOf(racing.rules)).name, 950); sound.menu('tab') } else say(kind, 'Get ready', controls.live ? '' : 'Click the game to take control', 1900) }
         } else {
           if (!started) { started = true; if (!racing.rules.tag) say('Race', 'Go', '', 1100); else if (race.tag?.it !== race.id) say('Tag', 'Run', `${nameOf(race.tag?.it ?? -1)} is it`, 1600); else say('Tag', 'You are it', 'Count to four, then catch someone', TAG.head * 1000 - 200); sound.checkpoint() }
           if (!finished) time = -left
@@ -988,7 +1003,7 @@ function courseStage(): Stage {
         if (mover.state !== 'air') editStood = feet.y
         else if (mover.vel.y < 0 && feet.y < editStood - editDrop) { toCheckpoint(checkpoint); mover.flow = 0; editStood = checkpoint.at.y }
         // (Against the clock, the clock starts when you first move off the start.)
-        if (editTimed && !started && !finished && feet.distanceTo(editStart.at) > 0.6) started = true
+        if (editTimed && !racing && !started && !finished && feet.distanceTo(editStart.at) > 0.6) started = true
         for (const pad of editDoes.bounces) if (onPad(pad, at)) mover.launch(upFor(pad.lift ?? 6))
         for (const pad of editDoes.boosts) if (onPad(pad, at)) {
           const b = boostOf(pad)
@@ -1008,7 +1023,15 @@ function courseStage(): Stage {
           sound.checkpoint()
           say('Checkpoint', (cp.label ?? 'Checkpoint').replace(/[&<>"]/g, ''), editTimed && started ? formatTime(time, true) : '', 1800)
         }
-        if (!finished && finishAt(editDoes, mid)) {
+        if (!finished && racing?.rules.own && started && race.live && finishAt(editDoes, mid)) {
+          // A race on a map of one's own: your time by the clock everyone shares, and you stop here. Not kept as a best.
+          finished = true
+          const t = race.finish() || time, order = race.standings(), first = order.length > 1 && order[0].id === race.id
+          if (order.length > 1) together('raced', ...(first ? ['won' as const] : []))
+          sound.finish(false); flashThrough(0xffffff)
+          say('Race', formatTime(t, true), 'You are through. Esc for the standings.', 8000)
+        }
+        if (!finished && !racing && finishAt(editDoes, mid)) {
           const timed = editTimed && started
           finished = true; sound.finish(false); flashThrough(0xffffff)
           let best = ''
@@ -1242,7 +1265,7 @@ const asJookaNow = () => !SURF && prefs.runner.figure === 'ped' && prefs.runner.
 // A race with friends through the hub (off until the Race page starts or joins one).
 const race = new Race(racerName, __VERSION__, () => ({ ...prefs.runner, level: Earned.standing.level, title: worn(prefs.title, Earned.progress), emote: Earned.has('emote', prefs.runner.emote) ? prefs.runner.emote : '' }), SURF)
 // A room that is the other way of playing's: the page is opened that way, into the same room.
-race.onWrongWay = (surf, code) => { location.search = `${surf ? '?mode=surf&' : '?'}join=${encodeURIComponent(code)}` }
+race.onWrongWay = (surf, code, own) => { location.search = `${own ? '?edit&' : surf ? '?mode=surf&' : '?'}join=${encodeURIComponent(code)}` }
 // What you have made goes to the room with you: each designed piece you are wearing, and your body if it is inked.
 race.myArt = () => {
   const art: Art = {}, look = prefs.runner
@@ -1695,7 +1718,7 @@ addEventListener('resize', () => {
   const lanes = document.querySelector('#lanes')!
   if (GYM) SPOTS.forEach((spot, i) => {
     const button = Object.assign(document.createElement('button'), { textContent: `${'1234567890-='[i] ?? ''} · ${spot.name}` })
-    button.addEventListener('click', () => { goTo(i); renderer.domElement.requestPointerLock?.() })
+    button.addEventListener('click', () => { goTo(i); askLock() })
     lanes.append(button)
   })
   const sliders: [keyof CameraSettings, string, number, number, number][] = [
@@ -1724,39 +1747,28 @@ addEventListener('resize', () => {
   // The menu: play, places, loadout, the tattoo studio, settings.
   // Nobody plays before they have made their runner.
   let making = COURSE && !prefs.made
-  const lock = () => { if (!making) renderer.domElement.requestPointerLock?.() }
+  const lock = () => { if (!making) askLock() }
   if (EDIT && stage.edit) {
     making = false
     controls.clickLocks = false
-    editor = new Editor(stage.edit, scene, renderer.domElement, () => renderer.domElement.requestPointerLock?.())
+    editor = new Editor(stage.edit, scene, renderer.domElement, () => askLock())
     editor.onMenu = () => { location.search = '' }
     // Esc while playing from the editor lets the pointer go: back to editing. (And if the pointer cannot be taken.)
     document.addEventListener('pointerlockchange', () => { if (!document.pointerLockElement && editor!.playing && !manual) editor!.back() })
-    document.addEventListener('pointerlockerror', () => { if (editor!.playing && !manual) editor!.back() })
-    if (MYPLAY) {
-      // My maps: the map alone, to be run. A card says which, and its best; Play runs it, Esc comes back to the card.
+    // (Not in a race: there the count goes on, and a click on the game takes the pointer.)
+    document.addEventListener('pointerlockerror', () => { if (editor!.playing && !manual && !race.on) editor!.back() })
+    renderer.domElement.addEventListener('click', () => { if (editor!.playing && !document.pointerLockElement) askLock() })
+    if (MYPLAY || MYJOIN) {
+      // My maps: the map alone, to be run, or raced in a room with friends (ui/ownroom.ts). A card says which;
+      // Play runs it, Esc comes back to the card. A friend's room (`?edit&join=`) brings its map with it.
       editor.only = true
-      const card = Object.assign(document.createElement('div'), { id: 'myplay' })
-      document.body.append(card)
-      const shown = () => {
-        const maps = myMaps(), m = maps.find(q => q.id === MYPLAY)
-        card.replaceChildren()
-        const box = document.createElement('div'); box.className = 'mp-box'
-        const line = (tag: string, cls: string, text: string) => { const e = document.createElement(tag); if (cls) e.className = cls; e.textContent = text; return e }
-        if (!m) { box.append(line('small', '', 'My maps'), line('b', '', 'Not here'), line('p', '', 'That map is not on this computer any more.')) }
-        else box.append(line('small', '', 'My maps'), line('b', '', m.name), line('p', 'mp-best', m.best !== null ? `Best ${formatTime(m.best, true)}` : m.countable ? 'No time yet' : 'No time is kept: this map has no start and finish yet'),
-          line('p', '', m.countable ? 'The clock starts when you move off the start and stops at the finish. Hold R to start again, Esc to stop.' : 'Put a Start and a Finish on it in the editor (Makes things happen) to run it against the clock. Hold R to start again, Esc to stop.'))
-        const row = document.createElement('div'); row.className = 'row'
-        const button = (text: string, act: string, go = false) => { const b = line('button', go ? 'go' : '', text) as HTMLButtonElement; b.dataset.mp = act; row.append(b); return b }
-        if (m) button('Play', 'play', true).addEventListener('click', () => { card.hidden = true; editor!.run() })
-        if (m) button('Edit', 'edit').addEventListener('click', () => { try { localStorage.setItem('runaway-edit-map', `own:${m.id}`) } catch { /* the last one */ } location.search = '?edit' })
-        button('Back to My maps', 'back').addEventListener('click', () => { location.search = '?mymaps' })
-        box.append(row); card.append(box); card.hidden = false
-      }
-      editor.onAway = shown
+      const card = new PlayCard({ race, open: id => { editor!.start(`own:${id}`); card.draw() }, run: () => editor!.run(), time: t => formatTime(t, true) })
+      ;(window as unknown as { __playCard: PlayCard }).__playCard = card
+      editor.onAway = () => { card.el.hidden = false; card.draw() }
       editor.onMenu = () => { location.search = '?mymaps' }
-      editor.start(`own:${MYPLAY}`)
-      shown()
+      race.ownPage = true
+      if (MYPLAY) { editor.start(`own:${MYPLAY}`); card.show(MYPLAY) } else { editor.start('yard'); card.show(null); card.join(MYJOIN!) }
+      card.el.hidden = false
     } else editor.start()
     ;(window as unknown as { __editor: Editor }).__editor = editor
   }
@@ -1859,8 +1871,8 @@ addEventListener('resize', () => {
       ;(window as unknown as { __community: CommunityPage }).__community = cp
     }
     runnerPage.onInk = () => { openStudio('body'); const was = afterStudio; afterStudio = () => { was?.(); runnerPage.again() } }
-    const racePage = new RacePage(race, (SURF ? SURF_MAPS : RUN_PLACES).map(p => p.name), sec => formatTime(sec, true), () => lock(), SURF)
-    const joining = racePage.joinFromLink()
+    // (The editor's page has a room of its own, on its card: ui/ownroom.ts.)
+    const joining = EDIT ? false : new RacePage(race, (SURF ? SURF_MAPS : RUN_PLACES).map(p => p.name), sec => formatTime(sec, true), () => lock(), SURF).joinFromLink()
     if (joining) m.show('race')
     // The first time in (the course only): make your runner, then the menu.
     if (making) {

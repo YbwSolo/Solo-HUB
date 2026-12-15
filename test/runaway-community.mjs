@@ -88,7 +88,7 @@ try {
   check(JSON.parse(fs.readFileSync(path.join(tmp, "maps/reports.json"), "utf8")).reports[0]?.reason === "words", "reported, and the report is kept for Shay");
   // On My maps, and played from there.
   await gb.evaluate(() => { window.__menu.menu.show("mymaps"); document.querySelector('#menu .rail [data-tab="mymaps"]').click(); });
-  check(/From Community maps, by Shay/.test(await gb.evaluate(() => document.querySelector("#mymaps .mm-row small").textContent)), "on My maps, by whom it came");
+  check(/Made by Shay/.test(await gb.evaluate(() => document.querySelector("#mymaps .mm-row small").textContent)), "on My maps, by whom it came");
   await Promise.all([gb.waitForNavigation({ timeout: 90000 }), gb.evaluate(() => document.querySelector('#mymaps [data-mm="play"]').click())]);
   await ready(gb);
   await gb.waitForFunction(() => !!window.__editor && !document.querySelector("#myplay")?.hidden, null, { timeout: 90000, polling: 500 });
@@ -97,7 +97,7 @@ try {
   await go(gb, "?edit");
   await gb.waitForFunction(() => !!window.__editor?.open && !!window.__editor.edit.own?.from, null, { timeout: 90000, polling: 500 });
   await step(gb);
-  check(await gb.evaluate(() => !document.querySelector('[data-ed="post"]') && /From Community maps, by Shay/.test(document.querySelector(".ed-right").textContent)), "and the editor will not post it again as one's own");
+  check(await gb.evaluate(() => !document.querySelector('[data-ed="post"]') && /Made by Shay/.test(document.querySelector(".ed-right").textContent)), "and the editor will not post it again as one's own");
   // Its maker takes it off.
   await go(ga, "?");
   await ga.evaluate(() => { window.__menu.menu.show("community"); document.querySelector('#menu .rail [data-tab="community"]').click(); });

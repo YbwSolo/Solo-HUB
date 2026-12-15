@@ -43,7 +43,7 @@ export function drawMyMaps(box: HTMLElement, skies: Record<string, string>, play
   for (const m of maps) {
     const row = el('div', 'mm-row'); row.dataset.map = m.id
     const about = el('div', 'mm-about')
-    about.append(el('b', '', m.name), el('small', '', `${m.from ? `From Community maps, by ${m.by ?? 'someone'} · ` : ''}${skies[m.look] ?? m.look} · ${m.things} ${m.things === 1 ? 'thing' : 'things'}`))
+    about.append(el('b', '', m.name), el('small', '', `${m.from ? `Made by ${m.by ?? 'someone'} · ` : ''}${skies[m.look] ?? m.look} · ${m.things} ${m.things === 1 ? 'thing' : 'things'}`))
     const best = el('em', m.best !== null ? 'mm-best' : 'mm-best none', m.best !== null ? `Best ${clock(m.best)}` : m.countable ? 'No time yet' : 'No start and finish yet')
     if (!m.countable) best.title = 'A time is kept once the map has a Start and a Finish (Makes things happen, in the editor).'
     const p = el('button', 'go', 'Play'); p.dataset.mm = 'play'; p.addEventListener('click', () => play(m.id))
