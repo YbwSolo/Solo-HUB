@@ -110,7 +110,42 @@ export function buildNightShift(): SurfMap {
   return l.finish(finish)
 }
 
+const GOLD: Skin = { floor: 'ruinStone', panel: 'formWarm', cast: 'ruinCast', run: 'surfGold', edge: 'gold', lamp: 'gold', mark: 'gold', wall: 'formWarm', slit: 'slitWarm', pool: 'poolGold' }
+
+/**
+ * Updraft: the one that climbs. A plunge and then a ramp that rises and spends what the plunge gave; a long S;
+ * three short one-faced ramps in a row, about-face each time; the S again the other way; a plunge and a rise
+ * again, a short steep ramp with a kicker on its end that throws you through two rings; and the long fall to
+ * the deck.
+ */
+function layUpdraft() {
+  const l = new Line(GOLD, 355)
+  l.ramp({ len: 60, fall: 10, side: 1, gap: 3, down: 3.6, name: 'Lift off', go: 12 })
+  l.ramp({ len: 110, fall: 32, side: -1, gap: 12, down: 8, name: 'The first plunge', go: 24 })
+  l.ramp({ len: 90, fall: -10, side: 1, gap: 14, down: 7, name: 'The updraft', go: 35 })
+  l.ramp({ len: 120, fall: 16, side: -1, turn: 1.0, gap: 14, down: 8, name: 'The S' })
+  l.ramp({ len: 120, fall: 16, side: 1, turn: -1.0, gap: 14, down: 8 })
+  l.ramp({ len: 40, fall: 6, side: -1, single: true, gap: 10, down: 6.5, name: 'Three steps' })
+  l.ramp({ len: 40, fall: 6, side: 1, single: true, gap: 9, down: 6 })
+  l.ramp({ len: 40, fall: 6, side: -1, single: true, gap: 9, down: 6 })
+  l.ramp({ len: 120, fall: 16, side: 1, turn: -1.0, gap: 14, down: 8, name: 'The S again' })
+  l.ramp({ len: 120, fall: 16, side: -1, turn: 1.0, gap: 14, down: 8 })
+  l.ramp({ len: 100, fall: 30, side: 1, gap: 12, down: 8, name: 'The last plunge' })
+  l.ramp({ len: 80, fall: -8, side: -1, gap: 14, down: 7, name: 'Up again', go: 35 })
+  l.ramp({ len: 80, fall: 22, side: 1, gap: 14, down: 8, kick: 16, lift: 4, go: 32, name: 'Thrown' })
+  l.ramp({ len: 100, fall: 12, side: -1, gap: 30, down: 16, hoops: [[0.3, 6.4], [0.7, 10]] })
+  l.ramp({ len: 140, fall: 36, side: 1, gap: 14, down: 8, name: 'The long fall' })
+  l.ramp({ len: 80, fall: 8, side: -1, gap: 16, down: 9 })
+  return l
+}
+export function buildUpdraft(): SurfMap {
+  const l = layUpdraft()
+  const finish = l.land()
+  l.towers(110, ['monolith', 'gate', 'slab', 'drum', 'monolith', 'viaduct'], { seed: 71 })
+  return l.finish(finish)
+}
+
 /** What each map is laid from, before its end and what stands round it (for the checks). */
-export const SURF_LAYS = [laySlipstream, layAfterburn, layColdFront, layNightShift]
+export const SURF_LAYS = [laySlipstream, layAfterburn, layColdFront, layNightShift, layUpdraft]
 /** Every surf map, in order. */
-export const SURF_BUILDERS = [buildSlipstream, buildAfterburn, buildColdFront, buildNightShift]
+export const SURF_BUILDERS = [buildSlipstream, buildAfterburn, buildColdFront, buildNightShift, buildUpdraft]

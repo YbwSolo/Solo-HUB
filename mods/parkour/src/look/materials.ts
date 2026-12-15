@@ -509,6 +509,7 @@ export function makeMaterials(renderer: THREE.WebGLRenderer): Materials {
   m.set('surfBlue', std({ ...surfFace('#16243e', '#6fd8ff'), emissiveIntensity: 1.5, roughness: 0.5, metalness: 0.3, envMapIntensity: 0.6 }))
   m.set('surfEmber', std({ ...surfFace('#2a1a16', '#ff8a3a'), emissiveIntensity: 1.7, roughness: 0.55, metalness: 0.3, envMapIntensity: 0.6 }))
   m.set('surfNight', std({ ...surfFace('#1c1430', '#ff5ac8'), emissiveIntensity: 1.7, roughness: 0.35, metalness: 0.4, envMapIntensity: 0.9 }))
+  m.set('surfGold', std({ ...surfFace('#3a2a1c', '#ffc85a'), emissiveIntensity: 1.5, roughness: 0.5, metalness: 0.3, envMapIntensity: 0.6 }))
   m.set('surfIce', std({ ...surfFace('#273545', '#d6f1ff'), emissiveIntensity: 1.3, roughness: 0.45, metalness: 0.3, envMapIntensity: 0.6 }))
   const arrows = chevrons()
   m.set('chevron', new THREE.MeshStandardMaterial({ map: arrows, roughness: 0.6, emissive: 0xffffff, emissiveMap: arrows, emissiveIntensity: 0.3, side: THREE.DoubleSide }))

@@ -1795,6 +1795,11 @@ the end: a chase there is a race with a loop in it.
   for four; whether the block is too strong a place to hold; whether R (back to a spawn) is too easy a way
   out of a chase (it is the same on the places). No diamonds, vents or boosts in it. The map shows it from
   above as it is.
+- Looked at again the round after, at Low-spec: 68 to 69 draw calls and about 0.36 million triangles; it
+  holds up. The first sight from the start spawn was a blank concrete face of the block 9.5 m ahead, so its
+  name is painted there now (`wallSign` in `look/signs.ts`, the deck signs' paint on a wall: THE YARD, "Tag ·
+  nobody leaves", chevrons out to both sides), made when the yard is made. Looked at from the start spawn: it
+  reads; the south stepping block stands in front of its left end. Nothing solid changed.
 - Next from the list: the optional with-friends challenge of the day; more emotes if Shay drops clips; a
   fifth surf map; a second arena if the first is liked.
 
@@ -1833,3 +1838,35 @@ nothing on the front page that says so.
   so `tagged` and `yard` being told at its end is read from the code, not seen. Whether "win" as a challenge
   is a good thing to ask of friends (it is one day in five, optional, and 10 points more).
 - Next from the list: a fifth surf map; a second arena if the first is liked; more emotes if Shay drops clips.
+
+## Updraft: 0.50.0 (15 December 2026, morning)
+
+From the kept list: a fifth surf map, one that rides differently from the four.
+
+- `layUpdraft`: sixteen ramps from 355 m. What is its own: ramps that rise. "The updraft" climbs ten metres
+  over ninety after a thirty-two metre plunge: the rider goes in at 36 m/s and comes out at 17. "Up again"
+  climbs eight after the last plunge (37 in, 21 out), and a short steep ramp with a kicker then throws you
+  across thirty metres through two rings. Between: an S (two 120 m ramps turning a radian one way and then
+  the other), three 40 m one-faced ramps about-face, and the S the other way. The long fall (36 m in 140) and
+  a last ramp to the deck.
+- How it was got: the first lay had two plunge-and-rise pairs at the start and a kicker on the end of the
+  rising ramp; the rider left that kicker at 12 m/s and fell short of the gap, and the whole would have run
+  past seventy seconds. One pair went, and the kicker moved onto a ramp of its own after the rise. The second
+  lay rode first time (62.5 s, no fall, both rings, 94 of 99 diamonds, top 38.6 m/s). From every ramp, with
+  the rings and without: all but one, the updraft itself, where being put back at 28 m/s was too slow to
+  climb it and cross; a rising ramp puts you back at 35 (what you would arrive with), and the plunge before
+  it at 24.
+- Rules: `SURF_MAPS` has `updraft` with the Golden Hour's look; `SURF_PAR` 69.5 (the rider's 62.5 over 0.9);
+  `SURF_LAYOUT` stays 1 (a map added at the end changes no other map; boards are per map). Titles and the
+  ledger count five maps now. Ramp Rider ("a medal on every surf map") is not kept for a player who had it on
+  four: the title says every, the fix is one ride, and a list of titles once held would be a second way of
+  holding one for the sake of very few players in the game's first days.
+- Counts (software drawing, so counts): 33,062 triangles to ride; on High, 30 s into the ride, 236 draw calls
+  and 1.46 million triangles a frame (the other maps: 200 to 225 and 0.8 to 1.3 million). A little more than
+  the others; the towers stand closer along the S.
+- Looked at in pictures at 10, 29 and 48 s and at the end (the page's own rider: 63.0 s, gold), and its
+  thumbnail (`public/menu/places/updraft.jpg`, 24 KB).
+- Not done, and not known: not ridden by a person. Whether a rising ramp is fun or only slow; whether the
+  three short ramps at 30 m/s are fair at a person's reactions (the same ramps are in Night Shift, slower).
+- Next from the list: a second arena if the first is liked; more emotes if Shay drops clips; a look back over
+  everything shipped overnight for anything rough.

@@ -410,3 +410,13 @@ cut into clips by `fps/arms.json`); textures from Poly Haven and ambientCG and p
   room, or in a round the host ended early. It is kept under a key of its own (`friend`) in the same book, so
   a book from before reads as it was. Nothing new goes between players: each game tells its own book what it
   already knows (how many are in the room, that the round ran its length, who was first).
+- 0.50.0: Updraft, a fifth surf map (`layUpdraft` in `mods/parkour/src/world/surf/maps.ts`), at sundown (the
+  Golden Hour's sky; a gold face, `surfGold`). The one that climbs: a plunge and then a ramp that rises ten
+  metres and spends what the plunge gave, a long S, three short one-faced ramps, the S the other way, a plunge
+  and a rise again, a short steep ramp with a kicker through two rings, and the long fall to the deck. Sixteen
+  ramps, 99 diamonds, the rider's time 62.5 s, par 69.5 s. It is added at the end: the other four maps, their
+  pars, their kept bests and their boards are as they were (`SURF_LAYOUT` is still 1; its own board is
+  `runaway:surf4-1`). "A medal on every surf map" (the Ramp Rider title, and the ledger's count) now means
+  five: a player who held the title holds it again after a medal on Updraft. To race it, everyone in the room
+  must be on this version (an older game has no fifth map). Also: The Yard's name is painted on the face of
+  the block you start in front of.

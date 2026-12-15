@@ -42,3 +42,31 @@ export function deckSign(index: number, key: string, name: string, at: THREE.Vec
   mesh.receiveShadow = !lit
   return mesh
 }
+
+/**
+ * A name painted on a wall, the same way: big letters, a line under them, a smaller line, chevrons out to both
+ * sides. `at` is its middle; it faces +z. Made once, when its place is made.
+ */
+export function wallSign(name: string, under: string, at: THREE.Vector3, wide = 13) {
+  const W = 1024, H = 384, c = Object.assign(document.createElement('canvas'), { width: W, height: H }), g = c.getContext('2d')!
+  g.fillStyle = '#fff'; g.strokeStyle = '#fff'; g.textAlign = 'center'; g.textBaseline = 'alphabetic'
+  g.font = 'italic 800 210px "Barlow Condensed", "Arial Narrow", Impact, sans-serif'
+  g.fillText(name.toUpperCase(), W / 2, 226)
+  g.fillRect(W / 2 - 300, 256, 600, 8)
+  g.font = '600 44px "Barlow Condensed", "Arial Narrow", Impact, sans-serif'
+  g.fillText(under.toUpperCase().split('').join(' '), W / 2, 326)
+  // Chevrons pointing out to each side, the ways round.
+  g.lineWidth = 14; g.lineJoin = 'miter'
+  for (const s of [-1, 1]) for (let i = 0; i < 3; i++) { const cx = W / 2 + s * (372 + i * 46); g.beginPath(); g.moveTo(cx - s * 14, 262); g.lineTo(cx + s * 20, 304); g.lineTo(cx - s * 14, 346); g.stroke() }
+  g.globalCompositeOperation = 'destination-out'
+  let s = 977
+  const r = () => (s = (s * 16807) % 2147483647) / 2147483647
+  for (let i = 0; i < 2200; i++) { g.globalAlpha = 0.25 + r() * 0.6; const w = 1 + r() * 5; g.fillRect(r() * W, r() * H, w * (1 + r() * 6), w) }
+  for (let i = 0; i < 20; i++) { g.globalAlpha = 0.2 + r() * 0.3; g.fillRect(r() * W, r() * H, 60 + r() * 220, 2 + r() * 5) }
+  const map = new THREE.CanvasTexture(c)
+  map.colorSpace = THREE.SRGBColorSpace; map.anisotropy = 8
+  const mesh = new THREE.Mesh(new THREE.PlaneGeometry(wide, wide * H / W), new THREE.MeshStandardMaterial({ map, color: 0xf1efe8, transparent: true, opacity: 0.86, roughness: 0.9, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2 }))
+  mesh.position.copy(at)
+  mesh.receiveShadow = true
+  return mesh
+}

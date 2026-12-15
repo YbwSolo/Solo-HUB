@@ -18,7 +18,7 @@ import { Weather } from './look/weather'
 import { Rift } from './look/rift'
 import { Viewmodel } from './look/viewmodel'
 import { PLACES as RUN_PLACES, YARD_PLACE, blend } from './look/worlds'
-import { buildYard, inYard, nearestSpawn } from './world/arena/yard'
+import { YARD as YARD_SIZE, buildYard, inYard, nearestSpawn } from './world/arena/yard'
 import type { Checkpoint, Course } from './world/course/monolith'
 import { BUILDERS } from './world/course/places'
 import { SURF_BUILDERS } from './world/surf/maps'
@@ -30,7 +30,7 @@ import { TAG, TAG_KEY, TAG_POINTS, tagKept, tagPlayed } from './game/tag'
 import { RIDE_POINTS, SURF_KEY, SURF_LAYOUT, SURF_MAPS, SURF_PAR, dayOf, rode, surfKept, surfProgress, type SurfKept } from './game/surf'
 import { floorNear, nearSwing, nearZip, onVent, type Boost, type Hoop, type Swing, type Vent, type Zip } from './world/course/path'
 import { Ropes } from './look/ropes'
-import { deckSign } from './look/signs'
+import { deckSign, wallSign } from './look/signs'
 import { SWING } from './movement/tuning'
 import { GUARD, Guards, type Guard } from './game/guards'
 import { GuardFigures } from './look/guardFigures'
@@ -305,7 +305,8 @@ function courseStage(): Stage {
     rift.root.position.set((f.x0 + f.x1) / 2, f.y + 6.6, f.z)
     const z0 = course.checkpoints[0].at.z
     // (The Yard has no way out and no number.)
-    if (i === YARD) rift.root.visible = false
+    // (Its name is on the face of the block you start in front of.)
+    if (i === YARD) { rift.root.visible = false; group.add(wallSign(YARD_PLACE.name, 'Tag · nobody leaves', new THREE.Vector3(0, 3.1, YARD_SIZE.mid + 0.03))) }
     else { group.add(rift.root); group.add(deckSign(i, PLACES[i].key, PLACES[i].name, course.checkpoints[0].at)) }
     return { course, group, rift, world: new CollisionWorld(course.geometry), vents: course.vents ?? [], zips: course.zips ?? [], boosts: course.boosts ?? [], hoops: (course.hoops ?? []).map(h => ({ ...h, last: -9 })), swings: course.swings ?? [], posts: course.guards ?? [], z0 }
   }
