@@ -420,3 +420,11 @@ cut into clips by `fps/arms.json`); textures from Poly Haven and ambientCG and p
   five: a player who held the title holds it again after a medal on Updraft. To race it, everyone in the room
   must be on this version (an older game has no fifth map). Also: The Yard's name is painted on the face of
   the block you start in front of.
+- 0.50.1: a look back over the night's ten releases, in pictures of every page at 1280 x 800 and at 1366 x 700
+  (a small laptop), on the run and on the surf maps, and from a new player's first run. Fixed: in a room with
+  Tag picked, the host's Start button was below the bottom of the page on a 700-high window (the game, the
+  round and where are side by side now, the page's opening lines make way for the room, and the button says
+  "Start the round"); the surf leaderboard's tabs were numbered from the second map and had an "As Jooka" tab
+  that showed the same board (Jooka does not surf); the Surf card on the Modes page ran onto two lines; How to
+  play had grown to twelve hundred words under one heading and is now under five (Moves, The run, Points and
+  levels, With friends, Surf), with a line on racing it never had. Nothing in how the game plays is changed.

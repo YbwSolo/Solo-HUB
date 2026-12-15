@@ -398,8 +398,10 @@ export class Menu {
     this.boardAt = index
     // Whose times: every runner's, or the ones made as Jooka (far faster, so they are kept apart).
     const jooka = this.boardJooka
-    picks.innerHTML = `<span class="board-who"><button class="${jooka ? '' : 'on'}" data-who="">Runners</button><button class="${jooka ? 'on' : ''}" data-who="jooka">As Jooka</button></span>`
-      + names.map((n, i) => `<button class="${i === index ? 'on' : ''}" data-board="${i}">${i ? `<i>${String(i).padStart(2, '0')}</i>` : ''}${n}</button>`).join('')
+    // (On the surf maps every board is a map, numbered from the first, and Jooka has none: he does not surf.)
+    const surf = !!this.host.surf
+    picks.innerHTML = (surf ? '' : `<span class="board-who"><button class="${jooka ? '' : 'on'}" data-who="">Runners</button><button class="${jooka ? 'on' : ''}" data-who="jooka">As Jooka</button></span>`)
+      + names.map((n, i) => { const no = surf ? i + 1 : i; return `<button class="${i === index ? 'on' : ''}" data-board="${i}">${no ? `<i>${String(no).padStart(2, '0')}</i>` : ''}${n}</button>` }).join('')
     picks.querySelectorAll<HTMLButtonElement>('button[data-board]').forEach(b => b.addEventListener('click', () => void this.showBoard(Number(b.dataset.board))))
     picks.querySelectorAll<HTMLButtonElement>('button[data-who]').forEach(b => b.addEventListener('click', () => { this.boardJooka = b.dataset.who === 'jooka'; void this.showBoard(this.boardAt) }))
     rows.innerHTML = '<p class="how">Asking the hub…</p>'; foot.textContent = ''

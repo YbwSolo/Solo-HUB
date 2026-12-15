@@ -121,7 +121,8 @@ try {
   // Still together: not straight back (the grace), and then back.
   const soon = await who(ga);
   check(soon.it === other && soon.clock < t1.clock + 2.5 ? true : soon.tags >= 1, "it is not passed straight back");
-  for (const g of [ga, gb]) await g.waitForFunction((first) => window.__race.tag?.it === first && window.__race.tag.tags === 2, first, { timeout: 90000, polling: 50 });
+  // (Side by side it goes on passing to and fro, once every grace: any even count has it back with the first.)
+  for (const g of [ga, gb]) await g.waitForFunction((first) => window.__race.tag?.it === first && window.__race.tag.tags >= 2 && window.__race.tag.tags % 2 === 0, first, { timeout: 90000, polling: 50 });
   const t2 = await who(ga);
   console.log(`     (${t1.clock.toFixed(1)} s in at the first tag, ${t2.clock.toFixed(1)} s at the second)`);
   check(t2.held[other] >= 2.4, `and after a moment (${t2.held[other].toFixed(1)} s, never less than the grace) it is, since they are still side by side`);

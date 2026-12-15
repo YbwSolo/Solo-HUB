@@ -66,6 +66,8 @@ export class RacePage {
 
   private draw() {
     const race = this.race, note = race.note ? `<p class="race-note">${esc(race.note)}</p>` : ''
+    // (In a room the page's opening lines make way for the room.)
+    document.querySelector('#tab-race')?.classList.toggle('in-room', race.on)
     if (!race.url) { this.root.innerHTML = '<p class="how">Races run through Solo Hub: open Runaway from the hub and this page lets you host a race or join a friend\'s.</p>'; return }
     if (race.phase === 'off' || race.phase === 'joining') {
       this.root.innerHTML = `${note}
@@ -88,17 +90,17 @@ export class RacePage {
     const invite = race.host && race.phase === 'room' && hub()?.invite
       ? `<h3>Invite</h3><div class="race-friends">${online.length ? online.map(f => `<button data-race="invite" data-code="${esc(f.code)}" ${this.invited.has(f.code) ? 'disabled' : ''}>${esc(f.name)}<small>${this.invited.has(f.code) ? 'invited' : 'invite'}</small></button>`).join('') : '<p class="how">None of your Solo Hub friends are online. Give them the code.</p>'}</div>` : ''
     const rules = race.host && race.phase === 'room'
-      ? this.surf ? `<label class="race-what">Map<select id="race-what">${this.places.map((p, i) => `<option value="${i}" ${race.rules.place === i ? 'selected' : ''}>${String(i + 1).padStart(2, '0')} · ${esc(p)}</option>`).join('')}</select></label>` : `<label class="race-what">Game<select id="race-game"><option value="race" ${tag ? '' : 'selected'}>Race: first through wins</option><option value="tag" ${tag ? 'selected' : ''}>Tag: least time as it wins</option></select></label>${tag ? `<label class="race-what">Round<select id="race-round">${ROUNDS.map(s => `<option value="${s}" ${cleanRound(race.rules.round) === s ? 'selected' : ''}>${s / 60} minutes</option>`).join('')}</select></label>` : ''}<label class="race-what">${tag ? 'Where' : 'Race'}<select id="race-what">${tag ? '' : `<option value="run" ${race.rules.whole ? 'selected' : ''}>The whole run (all ${this.places.length} places)</option>`}${tag ? `<option value="yard" ${arena ? 'selected' : ''}>${YARD_PLACE.name} · made for tag</option>` : ''}${this.places.map((p, i) => `<option value="${i}" ${!arena && !race.rules.whole && race.rules.place === i ? 'selected' : ''}>${String(i + 1).padStart(2, '0')} · ${esc(p)}</option>`).join('')}</select></label>`
+      ? this.surf ? `<label class="race-what">Map<select id="race-what">${this.places.map((p, i) => `<option value="${i}" ${race.rules.place === i ? 'selected' : ''}>${String(i + 1).padStart(2, '0')} · ${esc(p)}</option>`).join('')}</select></label>` : `<label class="race-what">Game<select id="race-game"><option value="race" ${tag ? '' : 'selected'}>Race: first through wins</option><option value="tag" ${tag ? 'selected' : ''}>Tag: least time as it wins</option></select></label>${tag ? `<label class="race-what">Round<select id="race-round">${ROUNDS.map(s => `<option value="${s}" ${cleanRound(race.rules.round) === s ? 'selected' : ''}>${s / 60} minutes</option>`).join('')}</select></label>` : ''}<label class="race-what">${tag ? 'Where' : 'Race'}<select id="race-what">${tag ? '' : `<option value="run" ${race.rules.whole ? 'selected' : ''}>The whole run (all ${this.places.length} places)</option>`}${tag ? `<option value="yard" ${arena ? 'selected' : ''}>${YARD_PLACE.name}</option>` : ''}${this.places.map((p, i) => `<option value="${i}" ${!arena && !race.rules.whole && race.rules.place === i ? 'selected' : ''}>${String(i + 1).padStart(2, '0')} · ${esc(p)}</option>`).join('')}</select></label>`
       : `<p class="race-rules">${tag ? 'Tag' : 'Race'}: <b>${esc(what)}</b>${tag ? ` · ${cleanRound(race.rules.round) / 60} minutes` : ''}</p>`
     const acts = race.phase === 'room'
-      ? (race.host ? `<button class="go" data-race="start">${tag ? 'Start the tag' : 'Start the race'}</button>` : '<p class="how">Waiting for the host to start.</p>')
+      ? (race.host ? `<button class="go" data-race="start">${tag ? 'Start the round' : 'Start the race'}</button>` : '<p class="how">Waiting for the host to start.</p>')
       : racing ? `<button class="go" data-race="back">Back to the ${tag ? 'tag' : 'race'}</button>${race.host ? '<button data-race="end">End it now</button>' : ''}`
       : (race.host ? `<button class="go" data-race="again">${tag ? 'Play again' : 'Race again'}</button>` : '<p class="how">Waiting for the host.</p>')
     this.root.innerHTML = `${note}
       <div class="race-room">
         <div class="race-code"><small>Room</small><b>${esc(race.code)}</b><button data-race="copy">Copy link</button></div>
         <div class="race-list ${done ? 'done' : ''}">${rows}</div>
-        ${rules}${invite}
+        <div class="race-rules-row">${rules}</div>${invite}
         <div class="race-acts">${acts}<button class="quiet" data-race="leave">Leave</button></div>
         <p class="how">${this.surf ? (done ? 'That is the result. A race does not count for your best time, the ride of the day or the leaderboard.' : 'Everyone starts together on the deck after a count of three, on one clock. First to the way out wins. A fall puts you back on the last ramp you held.') : tag ? (done ? 'That is the result: the least time as it wins.' : (arena ? 'One of you is it, marked in red. Touch someone and they are it. The Yard is walled in: three levels, ramps, cables down from the block, walls to run along, and no way out. When the round is over, whoever was it least wins.' : 'One of you is it, marked in red. Touch someone and they are it. The place goes round: through the rift you are at its start again. When the round is over, whoever was it least wins.')) : done ? 'That is the result. A race does not count for your best time or the leaderboard.' : 'Everyone starts together after a count of three, on one clock. You see each other, but nobody can touch anybody.'}</p>
       </div>`

@@ -423,6 +423,13 @@ body.menu-open #hint { opacity: 0; }
 #race-page button.go { background: var(--pink); }
 #race-page button.go:hover:not(:disabled) { background: #ff4a60; }
 .race-room { display: grid; gap: 14px; max-width: 620px; }
+/* What is played, for how long and where: side by side, so that Start is never below the fold. */
+.race-rules-row { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 12px; align-items: end; }
+.race-rules-row .race-rules { margin: 0; }
+.race-rules-row .race-what { min-width: 0; }
+.race-rules-row select { width: 100%; min-width: 0; text-overflow: ellipsis; }
+#tab-race.in-room .race-room { min-width: min(560px, 58vw); }
+#tab-race.in-room > header p { display: none; }
 .race-code { display: flex; align-items: baseline; gap: 16px; }
 .race-code small { font: 600 12px/1 var(--display); letter-spacing: 0.2em; text-transform: uppercase; color: var(--dim); }
 .race-code b { font: italic 800 46px/1 var(--display); letter-spacing: 0.14em; color: var(--cyan); }
