@@ -87,12 +87,15 @@ try {
   await gi.waitForFunction(() => [...window.__race.racers.values()].some((x) => x.id !== window.__race.id && x.heard > 0), null, { timeout: 90000, polling: 250 });
   await gr.waitForFunction(() => [...window.__race.racers.values()].some((x) => x.id !== window.__race.id && x.heard > 0), null, { timeout: 90000, polling: 250 });
   await together();
-  for (const g of [ga, gb]) await g.waitForFunction((other) => window.__race.tag?.it === other, other, { timeout: 90000, polling: 50 });
+  // (What each one's picture shows is read in the same moment the tag is seen: side by side as they are, it
+  // goes back as soon as the grace is over, and two slow games can take longer than that to answer twice.)
+  const seen = [];
+  for (const g of [gr, gi]) seen.push(await (await g.waitForFunction((other) => (window.__race.tag?.it === other ? { mine: document.body.classList.contains("it") } : null), other, { timeout: 90000, polling: 50 })).jsonValue());
   const t1 = await who(ga), t1b = await who(gb);
   // (SHOT=<folder>: what each of them sees just after the tag, drawn larger. It costs seconds of the round.)
   if (process.env.SHOT) for (const [n, g] of [["it", gr], ["tagger", gi]]) { await g.setViewportSize({ width: 960, height: 600 }).catch(() => {}); await wait(2500); await g.screenshot({ path: path.join(process.env.SHOT, `tag-${n}.png`) }).catch(() => {}); await g.setViewportSize({ width: 320, height: 200 }).catch(() => {}); }
   check(t1.tags === 1 && t1b.tags === 1 && t1.held[first] > 0.5 && t1.held[first] < t1.clock, `a touch passes it, and the first one's time as it is kept (${t1.held[first].toFixed(1)} s of ${t1.clock.toFixed(1)})`);
-  check((await who(gr)).mine && !(await who(gi)).mine, "the red edge moves to the one who is it now");
+  check(seen[0].mine && !seen[1].mine, "the red edge moves to the one who is it now");
   // Still together: not straight back (the grace), and then back.
   const soon = await who(ga);
   check(soon.it === other && soon.clock < t1.clock + 2.5 ? true : soon.tags >= 1, "it is not passed straight back");

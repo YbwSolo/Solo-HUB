@@ -77,7 +77,40 @@ export function buildColdFront(): SurfMap {
   return l.finish(finish)
 }
 
+const NIGHT: Skin = { floor: 'wetRoof', panel: 'formNight', cast: 'nightCast', run: 'surfNight', edge: 'neonCyan', lamp: 'lampSodium', mark: 'neonPink', wall: 'formNight', slit: 'slitWarm', pool: 'poolDim' }
+
+/**
+ * Night Shift: the long one, at night in the rain. Switchbacks (short one-faced ramps with a lip, close together,
+ * facing about each time), a long way round to the right, kickers two in a row, round again to the left, a
+ * climb that takes your speed away, the steep way down that gives it back, and two rings in the last gap.
+ */
+function layNightShift() {
+  const l = new Line(NIGHT, 302)
+  l.ramp({ len: 60, fall: 9, side: -1, gap: 3, down: 3.6, name: 'Clock in', go: 12 })
+  l.ramp({ len: 70, fall: 11, side: 1, gap: 12, down: 7 })
+  l.ramp({ len: 40, fall: 6, side: -1, single: true, gap: 10, down: 6.5, name: 'The switchbacks' })
+  l.ramp({ len: 40, fall: 6, side: 1, single: true, gap: 9, down: 6 })
+  l.ramp({ len: 40, fall: 6, side: -1, single: true, gap: 9, down: 6 })
+  l.ramp({ len: 40, fall: 6, side: 1, single: true, gap: 9, down: 6 })
+  l.ramp({ len: 180, fall: 24, side: 1, turn: -1.3, gap: 14, down: 8, name: 'The long way round' })
+  l.ramp({ len: 60, fall: 9, side: -1, gap: 14, down: 8, kick: 14, lift: 3.5, go: 28, name: 'Double time' })
+  l.ramp({ len: 50, fall: 7, side: 1, gap: 20, down: 11, hoop: [0.5, 7.2], kick: 14, lift: 3.5, go: 28 })
+  l.ramp({ len: 70, fall: 10, side: -1, gap: 20, down: 11, hoop: [0.5, 7.1] })
+  l.ramp({ len: 180, fall: 24, side: -1, turn: 1.3, gap: 14, down: 8 })
+  l.ramp({ len: 90, fall: -6, side: 1, gap: 14, down: 8, name: 'The climb', go: 26 })
+  l.ramp({ len: 120, fall: 38, side: -1, gap: 12, down: 9, name: 'Knock off' })
+  l.ramp({ len: 70, fall: 8, side: 1, gap: 16, down: 9, kick: 16, lift: 4, go: 32 })
+  l.ramp({ len: 100, fall: 12, side: -1, gap: 30, down: 16, hoops: [[0.3, 6.4], [0.7, 10]] })
+  return l
+}
+export function buildNightShift(): SurfMap {
+  const l = layNightShift()
+  const finish = l.land()
+  l.towers(120, ['monolith', 'slab', 'monolith', 'gate', 'drum', 'viaduct'], { seed: 53 })
+  return l.finish(finish)
+}
+
 /** What each map is laid from, before its end and what stands round it (for the checks). */
-export const SURF_LAYS = [laySlipstream, layAfterburn, layColdFront]
+export const SURF_LAYS = [laySlipstream, layAfterburn, layColdFront, layNightShift]
 /** Every surf map, in order. */
-export const SURF_BUILDERS = [buildSlipstream, buildAfterburn, buildColdFront]
+export const SURF_BUILDERS = [buildSlipstream, buildAfterburn, buildColdFront, buildNightShift]

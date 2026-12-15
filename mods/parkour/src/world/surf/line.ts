@@ -40,6 +40,8 @@ export type Ramp = {
   name?: string; go?: number
   /** A ring of light in the air before it, this far along the gap (0 to 1) and this far above the straight line between. */
   hoop?: [number, number]
+  /** More rings in the same gap, each as `hoop` is. */
+  hoops?: [number, number][]
 }
 
 const v = (x: number, y: number, z: number) => new THREE.Vector3(x, y, z)
@@ -84,8 +86,8 @@ export class Line {
     const k = this.skin, s = r.side, from = this.p.clone(), n = ++this.ramps
     this.p.addScaledVector(this.fwd(), r.gap ?? 0).addScaledVector(this.right(), r.over ?? 0)
     this.p.y -= r.down ?? 0
-    if (r.hoop) {
-      const at = from.clone().lerp(this.p, r.hoop[0]); at.y += r.hoop[1] + 0.9
+    for (const ring of [...(r.hoop ? [r.hoop] : []), ...(r.hoops ?? [])]) {
+      const at = from.clone().lerp(this.p, ring[0]); at.y += ring[1] + 0.9
       this.hoops.push({ at, r: 2.6 })
       this.ring(at, this.fwd(), 2.6)
       this.gem(at.clone().setY(at.y - 0.9))

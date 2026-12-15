@@ -363,3 +363,9 @@ cut into clips by `fps/arms.json`); textures from Poly Haven and ambientCG and p
   is one more field in what a room's players send each other: **everyone in a room must be on this version**
   (a guest on another is turned away, as before). Finish emotes are not in this: the runner's baked moves
   have nothing that is one, and none were made.
+- 0.45.0: a fourth surf map, Night Shift: night, heavy rain, the longest (15 ramps, about 54 s for the checks'
+  rider). Switchbacks (four short one-faced ramps with a lip, facing about each time), a long way round to the
+  right, two kickers in a row through rings, round again to the left, a climb that takes your speed away, the
+  steep way down that gives it back, and two rings in the last gap. Its own best, ghost, medal and board
+  (`runaway:surf3-1`). It was added after the other three, whose ramps, bests and boards are as they were.
+  "A medal on every surf map" (the Ramp Rider title) now means four. Nothing sent between players changes.

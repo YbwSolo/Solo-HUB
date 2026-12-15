@@ -1648,3 +1648,29 @@ Shay: a friend gets lag spikes, mostly on diamonds; make it as smooth as it can 
 - The four asked for on 14 December are in: Surf (0.41.0), Tag (0.42.0), challenges (0.43.0), titles (0.44.0).
   Next, from the ideas kept: a fourth surf map; surf maps raced in a room; an arena built for tag; a friend's
   ghost from the board; finish emotes made in code; a challenge or two for playing with friends.
+
+## Night Shift: 0.45.0 (15 December 2026, small hours)
+
+- The first of the kept ideas: a fourth surf map (`layNightShift` in `world/surf/maps.ts`), under the neon
+  place's sky (night, rain, lightning), with a ramp face of its own (`surfNight`: pink lines on violet). 15
+  ramps: two to get going, four one-faced switchbacks 40 m long and 9 m apart, a 75 degree bend right over
+  180 m, two kickers in a row with a ring after each, the bend back, a ramp that rises 6 m in 90 (in at 31 m/s,
+  out at 17), one that falls 38 in 120 (out at 35), a kicker and a 30 m gap with two rings.
+- `Ramp.hoops` (more rings in one gap) is new in `world/surf/line.ts`; nothing else there changed, and the
+  three older maps come out triangle for triangle as they were (the checks print the same times: 35.6, 47.6,
+  48.0 s), so `SURF_LAYOUT` stays 1 and their boards and bests stand.
+- Laid once and it rode at the first try; the rings and the par were then set from what the bot printed.
+  `scripts/surf-checks.ts`: 150 now (53.8 s, 78 of 87 diamonds, 4 of 4 rings, every ramp start cleared by
+  0.9 m or more, on from all 15 ramps with and without rings). Par 60 s.
+- A thing seen in the numbers and left: the "how high was it first touched" figure reads 5 m on the
+  switchbacks, because for a moment after leaving one the rider still counts as surfing and the next ramp is
+  already the nearest. In the game the same moment moves the checkpoint on to the next ramp a little early.
+  Harmless (the next ramp is where a fall should put you), so not changed.
+- Not played by a person. The switchbacks are over in a second each at 30 m/s: whether that reads as a
+  rhythm or as a blur is to be seen.
+- `test/runaway-tag.mjs` failed once in this round's run, at "the red edge moves to the one who is it now":
+  nothing in tag had changed. The check asked each game in turn after the tag, and on a slow run the two
+  answers took longer than the 2.5 s grace, by which time it had been passed back (the two stand side by
+  side). It now reads each picture in the same moment that game sees the tag. Passed after.
+- Next from the list: finish emotes made in code; surf raced in a room; an arena built for tag; a friend's
+  ghost from the board; a challenge or two for playing with friends.

@@ -7,7 +7,10 @@
 import { PLACES, type Place } from '../look/worlds'
 import { medalFor } from './medals'
 
-/** The maps as they are laid now: a best time from an older layout is not one to race, and has no board. */
+/**
+ * The maps as they are laid now: a best time from an older layout is not one to race, and has no board. A new
+ * map added at the end leaves the others' ramps as they were, so it does not change this.
+ */
 export const SURF_LAYOUT = 1
 const look = (key: string) => { const p = PLACES.find(q => q.key === key)!; return { start: p.start, end: p.end } }
 /** Each map: its own sky and weather (a place's, from look/worlds.ts) and the colour of its way out. */
@@ -15,12 +18,13 @@ export const SURF_MAPS: Place[] = [
   { key: 'slipstream', name: 'Slipstream', weather: 'Dusk, still air', rift: 0x7aa8ff, ...look('bluehour') },
   { key: 'afterburn', name: 'Afterburn', weather: 'Ash on a hot wind', rift: 0xff7a3a, ...look('ember') },
   { key: 'coldfront', name: 'Cold Front', weather: 'Snow coming in', rift: 0xbfe6ff, ...look('whiteout') },
+  { key: 'nightshift', name: 'Night Shift', weather: 'Night, heavy rain', rift: 0xff5ac8, ...look('neon') },
 ]
 /**
  * Each map's par. The checks' rider (a clean line through every ring, never a fall) is the diamond time, so the
  * par is its time over the diamond's share: gold is a clean ride, diamond is riding it like the machine.
  */
-export const SURF_PAR = [39.5, 53, 53]
+export const SURF_PAR = [39.5, 53, 53, 60]
 /** What the first finished ride of a (UTC) day on a map is worth. */
 export const RIDE_POINTS = 40
 

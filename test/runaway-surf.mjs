@@ -1,5 +1,5 @@
 // Runaway's surf mode from the hub: the Modes page opens it (the same window, the page opened another way), its
-// three maps are there with their pictures, a map is ridden from its deck to its way out by a rider in the page
+// four maps are there with their pictures, a map is ridden from its deck to its way out by a rider in the page
 // (the checks' own, steering at the line and holding into every ramp), the ride is kept (its time, the ride of
 // the day, its ghost) and shown, a second ride the same day is not another ride of the day, and back on the run
 // the points from surfing are in the ledger.
@@ -47,9 +47,9 @@ try {
   }));
   assert.deepEqual(home, { surf: true, making: false, race: false, maps: "MAPS", sub: "Ride Slipstream", here: "surf" }, "the surf menu: the runner is already made, no race, maps for places");
   await win.evaluate(() => window.__menu.menu.show("places"));
-  await win.waitForFunction(() => document.querySelectorAll("#places button").length === 3, null, { timeout: 20000 });
+  await win.waitForFunction(() => document.querySelectorAll("#places button").length === 4, null, { timeout: 20000 });
   const maps = await win.evaluate(() => ({ names: window.__course.places.map((_p, i) => { window.__menu.menu.pick(i); return document.querySelector("#pv-name").textContent; }), go: document.querySelector("#pv-go").textContent, boards: window.__menu.menu.host.boards() }));
-  assert.deepEqual(maps, { names: ["Slipstream", "Afterburn", "Cold Front"], go: "Ride it", boards: ["Slipstream", "Afterburn", "Cold Front"] }, "three maps, each with a board");
+  assert.deepEqual(maps, { names: ["Slipstream", "Afterburn", "Cold Front", "Night Shift"], go: "Ride it", boards: ["Slipstream", "Afterburn", "Cold Front", "Night Shift"] }, "four maps, each with a board");
   // A map is nothing but ramps: a deck to start on, and then every solid thing on the line is a ramp's face.
   const made = await win.evaluate(() => window.__course.places.map((p) => ({ ramps: Math.max(...p.course.segs.map((g) => g.ramp)), checkpoints: p.course.checkpoints.length, rings: p.course.hoops.length, diamonds: p.course.diamonds.length })));
   assert.ok(made.every((m) => m.ramps >= 8 && m.checkpoints === m.ramps + 1 && m.rings >= 1 && m.diamonds >= 40), "every map: eight ramps or more, each a checkpoint, a ring, diamonds: " + JSON.stringify(made));
