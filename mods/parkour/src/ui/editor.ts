@@ -91,6 +91,9 @@ export class Editor {
   private pad = new GraffitiPad()
   /** A picture asked for from a file: for the thing with this id (a picture to change), or a new one (null). */
   private picFor: string | null = null
+  /** Only to be played (My maps): the editor itself is never shown, and leaving play goes to `onAway`. */
+  only = false
+  onAway: () => void = () => {}
   /** The menu is wanted (its button): the editor steps aside until it is asked back. */
   onMenu: () => void = () => {}
 
@@ -150,7 +153,7 @@ export class Editor {
   /** Open the editor on a map (the one last edited, or The Yard). */
   start(map = (() => { try { return localStorage.getItem('runaway-edit-map') ?? '' } catch { return '' } })()) {
     this.enter(map)
-    this.show(true)
+    this.show(!this.only)
   }
   /** Show the editor, or put it away (for the game played from it, or the menu). */
   show(on: boolean) {
@@ -407,6 +410,8 @@ export class Editor {
   undo() { if (this.history.undo()) { const p = this.picked; this.after(); this.pick(p && this.things.has(p) ? p : null) } }
   redo() { if (this.history.redo()) { const p = this.picked; this.after(); this.pick(p && this.things.has(p) ? p : null) } }
 
+  /** Run the map from its start against the clock (My maps). */
+  run() { this.play(true) }
   /** Play: from where the camera is, or (`timed`) from the map's start, against the clock. */
   private play(timed = false) {
     this.playing = true
@@ -422,6 +427,7 @@ export class Editor {
     this.playing = false
     if (document.pointerLockElement) document.exitPointerLock()
     const was = this.host.stop()
+    if (this.only) { this.onAway(); return }
     this.camera.position.copy(was.at).setY(was.at.y + 2.2).addScaledVector(new THREE.Vector3(Math.sin(was.yaw), 0, Math.cos(was.yaw)), 3)
     this.yaw = was.yaw; this.pitch = -0.2
     this.host.changed(this.edit)

@@ -723,7 +723,7 @@ body.editing #game { cursor: crosshair; }
 .ed-right dd i { font-style: normal; color: var(--faint); }
 .ed-right input[type="number"] { width: 100%; min-width: 0; font: 400 12px/1 var(--body); font-variant-numeric: tabular-nums; color: var(--ink); background: rgba(0, 0, 0, 0.35); border: 1px solid var(--line); padding: 5px 4px; }
 .ed-right input[type="number"]:focus { outline: none; border-color: var(--gold); }
-body.editing > div:not(#game):not(#editor):not(#ed-pad) { display: none !important; }
+body.editing > div:not(#game):not(#editor):not(#ed-pad):not(#myplay) { display: none !important; }
 .ed-add.three { grid-template-columns: 1fr 1fr 1fr; }
 #editor .ed-add.three button { padding: 8px 4px; }
 .ed-right label span { display: flex; align-items: center; gap: 6px; }
@@ -759,3 +759,22 @@ body.editing > div:not(#game):not(#editor):not(#ed-pad) { display: none !importa
 #ed-pad canvas { width: 408px; height: 408px; cursor: crosshair; touch-action: none; image-rendering: auto;
   background: repeating-conic-gradient(#2a2f38 0 25%, #1c2028 0 50%) 0 0 / 24px 24px; border: 1px solid var(--line); }
 #ed-pad p { margin: 0; color: var(--faint); font-size: 12px; }
+/* My maps (0.56.0). */
+#mymaps { display: grid; gap: 6px; }
+.mm-row { display: grid; grid-template-columns: minmax(0, 1fr) auto auto auto; gap: 10px; align-items: center; padding: 10px 12px; background: var(--plate); border: 1px solid var(--line); }
+.mm-about { display: grid; gap: 2px; min-width: 0; }
+.mm-about b { font: italic 800 20px/1.05 var(--display); text-transform: uppercase; letter-spacing: 0.02em; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.mm-about small { color: var(--dim); }
+.mm-best { font: 600 15px/1 var(--display); font-style: normal; color: var(--gold); letter-spacing: 0.04em; font-variant-numeric: tabular-nums; }
+.mm-best.none { color: var(--faint); font-size: 13px; }
+.mm-none { display: grid; gap: 12px; justify-items: start; color: var(--dim); }
+#myplay { position: fixed; inset: 0; z-index: 8; display: grid; place-items: center; background: rgba(4, 6, 10, 0.5); font: 400 14px/1.4 var(--body); color: var(--ink); zoom: var(--ui, 1); }
+#myplay[hidden] { display: none; }
+#myplay .mp-box { display: grid; gap: 12px; justify-items: start; min-width: 380px; max-width: 520px; padding: 22px 24px; background: var(--panel); border: 1px solid var(--line); backdrop-filter: blur(10px); }
+#myplay small { color: var(--dim); text-transform: uppercase; letter-spacing: 0.12em; font: 600 12px/1 var(--display); }
+#myplay b { font: italic 800 38px/1 var(--display); text-transform: uppercase; letter-spacing: 0.02em; overflow-wrap: anywhere; }
+#myplay p { margin: 0; color: var(--dim); }
+#myplay .mp-best { color: var(--gold); font: 600 18px/1 var(--display); letter-spacing: 0.04em; }
+#myplay .row { display: flex; gap: 8px; flex-wrap: wrap; }
+#myplay button { font: 600 14px/1 var(--display); letter-spacing: 0.06em; text-transform: uppercase; color: var(--ink); background: var(--plate); border: 1px solid var(--line); padding: 10px 14px; cursor: pointer; }
+#myplay button.go { background: var(--pink); color: #fff; border-color: var(--pink); }

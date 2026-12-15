@@ -5,6 +5,8 @@ import { FLATS, FLAT_SIZES, FONTS, IMAGE_MOST, IMAGE_SIDE, PICTURES_MOST, TEXT_M
 import { PLACES } from '../src/look/worlds'
 import * as THREE from 'three'
 import { readFileSync } from 'node:fs'
+import { deflateSync } from 'node:zlib'
+import { TIMES_KEY, TIMES_MOST, bestOn, cleanTimes, countable, printOf as courseOf, readTimes, record } from '../src/game/mytimes'
 import { KIT, pieceGeometry, solidsGeometry } from '../src/world/edit-solids'
 import { CollisionWorld } from '../src/world/collision'
 import { BLANK, BLANK_START, buildBlank } from '../src/world/blank'
@@ -213,7 +215,6 @@ check(writeEdit(readEdit(OLDER)!) === OLDER, 'a map from 0.54.0 reads back to th
 check(cleanText('  Hello\n there \n third line') === 'Hello\nthere' && cleanText('<script>x</script>') === 'script x /script' && cleanText('a\u0000b‮') === 'a b‮'.replace('‮', '‮') && cleanText('') === 'Words' && cleanText(42) === 'Words' && [...cleanText('é'.repeat(200))].length === TEXT_MOST, `words: two lines at most, ${TEXT_MOST} letters at most, no markup, never nothing`)
 check(!/[<>]/.test(cleanText('<<<>>>a')) && cleanText('\n\n\nx') === 'x', 'and nothing that could be read as markup')
 // A real PNG, made here: its signature, a header, the picture squeezed, an end.
-import { deflateSync } from 'node:zlib'
 const crcTable = Array.from({ length: 256 }, (_x, n) => { let c = n; for (let k = 0; k < 8; k++) c = c & 1 ? 0xedb88320 ^ (c >>> 1) : c >>> 1; return c >>> 0 })
 const crc = (b: Buffer) => { let c = 0xffffffff; for (const x of b) c = crcTable[(c ^ x) & 255] ^ (c >>> 8); return (c ^ 0xffffffff) >>> 0 }
 const chunk = (type: string, data: Buffer) => { const t = Buffer.from(type), len = Buffer.alloc(4), sum = Buffer.alloc(4); len.writeUInt32BE(data.length); sum.writeUInt32BE(crc(Buffer.concat([t, data]))); return Buffer.concat([len, t, data, sum]) }
@@ -244,6 +245,23 @@ const sneaky = cleanEdit({ map: 'neon', version: 1, added: [{ id: 'a1', kind: 'w
 check(sneaky.added[0].text === 'Words' && sneaky.added[0].font === undefined && sneaky.added[0].colour === undefined && sneaky.added[0].glow === undefined && sneaky.added[0].solid === undefined && sneaky.added[0].image === undefined && sneaky.added[0].size!.join() === '80,0.2,2' && sneaky.added[1].text === undefined && sneaky.added[1].font === undefined, 'from a file: nothing but what each may have, and that cleaned')
 const flatGeo = solidsGeometry(solidsOf(p1.edit), 'neon')
 check(!!flatGeo && flatGeo.getAttribute('position').count > 0, 'a solid flat thing is something to collide with')
+
+// Times on one's own maps (0.56.0): kept with what the map was made of, and only for a map with a start and a finish.
+check(TIMES_KEY.startsWith('runaway-edit'), 'the times are kept under an editor\'s key (the only kind the editor\'s page may write)')
+const run = readEdit(OLDER)!, runPrint = courseOf(run)
+check(!countable(run) && countable(add(run, { kind: 'finish', at: [0, 0, -20], turn: 0, scale: 1 })!.edit) && !countable(emptyEdit('blank')), 'a time counts only on a map with a start and a finish')
+check(courseOf(rename(run, 'Another name')) === runPrint && courseOf(relook(run, 'golden')) === runPrint && courseOf(add(run, { kind: 'diamond', at: [0, 0, 0], turn: 0, scale: 1 })!.edit) !== runPrint && courseOf(setDrop(run, 100)) !== runPrint, 'its fingerprint: what is on it and how far it lets you fall; not its name or its sky')
+let tm = record({}, 'abc12345', runPrint, 42.1234, 1000)
+check(tm.best && tm.was === null && tm.times.abc12345.t === 42.123 && bestOn(tm.times, 'abc12345', runPrint) === 42.123, 'a first time is the best')
+const slower = record(tm.times, 'abc12345', runPrint, 50), faster = record(tm.times, 'abc12345', runPrint, 30)
+check(!slower.best && slower.times === tm.times && slower.was === 42.123 && faster.best && faster.was === 42.123 && bestOn(faster.times, 'abc12345', runPrint) === 30, 'a slower one is not kept; a faster one is')
+check(bestOn(tm.times, 'abc12345', 'zz:zz') === null && record(tm.times, 'abc12345', 'zz:zz', 99).best, 'a map changed since starts fresh')
+check(!record(tm.times, '../etc', runPrint, 10).best && !record(tm.times, 'abc12345', runPrint, 0.1).best && !record(tm.times, 'abc12345', runPrint, NaN).best, 'no time for a map that is no map, or a time that is no time')
+const dirtyTimes = cleanTimes({ abc12345: { t: 12, f: runPrint, at: 5 }, 'bad id': { t: 1, f: runPrint }, zzz99999: { t: '12', f: '<b>', at: 1 }, yyy11111: { t: 0.01, f: runPrint }, xxx22222: { t: 9, f: runPrint, at: -4, extra: 'x' }, __proto__: { t: 1, f: runPrint } })
+check(JSON.stringify(dirtyTimes) === JSON.stringify({ abc12345: { t: 12, f: runPrint, at: 5 }, xxx22222: { t: 9, f: runPrint, at: 0 } }) && Object.keys(readTimes('[1,2]')).length === 0 && Object.keys(readTimes('nope')).length === 0 && Object.keys(readTimes(null)).length === 0, 'times from anywhere: only real times on real map ids, nothing else they carry')
+let lots = {} as ReturnType<typeof cleanTimes>
+for (let i = 0; i < TIMES_MOST + 10; i++) lots = record(lots, `m${String(i).padStart(7, '0')}`, runPrint, 20, 1000 + i).times
+check(Object.keys(lots).length === TIMES_MOST && !!lots[`m${String(TIMES_MOST + 9).padStart(7, '0')}`] && !lots['m0000000'], `at most ${TIMES_MOST} maps' times; the oldest goes`)
 
 // Undo and redo.
 const h = new History(emptyEdit('yard'))

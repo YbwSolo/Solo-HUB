@@ -3986,3 +3986,25 @@ other players will see and that we did not make. Before Community maps go live:
 
 **Not done:** stickers placed straight from the pad onto a wall where you click; words that follow a curve.
 
+## My maps: 0.56.0 (15 December 2026, evening)
+
+- **The page**: My maps in the menu's rail, after the Map editor (`ui/mymaps.ts`): every map of one's own on this
+  computer, its sky, how much is on it, and the best time on it as it now is (or "No time yet", or "No start and
+  finish yet"). Play and Edit on each. A map's name only ever goes onto the page as text.
+- **Where it is played**: on the editor's page, `?edit&play=<id>`, with the editor put away (`Editor.only`) and a
+  card for the map in its place (Play, Edit, Back to My maps); Esc comes back to the card. Why there and not on
+  the run's page: the blank base (`BLANK`) and everything a map of one's own needs (its pieces, its doers, its
+  falls, the storage guard that refuses every write but the editor's) already live there and only there, so the
+  run's page stays as it was and nothing played from My maps can reach the run's records, boards, challenges or
+  totals. The cost is a page load between the menu and a map; it is a few seconds.
+- **Times** (`game/mytimes.ts`, checked in `scripts/edit-checks.ts`): kept under `runaway-edit-times` (an editor's
+  key, so the guard lets it through), the best on each map, each with a fingerprint of what the map is made of
+  (`printOf`: what is on it and its longest fall; not its name or its sky), so a changed map starts fresh. A time
+  counts only for a run from the start on a map with a start and a finish, and is cleaned on the way in like
+  everything else. A timed run from the editor's own Play counts too: it is the same run. At most 100 maps'
+  times; the oldest goes.
+- Also: the finish says "Your first time on it", "New best, by 1.2 s" or the best to beat.
+
+**Not done:** a map's own picture on its row (Community maps will need one taken from inside the map: that is
+next); sorting by most recently played.
+

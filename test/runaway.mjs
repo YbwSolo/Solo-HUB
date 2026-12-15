@@ -73,7 +73,7 @@ try {
   // The clothes studio is in the menu's rail too, with the map editor: it opens on the top worn, and its own switch
   // goes from one piece worn to another.
   const rail = await win.evaluate(() => [...document.querySelectorAll("#menu .rail button")].map((b) => b.dataset.tab ?? b.dataset.act));
-  assert.deepEqual(rail.slice(rail.indexOf("loadout"), rail.indexOf("settings")), ["loadout", "runner", "unlocks", "studio", "clothes", "editor"], "the studios and the editor together: " + rail);
+  assert.deepEqual(rail.slice(rail.indexOf("loadout"), rail.indexOf("settings")), ["loadout", "runner", "unlocks", "studio", "clothes", "editor", "mymaps"], "the studios, the editor and My maps together: " + rail);
   await win.evaluate(() => { window.__menu.menu.show("home"); document.querySelector('#menu .rail [data-act="clothes"]').click(); });
   await win.waitForFunction(() => !document.querySelector("#studio").hidden && document.querySelector("#studio").dataset.kind === "cloth", null, { timeout: 60000, polling: 500 });
   const pieces = await win.evaluate(() => ({ title: document.querySelector(".st-title b").textContent, list: [...document.querySelectorAll("#st-piece button")].map((b) => [b.dataset.piece, b.classList.contains("on")]), shown: !document.querySelector("#st-piece").hidden }));

@@ -470,3 +470,10 @@ cut into clips by `fps/arms.json`); textures from Poly Haven and ambientCG and p
   holds 16. Nothing here is shared yet.
   Also: R held for half a second now starts again even when the page has been out of sight (its timer had been
   left to run late, and a held R was taken for a short one).
+- 0.56.0: My maps, a page in the menu after the Map editor: every map of your own with its sky and your best time
+  on it; Play runs it from its start against the clock (on the editor's page, with the editor put away and a card
+  for the map: Play, Edit, Back to My maps; Esc comes back to the card), Edit opens it in the editor. The best on
+  each is kept on this computer with a fingerprint of the map, so changing the map starts its times fresh. A finish
+  now says "Your first time on it", "New best" or the best to beat. Nothing from it counts for points, boards or
+  challenges.
+

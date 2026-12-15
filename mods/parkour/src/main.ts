@@ -63,7 +63,9 @@ import { Photo } from './ui/photo'
 import { Replay } from './ui/replay'
 import { Stats } from './game/stats'
 import { Editor, type EditHost } from './ui/editor'
-import { solidsOf, type Edit, type Own } from './game/edit'
+import { isOwnId, solidsOf, type Edit, type Own } from './game/edit'
+import { TIMES_KEY, countable, printOf as courseOf, readTimes, record } from './game/mytimes'
+import { drawMyMaps, myMaps } from './ui/mymaps'
 import { BLANK as BLANK_RULES, buildBlank } from './world/blank'
 import { PLAY as EDIT_PLAY, boostOf, colourOf, doingOf, finishAt, onPad, portalAt, reached, through, upFor, type Doing } from './game/edit-play'
 import { pieceGeometry, solidsGeometry } from './world/edit-solids'
@@ -93,6 +95,8 @@ const SURF = COURSE && PARAMS.get('mode') === 'surf'
  * anything or is kept, but the edits themselves: every other thing the game would write down is refused here.
  */
 const EDIT = COURSE && !SURF && PARAMS.has('edit')
+/** `?edit&play=<id>`: a map of one's own, only to be run (from the menu's My maps); the editor is not shown. */
+const MYPLAY = EDIT && isOwnId(PARAMS.get('play')) ? PARAMS.get('play')! : null
 if (EDIT) {
   const set = Storage.prototype.setItem, remove = Storage.prototype.removeItem
   Storage.prototype.setItem = function (key: string, value: string) { if (this !== localStorage || key.startsWith('runaway-edit')) set.call(this, key, value) }
@@ -676,6 +680,7 @@ function courseStage(): Stage {
    * against the clock or not (from its start, or from where the camera was), the checkpoint held, when a portal
    * last took the player.
    */
+  let editRun: { id: string; print: string } | null = null
   let editDoes: Doing | null = null, editTimed = false, editHeld: string | null = null, portalLast = -9, editDrop = 24, editStood = 0
   /** The blank base takes the name and the look of the map of one's own that is open. */
   const wear = (own: Own) => {
@@ -733,6 +738,8 @@ function courseStage(): Stage {
     play(at, yaw, edit, timed) {
       // (Falls are the editor's own to judge while a map is played from it: see the step, below.)
       editTimed = timed; editHeld = null; portalLast = -9; mover.fallMost = 1e6; editStood = at.y
+      // (A time is kept for a map of one's own run from its start, as the map is now.)
+      editRun = timed && edit.own && countable(edit) ? { id: edit.own.id, print: courseOf(edit) } : null
       racing = null; recorder.reset(); ghost.hide(); downs = 0; meter = 1; marks = {}; gap = null; charge = 0; started = false; practice = true; asJooka = false; finished = false; time = 0; got = 0; bonusGot = 0; splits.length = 0
       editStart = { at: at.clone(), yaw, name: 'Editor', quiet: true }; checkpoint = editStart
       editGems = edit.added.filter(a => a.kind === 'diamond').map(a => ({ at: new THREE.Vector3(a.at[0], a.at[1] + 0.9, a.at[2]), rare: !!a.rare }))
@@ -842,7 +849,7 @@ function courseStage(): Stage {
     replayer: replay,
     canReplay: which => !racing && (!started || finished) && !!(which === 'best' ? tape : lastTape),
     replay(which) { const t = which === 'best' ? tape : lastTape; if (!t || racing || (started && !finished)) return false; ghost.hide(); return replay.start(t, prefs.runner) },
-    hud: () => EDIT ? { sub: `Editor · ${meta(index).name.replace(/[&<>"]/g, '')}`, top: editTimed && (started || finished) ? formatTime(time, true) : editTimed ? 'Ready' : 'Testing', gap: null, progress: 0, right: `<em>◆</em> ${got}<span>Esc: back to the editor</span>` } : ({
+    hud: () => EDIT ? { sub: `${MYPLAY ? 'My maps' : 'Editor'} · ${meta(index).name.replace(/[&<>"]/g, '')}`, top: editTimed && (started || finished) ? formatTime(time, true) : editTimed ? 'Ready' : 'Testing', gap: null, progress: 0, right: `<em>◆</em> ${got}<span>Esc: ${MYPLAY ? 'stop' : 'back to the editor'}</span>` } : ({
       sub: racing?.rules.tag || index === YARD ? `Tag · ${meta(index).name}` : `${asJooka ? 'Jooka · ' : practice ? 'Practice · ' : ''}${String(index + 1).padStart(2, '0')} · ${PLACES[index].name}`,
       top: racing?.rules.tag ? formatTime(Math.max(0, (race.tag?.round ?? TAG.round) - Math.max(0, time)), true) : started || finished ? formatTime(time, true) : (SURF ? best.legs?.[index] : best.time) ? `Best ${formatTime((SURF ? best.legs![index] : best.time)!, true)}` : 'Ready',
       gap: started ? gap : null,
@@ -1002,7 +1009,13 @@ function courseStage(): Stage {
         if (!finished && finishAt(editDoes, mid)) {
           const timed = editTimed && started
           finished = true; sound.finish(false); flashThrough(0xffffff)
-          say('Finish', timed ? formatTime(time, true) : 'Through', timed ? 'Hold R to run it again. Esc: back to the editor' : 'Play from the start to run it against the clock', 6000)
+          let best = ''
+          if (timed && editRun) {
+            const kept = record(readTimes((() => { try { return localStorage.getItem(TIMES_KEY) } catch { return null } })()), editRun.id, editRun.print, time)
+            if (kept.best) { try { localStorage.setItem(TIMES_KEY, JSON.stringify(kept.times)) } catch { /* not kept */ } }
+            best = kept.best ? kept.was !== null ? `New best, by ${(kept.was - time).toFixed(1)} s. ` : 'Your first time on it. ' : kept.was !== null ? `Best ${formatTime(kept.was, true)}. ` : ''
+          }
+          say('Finish', timed ? formatTime(time, true) : 'Through', timed ? `${best}Hold R to run it again. Esc: ${MYPLAY ? 'stop' : 'back to the editor'}` : 'Play from the start to run it against the clock', 6000)
         }
       }
       for (const b of p.boosts) if (onVent(b, feet)) mover.boost(heading.set(-Math.sin(b.yaw), 0, -Math.cos(b.yaw)))
@@ -1718,7 +1731,31 @@ addEventListener('resize', () => {
     // Esc while playing from the editor lets the pointer go: back to editing. (And if the pointer cannot be taken.)
     document.addEventListener('pointerlockchange', () => { if (!document.pointerLockElement && editor!.playing && !manual) editor!.back() })
     document.addEventListener('pointerlockerror', () => { if (editor!.playing && !manual) editor!.back() })
-    editor.start()
+    if (MYPLAY) {
+      // My maps: the map alone, to be run. A card says which, and its best; Play runs it, Esc comes back to the card.
+      editor.only = true
+      const card = Object.assign(document.createElement('div'), { id: 'myplay' })
+      document.body.append(card)
+      const shown = () => {
+        const maps = myMaps(), m = maps.find(q => q.id === MYPLAY)
+        card.replaceChildren()
+        const box = document.createElement('div'); box.className = 'mp-box'
+        const line = (tag: string, cls: string, text: string) => { const e = document.createElement(tag); if (cls) e.className = cls; e.textContent = text; return e }
+        if (!m) { box.append(line('small', '', 'My maps'), line('b', '', 'Not here'), line('p', '', 'That map is not on this computer any more.')) }
+        else box.append(line('small', '', 'My maps'), line('b', '', m.name), line('p', 'mp-best', m.best !== null ? `Best ${formatTime(m.best, true)}` : m.countable ? 'No time yet' : 'No time is kept: this map has no start and finish yet'),
+          line('p', '', m.countable ? 'The clock starts when you move off the start and stops at the finish. Hold R to start again, Esc to stop.' : 'Put a Start and a Finish on it in the editor (Makes things happen) to run it against the clock. Hold R to start again, Esc to stop.'))
+        const row = document.createElement('div'); row.className = 'row'
+        const button = (text: string, act: string, go = false) => { const b = line('button', go ? 'go' : '', text) as HTMLButtonElement; b.dataset.mp = act; row.append(b); return b }
+        if (m) button('Play', 'play', true).addEventListener('click', () => { card.hidden = true; editor!.run() })
+        if (m) button('Edit', 'edit').addEventListener('click', () => { try { localStorage.setItem('runaway-edit-map', `own:${m.id}`) } catch { /* the last one */ } location.search = '?edit' })
+        button('Back to My maps', 'back').addEventListener('click', () => { location.search = '?mymaps' })
+        box.append(row); card.append(box); card.hidden = false
+      }
+      editor.onAway = shown
+      editor.onMenu = () => { location.search = '?mymaps' }
+      editor.start(`own:${MYPLAY}`)
+      shown()
+    } else editor.start()
     ;(window as unknown as { __editor: Editor }).__editor = editor
   }
   document.addEventListener('pointerlockchange', () => { if (document.pointerLockElement && making) document.exitPointerLock() })
@@ -1805,6 +1842,12 @@ addEventListener('resize', () => {
     })
     // And into the map editor: the page opened another way.
     document.querySelector('#menu [data-act="editor"]')?.addEventListener('click', () => { location.search = '?edit' })
+    // My maps: drawn each time it is opened (the maps are made on the editor's page).
+    const skies = Object.fromEntries([...RUN_PLACES, YARD_PLACE].map(p => [p.key, p.weather]))
+    const myMapsPage = () => { const box = document.querySelector<HTMLElement>('#mymaps'); if (box) drawMyMaps(box, skies, id => { location.search = `?edit&play=${id}` }, id => { try { localStorage.setItem('runaway-edit-map', `own:${id}`) } catch { /* the last one */ } location.search = '?edit' }, () => { location.search = '?edit' }) }
+    document.querySelector('#menu .rail [data-tab="mymaps"]')?.addEventListener('click', myMapsPage)
+    myMapsPage()
+    if (PARAMS.has('mymaps') && !EDIT) m.show('mymaps')
     runnerPage.onInk = () => { openStudio('body'); const was = afterStudio; afterStudio = () => { was?.(); runnerPage.again() } }
     const racePage = new RacePage(race, (SURF ? SURF_MAPS : RUN_PLACES).map(p => p.name), sec => formatTime(sec, true), () => lock(), SURF)
     const joining = racePage.joinFromLink()

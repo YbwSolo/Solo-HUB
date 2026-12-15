@@ -53,6 +53,7 @@
         <button data-act="studio"><b>Tattoo studio</b><small>Draw on your arms</small></button>
         <button data-act="clothes" class="course-only"><b>Clothes studio</b><small>Draw on what you wear</small></button>
         <button data-act="editor" class="course-only"><b>Map editor</b><small>Build on the maps</small></button>
+        <button data-tab="mymaps" class="course-only"><b>My maps</b><small>Play what you built</small></button>
         <span class="group">Game</span>
         <button data-tab="settings"><b>Settings</b><small>Camera, sound, screen</small></button>
         <button data-tab="how"><b>How to play</b><small>Keys and moves</small></button>
@@ -65,6 +66,7 @@
               <div class="news">
                 <p class="kicker">New in <span id="news-ver"></span></p>
                 <ul>
+                  <li><b>My maps</b><span>A new page in the menu, under Map editor: every map you built, with its sky and your best time on it. Play runs it from its Start against the clock (Hold R to start again); your best is kept on each until you change the map. Edit opens it in the editor</span></li>
                   <li><b>Words, graffiti and pictures</b><span>In the Map editor, under To look at: Words in five fonts and any colour, glowing if you like; Graffiti, sprayed or drawn on a pad in the editor; and Pictures of your own from a PNG or JPG file. Aim at a wall and they go flat on it; lay them on a floor; size and turn them any way; make them solid to stand on. A map keeps up to sixteen pictures</span></li>
                   <li><b>Maps that do things</b><span>In the Map editor, under Makes things happen: a Start, Checkpoints (a fall puts you back at the last one), a Finish gate, Portals that let out at an exit you place, Boosters with a speed you set (give one a lift and it is a speed jump) and Bounce pads with a height you set. Play runs your map from its start against the clock. A map of your own can also allow longer falls than the game's 24 metres</span></li>
                   <li><b>Maps of your own</b><span>New map in the Map editor gives you an empty deck in the sky and nothing else. Name it, pick its sky and weather from the game's ten, and build everything yourself: the pieces now move by half metres and turn by 15 degrees so that walls and floors line up (hold Ctrl to place freely). Keep as many as forty, duplicate one, save one to a file. They stay on your computer for now: sharing them comes next</span></li>
@@ -93,6 +95,8 @@
             <button data-mode="gym"><b>Movement gym</b><small>Practice</small><span>Every move on a lane of its own, with no clock.</span></button>
             <button data-mode="edit"><b>Map editor</b><small>Early version</small><span>Fly round a place or The Yard and build on it: floors, walls, ramps, pillars, models, lamps and diamonds, then play it. Your edits stay on this computer.</span></button>
           </div></section>
+        <section id="tab-mymaps" class="tab panel"><header><h2>My maps</h2><p>The maps you built in the Map editor, kept on this computer. Play one from its start against the clock: your best time on each is kept here, until you change the map. Nothing here counts for points, boards or challenges.</p></header>
+          <div id="mymaps"></div></section>
         <section id="tab-race" class="tab panel"><header><h2><span class="run-only">Race and tag</span><span class="surf-only">Race</span></h2><p class="surf-only">With your friends: up to four in a room, everyone started together on a map's deck, on one clock, each of you the runner you made, to the others. First to the way out wins. A friend who joins from the run is brought round to the surf maps by the game.</p><p class="run-only">With your friends: up to four in a room, each of you the runner you made, to the others. Race a place or the whole run on one clock, or play tag, in The Yard (an arena made for it) or in a place: one of you is it, a touch passes it, and whoever was it least when the round is over wins.</p></header>
           <div id="race-page"></div></section>
         <section id="tab-board" class="tab panel"><header><h2>Leaderboard</h2><p class="run-only">The best time of every Solo Hub account, for the whole run and for each place. Your times go up by themselves when you finish.</p><p class="surf-only">The best time of every Solo Hub account on each surf map. Your times go up by themselves when you finish.</p></header>
