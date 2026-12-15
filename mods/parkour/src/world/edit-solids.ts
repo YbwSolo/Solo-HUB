@@ -1,7 +1,7 @@
 import * as THREE from 'three'
 import { WorldBuilder } from './builder'
 import type { Surface } from './collision'
-import { SIZES, isPiece, type Added, type MatName, type PieceKind, type Vec } from '../game/edit'
+import { SIZES, isFlat, isPiece, type Added, type MatName, type PieceKind, type Vec } from '../game/edit'
 
 /**
  * The pieces an edit adds (game/edit.ts): built by the same builder the maps are, in the game's own materials,
@@ -84,6 +84,8 @@ export function solidsGeometry(solids: Added[], map: string, boxOf: (name: strin
   for (const s of solids) {
     b.setFrame(frameOf(s))
     if (isPiece(s.kind)) lay(b, { kind: s.kind, size: s.size, mat: s.mat }, map)
+    // (Words and a picture made solid: a thin slab behind what is drawn, standing on its base like a plane.)
+    else if (isFlat(s.kind) && s.size) b.box(0, s.size[1] / 2, 0, s.size[0], s.size[1], 0.08, { surface: 'concrete' })
     else if (s.kind === 'prop' && s.name) {
       const box = boxOf(s.name)
       if (!box) { missing(s.name); continue }

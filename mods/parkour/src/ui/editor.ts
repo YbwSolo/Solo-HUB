@@ -1,7 +1,9 @@
 import * as THREE from 'three'
 import { TransformControls } from 'three/addons/controls/TransformControls.js'
-import { BLANK_MAP, EDIT_MAPS, History, LIMITS, MATERIALS, OWN_MOST, PORTAL_COLOUR, PROP_NAMES, SIZES, add, addPortal, changed, cleanEdit, editKey, emptyEdit, isDoer, isOwnId, isPiece, isSized, isSolid, itemsOf, newOwn, ownKey, pairOf, place, readEdit, relook, remove, rename, restore, setDrop, tune, writeEdit, type Edit, type Given, type Item, type Kind, type MatName, type Own, type PieceKind, type Vec } from '../game/edit'
+import { FLAT_SIZES, FONTS, PICTURES_MOST, isFlat, type FontKey, BLANK_MAP, EDIT_MAPS, History, LIMITS, MATERIALS, OWN_MOST, PORTAL_COLOUR, PROP_NAMES, SIZES, add, addPortal, changed, cleanEdit, editKey, emptyEdit, isDoer, isOwnId, isPiece, isSized, isSolid, itemsOf, newOwn, ownKey, pairOf, place, readEdit, relook, remove, rename, restore, setDrop, tune, writeEdit, type Edit, type Given, type Item, type Kind, type MatName, type Own, type PieceKind, type Vec } from '../game/edit'
 import { makeDoer } from '../look/edit-things'
+import { FONT_FACE, makeFlat, pictureFrom, printOf } from '../look/edit-flats'
+import { GraffitiPad } from './graffiti'
 
 /**
  * The map editor (the page opened with ?edit): fly about a map, pick a thing, move it, turn it, size it; build
@@ -39,7 +41,7 @@ export type EditHost = {
 }
 
 const PRETTY: Record<string, string> = { exterior_aircon_unit: 'Air conditioner', potted_plant_02: 'Potted plant', painted_wooden_bench: 'Bench', Barrel_01: 'Barrel', plastic_crate_01: 'Plastic crate', portable_generator: 'Generator', cardboard_box_01: 'Cardboard box', metal_trash_can: 'Bin', concrete_road_barrier: 'Road barrier', utility_box_01: 'Utility box', power_box_01: 'Power box', propane_tank: 'Gas bottle', cement_bag: 'Cement bag', security_camera_01: 'Camera', street_lamp_01: 'Street lamp', trashbag: 'Bin bag', old_tyre: 'Tyre', wooden_crate_02: 'Wooden crate' }
-const KIND_NAME: Record<Kind, string> = { prop: 'Model', box: 'Block', ramp: 'Ramp', lamp: 'Lamp', diamond: 'Diamond', floor: 'Floor', wall: 'Wall', pillar: 'Pillar', plane: 'Plane', start: 'Start', checkpoint: 'Checkpoint', finish: 'Finish', portal: 'Portal', exit: 'Portal exit', boost: 'Booster', bounce: 'Bounce pad' }
+const KIND_NAME: Record<Kind, string> = { prop: 'Model', box: 'Block', ramp: 'Ramp', lamp: 'Lamp', diamond: 'Diamond', floor: 'Floor', wall: 'Wall', pillar: 'Pillar', plane: 'Plane', start: 'Start', checkpoint: 'Checkpoint', finish: 'Finish', portal: 'Portal', exit: 'Portal exit', boost: 'Booster', bounce: 'Bounce pad', words: 'Words', picture: 'Picture' }
 /** What each of the things that do something does, in a line. */
 const DOES: Record<string, string> = { start: 'Where the map is played from. There is one to a map.', checkpoint: 'Reach it, and it is where a fall (or R) puts you back, facing the way it faces.', finish: 'Through it, the run is over and the clock stops.', portal: 'Through it you come out at its exit, as fast as you went in.', exit: 'Where its portal lets out: you come out facing the way its arrow points.', boost: 'Sends you along its arrows at the speed set. Give it a lift and it is a speed jump.', bounce: 'Throws you up by the height set.' }
 const MAT_NAME: Record<MatName, string> = { concrete: 'Concrete', pale: 'Pale concrete', tiles: 'Tiles', panel: 'Panel', asphalt: 'Asphalt', steel: 'Steel', plate: 'Metal plate', grate: 'Grate', rust: 'Rusty iron', wood: 'Wood', stone: 'Stone', rock: 'Rock', snow: 'Snow', plaster: 'Plaster', 'ribbed-blue': 'Ribbed, blue', 'ribbed-red': 'Ribbed, red', 'ribbed-white': 'Ribbed, white', red: 'Red wall', dark: 'Dark', glass: 'Glass', 'glow-warm': 'Glow, warm', 'glow-cool': 'Glow, cool', 'glow-red': 'Glow, red', 'glow-cyan': 'Glow, cyan', 'glow-pink': 'Glow, pink', 'glow-gold': 'Glow, gold' }
@@ -85,6 +87,10 @@ export class Editor {
   /** Delete was pressed once: the next press deletes the map. */
   private sure = false
   private ray = new THREE.Raycaster()
+  /** The drawing pad, for graffiti. */
+  private pad = new GraffitiPad()
+  /** A picture asked for from a file: for the thing with this id (a picture to change), or a new one (null). */
+  private picFor: string | null = null
   /** The menu is wanted (its button): the editor steps aside until it is asked back. */
   onMenu: () => void = () => {}
 
@@ -204,14 +210,14 @@ export class Editor {
   /** Make what is drawn agree with the edit: new things made, gone things taken away, everything put where it is. */
   private build() {
     const items = this.items(), live = new Set(items.filter(i => !i.hidden).map(i => i.id))
-    for (const [id, o] of [...this.things]) if (!live.has(id)) { this.layer.remove(o); this.things.delete(id); if (this.picked === id) this.pick(null) }
+    for (const [id, o] of [...this.things]) if (!live.has(id)) { this.layer.remove(o); (o.userData.dispose as (() => void) | undefined)?.(); this.things.delete(id); if (this.picked === id) this.pick(null) }
     for (const it of items) {
       if (it.hidden) continue
       let o = this.things.get(it.id)
       // (A piece is made again when its size, its material or its tint changes: its texture keeps its scale.)
       // (A portal and its exit are made again when the portal's colour changes.)
-      const made = isPiece(it.kind) ? `${(it.size ?? []).join()}|${it.mat ?? ''}|${it.tint ?? ''}|${it.mat ? '' : this.skin}` : it.kind === 'portal' || it.kind === 'exit' ? String(this.colourOf(it)) : ''
-      if (o && o.userData.made !== made) { this.layer.remove(o); this.things.delete(it.id); o = undefined }
+      const made = isPiece(it.kind) ? `${(it.size ?? []).join()}|${it.mat ?? ''}|${it.tint ?? ''}|${it.mat ? '' : this.skin}` : it.kind === 'portal' || it.kind === 'exit' ? String(this.colourOf(it)) : isFlat(it.kind) ? `${(it.size ?? []).join()}|${it.text ?? ''}|${it.font ?? ''}|${it.colour ?? ''}|${it.glow ? 1 : 0}|${printOf(it.image)}` : ''
+      if (o && o.userData.made !== made) { this.layer.remove(o); (o.userData.dispose as (() => void) | undefined)?.(); this.things.delete(it.id); o = undefined }
       if (!o) { o = this.make(it); o.userData.made = made; this.things.set(it.id, o); this.layer.add(o); if (this.picked === it.id) { this.gizmo.attach(o); this.box.setFromObject(o) } }
       o.position.set(it.at[0], it.at[1], it.at[2]); o.rotation.set(it.tilt?.[0] ?? 0, it.turn, it.tilt?.[1] ?? 0)
       o.scale.setScalar(it.kind === 'prop' || isSized(it.kind) ? it.scale : 1)
@@ -235,6 +241,13 @@ export class Editor {
       o.add(mesh, lines)
     } else if (isDoer(it.kind)) {
       o.add(makeDoer(it.kind, this.colourOf(it)))
+    } else if (isFlat(it.kind)) {
+      const flat = makeFlat({ kind: it.kind, size: it.size, text: it.text, font: it.font, colour: it.colour, image: it.image, glow: it.glow })
+      // (Its edge, to find it by while editing: words and graffiti are mostly see-through.)
+      const [w, h] = it.size ?? FLAT_SIZES[it.kind], edge = new THREE.LineSegments(new THREE.EdgesGeometry(new THREE.PlaneGeometry(w, h).translate(0, h / 2, 0)), OUTLINE)
+      edge.userData.outline = true; edge.visible = this.open; edge.raycast = () => {}
+      o.add(flat, edge)
+      o.userData.dispose = flat.userData.dispose
     } else if (it.kind === 'lamp') {
       o.add(new THREE.Mesh(new THREE.SphereGeometry(0.28, 14, 10), new THREE.MeshBasicMaterial({ color: it.colour ?? 0xffe0b0 })), new THREE.Mesh(new THREE.SphereGeometry(0.5, 10, 8), new THREE.MeshBasicMaterial({ color: 0xffffff, wireframe: true, transparent: true, opacity: 0.25 })))
     } else {
@@ -273,7 +286,7 @@ export class Editor {
     const it = this.picked ? this.item(this.picked) : null
     // (A lamp and a diamond are only moved; a model turns about the vertical alone; a piece turns any way; of the
     // things that do something, only a gate, a ring and a pad have a size.)
-    const real = it && (it.kind === 'lamp' || it.kind === 'diamond' || (mode === 'scale' && isDoer(it.kind) && !isSized(it.kind))) ? 'translate' : mode, free = !!it && isPiece(it.kind)
+    const real = it && (it.kind === 'lamp' || it.kind === 'diamond' || (mode === 'scale' && isDoer(it.kind) && !isSized(it.kind))) ? 'translate' : mode, free = !!it && (isPiece(it.kind) || isFlat(it.kind))
     this.gizmo.setMode(real)
     this.gizmo.showX = real !== 'rotate' || free; this.gizmo.showZ = real !== 'rotate' || free; this.gizmo.showY = true
     this.gizmo.setSpace(real === 'translate' ? 'world' : 'local')
@@ -294,7 +307,7 @@ export class Editor {
     // (To the centimetre, so that the numbers are ones a person can read and type.)
     const cm = (v: number) => Math.round(v * 100) / 100, fine = (v: number) => Math.round(v * 1e4) / 1e4
     const size = it.size ? [cm(it.size[0] * Math.abs(o.scale.x)), cm(it.size[1] * Math.abs(o.scale.y)), cm(it.size[2] * Math.abs(o.scale.z))] as Vec : undefined
-    const tilt: [number, number] | undefined = isPiece(it.kind) ? [fine(o.rotation.x), fine(o.rotation.z)] : undefined
+    const tilt: [number, number] | undefined = isPiece(it.kind) || isFlat(it.kind) ? [fine(o.rotation.x), fine(o.rotation.z)] : undefined
     this.did(place(this.edit, id, { at: [cm(o.position.x), cm(o.position.y), cm(o.position.z)], turn: fine(o.rotation.y), tilt, scale: it.kind === 'prop' || isSized(it.kind) ? cm(o.scale.x) : 1, size }))
     this.was.copy(this.things.get(id)?.scale ?? this.was)
   }
@@ -306,7 +319,7 @@ export class Editor {
   private after(say = '') {
     // (A map of one's own is kept even with nothing on it; an edit of a place is kept only while it changes something.)
     const own = this.edit.own
-    try { if (own) localStorage.setItem(ownKey(own.id), writeEdit(this.edit)); else if (changed(this.edit)) localStorage.setItem(editKey(this.map), writeEdit(this.edit)); else localStorage.removeItem(editKey(this.map)) } catch { say = 'There was no room to keep that on this computer. Save it to a file.' }
+    try { if (own) localStorage.setItem(ownKey(own.id), writeEdit(this.edit)); else if (changed(this.edit)) localStorage.setItem(editKey(this.map), writeEdit(this.edit)); else localStorage.removeItem(editKey(this.map)) } catch { say = 'There is no room left on this computer to keep that (pictures take the most). Save the map to a file, or take a picture out.' }
     if (own) { const m = this.mine.find(q => q.id === own.id); if (m) m.name = own.name }
     this.sure = false
     this.build(); this.host.changed(this.edit)
@@ -314,8 +327,43 @@ export class Editor {
     this.draw()
   }
 
+  /**
+   * Where a flat thing goes: on the wall the middle of the view meets, flat against it and facing out; or
+   * standing on the floor it meets, facing you; or in the air ahead.
+   */
+  private flatSpot(h: number): { at: Vec; turn: number } {
+    const from = this.camera.position.clone(), dir = this.forward(), hit = this.host.ground(from, dir, 120), r2 = (v: number) => Math.round(v * 100) / 100
+    let turn = Math.round(this.yaw / (15 * DEG)) * 15 * DEG
+    if (!hit) { const p = from.addScaledVector(dir, 8); return { at: [r2(p.x), r2(p.y - h / 2), r2(p.z)], turn } }
+    const before = hit.clone().addScaledVector(dir, -0.3), below = this.host.ground(before.clone(), new THREE.Vector3(0, -1, 0), 0.6)
+    if (below && Math.abs(below.y - hit.y) < 0.15) return { at: [r2(hit.x), r2(hit.y), r2(hit.z)], turn }
+    // A wall: which way it runs, from two more looks at it a little to each side.
+    const flat = new THREE.Vector3(dir.x, 0, dir.z).normalize(), side = new THREE.Vector3(-flat.z, 0, flat.x).multiplyScalar(0.3)
+    const l = this.host.ground(before.clone().add(side), flat, 1.5), r = this.host.ground(before.clone().sub(side), flat, 1.5)
+    if (l && r) {
+      const along = l.clone().sub(r).setY(0)
+      if (along.lengthSq() > 1e-4) { const out = new THREE.Vector3(along.z, 0, -along.x).normalize(); if (out.dot(flat) > 0) out.negate(); turn = Math.round(Math.atan2(out.x, out.z) * 1e4) / 1e4 }
+    }
+    const at = hit.clone().addScaledVector(new THREE.Vector3(Math.sin(turn), 0, Math.cos(turn)), 0.03)
+    return { at: [r2(at.x), r2(at.y - h / 2), r2(at.z)], turn }
+  }
+  /** Add words, or a picture (`image`, `w` by `h` pixels: it is made two metres on its long side). */
+  private addFlat(kind: 'words' | 'picture', image?: { image: string; w: number; h: number }) {
+    const big = image ? 2 / Math.max(image.w, image.h) : 0, size: Vec = image ? [Math.round(image.w * big * 100) / 100, Math.round(image.h * big * 100) / 100, 0.2] : [...FLAT_SIZES.words]
+    const spot = this.flatSpot(size[1])
+    const got = add(this.edit, { kind, at: spot.at, turn: spot.turn, scale: 1, size, image: image?.image })
+    if (!got) { this.said = kind === 'picture' && this.edit.added.filter(a => a.kind === 'picture').length >= PICTURES_MOST ? `A map holds ${PICTURES_MOST} pictures at most: they are what makes a map big.` : 'No room for more: an edit holds two thousand things.'; this.draw(); return }
+    this.did(got.edit, kind === 'words' ? 'Words: type yours on the right.' : 'A picture. Size it, turn it, lay it flat, or draw on it.'); this.pick(got.id)
+  }
+  /** A picture was brought in, or drawn: a new one, or put on the picture `on`. */
+  private pictured(got: { image: string; w: number; h: number } | null, on: string | null, what: string) {
+    if (!got) { this.said = what; this.draw(); return }
+    if (on && this.item(on)?.kind === 'picture') this.did(tune(this.edit, on, { image: got.image }))
+    else this.addFlat('picture', got)
+  }
   /** Add a thing where the middle of the view meets the map (or a little way ahead, in the air). */
   private addThing(kind: Kind, name?: string) {
+    if (kind === 'words' || kind === 'picture') { this.addFlat(kind); return }
     const from = this.camera.position.clone(), dir = this.forward()
     const at = this.host.ground(from, dir, 120) ?? from.clone().addScaledVector(dir, 10)
     const y = kind === 'lamp' ? at.y + 3.2 : kind === 'diamond' ? at.y + 0.2 : at.y
@@ -353,7 +401,7 @@ export class Editor {
       if (pair) { this.did(pair.edit); this.pick(it.kind === 'portal' ? pair.id : pair.exit) }
       return
     }
-    const got = add(this.edit, { kind: it.kind, label: it.label, speed: it.speed, lift: it.lift, name: it.name, at: [it.at[0] + 1, it.at[1], it.at[2] + 1], turn: it.turn, tilt: it.tilt, scale: it.scale, size: it.size, colour: it.colour, power: it.power, rare: it.rare, mat: it.mat, tint: it.tint, solid: it.given ? undefined : it.solid })
+    const got = add(this.edit, { kind: it.kind, label: it.label, speed: it.speed, lift: it.lift, name: it.name, at: [it.at[0] + 1, it.at[1], it.at[2] + 1], turn: it.turn, tilt: it.tilt, scale: it.scale, size: it.size, colour: it.colour, power: it.power, rare: it.rare, mat: it.mat, tint: it.tint, solid: it.given ? undefined : it.solid, text: it.text, font: it.font, image: it.image, glow: it.glow })
     if (got) { this.did(got.edit); this.pick(got.id) }
   }
   undo() { if (this.history.undo()) { const p = this.picked; this.after(); this.pick(p && this.things.has(p) ? p : null) } }
@@ -430,7 +478,7 @@ export class Editor {
   }
 
   private key(e: KeyboardEvent) {
-    if (!this.open) return
+    if (!this.open || this.pad.open) return
     if (e.target instanceof HTMLInputElement || e.target instanceof HTMLSelectElement || e.target instanceof HTMLTextAreaElement) return
     this.keys.add(e.code)
     const ctrl = e.ctrlKey || e.metaKey
@@ -482,6 +530,13 @@ export class Editor {
     if (what === 'dupmap' && this.edit.own) { this.newMap(this.edit, rename(this.edit, `${this.edit.own.name} copy`).own!.name); return }
     if (what === 'delmap') { this.deleteMap(); return }
     if (what === 'add') this.addThing(arg as Kind, b.dataset.name)
+    if (what === 'picture' || what === 'repic') { this.picFor = what === 'repic' ? this.picked : null; this.root.querySelector<HTMLInputElement>('#ed-pic')?.click() }
+    if (what === 'graffiti' || what === 'drawpic') {
+      const on = what === 'drawpic' ? this.picked : null
+      if (!on && this.edit.added.filter(a => a.kind === 'picture').length >= PICTURES_MOST) { this.said = `A map holds ${PICTURES_MOST} pictures at most: they are what makes a map big.`; this.draw(); return }
+      this.pad.start(on ? this.item(on)?.image ?? null : null, got => { if (got) this.pictured(got, on, '') })
+    }
+    if (what === 'layflat' && this.picked) { const it = this.item(this.picked); if (it) this.did(place(this.edit, this.picked, { at: it.at, turn: it.turn, scale: it.scale, tilt: [-Math.PI / 2, 0] })) }
     if (what === 'mode') { this.setMode(arg as 'translate' | 'rotate' | 'scale'); this.draw() }
     if (what === 'undo') this.undo()
     if (what === 'redo') this.redo()
@@ -503,6 +558,11 @@ export class Editor {
   /** A field of the panel was changed. `then`: the number field to go to next (Tab); otherwise the one typed in keeps the caret, if it had it. */
   private input(t: HTMLInputElement, then?: string) {
     if (t.id === 'ed-map') { this.enter(t.value); this.draw(); return }
+    if (t.id === 'ed-pic' && t.files?.[0]) {
+      const on = this.picFor; this.picFor = null
+      void pictureFrom(t.files[0]).then(got => this.pictured(got, on, 'That is not a PNG or JPG picture that can be used.'))
+      t.value = ''; return
+    }
     if (t.id === 'ed-file' && t.files?.[0]) { void t.files[0].text().then(text => this.import(text)); t.value = ''; return }
     // A map of one's own: its name, its sky.
     if (t.id === 'ed-name') { const next = rename(this.edit, t.value); if (next.own?.name !== this.edit.own?.name) this.did(next); else this.draw(); return }
@@ -521,7 +581,7 @@ export class Editor {
         if (f === 'scale') scale = v
         if (size) { if (f === 'w') size[0] = v; if (f === 'h') size[1] = v; if (f === 'd') size[2] = v }
         // (A booster's speed and lift, a bounce pad's height: its settings, not where it is.)
-        const next = f === 'speed' ? tune(this.edit, this.picked, { speed: v }) : f === 'lift' ? tune(this.edit, this.picked, { lift: v }) : place(this.edit, this.picked, { at, turn, scale, size, tilt: isPiece(it.kind) ? tilt : undefined })
+        const next = f === 'speed' ? tune(this.edit, this.picked, { speed: v }) : f === 'lift' ? tune(this.edit, this.picked, { lift: v }) : place(this.edit, this.picked, { at, turn, scale, size, tilt: isPiece(it.kind) || isFlat(it.kind) ? tilt : undefined })
         // (A number that changes nothing is not a step to undo.)
         if (writeEdit(next) !== writeEdit(this.edit)) this.did(next); else this.draw()
       } else this.draw()
@@ -534,6 +594,9 @@ export class Editor {
     if (t.id === 'ed-mat') this.did(tune(this.edit, this.picked, { mat: (MATERIALS as readonly string[]).includes(t.value) ? t.value as MatName : null }))
     if (t.id === 'ed-tint') this.did(tune(this.edit, this.picked, { tint: parseInt(t.value.slice(1), 16) }))
     if (t.id === 'ed-solid') this.did(tune(this.edit, this.picked, { solid: t.checked }))
+    if (t.id === 'ed-glow') this.did(tune(this.edit, this.picked, { glow: t.checked }))
+    if (t.id === 'ed-font') this.did(tune(this.edit, this.picked, { font: t.value as FontKey }))
+    if (t.id === 'ed-text') { const next = tune(this.edit, this.picked, { text: t.value }); if (writeEdit(next) !== writeEdit(this.edit)) this.did(next); else this.draw() }
   }
 
   private draw() {
@@ -543,7 +606,7 @@ export class Editor {
     const n = (v: number) => (Math.round(v * 100) / 100).toString()
     const num = (f: string, v: number, step: number, label: string) => `<input type="number" data-f="${f}" value="${n(v)}" step="${step}" title="${label}" aria-label="${label}">`
     const tool = (m: string, label: string, key: string) => `<button data-ed="mode:${m}" class="${this.mode === m ? 'on' : ''}">${label}<kbd>${key}</kbd></button>`
-    const piece = !!it && isPiece(it.kind), fixed = !!it && (it.kind === 'lamp' || it.kind === 'diamond'), doer = !!it && isDoer(it.kind), sized = !!it && isSized(it.kind), deg = (r: number) => Math.round(r / DEG * 10) / 10
+    const piece = !!it && isPiece(it.kind), flat = !!it && isFlat(it.kind), fixed = !!it && (it.kind === 'lamp' || it.kind === 'diamond'), doer = !!it && isDoer(it.kind), sized = !!it && isSized(it.kind), deg = (r: number) => Math.round(r / DEG * 10) / 10
     this.root.innerHTML = `
       <div class="ed-top">
         <b>Map editor</b>
@@ -561,30 +624,38 @@ export class Editor {
         <div class="ed-add three"><button data-ed="add:box">Block</button><button data-ed="add:floor">Floor</button><button data-ed="add:wall">Wall</button><button data-ed="add:ramp">Ramp</button><button data-ed="add:pillar">Pillar</button><button data-ed="add:plane">Plane</button></div>
         <h4>Makes things happen</h4>
         <div class="ed-add three"><button data-ed="add:start">Start</button><button data-ed="add:checkpoint">Checkpoint</button><button data-ed="add:finish">Finish</button><button data-ed="add:portal">Portal</button><button data-ed="add:boost">Booster</button><button data-ed="add:bounce">Bounce pad</button></div>
+        <h4>To look at</h4>
+        <div class="ed-add three"><button data-ed="add:words">Words</button><button data-ed="graffiti">Graffiti</button><button data-ed="picture">Picture</button></div><input id="ed-pic" type="file" accept="image/png,image/jpeg" hidden>
         <h4>Light and diamonds</h4>
         <div class="ed-add"><button data-ed="add:lamp">Lamp</button><button data-ed="add:diamond">Diamond</button></div>
         <h4>Models</h4>
         <div class="ed-add models">${PROP_NAMES.map(p => `<button data-ed="add:prop" data-name="${p}">${PRETTY[p] ?? p}</button>`).join('')}</div>
-        <p>Things are put where the middle of your view meets the map. Pieces are solid (a plane is not, until you say so); models are only looked at, unless made solid.</p>
+        <p>Things are put where the middle of your view meets the map. Pieces are solid (a plane is not, until you say so); models, words and pictures are only looked at, unless made solid. Aim at a wall to put words or a picture on it.</p>
       </div>
       <div class="ed-right">${it ? `
         <h4>${esc(name)}${it.given ? ' <small>came with the map</small>' : ''}</h4>
         ${doer ? `<p class="does">${DOES[it.kind]}</p>` : ''}
         <div class="ed-tools">${tool('translate', 'Move', 'G')}${fixed ? '' : tool('rotate', 'Turn', 'R') + (doer && !sized ? '' : tool('scale', 'Size', 'S'))}</div>
         <dl><dt>At</dt><dd>${num('x', it.at[0], 0.5, 'Across')}${num('y', it.at[1], 0.25, 'Height')}${num('z', it.at[2], 0.5, 'Along')}</dd>
-          ${fixed ? '' : `<dt>Turned</dt><dd>${num('turn', deg(it.turn), 15, 'Turned about the vertical, in degrees')}${piece ? num('tip', deg(it.tilt?.[0] ?? 0), 15, 'Tipped forward or back, in degrees') + num('lean', deg(it.tilt?.[1] ?? 0), 15, 'Leant to a side, in degrees') : ''}<i>°</i></dd>`}
-          ${it.size ? `<dt>Size</dt><dd>${num('w', it.size[0], 0.5, 'Width in metres')}${num('h', it.size[1], 0.25, 'Height in metres')}${it.kind === 'plane' ? '' : num('d', it.size[2], 0.5, 'Depth in metres')}<i>m</i></dd>` : it.kind === 'prop' || sized ? `<dt>Size</dt><dd>${num('scale', it.scale, sized ? 0.25 : 0.1, 'Times its own size')}<i>×</i></dd>` : ''}
+          ${fixed ? '' : `<dt>Turned</dt><dd>${num('turn', deg(it.turn), 15, 'Turned about the vertical, in degrees')}${piece || flat ? num('tip', deg(it.tilt?.[0] ?? 0), 15, 'Tipped forward or back, in degrees') + num('lean', deg(it.tilt?.[1] ?? 0), 15, 'Leant to a side, in degrees') : ''}<i>°</i></dd>`}
+          ${it.size ? `<dt>Size</dt><dd>${num('w', it.size[0], 0.5, 'Width in metres')}${num('h', it.size[1], 0.25, 'Height in metres')}${it.kind === 'plane' || flat ? '' : num('d', it.size[2], 0.5, 'Depth in metres')}<i>m</i></dd>` : it.kind === 'prop' || sized ? `<dt>Size</dt><dd>${num('scale', it.scale, sized ? 0.25 : 0.1, 'Times its own size')}<i>×</i></dd>` : ''}
           ${it.kind === 'boost' ? `<dt>Speed</dt><dd>${num('speed', it.speed ?? LIMITS.speed[2], 1, `How fast it sends you, ${LIMITS.speed[0]} to ${LIMITS.speed[1]} metres a second (a sprint is about 9)`)}<i>m/s</i></dd><dt>Lift</dt><dd>${num('lift', it.lift ?? 0, 1, `How high it also throws you, up to ${LIMITS.lift[1]} metres: with any, it is a speed jump`)}<i>m</i></dd>` : ''}
           ${it.kind === 'bounce' ? `<dt>Height</dt><dd>${num('lift', it.lift ?? LIMITS.bounce[2], 1, `How high it throws you, ${LIMITS.bounce[0]} to ${LIMITS.bounce[1]} metres`)}<i>m</i></dd>` : ''}</dl>
         ${it.kind === 'checkpoint' ? `<label>Name <input id="ed-label" type="text" maxlength="32" value="${esc(it.label ?? 'Checkpoint')}" spellcheck="false"></label>` : ''}
+        ${it.kind === 'words' ? `<label class="text">Words <textarea id="ed-text" rows="2" maxlength="${80 + 1}" spellcheck="false" aria-label="The words: one or two lines">${esc(it.text ?? 'Words')}</textarea></label>
+          <label>Font <select id="ed-font">${FONTS.map(f => `<option value="${f}" ${(it.font ?? 'runaway') === f ? 'selected' : ''}>${FONT_FACE[f].name}</option>`).join('')}</select></label>
+          <label>Colour <input id="ed-colour" type="color" value="${hex(it.colour ?? 0xffffff)}"></label>` : ''}
+        ${it.kind === 'picture' ? `<div class="ed-acts"><button data-ed="drawpic">Draw on it</button><button data-ed="repic">Another picture</button></div>
+          <p class="does">Only use a picture that is yours, or one you are free to use: it goes wherever the map goes.</p>` : ''}
+        ${flat ? `<label class="check"><input id="ed-glow" type="checkbox" ${it.glow ? 'checked' : ''}> Glows: bright in the dark</label>` : ''}
         ${it.kind === 'portal' ? `<label>Colour <input id="ed-colour" type="color" value="${hex(it.colour ?? PORTAL_COLOUR)}"></label>` : ''}
         ${it.kind === 'portal' || it.kind === 'exit' ? `<button data-ed="pair">${it.kind === 'portal' ? 'Go to its exit' : 'Go to its portal'}</button>` : ''}
         ${piece ? `<label>Made of <select id="ed-mat"><option value="">This place's own</option>${MATERIALS.map(m => `<option value="${m}" ${it.mat === m ? 'selected' : ''}>${MAT_NAME[m]}</option>`).join('')}</select></label>
           <label>Tint <span><input id="ed-tint" type="color" value="${hex(it.tint ?? 0xffffff)}">${it.tint !== undefined ? '<button data-ed="untint" class="quiet small">None</button>' : ''}</span></label>` : ''}
-        ${(piece || it.kind === 'prop') && !it.given ? `<label class="check"><input id="ed-solid" type="checkbox" ${isSolid(it) ? 'checked' : ''}> Solid: stood on and stopped by</label>` : ''}
+        ${(piece || flat || it.kind === 'prop') && !it.given ? `<label class="check"><input id="ed-solid" type="checkbox" ${isSolid(it) ? 'checked' : ''}> Solid: stood on and stopped by</label>` : ''}
         ${it.kind === 'lamp' ? `<label>Colour <input id="ed-colour" type="color" value="${hex(it.colour ?? 0xffe0b0)}"></label><label>Power <input id="ed-power" type="range" min="2" max="40" step="1" value="${it.power ?? 14}"></label>` : ''}
         ${it.kind === 'diamond' ? `<button data-ed="rare">${it.rare ? 'A rose one: make it plain' : 'Make it a rose one'}</button>` : ''}
-        <div class="ed-acts">${it.kind === 'start' ? '' : '<button data-ed="copy">Copy<kbd>Ctrl D</kbd></button>'}<button data-ed="delete">${it.given ? 'Hide' : 'Delete'}<kbd>Del</kbd></button>${piece && it.tilt ? '<button data-ed="flat">Stand it straight</button>' : ''}${it.given && it.moved ? '<button data-ed="restore">Put it back</button>' : ''}</div>` : own ? `
+        <div class="ed-acts">${it.kind === 'start' ? '' : '<button data-ed="copy">Copy<kbd>Ctrl D</kbd></button>'}<button data-ed="delete">${it.given ? 'Hide' : 'Delete'}<kbd>Del</kbd></button>${(piece || flat) && it.tilt ? `<button data-ed="flat">${flat ? 'Stand it up' : 'Stand it straight'}</button>` : ''}${flat && !it.tilt ? '<button data-ed="layflat">Lay it flat</button>' : ''}${it.given && it.moved ? '<button data-ed="restore">Put it back</button>' : ''}</div>` : own ? `
         <h4>Your map</h4>
         <label>Name <input id="ed-name" type="text" maxlength="32" value="${esc(own.name)}" spellcheck="false"></label>
         <label>Sky <select id="ed-look">${this.host.looks.map(l => `<option value="${l.key}" ${l.key === own.look ? 'selected' : ''}>${esc(l.name)}</option>`).join('')}</select></label>

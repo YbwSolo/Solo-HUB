@@ -301,6 +301,60 @@ try {
   assert.ok(allowed.state === "ground" && Math.abs(allowed.feet[0] - 5) < 0.5 && Math.abs(allowed.feet[1]) < 0.3 && Math.abs(allowed.feet[2] - 2) < 0.5, "with a longest fall of sixty metres, you land on the deck: " + JSON.stringify(allowed.feet));
   assert.equal(await kept(), before, "and still nothing the game keeps has changed");
 
+  // Things to look at (0.55.0): words, graffiti drawn on the pad, a picture from a file.
+  await win.evaluate(() => { const e = window.__editor; e.pick(null); e.camera.position.set(0, 3, 12); e.yaw = 0; e.pitch = -0.15; }); await draw();
+  await click('[data-ed="add:words"]');
+  const wid = await win.evaluate(() => window.__editor.edit.added.at(-1).id);
+  for (const [f, v] of [["x", "-5"], ["y", "0"], ["z", "3"], ["turn", "0"]]) await type(`.ed-right [data-f="${f}"]`, v);
+  await type("#ed-text", "Run\nit <b>back</b>\nthird line");
+  await type("#ed-font", "mono"); await type("#ed-colour", "#ff2aa0"); await click("#ed-glow");
+  const words = await win.evaluate((id) => { const e = window.__editor, it = e.edit.added.find((a) => a.id === id); let tex = null; e.things.get(id).traverse((o) => { if (o.material?.map?.image?.width) tex = [o.material.map.image.width, o.material.map.image.height, o.material.type]; }); return { it, tex, made: e.things.get(id).userData.made, kept: localStorage.getItem("runaway-edit-own-" + e.edit.own.id).includes("it b back /b") }; }, wid);
+  assert.ok(words.it.kind === "words" && words.it.text === "Run\nit b back /b" && words.it.font === "mono" && words.it.colour === 0xff2aa0 && words.it.glow === true && words.it.at.join() === "-5,0,3" && words.kept, "words placed, two lines of plain letters, in a font, a colour, glowing, and kept: " + JSON.stringify(words.it));
+  assert.ok(words.tex && words.tex[0] === 1024 && words.tex[1] === 256 && words.tex[2] === "MeshBasicMaterial" && /Run/.test(words.made), "drawn on a sheet as wide as the words are: " + JSON.stringify(words.tex));
+  assert.equal(await probe([-5, 0.5, 6], [0, 0, -1]), null, "walked through, as it is not solid");
+  await click("#ed-solid");
+  assert.ok(near((await probe([-5, 0.5, 6], [0, 0, -1]))?.[2], 3.04, 0.06), "made solid, it stops you");
+  await click('[data-ed="layflat"]');
+  assert.ok(Math.abs((await win.evaluate((id) => window.__editor.edit.added.find((a) => a.id === id).tilt[0], wid)) + Math.PI / 2) < 1e-6, "and it can be laid on the floor");
+  // Graffiti, drawn on the pad.
+  await win.evaluate(() => { const e = window.__editor; e.pick(null); e.camera.position.set(4, 3, 12); e.yaw = 0; e.pitch = -0.15; }); await draw();
+  const count = () => win.evaluate(() => window.__editor.edit.added.length);
+  const had = await count();
+  await click('[data-ed="graffiti"]');
+  assert.equal(await win.evaluate(() => !document.querySelector("#ed-pad").hidden && getComputedStyle(document.querySelector("#ed-pad")).display !== "none"), true, "the drawing pad is up");
+  await win.evaluate(() => {
+    const c = document.querySelector("#ed-pad canvas"), r = c.getBoundingClientRect();
+    const ev = (t, x, y) => c.dispatchEvent(new PointerEvent(t, { bubbles: true, button: 0, buttons: 1, pointerId: 1, clientX: r.left + x * r.width, clientY: r.top + y * r.height }));
+    document.querySelector('#ed-pad [data-tool="marker"]').click(); document.querySelector('#ed-pad [data-size="24"]').click();
+    ev("pointerdown", 0.2, 0.2); for (let i = 1; i <= 30; i++) ev("pointermove", 0.2 + i * 0.02, 0.2 + i * 0.02); ev("pointerup", 0.8, 0.8);
+    document.querySelector('#ed-pad [data-tool="spray"]').click();
+    ev("pointerdown", 0.8, 0.2); for (let i = 1; i <= 30; i++) ev("pointermove", 0.8 - i * 0.02, 0.2 + i * 0.02); ev("pointerup", 0.2, 0.8);
+  });
+  await click('#ed-pad [data-act="keep"]');
+  await win.waitForFunction((n) => window.__editor.edit.added.length === n + 1, had, { timeout: 10000 });
+  const graf = await win.evaluate(() => { const e = window.__editor, it = e.edit.added.at(-1), c = document.createElement("canvas"); return { kind: it.kind, head: it.image.slice(0, 22), long: it.image.length, size: it.size, drawn: e.things.has(it.id), hidden: document.querySelector("#ed-pad").hidden }; });
+  assert.ok(graf.kind === "picture" && graf.head === "data:image/png;base64," && graf.long < 80000 && graf.drawn && graf.hidden && graf.size[0] === 2 && graf.size[1] === 2, "graffiti drawn on the pad is put in the map as a small picture: " + JSON.stringify(graf));
+  // A picture of one's own, from a file (a PNG made here, wider than a map keeps: it is made smaller).
+  await win.evaluate(async () => {
+    const c = document.createElement("canvas"); c.width = 600; c.height = 400; const g = c.getContext("2d");
+    g.fillStyle = "#2f6bff"; g.fillRect(0, 0, 600, 400); g.fillStyle = "#ffc93c"; g.beginPath(); g.arc(300, 200, 120, 0, 7); g.fill();
+    const blob = await new Promise((ok) => c.toBlob(ok, "image/png")), file = new File([blob], "mine.png", { type: "image/png" }), dt = new DataTransfer();
+    dt.items.add(file);
+    const input = document.querySelector("#ed-pic"); input.files = dt.files; input.dispatchEvent(new Event("change", { bubbles: true }));
+  });
+  await win.waitForFunction((n) => window.__editor.edit.added.length === n + 2, had, { timeout: 10000 }); await draw();
+  const pic = await win.evaluate(() => { const it = window.__editor.edit.added.at(-1); const b = atob(it.image.slice(22, 54)); const u = (i) => (b.charCodeAt(i) << 24 >>> 0) + (b.charCodeAt(i + 1) << 16) + (b.charCodeAt(i + 2) << 8) + b.charCodeAt(i + 3); return { kind: it.kind, w: u(16), h: u(20), size: it.size, says: document.querySelector(".ed-right .does")?.textContent ?? "" }; });
+  assert.ok(pic.kind === "picture" && pic.w === 256 && pic.h === 171 && pic.size[0] === 2 && Math.abs(pic.size[1] - 1.34) < 0.01 && /yours/.test(pic.says), "a picture from a file, made small enough to keep, sized as it is shaped, and the panel says it must be yours: " + JSON.stringify(pic));
+  await click('[data-ed="copy"]');
+  const copied = await win.evaluate(() => { const a = window.__editor.edit.added; return a.at(-1).image === a.at(-2).image && a.at(-1).kind === "picture"; });
+  assert.ok(copied, "and copied with its picture");
+  // Not a picture at all: nothing is added.
+  await win.evaluate(() => { const dt = new DataTransfer(); dt.items.add(new File(["<svg xmlns='http://www.w3.org/2000/svg'/>"], "x.svg", { type: "image/svg+xml" })); const input = document.querySelector("#ed-pic"); input.files = dt.files; input.dispatchEvent(new Event("change", { bubbles: true })); });
+  await win.waitForTimeout(800); await draw();
+  assert.equal(await count(), had + 3, "a file that is not a PNG or JPG adds nothing");
+  assert.match(await win.evaluate(() => document.querySelector(".ed-note").textContent), /not a PNG or JPG/);
+  assert.equal(await kept(), before, "and still nothing the game keeps has changed");
+
   // The yard again: its edit as it was left.
   await type("#ed-map", "yard");
   await win.waitForFunction(() => window.__editor.map === "yard" && window.__course.index === 9, null, { timeout: 30000 });

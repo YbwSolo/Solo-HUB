@@ -460,3 +460,13 @@ cut into clips by `fps/arms.json`); textures from Poly Haven and ambientCG and p
   kept); "Play from here" is as before. R held starts again. A map can allow a longer fall than the game's 24
   metres (up to 500). Played from the editor, a fall always goes back to the checkpoint held. The game's own
   boost and launch do the work (`Mover.boost` takes a speed; `Mover.fallMost`); on the run nothing is changed.
+- 0.55.0: things to look at, in the editor (Shay's words of 15 December: text, fonts, graffiti, his own pictures on
+  walls and floors). Words: one or two lines, five fonts (the game's own Barlow in three cuts, and the computer's
+  typewriter and book faces), any colour, glowing or lit by the place. Graffiti: a drawing pad in the editor
+  (spray, marker, eraser, three sizes, the tattoo studio's inks and any colour, undo). Pictures: the maker's own
+  PNG or JPG, made small (256 pixels each way at most). All three are flat: aimed at a wall they go flat against
+  it, "Lay it flat" puts them on a floor, they size and turn as the kit does, and they are walked through unless
+  made solid. A picture is kept inside the map as a small PNG and is let in only when it is exactly that; a map
+  holds 16. Nothing here is shared yet.
+  Also: R held for half a second now starts again even when the page has been out of sight (its timer had been
+  left to run late, and a held R was taken for a short one).

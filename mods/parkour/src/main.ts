@@ -1284,11 +1284,12 @@ const goTo = (index: number) => {
 const restart = () => { if (stage.restart) stage.restart(); else if (GYM) goTo(0); else { mover.teleport(stage.start.clone()); view.yaw = stage.startYaw; view.pitch = 0; city!.endless.update(12) } }
 // R let go quickly is the last checkpoint; held for half a second it is the whole thing again. (`armedR`: it was
 // pressed in the game, not typed into a box on a page.)
-let holdR: ReturnType<typeof setTimeout> | undefined, heldR = false, armedR = false
+let holdR: ReturnType<typeof setTimeout> | undefined, heldR = false, armedR = false, downR = 0
 addEventListener('keyup', e => {
   if (e.code !== 'KeyR' || !armedR) return
   clearTimeout(holdR); armedR = false
-  if (!heldR) { if (stage.respawn) stage.respawn(); else restart() }
+  // (Held long enough is held, whether or not its timer has run: a page out of sight runs its timers late.)
+  if (!heldR) { if (performance.now() - downR >= 550) restart(); else if (stage.respawn) stage.respawn(); else restart() }
   heldR = false
 })
 controls.onKey = code => {
@@ -1301,7 +1302,7 @@ controls.onKey = code => {
   }
   // R: back to the last checkpoint (the clock still running); held, the whole thing again. T is the checkpoint too.
   if (code === 'KeyR' && !(document.activeElement instanceof HTMLInputElement || document.activeElement instanceof HTMLTextAreaElement)) {
-    clearTimeout(holdR); heldR = false; armedR = true
+    clearTimeout(holdR); heldR = false; armedR = true; downR = performance.now()
     holdR = setTimeout(() => { if (armedR) { heldR = true; restart() } }, 550)
   }
   if (code === 'KeyT') stage.respawn?.()

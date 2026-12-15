@@ -723,7 +723,7 @@ body.editing #game { cursor: crosshair; }
 .ed-right dd i { font-style: normal; color: var(--faint); }
 .ed-right input[type="number"] { width: 100%; min-width: 0; font: 400 12px/1 var(--body); font-variant-numeric: tabular-nums; color: var(--ink); background: rgba(0, 0, 0, 0.35); border: 1px solid var(--line); padding: 5px 4px; }
 .ed-right input[type="number"]:focus { outline: none; border-color: var(--gold); }
-body.editing > div:not(#game):not(#editor) { display: none !important; }
+body.editing > div:not(#game):not(#editor):not(#ed-pad) { display: none !important; }
 .ed-add.three { grid-template-columns: 1fr 1fr 1fr; }
 #editor .ed-add.three button { padding: 8px 4px; }
 .ed-right label span { display: flex; align-items: center; gap: 6px; }
@@ -739,3 +739,23 @@ body.editing > div:not(#game):not(#editor) { display: none !important; }
 .ed-right p.does { color: var(--dim); }
 .ed-right label input[type="number"] { width: 70px; }
 .ed-right label span i { font-style: normal; color: var(--faint); }
+/* The editor's words and pictures (0.55.0), and its drawing pad for graffiti. */
+.ed-right label.text { align-items: flex-start; }
+.ed-right textarea { width: 160px; min-width: 0; resize: vertical; font: 600 13px/1.3 var(--body); color: var(--ink); background: rgba(0, 0, 0, 0.35); border: 1px solid var(--line); padding: 6px 7px; }
+.ed-right textarea:focus { outline: none; border-color: var(--gold); }
+#ed-pad { position: fixed; inset: 0; z-index: 9; display: grid; place-items: center; background: rgba(4, 6, 10, 0.55); font: 400 13px/1.4 var(--body); color: var(--ink); zoom: var(--ui, 1); }
+#ed-pad[hidden] { display: none; }
+#ed-pad .pad-box { display: grid; gap: 9px; padding: 16px; background: var(--panel); border: 1px solid var(--line); backdrop-filter: blur(10px); width: 440px; }
+#ed-pad b { font: italic 800 22px/1 var(--display); letter-spacing: 0.03em; text-transform: uppercase; }
+#ed-pad .pad-row { display: flex; gap: 6px; align-items: center; }
+#ed-pad .pad-row span { flex: 1; }
+#ed-pad button { font: 600 13px/1 var(--display); letter-spacing: 0.06em; text-transform: uppercase; color: var(--ink); background: var(--plate); border: 1px solid var(--line); padding: 8px 11px; cursor: pointer; }
+#ed-pad button.on { border-color: var(--gold); color: var(--gold); }
+#ed-pad button.go { background: var(--gold); color: #10131a; border-color: var(--gold); }
+#ed-pad .pad-inks { display: flex; flex-wrap: wrap; gap: 5px; }
+#ed-pad .pad-inks button { width: 24px; height: 24px; padding: 0; border: 2px solid rgba(255, 255, 255, 0.15); }
+#ed-pad .pad-inks button.on { border-color: #fff; outline: 2px solid var(--gold); }
+#ed-pad .pad-inks input { width: 30px; height: 24px; padding: 0; border: 1px solid var(--line); background: none; }
+#ed-pad canvas { width: 408px; height: 408px; cursor: crosshair; touch-action: none; image-rendering: auto;
+  background: repeating-conic-gradient(#2a2f38 0 25%, #1c2028 0 50%) 0 0 / 24px 24px; border: 1px solid var(--line); }
+#ed-pad p { margin: 0; color: var(--faint); font-size: 12px; }

@@ -46,7 +46,7 @@ export const newOwn = (id: string, name: unknown, look: unknown): Edit => ({ ...
 export const PROP_NAMES = ['exterior_aircon_unit', 'potted_plant_02', 'painted_wooden_bench', 'Barrel_01', 'plastic_crate_01', 'portable_generator', 'cardboard_box_01', 'metal_trash_can',
   'concrete_road_barrier', 'utility_box_01', 'power_box_01', 'propane_tank', 'cement_bag', 'security_camera_01', 'street_lamp_01', 'trashbag', 'old_tyre', 'wooden_crate_02'] as const
 /** What can be added: a model, the kit's pieces, a lamp, a diamond, and (from 0.54.0) the things that do something. */
-export const KINDS = ['prop', 'box', 'ramp', 'lamp', 'diamond', 'floor', 'wall', 'pillar', 'plane', 'start', 'checkpoint', 'finish', 'portal', 'exit', 'boost', 'bounce'] as const
+export const KINDS = ['prop', 'box', 'ramp', 'lamp', 'diamond', 'floor', 'wall', 'pillar', 'plane', 'start', 'checkpoint', 'finish', 'portal', 'exit', 'boost', 'bounce', 'words', 'picture'] as const
 export type Kind = typeof KINDS[number]
 export type Vec = [number, number, number]
 /** The building kit: pieces with a size, a material and a tint. A plane is one flat face (its depth is not used). */
@@ -68,6 +68,58 @@ export const isSized = (kind: unknown) => kind === 'finish' || kind === 'portal'
 /** What each setting may be, and what it is to begin with: a booster's speed (m/s) and lift (m), a bounce pad's height (m), the longest fall a map allows (m). */
 export const LIMITS = { speed: [8, 45, 20], lift: [0, 40, 0], bounce: [1, 60, 6], drop: [24, 500, 24], size: [0.5, 5, 1] } as const
 export const PORTAL_COLOUR = 0x8fe6ff
+
+/**
+ * The things to look at (from 0.55.0): flat pieces, put on a wall or a floor or stood up by themselves, turned
+ * any way as the kit's pieces are, and walked through unless made solid. `words` is a line or two of the maker's
+ * own, in one of the game's fonts and a colour. `picture` is a small picture kept inside the map itself: one the
+ * maker drew in the editor (graffiti) or brought in from a file of their own.
+ *
+ * Both are somebody's own words and pictures, and one day they will reach other players: so words are cleaned
+ * as a name is and only ever drawn, and a picture is let through only when it is exactly what it should be (a
+ * PNG, no bigger than `IMAGE_SIDE` each way, no longer than `IMAGE_MOST`), and is only ever used as a picture.
+ */
+export const FLATS = ['words', 'picture'] as const
+export type FlatKind = typeof FLATS[number]
+export const isFlat = (kind: unknown): kind is FlatKind => (FLATS as readonly unknown[]).includes(kind)
+/** The size each is added at (width and height in metres; a flat piece has no depth to speak of). */
+export const FLAT_SIZES: Record<FlatKind, Vec> = { words: [4, 1, 0.2], picture: [2, 2, 0.2] }
+/** The fonts words can be in, by plain names (look/edit-flats.ts knows what each is: the game's own, and the computer's). */
+export const FONTS = ['runaway', 'condensed', 'plain', 'mono', 'serif'] as const
+export type FontKey = typeof FONTS[number]
+/** How long words may be (letters), how big a picture may be (pixels each way; characters as it is kept), and how many pictures a map may hold. */
+export const TEXT_MOST = 80, IMAGE_SIDE = 256, IMAGE_MOST = 80_000, PICTURES_MOST = 16
+export const WORDS_COLOUR = 0xffffff
+/** Words from anywhere: one or two lines of plain letters, no longer than they may be, and never nothing. */
+export function cleanText(x: unknown, or = 'Words') {
+  if (typeof x !== 'string') return or
+  const lines = x.replace(/\r/g, '').split('\n').map(l => l.replace(/[\u0000-\u001f\u007f-\u009f\u2028\u2029<>]/g, ' ').replace(/\s+/g, ' ').trim()).filter(l => l).slice(0, 2)
+  const s = [...lines.join('\n')].slice(0, TEXT_MOST).join('').trim()
+  return s || or
+}
+const B64 = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/'
+const PNG_HEAD = 'data:image/png;base64,'
+/** How big a PNG kept as a data string says it is (from its own first lines): null if it is not one. */
+export function pngSize(data: unknown): [number, number] | null {
+  if (typeof data !== 'string' || !data.startsWith(PNG_HEAD) || data.length < PNG_HEAD.length + 32) return null
+  const bytes: number[] = []
+  for (let i = 0; i < 32; i += 4) {
+    const n = [0, 1, 2, 3].map(k => B64.indexOf(data[PNG_HEAD.length + i + k]))
+    if (n.some(v => v < 0)) return null
+    bytes.push((n[0] << 2) | (n[1] >> 4), ((n[1] & 15) << 4) | (n[2] >> 2), ((n[2] & 3) << 6) | n[3])
+  }
+  // Its signature, then the first chunk, which must be the header: thirteen bytes long, named IHDR, width and height first.
+  const head = [0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0, 0, 0, 13, 0x49, 0x48, 0x44, 0x52]
+  if (head.some((b, i) => bytes[i] !== b)) return null
+  const w = bytes[16] * 2 ** 24 + (bytes[17] << 16) + (bytes[18] << 8) + bytes[19], h = bytes[20] * 2 ** 24 + (bytes[21] << 16) + (bytes[22] << 8) + bytes[23]
+  return [w, h]
+}
+/** A picture from anywhere: the data string itself if it is a small PNG and nothing else, or null. */
+export function cleanImage(x: unknown): string | null {
+  if (typeof x !== 'string' || x.length > IMAGE_MOST || !/^data:image\/png;base64,[A-Za-z0-9+/]+={0,2}$/.test(x)) return null
+  const size = pngSize(x)
+  return size && size[0] >= 1 && size[1] >= 1 && size[0] <= IMAGE_SIDE && size[1] <= IMAGE_SIDE ? x : null
+}
 
 /** The size each piece is added at (width, height, depth in metres). */
 export const SIZES: Record<PieceKind, Vec> = { box: [3, 1, 3], ramp: [3, 1.5, 5], floor: [6, 0.25, 6], wall: [6, 3, 0.3], pillar: [0.8, 4, 0.8], plane: [3, 2, 0.2] }
@@ -92,6 +144,8 @@ export type Added = {
   id: string; kind: Kind; name?: string; at: Vec; turn: number; scale: number; size?: Vec; colour?: number; power?: number; rare?: boolean; tilt?: [number, number]; mat?: MatName; tint?: number; solid?: boolean
   /** A checkpoint's name; the portal an exit is the way out of (its id); a booster's speed; a booster's or a bounce pad's lift. */
   label?: string; of?: string; speed?: number; lift?: number
+  /** Words and their font; a picture (a small PNG as a data string); whether either shines by itself (it is lit by the place otherwise). */
+  text?: string; font?: FontKey; image?: string; glow?: boolean
 }
 /** Is a thing stood on and stopped by? */
 export const isSolid = (a: { kind: Kind; solid?: boolean }) => a.solid ?? (isPiece(a.kind) && a.kind !== 'plane')
@@ -138,6 +192,24 @@ function cleanAdded(x: unknown): Added | null {
   if (kind === 'exit') { if (typeof o.of !== 'string' || !ADDED_ID.test(o.of)) return null; a.of = o.of }
   if (kind === 'boost') { a.speed = num(o.speed, LIMITS.speed[0], LIMITS.speed[1], LIMITS.speed[2]); const lift = num(o.lift, LIMITS.lift[0], LIMITS.lift[1], 0); if (lift > 0) a.lift = lift }
   if (kind === 'bounce') a.lift = num(o.lift, LIMITS.bounce[0], LIMITS.bounce[1], LIMITS.bounce[2])
+  // The things to look at: flat, any size, turned any way; walked through unless made solid.
+  if (isFlat(kind)) {
+    a.size = vec(o.size, 0.2, 80, FLAT_SIZES[kind])
+    const t = Array.isArray(o.tilt) && o.tilt.length === 2 ? [num(o.tilt[0], -Math.PI, Math.PI, 0), num(o.tilt[1], -Math.PI, Math.PI, 0)] as [number, number] : null
+    if (t && (t[0] !== 0 || t[1] !== 0)) a.tilt = t
+    if (o.solid === true) a.solid = true
+    if (o.glow === true) a.glow = true
+    if (kind === 'words') {
+      a.text = cleanText(o.text)
+      if ((FONTS as readonly unknown[]).includes(o.font) && o.font !== 'runaway') a.font = o.font as FontKey
+      const c = Math.round(num(o.colour, 0, 0xffffff, WORDS_COLOUR)); if (c !== WORDS_COLOUR) a.colour = c
+    } else {
+      // (A picture that is not exactly a small PNG is no picture, and there is no thing without one.)
+      const image = cleanImage(o.image)
+      if (!image) return null
+      a.image = image
+    }
+  }
   return a
 }
 /**
@@ -159,6 +231,9 @@ export function cleanEdit(x: unknown, map?: string): Edit | null {
   const start = all.find(a => a.kind === 'start'), portals = new Set(all.filter(a => a.kind === 'portal').map(a => a.id)), exits = new Map<string, string>()
   for (const a of all) if (a.kind === 'exit' && portals.has(a.of!) && !exits.has(a.of!)) exits.set(a.of!, a.id)
   all = all.filter(a => a.kind === 'start' ? a === start : a.kind === 'portal' ? exits.has(a.id) : a.kind === 'exit' ? exits.get(a.of!) === a.id : true)
+  // (And no more pictures than a map may hold: they are what makes a map big.)
+  let pictures = 0
+  all = all.filter(a => a.kind !== 'picture' || ++pictures <= PICTURES_MOST)
   added.push(...all)
   const moved: Moved[] = []
   // (The blank base comes with nothing, so there is nothing of it to move or hide.)
@@ -189,7 +264,7 @@ export function itemsOf(given: Given[], edit: Edit): Item[] {
   return out
 }
 /** What an edit adds for a player to stand on and be stopped by: its solid pieces, and any model made solid. */
-export const solidsOf = (edit: Edit) => edit.added.filter(a => (isPiece(a.kind) || a.kind === 'prop') && isSolid(a))
+export const solidsOf = (edit: Edit) => edit.added.filter(a => (isPiece(a.kind) || isFlat(a.kind) || a.kind === 'prop') && isSolid(a))
 
 // ---- Changing an edit. Each gives a new edit and leaves the old one as it was (so that undoing is keeping the old one).
 const copy = (e: Edit): Edit => ({ ...e, added: e.added.map(a => { const c: Added = { ...a, at: [...a.at] as Vec }; if (a.size) c.size = [...a.size] as Vec; if (a.tilt) c.tilt = [...a.tilt] as [number, number]; return c }), moved: e.moved.map(m => ({ ...m, at: [...m.at] as Vec })), hidden: [...e.hidden] })
@@ -199,6 +274,7 @@ const copy = (e: Edit): Edit => ({ ...e, added: e.added.map(a => { const c: Adde
  */
 export function add(edit: Edit, what: Omit<Added, 'id'>): { edit: Edit; id: string } | null {
   if (edit.added.length >= EDIT_MOST) return null
+  if (what.kind === 'picture' && edit.added.filter(a => a.kind === 'picture').length >= PICTURES_MOST) return null
   if (what.kind === 'exit' || what.kind === 'portal' || (what.kind === 'start' && edit.added.some(a => a.kind === 'start'))) return null
   const a = cleanAdded({ ...what, id: `a${edit.next}` })
   if (!a) return null
@@ -240,7 +316,7 @@ export function place(edit: Edit, id: string, to: { at: Vec; turn: number; scale
  * Change what an added thing is like: a lamp's colour and power, a diamond's kind, what a piece is made of
  * (`mat: null` is the place's own again), its tint (`tint: null` is none), whether it is solid.
  */
-export function tune(edit: Edit, id: string, to: { colour?: number; power?: number; rare?: boolean; mat?: MatName | null; tint?: number | null; solid?: boolean; label?: string; speed?: number; lift?: number }): Edit {
+export function tune(edit: Edit, id: string, to: { colour?: number; power?: number; rare?: boolean; mat?: MatName | null; tint?: number | null; solid?: boolean; label?: string; speed?: number; lift?: number; text?: string; font?: FontKey; image?: string; glow?: boolean }): Edit {
   const e = copy(edit), a = e.added.find(q => q.id === id)
   if (a) { const next = cleanAdded({ ...a, ...to }); if (next) e.added[e.added.indexOf(a)] = next }
   return e

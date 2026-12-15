@@ -9,7 +9,7 @@ import { dropStamp, saveStamp, stamps } from '../look/stamps'
  * off the arm (or with the right button) to turn it, scroll to come closer. The page's elements are in
  * index.html (#studio); the game draws this scene in place of its own while the studio is open.
  */
-const INKS: [string, number][] = [
+export const INKS: [string, number][] = [
   ['Black', 0x161e26], ['Blue-black', 0x1d2c4a], ['Graphite', 0x5a606a], ['White', 0xf4f1ea], ['Blood', 0xb3122a], ['Red', 0xff3b30],
   ['Orange', 0xff8a1f], ['Gold', 0xffc93c], ['Green', 0x2fbf5b], ['Teal', 0x16b8a6], ['Cyan', 0x2ad8ff], ['Blue', 0x2f6bff],
   ['Violet', 0x8a4dff], ['Pink', 0xff2aa0],

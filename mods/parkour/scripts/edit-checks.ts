@@ -1,7 +1,7 @@
 // The editor's data: an edit of a map is cleaned from anywhere, names things by ids that stay the same, is applied
 // to what a map came with, and can be undone. Run: tsx scripts/edit-checks.ts
 import assert from 'node:assert/strict'
-import { LIMITS, PORTAL_COLOUR, addPortal, isDoer, isSized, pairOf, setDrop, BLANK_MAP, BLOCK, DOERS, EDIT_MAPS, EDIT_MOST, History, KINDS, LOOKS, MATERIALS, NAME_MOST, PIECES, PROP_NAMES, SIZES, cleanName, isOwnId, isSolid, newOwn, ownKey, relook, rename, add, changed, cleanEdit, editKey, emptyEdit, givenId, isMap, itemsOf, place, readEdit, remove, restore, solidsOf, tune, writeEdit, type Edit, type Given } from '../src/game/edit'
+import { FLATS, FLAT_SIZES, FONTS, IMAGE_MOST, IMAGE_SIDE, PICTURES_MOST, TEXT_MOST, WORDS_COLOUR, cleanImage, cleanText, isFlat, pngSize, LIMITS, PORTAL_COLOUR, addPortal, isDoer, isSized, pairOf, setDrop, BLANK_MAP, BLOCK, DOERS, EDIT_MAPS, EDIT_MOST, History, KINDS, LOOKS, MATERIALS, NAME_MOST, PIECES, PROP_NAMES, SIZES, cleanName, isOwnId, isSolid, newOwn, ownKey, relook, rename, add, changed, cleanEdit, editKey, emptyEdit, givenId, isMap, itemsOf, place, readEdit, remove, restore, solidsOf, tune, writeEdit, type Edit, type Given } from '../src/game/edit'
 import { PLACES } from '../src/look/worlds'
 import * as THREE from 'three'
 import { readFileSync } from 'node:fs'
@@ -17,7 +17,7 @@ const check = (ok: unknown, what: string) => { assert(ok, what); passed++ }
 // The maps: the run's nine by their keys, and the yard.
 check(EDIT_MAPS.length === PLACES.length + 1 && PLACES.every(p => isMap(p.key)) && isMap('yard'), 'the nine places and The Yard can be edited')
 check(!isMap('slipstream') && !isMap('') && !isMap(3) && !isMap(undefined), 'and nothing else (not the surf maps, yet)')
-check(PROP_NAMES.length === 18 && new Set(PROP_NAMES).size === 18 && KINDS.length === 16 && PIECES.length === 6 && DOERS.length === 7 && [...PIECES, ...DOERS].every(p => (KINDS as readonly string[]).includes(p)), 'eighteen models and sixteen kinds of thing to add: six are the kit\'s pieces, seven do something')
+check(PROP_NAMES.length === 18 && new Set(PROP_NAMES).size === 18 && KINDS.length === 18 && PIECES.length === 6 && DOERS.length === 7 && FLATS.length === 2 && [...PIECES, ...DOERS, ...FLATS].every(p => (KINDS as readonly string[]).includes(p)), 'eighteen models and eighteen kinds of thing to add: six are the kit\'s pieces, seven do something, two are to look at')
 check(editKey('yard') === 'runaway-edit-yard', 'an edit is kept under its map')
 
 // What the yard came with, for something real to edit.
@@ -206,6 +206,44 @@ const out = through(d.added[5], [3, -2, -4])
 check(out.at.join() === '30,10.05,-44' && out.yaw === 1 && Math.abs(Math.hypot(out.vel[0], out.vel[2]) - 5) < 1e-9 && out.vel[1] === -2 && Math.abs(out.vel[0] - -Math.sin(1) * 5) < 1e-9 && Math.abs(out.vel[2] - -Math.cos(1) * 5) < 1e-9, 'through a portal: out at its exit, facing its way, as fast along the ground as you went in, falling as you were')
 check(reached(does, null, [1, 0, -34])!.id === 'a2' && reached(does, 'a2', [1, 0, -34]) === null && reached(does, null, [0, 0, -30]) === null && reached(does, null, [0, 3, -35]) === null, 'a checkpoint is reached within a few steps of it, once')
 check(finishAt(does, [30, 10.9, -62])!.id === 'a7' && finishAt(does, [30, 10.9, -30]) === null, 'through the finish')
+
+// The things to look at (0.55.0): words and pictures, flat, somebody's own.
+const OLDER = '{"map":"blank","version":1,"next":5,"added":[{"id":"a1","kind":"start","at":[0,0.05,6],"turn":0,"scale":1},{"id":"a2","kind":"boost","at":[0,0,0],"turn":0,"scale":1,"speed":30,"lift":4},{"id":"a3","kind":"portal","at":[2,0,0],"turn":0,"scale":1,"colour":16711680},{"id":"a4","kind":"exit","at":[9,0,0],"turn":1,"scale":1,"of":"a3"}],"moved":[],"hidden":[],"own":{"id":"abc12345","name":"Doers","look":"neon"},"drop":60}'
+check(writeEdit(readEdit(OLDER)!) === OLDER, 'a map from 0.54.0 reads back to the letter')
+check(cleanText('  Hello\n there \n third line') === 'Hello\nthere' && cleanText('<script>x</script>') === 'script x /script' && cleanText('a\u0000b‮') === 'a b‮'.replace('‮', '‮') && cleanText('') === 'Words' && cleanText(42) === 'Words' && [...cleanText('é'.repeat(200))].length === TEXT_MOST, `words: two lines at most, ${TEXT_MOST} letters at most, no markup, never nothing`)
+check(!/[<>]/.test(cleanText('<<<>>>a')) && cleanText('\n\n\nx') === 'x', 'and nothing that could be read as markup')
+// A real PNG, made here: its signature, a header, the picture squeezed, an end.
+import { deflateSync } from 'node:zlib'
+const crcTable = Array.from({ length: 256 }, (_x, n) => { let c = n; for (let k = 0; k < 8; k++) c = c & 1 ? 0xedb88320 ^ (c >>> 1) : c >>> 1; return c >>> 0 })
+const crc = (b: Buffer) => { let c = 0xffffffff; for (const x of b) c = crcTable[(c ^ x) & 255] ^ (c >>> 8); return (c ^ 0xffffffff) >>> 0 }
+const chunk = (type: string, data: Buffer) => { const t = Buffer.from(type), len = Buffer.alloc(4), sum = Buffer.alloc(4); len.writeUInt32BE(data.length); sum.writeUInt32BE(crc(Buffer.concat([t, data]))); return Buffer.concat([len, t, data, sum]) }
+const png = (w: number, h: number, noise = false) => {
+  const head = Buffer.alloc(13); head.writeUInt32BE(w, 0); head.writeUInt32BE(h, 4); head[8] = 8; head[9] = 6
+  const rows = Buffer.alloc((w * 4 + 1) * h); if (noise) { let x = 2463534242; for (let i = 0; i < rows.length; i++) { x ^= x << 13; x ^= x >>> 17; x ^= x << 5; rows[i] = x & 255 } }
+  return 'data:image/png;base64,' + Buffer.concat([Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]), chunk('IHDR', head), chunk('IDAT', deflateSync(rows)), chunk('IEND', Buffer.alloc(0))]).toString('base64')
+}
+const pic = png(64, 32)
+check(pngSize(pic)?.join() === '64,32' && cleanImage(pic) === pic && cleanImage(png(IMAGE_SIDE, IMAGE_SIDE)) !== null, 'a small PNG is a picture, and how big it is is read from it')
+check(cleanImage(png(IMAGE_SIDE + 1, 8)) === null && cleanImage(png(8, 4000)) === null && cleanImage(png(200, 200, true)) === null, `bigger than ${IMAGE_SIDE} pixels each way, or longer than ${IMAGE_MOST} characters kept, it is not`)
+check([pic.replace('image/png', 'image/svg+xml'), pic.replace('data:', 'https:'), pic + '"><img src=x>', 'data:image/png;base64,' + Buffer.from('<svg onload=alert(1)>').toString('base64').padEnd(60, 'A'), pic.replace('base64,', 'base64, '), 'javascript:alert(1)', 7, null].every(x => cleanImage(x) === null), 'nothing else is: not another kind of picture, not an address, not a PNG with more after it, not markup in a PNG\'s clothes')
+let f = emptyEdit('neon')
+const w1 = add(f, { kind: 'words', at: [1, 0, 1], turn: 0, scale: 1, text: 'Go <left>', font: 'mono', colour: 0xff0000, glow: true })!
+check(w1.edit.added[0].text === 'Go left' && w1.edit.added[0].font === 'mono' && w1.edit.added[0].colour === 0xff0000 && w1.edit.added[0].glow === true && w1.edit.added[0].size!.join() === FLAT_SIZES.words.join() && !isSolid(w1.edit.added[0]) && isFlat('words') && !isFlat('plane'), 'words: cleaned, in a font, a colour, glowing; walked through unless made solid')
+const plainWords = add(f, { kind: 'words', at: [0, 0, 0], turn: 0, scale: 1, font: 'runaway', colour: WORDS_COLOUR })!.edit.added[0]
+check(plainWords.text === 'Words' && plainWords.font === undefined && plainWords.colour === undefined && plainWords.glow === undefined && plainWords.tilt === undefined && FONTS[0] === 'runaway', 'the plain case is not written down: the game\'s own font, white, not glowing, standing')
+check(add(f, { kind: 'words', at: [0, 0, 0], turn: 0, scale: 1, font: 'comic' as never })!.edit.added[0].font === undefined && add(f, { kind: 'picture', at: [0, 0, 0], turn: 0, scale: 1 }) === null && add(f, { kind: 'picture', at: [0, 0, 0], turn: 0, scale: 1, image: 'data:image/png;base64,AAAA' }) === null, 'a font there is not is the game\'s own; a picture with no picture is nothing')
+const p1 = add(w1.edit, { kind: 'picture', at: [0, 2, 0], turn: 0, scale: 1, image: pic, tilt: [-Math.PI / 2, 0], solid: true })!
+check(p1.edit.added[1].image === pic && p1.edit.added[1].tilt![0] === -Math.PI / 2 && isSolid(p1.edit.added[1]) && solidsOf(p1.edit).map(a => a.id).join() === 'a2', 'a picture laid on a floor, made solid, is stood on')
+check(tune(p1.edit, 'a1', { text: 'Second\nline' }).added[0].text === 'Second\nline' && tune(p1.edit, 'a2', { image: 'nope' }).added[1].image === pic && tune(p1.edit, 'a2', { image: png(10, 10) }).added[1].image === png(10, 10), 'words and a picture can be changed, and a picture only for a picture')
+check(writeEdit(readEdit(writeEdit(p1.edit))!) === writeEdit(p1.edit), 'and they are kept as they are')
+for (let i = 0; i < PICTURES_MOST + 3; i++) { const got = add(f, { kind: 'picture', at: [i, 0, 0], turn: 0, scale: 1, image: pic }); if (got) f = got.edit }
+check(f.added.length === PICTURES_MOST && add(f, { kind: 'words', at: [0, 0, 0], turn: 0, scale: 1 }) !== null, `a map holds ${PICTURES_MOST} pictures at most (and as many words as anything else)`)
+const many = cleanEdit({ map: 'neon', version: 1, added: Array.from({ length: 30 }, (_x, i) => ({ id: `a${i + 1}`, kind: 'picture', at: [0, 0, 0], image: pic })) })!
+check(many.added.length === PICTURES_MOST, 'and from a file too')
+const sneaky = cleanEdit({ map: 'neon', version: 1, added: [{ id: 'a1', kind: 'words', at: [0, 0, 0], text: { toString: () => '<b>' }, font: ['mono'], colour: 'red', glow: 'yes', solid: 1, image: pic, size: [1e6, -3, 2] }, { id: 'a2', kind: 'picture', at: [0, 0, 0], image: pic, text: 'x', font: 'mono' }] })!
+check(sneaky.added[0].text === 'Words' && sneaky.added[0].font === undefined && sneaky.added[0].colour === undefined && sneaky.added[0].glow === undefined && sneaky.added[0].solid === undefined && sneaky.added[0].image === undefined && sneaky.added[0].size!.join() === '80,0.2,2' && sneaky.added[1].text === undefined && sneaky.added[1].font === undefined, 'from a file: nothing but what each may have, and that cleaned')
+const flatGeo = solidsGeometry(solidsOf(p1.edit), 'neon')
+check(!!flatGeo && flatGeo.getAttribute('position').count > 0, 'a solid flat thing is something to collide with')
 
 // Undo and redo.
 const h = new History(emptyEdit('yard'))

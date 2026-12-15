@@ -3947,3 +3947,42 @@ line is. The line from a portal to its exit is plain. (Not looked into further.)
 **Not done:** times kept for one's own maps and a page to play them from (after the things to look at);
 moving platforms; a way to say which checkpoint comes after which (any reached is held).
 
+## Words, graffiti and pictures: 0.55.0 (15 December 2026)
+
+Shay (08:24): "being able to add text, change the font, be able to draw grafiti, add png images as plains to put
+on walls, floors etc".
+
+- **What there is** (`FLATS` in `game/edit.ts`): `words` and `picture`. Both are flat sheets standing on their
+  base (`look/edit-flats.ts`), sized and turned any way as the kit's pieces are (`tilt`), walked through unless
+  made solid (then a thin slab in `world/edit-solids.ts`), glowing or lit by the place. Aimed at a wall, the
+  editor puts one flat against it (it looks to each side to find which way the wall runs); aimed at a floor, it
+  stands there facing you; "Lay it flat" lays it down.
+- **Words**: one or two lines, 80 letters at most, cleaned (`cleanText`: no control characters, no `<` or `>`).
+  Five fonts (`FONTS`): the game's own Barlow Condensed slanted and upright and Barlow (bundled, OFL), and the
+  computer's own typewriter and book faces (nothing fetched). Drawn to a canvas with a thin dark edge, once when
+  made or changed, redrawn when its font has loaded.
+- **Graffiti**: the editor's pad (`ui/graffiti.ts`): spray, marker, eraser, three sizes, the tattoo studio's inks
+  and any colour, undo, clear. Kept as a picture. "Draw on it" opens any picture on the pad again.
+- **Pictures**: the maker's own PNG or JPG from a file, scaled down on the way in (`shrink`: 256 pixels on the
+  long side, smaller until it fits) and kept as a PNG. The panel says a picture must be the maker's own or free
+  to use. Nothing is ever loaded from an address.
+- **How a picture is let in** (`cleanImage`): a `data:image/png;base64,` string of nothing but base64, no longer
+  than 80 000 characters, whose own first bytes are a PNG's signature and header saying it is 1 to 256 pixels
+  each way. Anything else (an SVG, an address, more after the picture) is no picture, and a picture thing
+  without a picture is left out. It is only ever given to an `Image` as its source.
+- **Size**: a map holds 16 pictures (`PICTURES_MOST`, about 1.3 MB at the very most). When the computer has no
+  room left the editor says so and suggests saving to a file or taking a picture out.
+
+**What sharing maps will need first, because of these.** Words and pictures are the first things in a map that
+other players will see and that we did not make. Before Community maps go live:
+- a size limit on a posted map (in the relay, before it is stored), and the same cleaning on the way in there
+  as here: the relay must run `cleanEdit` itself and keep only what it gives back;
+- a way for any player to report a map (from its page and from inside it), and a short reason;
+- a way for Shay to take a map down at once (and its maker's other maps), and for a taken-down map to go from
+  every player's Installed list the next time they open the page;
+- pictures are where the risk is (anything can be drawn or brought in): until Shay says how he wants to
+  moderate, a posted map could be shown with its pictures hidden until a player chooses to see them, or
+  posted maps could hold words but no pictures. This is Shay's call; ask him before anything is public.
+
+**Not done:** stickers placed straight from the pad onto a wall where you click; words that follow a curve.
+
