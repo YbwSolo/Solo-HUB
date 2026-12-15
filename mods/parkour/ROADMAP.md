@@ -4089,3 +4089,24 @@ on. Searching and sorting the list; a page of a map's own before downloading.
 
 **Next:** tag on an own map (a room's own map with Tag: who is it, on the map, from its start); a room picking a
 Community map (once Community maps is on).
+
+## Safe swings, and the rope in your hands: 0.59.0 (15 December 2026, night)
+
+Shay (20:36): "me and my friends keep accidentally clicking space bar and it jumps off the swing too early and we
+just fall to our death ... it would be really cool if we could actually see the swings and its like we are grabbing
+the rope".
+
+- **Safe to press jump** (`Mover.onSwing`, `SWING.grace` and `SWING.early` in `movement/tuning.ts`): jump no longer
+  lets go of a hanging line at any moment. A press in the first 0.35 s after catching it, or before you are about
+  17 degrees (0.3 rad) past the bottom and on the way up, is let pass, and you swing on; past that, a press lets
+  go there, sooner than the line would by itself. The line's own release is as it was. A first try that remembered
+  an early press and let go at the first safe moment still dropped short of the far roof: it was not kept.
+  `scripts/movement-checks.ts` rides a swing four ways (by itself; jump as you catch it; jump before the bottom;
+  jump past the bottom going up) and the first three land on the far roof.
+- **The rope in your hands**: a swing is a hold of your own body's (`Mover.grip` kind `rope`, `RunnerFigure.hands`):
+  both hands close round the line, one above the other, a little ahead of and above your eyes
+  (`Mover.ropeHold`, `SWING.holdDown` and `SWING.holdAhead`), so you see your arms up and the line running from
+  your hands to its hook (look/ropes.ts draws it into the hold). The line's lit ring is put away while you hold
+  it (it was right in front of your eyes). Only with a made runner (the body): the light figure has no hands.
+- The hints and How to play say how Space works on a line now.
+- Also: a guest in a room on someone's own map saw "Editor" on the HUD; it says My maps now.

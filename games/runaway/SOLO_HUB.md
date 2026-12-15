@@ -487,4 +487,8 @@ cut into clips by `fps/arms.json`); textures from Poly Haven and ambientCG and p
   map comes to them through the room and becomes theirs, made by you. Everyone starts on the map's Start after the
   count, on one clock, and the map's finish ends it; the standings are shown on the card. Nothing raced counts as a
   best. Racers must be on the same version. Also: asking for the pointer when it is refused is no longer an error.
+- 0.59.0: swings you cannot fall off by accident. Space on a hanging line is ignored as you catch it and until you
+  are past the bottom on the way up; after that it lets go as before. While you swing, your own hands hold the line
+  in front of you, and the line runs from your hands up to its hook (its glowing ring is put away while held). A
+  guest in a room on someone's own map now sees "My maps" on the HUD, not "Editor".
 

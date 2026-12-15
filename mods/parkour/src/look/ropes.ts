@@ -46,6 +46,8 @@ export class Ropes {
       r.line.scale.set(1, len, 1)
       r.line.quaternion.setFromUnitVectors(UP, this.dir)
       r.grip.position.copy(r.end)
+      // (While you hold it your hands are the grip: the lit ring would be right in front of your eyes.)
+      r.grip.visible = !(held && held.distanceToSquared(r.pivot) < 0.01)
       r.grip.quaternion.setFromUnitVectors(UP, this.dir)
     }
   }

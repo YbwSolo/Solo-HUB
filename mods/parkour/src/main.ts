@@ -489,7 +489,7 @@ function courseStage(): Stage {
     slide: ['Slide', 'Hold <kbd>C</kbd> to slide: under a beam, or down a slope, where it pulls you faster. Jump out of it to keep the speed.'],
     surf: ['Surf', 'Land on the slope and steer <b>into</b> it. It carries you, faster and faster.'],
     zip: ['Zip line', 'Jump at the cable. You catch it and ride it down. <kbd>Space</kbd> lets go early.'],
-    swing: ['Hanging line', 'Jump out towards the line. You catch it, swing under the hook and it throws you on. <kbd>Space</kbd> lets go early.'],
+    swing: ['Hanging line', 'Jump out towards the line. You catch it, swing under the hook and it throws you on. Hold on: <kbd>Space</kbd> only lets go once you are past the bottom and on the way up, so it never drops you.'],
     grind: ['Rail', 'Jump onto the rail and you grind down it. <kbd>Space</kbd> hops off.'],
     vent: ['Vent', 'Run over it and it throws you. Steer in the air.'],
     boost: ['Boost strip', 'Run over the lit strip for a kick of speed that carries.'],
@@ -866,7 +866,7 @@ function courseStage(): Stage {
     replayer: replay,
     canReplay: which => !racing && (!started || finished) && !!(which === 'best' ? tape : lastTape),
     replay(which) { const t = which === 'best' ? tape : lastTape; if (!t || racing || (started && !finished)) return false; ghost.hide(); return replay.start(t, prefs.runner) },
-    hud: () => EDIT ? { sub: `${MYPLAY ? 'My maps' : 'Editor'} · ${meta(index).name.replace(/[&<>"]/g, '')}`, top: editTimed && (started || finished) ? formatTime(time, true) : editTimed ? 'Ready' : 'Testing', gap: null, progress: 0, right: `<em>◆</em> ${got}<span>Esc: ${MYPLAY ? 'stop' : 'back to the editor'}</span>` } : ({
+    hud: () => EDIT ? { sub: `${MYPLAY || MYJOIN ? 'My maps' : 'Editor'} · ${meta(index).name.replace(/[&<>"]/g, '')}`, top: editTimed && (started || finished) ? formatTime(time, true) : editTimed ? 'Ready' : 'Testing', gap: null, progress: 0, right: `<em>◆</em> ${got}<span>Esc: ${MYPLAY || MYJOIN ? 'stop' : 'back to the editor'}</span>` } : ({
       sub: racing?.rules.tag || index === YARD ? `Tag · ${meta(index).name}` : `${asJooka ? 'Jooka · ' : practice ? 'Practice · ' : ''}${String(index + 1).padStart(2, '0')} · ${PLACES[index].name}`,
       top: racing?.rules.tag ? formatTime(Math.max(0, (race.tag?.round ?? TAG.round) - Math.max(0, time)), true) : started || finished ? formatTime(time, true) : (SURF ? best.legs?.[index] : best.time) ? `Best ${formatTime((SURF ? best.legs![index] : best.time)!, true)}` : 'Ready',
       gap: started ? gap : null,
@@ -1040,14 +1040,15 @@ function courseStage(): Stage {
             if (kept.best) { try { localStorage.setItem(TIMES_KEY, JSON.stringify(kept.times)) } catch { /* not kept */ } }
             best = kept.best ? kept.was !== null ? `New best, by ${(kept.was - time).toFixed(1)} s. ` : 'Your first time on it. ' : kept.was !== null ? `Best ${formatTime(kept.was, true)}. ` : ''
           }
-          say('Finish', timed ? formatTime(time, true) : 'Through', timed ? `${best}Hold R to run it again. Esc: ${MYPLAY ? 'stop' : 'back to the editor'}` : 'Play from the start to run it against the clock', 6000)
+          say('Finish', timed ? formatTime(time, true) : 'Through', timed ? `${best}Hold R to run it again. Esc: ${MYPLAY || MYJOIN ? 'stop' : 'back to the editor'}` : 'Play from the start to run it against the clock', 6000)
         }
       }
       for (const b of p.boosts) if (onVent(b, feet)) mover.boost(heading.set(-Math.sin(b.yaw), 0, -Math.cos(b.yaw)))
       if (boostPad?.map) boostPad.map.offset.y = -(clock * 1.6) % 1
       if (mover.state === 'air') { const z = nearZip(p.zips, feet); if (z && mover.zip(z.zip.a, z.zip.b, z.t, z.zip.express, z.zip.grind ? 0 : undefined) && z.zip.express) { say('Secret line', 'Express', '', 1400); sound.secret() } }
       if (mover.state === 'air') { const s = nearSwing(p.swings, feet, SWING.reach); if (s) mover.swing(s.at) }
-      ropes.update(dt, mover.rope?.pivot ?? null, mover.hands)
+      // (The line is drawn into your hands, where you are seen to hold it: `Mover.ropeHold`, where the body's hands go.)
+      ropes.update(dt, mover.rope?.pivot ?? null, mover.rope ? mover.ropeHold : mover.hands)
       for (const h of p.hoops) if (clock - h.last > 1.5 && h.at.distanceTo(body) < h.r) { h.last = clock; mover.hoop(); popRight(); rings++; if (SURF) { sound.checkpoint(); if (!racing) happened('rings') } }
       for (let i = gems.length - 1; i >= 0; i--) {
         const g = gems[i]

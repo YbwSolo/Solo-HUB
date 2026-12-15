@@ -81,7 +81,7 @@ export class Mover {
   private script: { from: THREE.Vector3; to: THREE.Vector3; peak: number; duration: number; exit: THREE.Vector3; then: MoveState; kind: 'vault' | 'mantle' | 'dash' } | null = null
   private hang: { normal: THREE.Vector3; top: number } | null = null
   private mantleOn: { at: THREE.Vector3; normal: THREE.Vector3 } | null = null
-  private readonly gripOut = { kind: 'hang' as 'hang' | 'mantle' | 'climb' | 'wall', at: new THREE.Vector3(), normal: new THREE.Vector3() }
+  private readonly gripOut = { kind: 'hang' as 'hang' | 'mantle' | 'climb' | 'wall' | 'rope', at: new THREE.Vector3(), normal: new THREE.Vector3() }
   /**
    * What your hands are on just now, for drawing them there: the edge you hang from or climb over (`at`: the
    * point of the edge straight ahead of you; `normal`: out of the wall towards you), or the wall you run up
@@ -93,6 +93,8 @@ export class Mover {
     if (this.state === 'hang' && this.hang) { g.kind = 'hang'; g.normal.copy(this.hang.normal); g.at.copy(this.feet).addScaledVector(this.hang.normal, -(BODY.radius + 0.04)).setY(this.hang.top); return g }
     if (this.state === 'mantle' && this.mantleOn) { g.kind = 'mantle'; g.normal.copy(this.mantleOn.normal); g.at.copy(this.mantleOn.at); return g }
     if (this.state === 'wallrun' && this.wallSide < 0) { g.kind = 'wall'; g.normal.copy(this.wallNormal); g.at.copy(this.feet).addScaledVector(this.wallNormal, -BODY.radius); return g }
+    // On a swing's line (from 0.59.0): both hands on it where you are seen to hold it (`ropeHold`), facing the way you swing.
+    if (this.state === 'swing' && this.rope) { g.kind = 'rope'; g.normal.copy(this.rope.way).negate(); g.at.copy(this.ropeHold); return g }
     if (this.state === 'wallclimb') { g.kind = 'climb'; g.normal.copy(this.wallNormal); g.at.copy(this.feet).addScaledVector(this.wallNormal, -BODY.radius); return g }
     return null
   }
@@ -157,8 +159,20 @@ export class Mover {
   /** The line you are swinging on: its hook, how long it is, which way you came at it. */
   rope: { pivot: THREE.Vector3; len: number; way: THREE.Vector3 } | null = null
   private swingLeft = -Infinity
+  /** Jump was pressed on the line when it was safe to let go (see `SWING.grace` and `SWING.early`). */
+  private letGo = false
   /** Where your hands are on the line (for whoever draws it). */
   get hands() { return v2.copy(this.feet).setY(this.feet.y + SWING.hang) }
+  /**
+   * Where you are seen to hold a swing's line: a little ahead of and above your eyes, so that your hands and the
+   * line are in view (the swing itself is reckoned from `hands`). Only for drawing it.
+   */
+  get ropeHold() {
+    const r = this.rope, at = this.ropeAt.copy(this.feet).setY(this.feet.y + SWING.hang - SWING.holdDown)
+    if (r) at.addScaledVector(r.way, SWING.holdAhead)
+    return at
+  }
+  private ropeAt = new THREE.Vector3()
   /**
    * Catch a hanging line by its hook (in the air, coming towards it, not having just let go of one). The line
    * goes tight at once: your speed turns down along the arc, so you swoop under the hook and up the far side.
@@ -174,7 +188,7 @@ export class Mover {
     const along = way.clone().addScaledVector(out, -way.dot(out)).normalize()
     const speed = Math.max(this.vel.length(), SWING.least * 0.8)
     this.vel.copy(along).multiplyScalar(speed)
-    this.rope = { pivot: pivot.clone(), len, way }
+    this.rope = { pivot: pivot.clone(), len, way }; this.letGo = false; this.jumpBuffer = 0
     this.height = BODY.stand
     this.events.push({ type: 'swing', strength: this.vel.length() })
     this.setState('swing')
@@ -197,8 +211,12 @@ export class Mover {
     const back = this.vel.x * rope.way.x + this.vel.z * rope.way.z < 0
     // The faster you are, the sooner and flatter it lets go: speed is kept, not thrown upward.
     const release = SWING.release - (SWING.release - SWING.flat) * Math.min(1, Math.max(0, (this.vel.length() - 18) / 14))
-    if (this.jumpBuffer > 0 || (past > release && this.vel.y > 0) || back || this.timer > SWING.most) {
-      this.jumpBuffer = 0
+    // A jump press lets go only when it is safe: not as you catch the line, and not before you are well past the
+    // bottom of the arc and going up (letting go sooner drops you). A press before then is let pass.
+    const safe = this.timer > SWING.grace && past > SWING.early && this.vel.y > 0
+    if (this.jumpBuffer > 0) { this.jumpBuffer = 0; this.letGo = safe }
+    if (this.letGo || (past > release && this.vel.y > 0) || back || this.timer > SWING.most) {
+      this.jumpBuffer = 0; this.letGo = false
       this.vel.multiplyScalar(SWING.fling)
       this.rope = null; this.swingLeft = this.clock
       this.events.push({ type: 'swingEnd', strength: this.vel.length() })

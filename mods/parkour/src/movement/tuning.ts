@@ -181,7 +181,11 @@ export const ZIP = { min: 9, max: 22, pull: 0.55, hang: 2.05, jumpUp: 5.5, again
  * rod. `least`: the slowest you ever swing down (it pulls you up to this). It lets go by itself once you are
  * `release` radians past the bottom and rising (`flat` when you are very fast), a little faster than you were (`fling`).
  */
-export const SWING = { reach: 11.5, hang: 2.05, short: 5, least: 13, pull: 14, release: 0.6, flat: 0.36, fling: 1.05, again: 0.9, most: 5 }
+/**
+ * The swing. `grace` (from 0.59.0): no letting go this soon after catching the line; and a jump pressed before you
+ * are `early` (radians) past the bottom and going up is let pass, so that it never drops you.
+ */
+export const SWING = { reach: 11.5, hang: 2.05, short: 5, least: 13, pull: 14, release: 0.6, flat: 0.36, fling: 1.05, again: 0.9, most: 5, grace: 0.35, early: 0.3, holdDown: 0.6, holdAhead: 0.5 }
 
 /** A vent's updraft: straight up at this speed, keeping most of the run. */
 export const LAUNCH = { keep: 1 }

@@ -221,6 +221,30 @@ for (const jumps of [true, false]) {
   check(swung && landed && !fell && mover.feet.z < p.roofs[1].z0 - 1 && mover.feet.z > p.roofs[1].z1 && mover.speed > into, `the swing${jumps ? '' : ' (run off the edge)'}: caught, round and onto the far roof, faster (${into.toFixed(1)} then ${mover.speed.toFixed(1)} m/s)`)
 }
 
+// ---- A swing is safe to press jump on (from 0.59.0): pressed as you catch the line, or before the bottom, it is
+// let pass and you swing on; pressed well past the bottom going up, it lets go there, sooner than by itself.
+{
+  const ride = (pressAt: ((t: number, m: Mover) => boolean) | null) => {
+    const p = new Path(CONCRETE); p.roof({ len: 60 }); const edge = p.roofs[0].z1; p.swing(22)
+    const c = p.finish(p.end()), w = new CollisionWorld(c.geometry), mover = new Mover(w, new THREE.Vector3(0, 0.05, edge + 30))
+    let swung = -1, fell = false, landed = false, off = -1, lowest = Infinity
+    for (let t = 0; t < 9 && !landed; t += STEP) {
+      const jump = swung >= 0 && off < 0 && !!pressAt?.(t - swung, mover)
+      mover.step(STEP, { forward: 1, right: 0, jump, slide: false, sprint: true, yaw: 0, pitch: 0 })
+      if (mover.state === 'air' && swung < 0) { const s = nearSwing(c.swings, mover.feet, SWING.reach); if (s && mover.swing(s.at)) swung = t }
+      if (swung >= 0 && mover.state === 'swing') lowest = Math.min(lowest, mover.feet.y)
+      for (const e of mover.drain()) { if (e.type === 'respawn') fell = true; if (e.type === 'swingEnd' && off < 0) off = t - swung }
+      landed = swung >= 0 && mover.state === 'ground'
+    }
+    return { fell, landed, off, far: mover.feet.z < p.roofs[1].z0 - 1 }
+  }
+  const itself = ride(null), atOnce = ride(t => t < 0.05), early = ride(t => t > 0.25 && t < 0.3), past = ride((_t, m) => m.state === 'swing' && m.vel.y > 1)
+  check(itself.landed && !itself.fell && itself.far, `by itself, the swing lets go at ${itself.off.toFixed(2)} s and lands on the far roof`)
+  check(atOnce.landed && !atOnce.fell && atOnce.far && atOnce.off >= SWING.grace, `jump pressed as you catch the line: you hold on (let go at ${atOnce.off.toFixed(2)} s, as by itself) and land on the far roof`)
+  check(early.landed && !early.fell && early.far, `jump pressed before the bottom: let pass, and you land on the far roof (let go at ${early.off.toFixed(2)} s)`)
+  check(!past.fell && past.off > 0 && past.off <= itself.off, `jump pressed past the bottom going up: you let go there (${past.off.toFixed(2)} s, by itself ${itself.off.toFixed(2)} s)`)
+}
+
 // ---- A long drop at a run is a roll: no speed lost. The same drop standing still is only a hard landing.
 {
   const box = (x0: number, x1: number, y0: number, y1: number, z0: number, z1: number) => new THREE.BoxGeometry(x1 - x0, y1 - y0, z1 - z0).translate((x0 + x1) / 2, (y0 + y1) / 2, (z0 + z1) / 2)

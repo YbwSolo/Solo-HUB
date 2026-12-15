@@ -464,7 +464,10 @@ export class RunnerFigure {
       const s = i === 0 ? -1 : 1, want = H1, low = H2
       // Where it comes from and goes back to: low in front of the hip, out of sight.
       low.set(feet.x - n.x * 0.2 + rx * s * 0.2, feet.y + 0.95, feet.z - n.z * 0.2 + rz * s * 0.2)
-      if (this.gripKind === 'climb') {
+      if (this.gripKind === 'rope') {
+        // On a swing's line: both hands round it, one above the other, the line running up between them.
+        want.set(this.gripAt.x + rx * s * 0.035, this.gripAt.y + (i ? -0.1 : 0.06), this.gripAt.z + rz * s * 0.035)
+      } else if (this.gripKind === 'climb') {
         // Up the wall, hand over hand: each reaches up, takes hold and comes down past your face as you go up.
         const u = (this.climbPhase / (Math.PI * 2) + (i ? 0.5 : 0)) % 1, lift = u < 0.3 ? u / 0.3 : 1 - (u - 0.3) / 0.7
         want.set(this.gripAt.x + n.x * (0.05 + 0.1 * (u < 0.3 ? Math.sin(u / 0.3 * Math.PI) : 0)) + rx * s * 0.2, feet.y + 1.5 + 0.48 * lift, this.gripAt.z + n.z * (0.05 + 0.1 * (u < 0.3 ? Math.sin(u / 0.3 * Math.PI) : 0)) + rz * s * 0.2)
@@ -477,10 +480,16 @@ export class RunnerFigure {
       if (!this.handsOut) at.copy(low)
       else if (this.gripKind === 'climb') at.lerp(want, Math.min(1, dt * 22))
       else at.copy(want)
-      const climb = this.gripKind === 'climb'
+      const climb = this.gripKind === 'climb', rope = this.gripKind === 'rope'
+      if (rope) {
+        H3.set(-rx * s, 0.15, -rz * s)                                                       // the fingers: round the line
+        H4.set(-n.x * 0.3 - rx * s * 0.7, 0, -n.z * 0.3 - rz * s * 0.7)                       // the palm: on it, from the side
+        H5.set(rx * s * 0.8 + n.x * 0.4, -1, rz * s * 0.8 + n.z * 0.4)                        // the elbow: down and out
+      } else {
       H3.set(climb ? -n.x * 0.25 : -n.x, climb ? 1 : 0.5, climb ? -n.z * 0.25 : -n.z)       // the fingers: over the edge, or up the wall
       H4.set(climb ? -n.x : 0, climb ? -0.1 : -1, climb ? -n.z : 0)                           // the palm: down on the edge, or flat to the wall
       H5.set(rx * s * 0.9 + n.x * 0.35, -1, rz * s * 0.9 + n.z * 0.35)                        // the elbow: down and out
+      }
       ped.reach(i === 0 ? 'L' : 'R', at, H3, H4, H5)
     }
     this.handsOut = true
