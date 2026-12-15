@@ -7,23 +7,27 @@
  * Times are seconds since GO.
  */
 export const TAG = {
-  /** How long a round is. */
+  /** How long a round is, unless the host picks another of `ROUNDS`. */
   round: 120,
   /** How near is a touch, as the one who is it sees it; and how near the host must find them, by what it last heard of both (it hears twelve times a second, and they are running). */
   reach: 1.8, claim: 5.5,
   /** After a tag nobody can be tagged for this long (no tagging straight back); and at the start the one who is it stands still this long. */
   grace: 2.5, head: 4,
 }
-export type Tag = { it: number; /** Since when. */ since: number; /** Nobody can be tagged before this. */ safe: number; /** Seconds each has been it, not counting the one who is it now. */ held: Record<number, number>; /** How many tags there have been. */ tags: number }
+/** The lengths a host may pick for a round (seconds). */
+export const ROUNDS = [120, 180, 300]
+/** A round's length as it may be kept or sent: one of `ROUNDS`, or the usual. */
+export const cleanRound = (seconds: unknown) => ROUNDS.includes(Number(seconds)) ? Number(seconds) : TAG.round
+export type Tag = { /** How long this round is. */ round: number; it: number; /** Since when. */ since: number; /** Nobody can be tagged before this. */ safe: number; /** Seconds each has been it, not counting the one who is it now. */ held: Record<number, number>; /** How many tags there have been. */ tags: number }
 
 /** A round begins: one of `ids` is it (`pick`: 0 to 1, a random number). The clock on them starts when they may move. */
-export function tagStart(ids: number[], pick: number): Tag {
+export function tagStart(ids: number[], pick: number, round = TAG.round): Tag {
   const sorted = [...ids].sort((a, b) => a - b)
-  return { it: sorted[Math.min(sorted.length - 1, Math.max(0, Math.floor(pick * sorted.length)))] ?? 0, since: TAG.head, safe: TAG.head, held: {}, tags: 0 }
+  return { round: cleanRound(round), it: sorted[Math.min(sorted.length - 1, Math.max(0, Math.floor(pick * sorted.length)))] ?? 0, since: TAG.head, safe: TAG.head, held: {}, tags: 0 }
 }
 /** `from` touches `to` at `now`, `dist` metres apart as the host knows them: true if `to` is it now. */
 export function tagTouch(s: Tag, from: number, to: number, now: number, dist: number, ids: number[]) {
-  if (from !== s.it || to === from || !ids.includes(to) || !ids.includes(from) || now < s.safe || now >= TAG.round || !(dist <= TAG.claim)) return false
+  if (from !== s.it || to === from || !ids.includes(to) || !ids.includes(from) || now < s.safe || now >= s.round || !(dist <= TAG.claim)) return false
   s.held[from] = (s.held[from] ?? 0) + Math.max(0, now - s.since)
   s.it = to; s.since = now; s.safe = now + TAG.grace; s.tags++
   return true
@@ -39,9 +43,9 @@ export function tagLeft(s: Tag, id: number, ids: number[], now: number, pick: nu
 }
 /** How long `id` has been it, at `now`. */
 export function tagHeld(s: Tag, id: number, now: number) {
-  return (s.held[id] ?? 0) + (s.it === id ? Math.max(0, Math.min(now, TAG.round) - s.since) : 0)
+  return (s.held[id] ?? 0) + (s.it === id ? Math.max(0, Math.min(now, s.round) - s.since) : 0)
 }
-export const tagOver = (now: number) => now >= TAG.round
+export const tagOver = (now: number, round = TAG.round) => now >= round
 /** Everyone in order: the least time as it first (ties by who joined first). */
 export function tagResult(s: Tag, ids: number[], now: number) {
   return ids.map(id => ({ id, held: Math.round(tagHeld(s, id, now) * 100) / 100 })).sort((a, b) => a.held - b.held || a.id - b.id)

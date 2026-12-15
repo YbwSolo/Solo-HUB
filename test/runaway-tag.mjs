@@ -69,11 +69,17 @@ try {
   const bestBefore = await ga.evaluate(() => localStorage.getItem("parkour-run"));
   await ga.evaluate(() => { const s = document.querySelector("#race-what"); s.value = "0"; s.dispatchEvent(new Event("change", { bubbles: true })); });
   await wait(300);
+  // (The longest round there is: the test is played against the wall clock by two games drawing in software,
+  // and has taken up to two minutes to get to its second tag.)
+  await ga.evaluate(() => { const s = document.querySelector("#race-round"); s.value = "300"; s.dispatchEvent(new Event("change", { bubbles: true })); });
+  await gb.waitForFunction(() => window.__race.rules.round === 300 && /5 minutes/.test(document.querySelector("#race-page").textContent), null, { timeout: 90000, polling: 250 });
+  check(true, "the host picks a five minute round and the guest reads it");
   await ga.evaluate(() => document.querySelector('[data-race="start"]').click());
   for (const g of [ga, gb]) await g.waitForFunction(() => window.__race.phase === "count" || window.__race.phase === "racing", null, { timeout: 90000, polling: 250 });
   for (const g of [ga, gb]) await g.evaluate(() => window.__parkour.setInput({ forward: 0 }));
-  const who = async (g) => g.evaluate(() => ({ it: window.__race.tag?.it, id: window.__race.id, mine: document.body.classList.contains("it"), tags: window.__race.tag?.tags, held: [0, 1].map((id) => window.__race.held(id)), clock: window.__race.clock, phase: window.__race.phase }));
+  const who = async (g) => g.evaluate(() => ({ it: window.__race.tag?.it, id: window.__race.id, mine: document.body.classList.contains("it"), tags: window.__race.tag?.tags, held: [0, 1].map((id) => window.__race.held(id)), clock: window.__race.clock, phase: window.__race.phase, round: window.__race.tag?.round }));
   const wa = await who(ga), wb = await who(gb);
+  check(wa.round === 300 && wb.round === 300, "the round is five minutes for both");
   check((wa.it === 0 || wa.it === 1) && wa.it === wb.it && wa.mine === (wa.it === 0) && wb.mine === (wb.it === 1), `one of them is it, both agree who, and only that one's picture has the red edge (${JSON.stringify([wa.it, wb.it, wa.mine, wb.mine])})`);
   const gi = wa.it === 0 ? ga : gb, gr = wa.it === 0 ? gb : ga, first = wa.it, other = 1 - first;
   for (const g of [ga, gb]) await g.waitForFunction(() => window.__race.phase === "racing", null, { timeout: 90000, polling: 250 });

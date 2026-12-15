@@ -369,3 +369,14 @@ cut into clips by `fps/arms.json`); textures from Poly Haven and ambientCG and p
   steep way down that gives it back, and two rings in the last gap. Its own best, ghost, medal and board
   (`runaway:surf3-1`). It was added after the other three, whose ramps, bests and boards are as they were.
   "A medal on every surf map" (the Ramp Rider title) now means four. Nothing sent between players changes.
+- 0.46.0: the surf maps can be raced. The Race door is open on the surf page too: a room hosted from there
+  races one map (the host picks which), up to four, started together on its deck side by side, on one clock,
+  first to the way out; a fall puts you back on your last ramp. A room is the run's or the surf maps',
+  whichever its host has open; its link says which (`index.html?mode=surf&join=CODE`, which the hub's invite
+  passes on as it is), and a guest who joins with the other open (by typing the code, say) is brought round by
+  the game: the page opens the other way, into the same room. A surf race counts for no best, ride of the
+  day, board or challenge; a win counts as a win. The roster and `go` carry whether the room is the surf
+  maps': **everyone in a room must be on this version**. No change to the relay; no `lobby` message. If the
+  page is refused its graphics when it opens, it now says so and offers to try again instead of staying black.
+  In tag the host can make the round two, three or five minutes (two as before unless they pick); `go` and
+  the roster carry the length.

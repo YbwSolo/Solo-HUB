@@ -45,7 +45,7 @@ try {
     race: !!document.querySelector('#menu .rail [data-tab="race"]')?.offsetParent, maps: document.querySelector('#menu .rail [data-tab="places"] b')?.innerText.trim(),
     sub: document.querySelector("#play-sub")?.textContent, here: document.querySelector("#modes button.on")?.dataset.mode,
   }));
-  assert.deepEqual(home, { surf: true, making: false, race: false, maps: "MAPS", sub: "Ride Slipstream", here: "surf" }, "the surf menu: the runner is already made, no race, maps for places");
+  assert.deepEqual(home, { surf: true, making: false, race: true, maps: "MAPS", sub: "Ride Slipstream", here: "surf" }, "the surf menu: the runner is already made, maps for places, and (from 0.46.0) a race to host");
   await win.evaluate(() => window.__menu.menu.show("places"));
   await win.waitForFunction(() => document.querySelectorAll("#places button").length === 4, null, { timeout: 20000 });
   const maps = await win.evaluate(() => ({ names: window.__course.places.map((_p, i) => { window.__menu.menu.pick(i); return document.querySelector("#pv-name").textContent; }), go: document.querySelector("#pv-go").textContent, boards: window.__menu.menu.host.boards() }));

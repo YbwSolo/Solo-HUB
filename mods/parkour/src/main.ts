@@ -82,7 +82,18 @@ const COURSE = !GYM && PARAMS.get('mode') !== 'endless'
 /** `?mode=surf`: the surf maps (world/surf), run by the same stage as the places, each map a run of its own. */
 const SURF = COURSE && PARAMS.get('mode') === 'surf'
 
-const renderer = new THREE.WebGLRenderer({ antialias: false, powerPreference: 'high-performance' })
+// (If the computer will not give the page its graphics, which a browser can do for a while after the graphics
+// were lost, say so and offer to try again, rather than leave a black window.)
+const renderer = (() => {
+  try { return new THREE.WebGLRenderer({ antialias: false, powerPreference: 'high-performance' }) }
+  catch (error) {
+    const box = Object.assign(document.createElement('div'), { innerHTML: '<b>Runaway could not start its graphics.</b><span>Close other games or heavy tabs, then try again. If it keeps happening, restart Solo Hub.</span><button>Try again</button>' })
+    box.style.cssText = 'position:fixed;inset:0;z-index:99;display:grid;place-content:center;justify-items:center;gap:12px;padding:24px;text-align:center;font:16px/1.4 system-ui,sans-serif;color:#f4f0f9;background:#07070b'
+    box.querySelector('button')!.addEventListener('click', () => location.reload())
+    document.body.append(box)
+    throw error
+  }
+})()
 renderer.setPixelRatio(Math.min(devicePixelRatio, 1.5))
 renderer.setSize(innerWidth, innerHeight)
 renderer.toneMapping = THREE.ACESFilmicToneMapping
@@ -592,7 +603,7 @@ function courseStage(): Stage {
   const progressOf = (feet: THREE.Vector3) => { const p = here(); return THREE.MathUtils.clamp((p.z0 - feet.z) / (p.z0 - p.course.finish.z), 0, 1) }
   ;(window as unknown as { __course: unknown }).__course = { places, enter, toCheckpoint, warm, guards, ghost, replay, watch: (t: Tape) => replay.start(t, prefs.runner), strike: () => stage.strike?.(), focus: (held: boolean, dt: number) => stage.focus?.(held, dt), get index() { return index }, get course() { return here().course } }
   race.onGo = (rules, goAt) => {
-    if (SURF) return
+    if (SURF !== (rules.surf === true)) return
     // Everybody to the start of what is raced; nothing of it counts for bests, the ghost or the boards.
     recorder.reset(); ghost.hide(); downs = 0; meter = 1; marks = {}; gap = null; charge = 0; started = false; practice = true; asJooka = false; pointsAt = Earned.standing.points; runFeats = 0; finished = false; time = 0; got = 0; bonusGot = 0; splits.length = 0
     mover.vel.set(0, 0, 0); mover.flow = 0
@@ -688,7 +699,7 @@ function courseStage(): Stage {
     replay(which) { const t = which === 'best' ? tape : lastTape; if (!t || racing || (started && !finished)) return false; ghost.hide(); return replay.start(t, prefs.runner) },
     hud: () => ({
       sub: racing?.rules.tag ? `Tag · ${PLACES[index].name}` : `${asJooka ? 'Jooka · ' : practice ? 'Practice · ' : ''}${String(index + 1).padStart(2, '0')} · ${PLACES[index].name}`,
-      top: racing?.rules.tag ? formatTime(Math.max(0, TAG.round - Math.max(0, time)), true) : started || finished ? formatTime(time, true) : (SURF ? best.legs?.[index] : best.time) ? `Best ${formatTime((SURF ? best.legs![index] : best.time)!, true)}` : 'Ready',
+      top: racing?.rules.tag ? formatTime(Math.max(0, (race.tag?.round ?? TAG.round) - Math.max(0, time)), true) : started || finished ? formatTime(time, true) : (SURF ? best.legs?.[index] : best.time) ? `Best ${formatTime((SURF ? best.legs![index] : best.time)!, true)}` : 'Ready',
       gap: started ? gap : null,
       progress,
       right: racing?.rules.tag ? `<em>◆</em> ${got}<span>${race.tag?.it === race.id ? 'you are it' : `${nameOf(race.tag?.it ?? -1)} is it`} · you ${race.held(race.id).toFixed(0)} s</span>` : SURF ? `<em>◆</em> ${got}<small> / ${here().course.diamonds.length}</small><span>rings ${rings} / ${here().hoops.length} · falls ${legFalls}</span>` : `<em>◆</em> ${got}<small> / ${total}</small><span>bonus ${bonusGot} / ${bonusTotal} · guards ${downs} / ${guardTotal}</span>`,
@@ -719,7 +730,7 @@ function courseStage(): Stage {
         if (left > 0) {
           const c = here().course.checkpoints[0], kind = racing.rules.tag ? 'Tag' : 'Race'
           // (In tag everyone starts side by side and out of reach, so that nobody starts inside the one who is it.)
-          mover.feet.copy(c.at); if (racing.rules.tag) mover.feet.x += (race.id - 1.5) * 2.3
+          mover.feet.copy(c.at); if (racing.rules.tag || SURF) mover.feet.x += (race.id - 1.5) * 2.3
           mover.vel.set(0, 0, 0)
           const n = Math.ceil(left)
           if (n !== racing.counted) { racing.counted = n; if (n <= 3) { say(kind, String(n), racing.rules.whole ? 'The whole run' : PLACES[racing.rules.place].name, 950); sound.menu('tab') } else say(kind, 'Get ready', controls.live ? '' : 'Click the game to take control', 1900) }
@@ -775,7 +786,7 @@ function courseStage(): Stage {
         if ((raceHudAt -= dt) <= 0) {
           raceHudAt = 0.3
           raceHud.hidden = !(race.live || race.phase === 'done')
-          raceHud.innerHTML = race.standings().map((r, i) => `<div class="${r.id === race.id ? 'you' : ''}"><i style="background: #${RACER_COLOURS[r.id % 4].toString(16).padStart(6, '0')}"></i><b>${i + 1}. ${r.name.replace(/[&<>]/g, '')}</b><span>${race.tag ? `${race.tag.it === r.id && race.live ? '<u class="it">it</u> ' : ''}${(r.time ?? race.held(r.id)).toFixed(0)} s` : r.time !== null ? formatTime(r.time, true) : r.g >= 99 ? '' : `${String(Math.min(PLACES.length, Math.floor(r.g) + 1)).padStart(2, '0')}`}</span></div>`).join('')
+          raceHud.innerHTML = race.standings().map((r, i) => `<div class="${r.id === race.id ? 'you' : ''}"><i style="background: #${RACER_COLOURS[r.id % 4].toString(16).padStart(6, '0')}"></i><b>${i + 1}. ${r.name.replace(/[&<>]/g, '')}</b><span>${race.tag ? `${race.tag.it === r.id && race.live ? '<u class="it">it</u> ' : ''}${(r.time ?? race.held(r.id)).toFixed(0)} s` : r.time !== null ? formatTime(r.time, true) : r.g >= 99 ? '' : SURF ? `${Math.round((r.g % 1) * 100)}%` : `${String(Math.min(PLACES.length, Math.floor(r.g) + 1)).padStart(2, '0')}`}</span></div>`).join('')
         }
       } else if (others.size || !raceHud.hidden) dropOthers()
       // What you are doing goes on the tape and to the others: a double jump is a flip for a moment.
@@ -806,7 +817,7 @@ function courseStage(): Stage {
       if (mover.state === 'air') { const z = nearZip(p.zips, feet); if (z && mover.zip(z.zip.a, z.zip.b, z.t, z.zip.express, z.zip.grind ? 0 : undefined) && z.zip.express) { say('Secret line', 'Express', '', 1400); sound.secret() } }
       if (mover.state === 'air') { const s = nearSwing(p.swings, feet, SWING.reach); if (s) mover.swing(s.at) }
       ropes.update(dt, mover.rope?.pivot ?? null, mover.hands)
-      for (const h of p.hoops) if (clock - h.last > 1.5 && h.at.distanceTo(body) < h.r) { h.last = clock; mover.hoop(); popRight(); rings++; if (SURF) { sound.checkpoint(); happened('rings') } }
+      for (const h of p.hoops) if (clock - h.last > 1.5 && h.at.distanceTo(body) < h.r) { h.last = clock; mover.hoop(); popRight(); rings++; if (SURF) { sound.checkpoint(); if (!racing) happened('rings') } }
       for (let i = gems.length - 1; i >= 0; i--) {
         const g = gems[i]
         diamonds.animate(g, clock, dt)
@@ -831,7 +842,8 @@ function courseStage(): Stage {
         if (racing?.rules.tag) { enter(index, true, true); return [] }
         splits.push(time)
         // A surf map is a run of its own: its time, its best, its ghost, its board; the first ride of the day on it counts.
-        if (SURF) {
+        // (Not in a race: that is the room's, below, and counts for none of these.)
+        if (SURF && !racing) {
           finished = true
           const map = PLACES[index], par = PAR[index], gemsHere = p.course.diamonds.length
           const { record, counts, was } = rode(best, index, time, dayOf(new Date()))
@@ -1010,7 +1022,9 @@ let levelKnown = Infinity, levelTick = 0
 /** Is the player running as Jooka just now (who is far faster)? Never in a race: there everyone runs alike. */
 const asJookaNow = () => !SURF && prefs.runner.figure === 'ped' && prefs.runner.who === 'jooka' && Earned.has('runner', 'jooka') && !stage.inRace?.()
 // A race with friends through the hub (off until the Race page starts or joins one).
-const race = new Race(racerName, __VERSION__, () => ({ ...prefs.runner, level: Earned.standing.level, title: worn(prefs.title, Earned.progress) }))
+const race = new Race(racerName, __VERSION__, () => ({ ...prefs.runner, level: Earned.standing.level, title: worn(prefs.title, Earned.progress) }), SURF)
+// A room that is the other way of playing's: the page is opened that way, into the same room.
+race.onWrongWay = (surf, code) => { location.search = `${surf ? '?mode=surf&' : '?'}join=${encodeURIComponent(code)}` }
 // What you have made goes to the room with you: each designed piece you are wearing, and your body if it is inked.
 race.myArt = () => {
   const art: Art = {}, look = prefs.runner
@@ -1541,7 +1555,7 @@ addEventListener('resize', () => {
     const runnerPage: RunnerPage = new RunnerPage(prefs.runner, look => { prefs.runner = look; prefs.skin = nearestSkin(look.skin); savePrefs(prefs); arms.setSkin(look.skin); m.skinIs(look.skin); stage.relook?.(); race.relook() }, () => runnerStage ??= new RunnerStage(prefs.runner))
     runnerPage.onDesign = slot => openClothStudio(slot, runnerPage)
     runnerPage.onInk = () => { openStudio('body'); const was = afterStudio; afterStudio = () => { was?.(); runnerPage.again() } }
-    const racePage = new RacePage(race, RUN_PLACES.map(p => p.name), sec => formatTime(sec, true), () => lock())
+    const racePage = new RacePage(race, (SURF ? SURF_MAPS : RUN_PLACES).map(p => p.name), sec => formatTime(sec, true), () => lock(), SURF)
     const joining = racePage.joinFromLink()
     if (joining) m.show('race')
     // The first time in (the course only): make your runner, then the menu.

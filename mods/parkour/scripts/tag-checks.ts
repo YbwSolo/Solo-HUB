@@ -1,7 +1,7 @@
 // Tag's rules: who is it after touches, the grace, a player leaving while it, the score, the round of the day.
 // Run: tsx scripts/tag-checks.ts
 import assert from 'node:assert/strict'
-import { TAG, TAG_POINTS, tagHeld, tagKept, tagLeft, tagOver, tagPlayed, tagResult, tagStart, tagTouch, type TagKept } from '../src/game/tag'
+import { ROUNDS, TAG, TAG_POINTS, cleanRound, tagHeld, tagKept, tagLeft, tagOver, tagPlayed, tagResult, tagStart, tagTouch, type TagKept } from '../src/game/tag'
 import { NOTHING, ledger, points } from '../src/game/earn'
 
 let passed = 0
@@ -38,6 +38,14 @@ check(tagStart([2, 0], 0.6).it === 2 && tagStart([3], 0.2).it === 3, 'whoever th
   check(Math.abs(all - (TAG.round - TAG.head)) < 1e-6, 'someone is always it: the times add up to the round, less the still start')
 }
 check(tagResult(tagStart([0, 1, 2, 3], 0), [0, 1, 2, 3], 60).map(r => r.id).join() === '1,2,3,0', 'never it: level, in the order they came in; it all along: last')
+// A longer round, if the host picks one: only the lengths there are.
+{
+  check(ROUNDS.includes(TAG.round) && ROUNDS.every(s => s >= 60 && s <= 600) && cleanRound(300) === 300 && cleanRound('180') === 180 && cleanRound(7) === TAG.round && cleanRound(undefined) === TAG.round && cleanRound(1e9) === TAG.round, 'a round is one of the lengths there are, or the usual')
+  const s = tagStart([0, 1], 0, 300)
+  check(s.round === 300 && tagStart([0, 1], 0).round === TAG.round && tagStart([0, 1], 0, 77).round === TAG.round, 'a round keeps its length')
+  check(tagTouch(s, 0, 1, 200, 0.5, [0, 1]) && !tagOver(299, s.round) && tagOver(300, s.round) && !tagTouch(s, 1, 0, 300, 0.5, [0, 1]), 'a five minute round is played for five minutes and no longer')
+  check(Math.abs(tagHeld(s, 1, 400) - 100) < 1e-9 && Math.abs(tagHeld(s, 0, 400) - (200 - TAG.head)) < 1e-9, 'and its clock stops with it')
+}
 // The round of the day.
 {
   const kept: TagKept = {}

@@ -5,6 +5,7 @@
 import { RACER_COLOURS, type Race } from '../game/race'
 import { outfitIs, saveOutfit } from '../look/outfits'
 import { titleName } from '../game/titles'
+import { ROUNDS, cleanRound } from '../game/tag'
 
 type Friend = { code: string; name: string; online: boolean }
 type Hub = { friends?: () => Promise<Friend[]>; invite?: (code: string, rel: string) => Promise<boolean>; onFriends?: (fn: (list: Friend[]) => void) => void; onInvite?: (fn: (invite: { name: string; rel: string }) => void) => void }
@@ -21,7 +22,8 @@ export class RacePage {
   private invited = new Set<string>()
   private asked = ''
 
-  constructor(private race: Race, private places: string[], private time: (seconds: number) => string, private play: () => void) {
+  /** `surf`: this is the surf maps' page, and `places` are the maps. */
+  constructor(private race: Race, private places: string[], private time: (seconds: number) => string, private play: () => void, private surf = false) {
     race.onChange = () => this.draw()
     hub()?.onFriends?.(list => { this.friends = list; this.draw() })
     void hub()?.friends?.().then(list => { this.friends = list ?? []; this.draw() }).catch(() => {})
@@ -31,8 +33,9 @@ export class RacePage {
     this.root.addEventListener('change', e => {
       const t = e.target as HTMLInputElement | HTMLSelectElement
       if (t.id === 'race-name') { try { localStorage.setItem(NAME, t.value.trim().slice(0, 16)) } catch { /* not kept */ } }
-      if (t.id === 'race-what') race.setRules(t.value === 'run' ? { whole: true, place: 0 } : { whole: false, place: Number(t.value), tag: race.rules.tag })
-      if (t.id === 'race-game') race.setRules({ whole: t.value === 'tag' ? false : race.rules.whole, place: race.rules.place, tag: t.value === 'tag' })
+      if (t.id === 'race-what') race.setRules(t.value === 'run' ? { whole: true, place: 0 } : { whole: false, place: Number(t.value), tag: race.rules.tag, round: race.rules.round })
+      if (t.id === 'race-game') race.setRules({ whole: t.value === 'tag' ? false : race.rules.whole, place: race.rules.place, tag: t.value === 'tag', round: race.rules.round })
+      if (t.id === 'race-round') race.setRules({ ...race.rules, round: cleanRound(t.value) })
     })
     this.draw()
   }
@@ -82,8 +85,8 @@ export class RacePage {
     const invite = race.host && race.phase === 'room' && hub()?.invite
       ? `<h3>Invite</h3><div class="race-friends">${online.length ? online.map(f => `<button data-race="invite" data-code="${esc(f.code)}" ${this.invited.has(f.code) ? 'disabled' : ''}>${esc(f.name)}<small>${this.invited.has(f.code) ? 'invited' : 'invite'}</small></button>`).join('') : '<p class="how">None of your Solo Hub friends are online. Give them the code.</p>'}</div>` : ''
     const rules = race.host && race.phase === 'room'
-      ? `<label class="race-what">Game<select id="race-game"><option value="race" ${tag ? '' : 'selected'}>Race: first through wins</option><option value="tag" ${tag ? 'selected' : ''}>Tag: two minutes, least time as it wins</option></select></label><label class="race-what">${tag ? 'Where' : 'Race'}<select id="race-what">${tag ? '' : `<option value="run" ${race.rules.whole ? 'selected' : ''}>The whole run (all ${this.places.length} places)</option>`}${this.places.map((p, i) => `<option value="${i}" ${!race.rules.whole && race.rules.place === i ? 'selected' : ''}>${String(i + 1).padStart(2, '0')} · ${esc(p)}</option>`).join('')}</select></label>`
-      : `<p class="race-rules">${tag ? 'Tag' : 'Race'}: <b>${esc(what)}</b></p>`
+      ? this.surf ? `<label class="race-what">Map<select id="race-what">${this.places.map((p, i) => `<option value="${i}" ${race.rules.place === i ? 'selected' : ''}>${String(i + 1).padStart(2, '0')} · ${esc(p)}</option>`).join('')}</select></label>` : `<label class="race-what">Game<select id="race-game"><option value="race" ${tag ? '' : 'selected'}>Race: first through wins</option><option value="tag" ${tag ? 'selected' : ''}>Tag: least time as it wins</option></select></label>${tag ? `<label class="race-what">Round<select id="race-round">${ROUNDS.map(s => `<option value="${s}" ${cleanRound(race.rules.round) === s ? 'selected' : ''}>${s / 60} minutes</option>`).join('')}</select></label>` : ''}<label class="race-what">${tag ? 'Where' : 'Race'}<select id="race-what">${tag ? '' : `<option value="run" ${race.rules.whole ? 'selected' : ''}>The whole run (all ${this.places.length} places)</option>`}${this.places.map((p, i) => `<option value="${i}" ${!race.rules.whole && race.rules.place === i ? 'selected' : ''}>${String(i + 1).padStart(2, '0')} · ${esc(p)}</option>`).join('')}</select></label>`
+      : `<p class="race-rules">${tag ? 'Tag' : 'Race'}: <b>${esc(what)}</b>${tag ? ` · ${cleanRound(race.rules.round) / 60} minutes` : ''}</p>`
     const acts = race.phase === 'room'
       ? (race.host ? `<button class="go" data-race="start">${tag ? 'Start the tag' : 'Start the race'}</button>` : '<p class="how">Waiting for the host to start.</p>')
       : racing ? `<button class="go" data-race="back">Back to the ${tag ? 'tag' : 'race'}</button>${race.host ? '<button data-race="end">End it now</button>' : ''}`
@@ -94,7 +97,7 @@ export class RacePage {
         <div class="race-list ${done ? 'done' : ''}">${rows}</div>
         ${rules}${invite}
         <div class="race-acts">${acts}<button class="quiet" data-race="leave">Leave</button></div>
-        <p class="how">${tag ? (done ? 'That is the result: the least time as it wins.' : 'One of you is it, marked in red. Touch someone and they are it. The place goes round: through the rift you are at its start again. After two minutes, whoever was it least wins.') : done ? 'That is the result. A race does not count for your best time or the leaderboard.' : 'Everyone starts together after a count of three, on one clock. You see each other, but nobody can touch anybody.'}</p>
+        <p class="how">${this.surf ? (done ? 'That is the result. A race does not count for your best time, the ride of the day or the leaderboard.' : 'Everyone starts together on the deck after a count of three, on one clock. First to the way out wins. A fall puts you back on the last ramp you held.') : tag ? (done ? 'That is the result: the least time as it wins.' : 'One of you is it, marked in red. Touch someone and they are it. The place goes round: through the rift you are at its start again. When the round is over, whoever was it least wins.') : done ? 'That is the result. A race does not count for your best time or the leaderboard.' : 'Everyone starts together after a count of three, on one clock. You see each other, but nobody can touch anybody.'}</p>
       </div>`
   }
 }

@@ -7,6 +7,10 @@
  * one, `skip`). So the host passes everyone's place on to everyone else. Nothing is trusted or checked: it is a
  * race among friends. The time a racer finishes in is by the wall clock from GO, so a pause costs you.
  *
+ * A room is the run's or the surf maps' (the two are the page opened two ways): it is whichever its host has
+ * open, the roster says which, and a guest who has the other open is sent round to the right one
+ * (`onWrongWay`) and joins again from there.
+ *
  * Tag (game/tag.ts) is played in the same room: the host keeps who is it and tells everyone (`tag`); the one
  * who is it says whom they touched (`touch`) and the host looks at how far apart it last heard them.
  *
@@ -15,10 +19,10 @@
 export type Racer = { id: number; name: string; look: RunnerLook; place: number; x: number; y: number; z: number; g: number; /** What it is doing (look/ghost ACTS). */ a: number; heard: number; time: number | null; /** The pictures of what it has made, by piece (look/art.ts), and a count that goes up when they change. */ art: Art; artV: number }
 export type RacePhase = 'off' | 'joining' | 'room' | 'count' | 'racing' | 'done'
 /** What is raced: the whole run, or one place. `tag`: not a race at all but a round of tag in that place (game/tag.ts). */
-export type RaceRules = { whole: boolean; place: number; tag?: boolean }
+export type RaceRules = { whole: boolean; place: number; tag?: boolean; /** Tag: how long the round is (one of game/tag.ts ROUNDS; the usual if absent). */ round?: number; /** A race on a surf map (`place` is which): the room is one of the surf page's. */ surf?: boolean }
 import { DEFAULT_LOOK, cleanLook, type RunnerLook } from '../look/runner'
 import { ART_COUNT, cleanArt, type Art } from '../look/art'
-import { tagHeld, tagLeft, tagOver, tagResult, tagStart, tagTouch, type Tag } from './tag'
+import { cleanRound, tagHeld, tagLeft, tagOver, tagResult, tagStart, tagTouch, type Tag } from './tag'
 
 type Message = { t: string; from?: number; [key: string]: unknown }
 
@@ -53,7 +57,10 @@ export class Race {
   private timer = 0
   private ticks = 0
 
-  constructor(private name: () => string, private version: string, private look: () => RunnerLook = () => DEFAULT_LOOK) {}
+  /** `surf`: this page is the surf maps' (main.ts SURF), so a room hosted from it races those. */
+  constructor(private name: () => string, private version: string, private look: () => RunnerLook = () => DEFAULT_LOOK, readonly surf = false) {}
+  /** The room joined is the other way of playing's: leave, and open it that way (`code`: the room). */
+  onWrongWay: (surf: boolean, code: string) => void = () => {}
   /** The pictures of what you have made, as they now are (set by the game; see look/art.ts). */
   myArt: () => Art = () => ({})
   private told: Art = {}
@@ -87,7 +94,7 @@ export class Race {
   /** Racing or about to: the run in hand belongs to the race. */
   get live() { return this.phase === 'count' || this.phase === 'racing' }
   /** The link that brings a friend into this room. */
-  get link() { return `index.html?join=${this.code}` }
+  get link() { return `index.html?${this.surf ? 'mode=surf&' : ''}join=${this.code}` }
 
   open(code = '') {
     if (!this.url || this.ws) return
@@ -123,7 +130,7 @@ export class Race {
   }
   /** The host tells everyone who is here and what is to be raced. */
   private roster() {
-    if (this.host) this.send({ t: 'roster', who: [...this.racers.values()].map(r => ({ id: r.id, name: r.name, time: r.time, look: r.look })), whole: this.rules.whole, place: this.rules.place, tag: this.rules.tag === true, phase: this.phase, left: Math.max(0, this.goAt - performance.now()) })
+    if (this.host) this.send({ t: 'roster', who: [...this.racers.values()].map(r => ({ id: r.id, name: r.name, time: r.time, look: r.look })), whole: this.rules.whole, place: this.rules.place, tag: this.rules.tag === true, round: cleanRound(this.rules.round), surf: this.surf, phase: this.phase, left: Math.max(0, this.goAt - performance.now()) })
     this.onChange()
   }
 
@@ -172,10 +179,12 @@ export class Race {
     } else if (m.t === 'no' && !this.host) {
       this.stop(String(m.reason ?? 'The host turned you away.'))
     } else if (m.t === 'roster' && !this.host) {
+      // (The room is the other way of playing's: round to it.)
+      if ((m.surf === true) !== this.surf) { const code = this.code; this.stop(''); this.onWrongWay(m.surf === true, code); return }
       const who = Array.isArray(m.who) ? m.who as { id: number; name: string; time: number | null; look?: unknown }[] : []
       for (const id of [...this.racers.keys()]) if (!who.some(w => w.id === id)) this.racers.delete(id)
       for (const w of who) { const r = this.racer(Number(w.id)); r.name = String(w.name ?? 'Runner').slice(0, 16); r.time = typeof w.time === 'number' ? w.time : null; if (r.id !== this.id) r.look = cleanLook(w.look) }
-      this.rules = { whole: m.whole === true, place: Number(m.place) || 0, tag: m.tag === true }
+      this.rules = { whole: m.whole === true, place: Number(m.place) || 0, tag: m.tag === true, round: cleanRound(m.round), surf: this.surf }
       // Joined while a race is on: wait in the room for the next one.
       if (this.phase === 'room' || m.phase === 'room') this.phase = 'room'
       this.onChange()
@@ -186,7 +195,8 @@ export class Race {
       r.place = Number(m.p) || 0; r.x = Number(m.x) || 0; r.y = Number(m.y) || 0; r.z = Number(m.z) || 0; r.g = Number(m.g) || 0; r.a = Math.max(0, Math.min(31, Math.round(Number(m.a)) || 0)); r.heard = performance.now()
       if (this.host) this.send({ t: 'p', id, p: r.place, x: r.x, y: r.y, z: r.z, g: r.g, a: r.a, skip: id })
     } else if (m.t === 'go' && !this.host) {
-      this.begin({ whole: m.whole === true, place: Number(m.place) || 0, tag: m.tag === true }, Number(m.in) || COUNT, Number(m.it) || 0)
+      if ((m.surf === true) !== this.surf) return
+      this.begin({ whole: m.whole === true, place: Number(m.place) || 0, tag: m.tag === true, round: cleanRound(m.round), surf: this.surf }, Number(m.in) || COUNT, Number(m.it) || 0)
     } else if (m.t === 'fin') {
       const id = this.host ? from : Number(m.id), time = Number(m.time)
       if (!(id >= 0) || !(time > 0)) return
@@ -197,7 +207,7 @@ export class Race {
       // Who is it, from the host.
       const was = this.tag?.it ?? -1, held: Record<number, number> = {}
       if (m.held && typeof m.held === 'object') for (const [k, v] of Object.entries(m.held as Record<string, unknown>)) if (Number.isFinite(Number(v))) held[Number(k)] = Number(v)
-      this.tag = { it: Number(m.it) || 0, since: Number(m.since) || 0, safe: Number(m.safe) || 0, held, tags: Number(m.n) || 0 }
+      this.tag = { round: cleanRound(this.rules.round), it: Number(m.it) || 0, since: Number(m.since) || 0, safe: Number(m.safe) || 0, held, tags: Number(m.n) || 0 }
       if (this.tag.it !== was) { this.onTag(this.tag.it, was); this.onChange() }
     } else if (m.t === 'touch' && this.host && from > 0 && this.tag && this.phase === 'racing') {
       // The one who is it says they touched someone: so they did, if they were near enough by what was last heard.
@@ -213,21 +223,23 @@ export class Race {
   }
 
   /** The host: what is to be raced. */
-  setRules(rules: RaceRules) { if (this.host && this.phase === 'room') { this.rules = rules.tag ? { ...rules, whole: false } : rules; this.roster() } }
+  setRules(rules: RaceRules) { if (this.host && this.phase === 'room') { this.rules = this.surf ? { whole: false, place: rules.place, tag: false, surf: true } : rules.tag ? { ...rules, whole: false } : rules; this.roster() } }
   /** The host: start it for everyone. */
   start() {
     if (!this.host || this.phase !== 'room') return
     // (Tag: one place, never the whole run, and never alone; who is it is the host's to draw.)
-    if (this.rules.tag && this.racers.size < 2) { this.note = 'Tag takes two or more.'; this.onChange(); return }
     if (this.rules.tag) this.rules = { ...this.rules, whole: false }
+    // (A surf map is raced one at a time, and is never tag.)
+    if (this.surf) this.rules = { whole: false, place: this.rules.place, tag: false, surf: true }
+    if (this.rules.tag && this.racers.size < 2) { this.note = 'Tag takes two or more.'; this.onChange(); return }
     const it = this.rules.tag ? tagStart([...this.racers.keys()], Math.random()).it : 0
-    this.send({ t: 'go', whole: this.rules.whole, place: this.rules.place, tag: this.rules.tag === true, it, in: COUNT })
+    this.send({ t: 'go', whole: this.rules.whole, place: this.rules.place, tag: this.rules.tag === true, round: cleanRound(this.rules.round), surf: this.surf, it, in: COUNT })
     this.begin(this.rules, COUNT, it)
   }
   private begin(rules: RaceRules, wait: number, it = 0) {
     this.rules = rules; this.goAt = performance.now() + wait; this.phase = 'count'
     for (const r of this.racers.values()) { r.time = null; r.g = 0 }
-    this.tag = rules.tag ? { ...tagStart([it], 0), it } : null
+    this.tag = rules.tag ? { ...tagStart([it], 0, rules.round), it } : null
     this.onGo(rules, this.goAt)
     if (this.tag) this.onTag(this.tag.it, -1)
     this.onChange()
@@ -257,7 +269,7 @@ export class Race {
     if (!this.host || !this.tag || !this.live) return
     const now = this.clock
     for (const r of tagResult(this.tag, [...this.racers.keys()], now)) { const who = this.racers.get(r.id); if (who) who.time = r.held }
-    this.tagEnded = tagOver(now)
+    this.tagEnded = tagOver(now, this.tag.round)
     this.phase = 'done'
     this.roster()
     this.send({ t: 'end', whole: this.tagEnded })
@@ -294,7 +306,7 @@ export class Race {
   private tell() {
     if (this.phase === 'count' && performance.now() >= this.goAt) { this.phase = 'racing'; this.onChange() }
     // (The host, in tag: the round ends on its time; who is it goes out again about once a second.)
-    if (this.host && this.tag && this.phase === 'racing') { if (tagOver(this.clock)) this.endTag(); else if (++this.ticks % 12 === 0) this.tellTag(null) }
+    if (this.host && this.tag && this.phase === 'racing') { if (tagOver(this.clock, this.tag.round)) this.endTag(); else if (++this.ticks % 12 === 0) this.tellTag(null) }
     if (!this.live && this.phase !== 'done') return
     const m = this.me
     this.send({ t: 'p', ...(this.host ? { id: 0 } : {}), p: m.place, x: Math.round(m.x * 100) / 100, y: Math.round(m.y * 100) / 100, z: Math.round(m.z * 100) / 100, g: Math.round(m.g * 1000) / 1000, a: m.a })

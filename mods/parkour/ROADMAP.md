@@ -1674,3 +1674,34 @@ Shay: a friend gets lag spikes, mostly on diamonds; make it as smooth as it can 
   side). It now reads each picture in the same moment that game sees the tag. Passed after.
 - Next from the list: finish emotes made in code; surf raced in a room; an arena built for tag; a friend's
   ghost from the board; a challenge or two for playing with friends.
+
+## Surf, raced: 0.46.0 (15 December 2026, small hours)
+
+- A room is the run's or the surf maps'. `Race` is told which page it is on (`surf`), a host's roster and `go`
+  say it, the link carries it (`?mode=surf&join=CODE`), and a guest on the other page leaves the room and
+  opens the page the other way with the same code (`onWrongWay` in `main.ts`: it sets `location.search`),
+  joining again from there. The hub needed nothing: its preload takes the whole path and query of a copied
+  link that has `join` in it (`main/app-preload.cjs`, read, not changed), and its check of an invite's `rel`
+  allows `?`, `=` and `&`.
+- On the surf page the stage's `race.onGo` runs when the rules are a surf room's (and not otherwise); the
+  count holds everyone side by side on the deck as tag does; the way out is the race's line before it is a
+  ride's (the ride's own end, with its best, ghost, board and ride of the day, is for when no race is on);
+  rings in a race are not told to the challenges; the list at the left shows how far down the map each is.
+  The Race page there offers maps only: no whole run, no tag.
+- `test/runaway-surf-race.mjs` (two hubs, a local relay): the host goes to Surf and hosts; the guest, on the
+  run, types the code and is brought round into the same room; the second map is picked and started; both
+  are on its deck 2.3 m apart; the guest reaches the way out, then the host; same standings on both; nothing
+  kept as a ride, a best or a challenge; again; the host leaves.
+- The first run of that test failed before the race: the host's page, opened the other way while both games
+  were drawing at full size in software, was refused a WebGL context ("Web page caused context loss and was
+  blocked"). With one game opened and made small and Low-spec before the next, it passed. That is the test
+  machine's graphics; but a page refused its graphics was a black window, so now it says what happened and
+  has a Try again button. Whether a real computer ever refuses a mode change is not known.
+- Tag's round can be two, three or five minutes, the host's pick (`ROUNDS`, `cleanRound` and `Tag.round` in
+  `game/tag.ts`; four more checks). It came from the test: `test/runaway-tag.mjs` is played against the wall
+  clock, and in this round's full run the two games were so slow that the first tag came 118 s into a 120 s
+  round and the rest ran out of round. It plays a five minute round now. A longer round is also simply a
+  thing a host may want.
+- `test/runaway-surf.mjs` had said there is no race door on the surf page; there is now, and it says so.
+- Not looked at in pictures; not played by people. Next from the list: finish emotes made in code; an arena
+  built for tag; a friend's ghost from the board; a challenge or two for playing with friends.
