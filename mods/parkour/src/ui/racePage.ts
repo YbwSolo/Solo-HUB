@@ -30,7 +30,8 @@ export class RacePage {
     this.root.addEventListener('change', e => {
       const t = e.target as HTMLInputElement | HTMLSelectElement
       if (t.id === 'race-name') { try { localStorage.setItem(NAME, t.value.trim().slice(0, 16)) } catch { /* not kept */ } }
-      if (t.id === 'race-what') race.setRules(t.value === 'run' ? { whole: true, place: 0 } : { whole: false, place: Number(t.value) })
+      if (t.id === 'race-what') race.setRules(t.value === 'run' ? { whole: true, place: 0 } : { whole: false, place: Number(t.value), tag: race.rules.tag })
+      if (t.id === 'race-game') race.setRules({ whole: t.value === 'tag' ? false : race.rules.whole, place: race.rules.place, tag: t.value === 'tag' })
     })
     this.draw()
   }
@@ -49,7 +50,7 @@ export class RacePage {
     if (act === 'host') race.open()
     if (act === 'join') { const code = (this.root.querySelector<HTMLInputElement>('#race-code')?.value ?? '').trim(); if (code) race.open(code) }
     if (act === 'leave') race.leave()
-    if (act === 'start') { race.start(); this.play() }
+    if (act === 'start') { race.start(); if (race.live) this.play(); else this.draw() }
     if (act === 'end') race.settle(true)
     if (act === 'again') race.again()
     if (act === 'back') this.play()
@@ -70,28 +71,29 @@ export class RacePage {
       return
     }
     const list = race.standings(), racing = race.live, done = race.phase === 'done'
+    const tag = race.rules.tag === true
     const what = race.rules.whole ? 'The whole run' : this.places[race.rules.place] ?? 'One place'
     // Beside each of the others (once they have made a runner): keep what they are wearing as one of your outfits.
     // Only the pieces and colours; what they drew on them stays theirs.
     const keep = (r: (typeof list)[number]) => r.id === race.id || r.look.figure !== 'ped' || r.look.who ? '' : outfitIs(r.look.wear, r.look.dye) >= 0 ? '<button class="keep" disabled>Kept</button>' : `<button class="keep" data-race="keep" data-id="${r.id}" title="Save what ${esc(r.name)} is wearing to your outfits (Runner, Clothes)">Keep outfit</button>`
-    const rows = list.map((r, i) => `<div class="${r.id === race.id ? 'you' : ''}"><i style="background: ${hex(RACER_COLOURS[r.id % 4])}"></i><b>${done || racing ? `${i + 1}. ` : ''}${esc(r.name)}${r.id === 0 ? ' <u>host</u>' : ''}${r.id === race.id ? ' <u class="me">you</u>' : ''}${r.look.level ? ` <u class="lv">Level ${r.look.level}</u>` : ''}</b><span>${r.time !== null ? this.time(r.time) : racing ? 'running' : done ? 'did not finish' : 'ready'}</span>${keep(r)}</div>`).join('')
+    const rows = list.map((r, i) => `<div class="${r.id === race.id ? 'you' : ''}"><i style="background: ${hex(RACER_COLOURS[r.id % 4])}"></i><b>${done || racing ? `${i + 1}. ` : ''}${esc(r.name)}${r.id === 0 ? ' <u>host</u>' : ''}${r.id === race.id ? ' <u class="me">you</u>' : ''}${r.look.level ? ` <u class="lv">Level ${r.look.level}</u>` : ''}</b><span>${tag && (racing || done) ? `${race.tag?.it === r.id && racing ? '<u class="it">it</u> ' : ''}${(done && r.time !== null ? r.time : race.held(r.id)).toFixed(1)} s as it` : r.time !== null ? this.time(r.time) : racing ? 'running' : done ? 'did not finish' : 'ready'}</span>${keep(r)}</div>`).join('')
     const online = this.friends.filter(f => f.online)
     const invite = race.host && race.phase === 'room' && hub()?.invite
       ? `<h3>Invite</h3><div class="race-friends">${online.length ? online.map(f => `<button data-race="invite" data-code="${esc(f.code)}" ${this.invited.has(f.code) ? 'disabled' : ''}>${esc(f.name)}<small>${this.invited.has(f.code) ? 'invited' : 'invite'}</small></button>`).join('') : '<p class="how">None of your Solo Hub friends are online. Give them the code.</p>'}</div>` : ''
     const rules = race.host && race.phase === 'room'
-      ? `<label class="race-what">Race<select id="race-what"><option value="run" ${race.rules.whole ? 'selected' : ''}>The whole run (all ${this.places.length} places)</option>${this.places.map((p, i) => `<option value="${i}" ${!race.rules.whole && race.rules.place === i ? 'selected' : ''}>${String(i + 1).padStart(2, '0')} · ${esc(p)}</option>`).join('')}</select></label>`
-      : `<p class="race-rules">Race: <b>${esc(what)}</b></p>`
+      ? `<label class="race-what">Game<select id="race-game"><option value="race" ${tag ? '' : 'selected'}>Race: first through wins</option><option value="tag" ${tag ? 'selected' : ''}>Tag: two minutes, least time as it wins</option></select></label><label class="race-what">${tag ? 'Where' : 'Race'}<select id="race-what">${tag ? '' : `<option value="run" ${race.rules.whole ? 'selected' : ''}>The whole run (all ${this.places.length} places)</option>`}${this.places.map((p, i) => `<option value="${i}" ${!race.rules.whole && race.rules.place === i ? 'selected' : ''}>${String(i + 1).padStart(2, '0')} · ${esc(p)}</option>`).join('')}</select></label>`
+      : `<p class="race-rules">${tag ? 'Tag' : 'Race'}: <b>${esc(what)}</b></p>`
     const acts = race.phase === 'room'
-      ? (race.host ? `<button class="go" data-race="start">Start the race</button>` : '<p class="how">Waiting for the host to start.</p>')
-      : racing ? `<button class="go" data-race="back">Back to the race</button>${race.host ? '<button data-race="end">End it now</button>' : ''}`
-      : (race.host ? '<button class="go" data-race="again">Race again</button>' : '<p class="how">Waiting for the host.</p>')
+      ? (race.host ? `<button class="go" data-race="start">${tag ? 'Start the tag' : 'Start the race'}</button>` : '<p class="how">Waiting for the host to start.</p>')
+      : racing ? `<button class="go" data-race="back">Back to the ${tag ? 'tag' : 'race'}</button>${race.host ? '<button data-race="end">End it now</button>' : ''}`
+      : (race.host ? `<button class="go" data-race="again">${tag ? 'Play again' : 'Race again'}</button>` : '<p class="how">Waiting for the host.</p>')
     this.root.innerHTML = `${note}
       <div class="race-room">
         <div class="race-code"><small>Room</small><b>${esc(race.code)}</b><button data-race="copy">Copy link</button></div>
         <div class="race-list ${done ? 'done' : ''}">${rows}</div>
         ${rules}${invite}
         <div class="race-acts">${acts}<button class="quiet" data-race="leave">Leave</button></div>
-        <p class="how">${done ? 'That is the result. A race does not count for your best time or the leaderboard.' : 'Everyone starts together after a count of three, on one clock. You see each other, but nobody can touch anybody.'}</p>
+        <p class="how">${tag ? (done ? 'That is the result: the least time as it wins.' : 'One of you is it, marked in red. Touch someone and they are it. The place goes round: through the rift you are at its start again. After two minutes, whoever was it least wins.') : done ? 'That is the result. A race does not count for your best time or the leaderboard.' : 'Everyone starts together after a count of three, on one clock. You see each other, but nobody can touch anybody.'}</p>
       </div>`
   }
 }

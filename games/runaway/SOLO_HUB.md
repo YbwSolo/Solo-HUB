@@ -334,3 +334,14 @@ cut into clips by `fps/arms.json`); textures from Poly Haven and ambientCG and p
   quarters of the window and scaled up, no shadows, no bloom), and a player who never chose their graphics and
   whose game is under 24 frames a second is given it and told. On a dense screen (a MacBook's) Fast and Fastest
   now really draw fewer pixels: before, only High changed how many.
+- 0.42.0: Tag, in a race's room (the Race page is Race and tag now). The host picks Tag and a place; two to
+  four play. One is it (drawn by the host), marked in red for the others and with a red edge to their own
+  picture; they stand still for four seconds, then a touch (within 1.8 m) passes it, and it cannot be passed
+  back for 2.5 seconds. The place goes round: through its rift you are at its start again with your speed. A
+  round is two minutes and whoever was it for the least time wins. The host keeps who is it and the clock and
+  tells everyone; the one who is it says whom they touched and the host looks at how far apart it last heard
+  them. Two new messages go between players in the room (`tag` from the host, `touch` to it), and `go` and
+  `roster` carry whether it is tag: **everyone in a room must be on this version**, as a room already
+  insists (a guest on another version is turned away with a line saying so). Nothing in the relay changed, and
+  no message of type `lobby` is sent. Points: the first whole round of a (UTC) day is worth 30, and a win
+  counts as a race won does. Nothing of the run, of Surf or of a race changes.

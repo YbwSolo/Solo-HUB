@@ -22,6 +22,7 @@ import type { Checkpoint, Course } from './world/course/monolith'
 import { BUILDERS } from './world/course/places'
 import { SURF_BUILDERS } from './world/surf/maps'
 import { SURF_TOP, type SurfMap } from './world/surf/line'
+import { TAG, TAG_KEY, TAG_POINTS, tagKept, tagPlayed } from './game/tag'
 import { RIDE_POINTS, SURF_KEY, SURF_LAYOUT, SURF_MAPS, SURF_PAR, dayOf, rode, surfKept, surfProgress, type SurfKept } from './game/surf'
 import { floorNear, nearSwing, nearZip, onVent, type Boost, type Hoop, type Swing, type Vent, type Zip } from './world/course/path'
 import { Ropes } from './look/ropes'
@@ -247,6 +248,8 @@ function cityStage(): Stage & { endless: Endless; goMetres(m: number): void } {
  * line to the last rift, checkpoints in every place (a fall puts you back at the last one, facing on), diamonds to
  * collect, your best time and best haul kept. Coming through a rift you keep your speed.
  */
+/** Tag: the whole rounds played that counted (the first of a day). */
+const tagBook = tagKept(localStorage.getItem(TAG_KEY))
 /** The run's places as they are laid now: a best time from an older layout is not one to race. */
 const RUN_LAYOUT = 16, RUN_KEY = 'parkour-run', FEATS_KEY = 'runaway-feats'
 function courseStage(): Stage {
@@ -367,7 +370,26 @@ function courseStage(): Stage {
     s.scale.set(2.2, 0.55, 1); s.renderOrder = 6
     return s
   }
-  const dropOthers = () => { for (const o of others.values()) { scene.remove(o.fig.root, o.tag) } others.clear(); raceHud.hidden = true }
+  const dropOthers = () => { for (const o of others.values()) { scene.remove(o.fig.root, o.tag) } others.clear(); raceHud.hidden = true; itMark.visible = false; document.body.classList.remove('it') }
+  // Tag (game/tag.ts): a red mark over whoever is it, a red edge to your own picture when it is you.
+  const itMark = (() => {
+    const c = Object.assign(document.createElement('canvas'), { width: 128, height: 128 }), g = c.getContext('2d')!
+    g.translate(64, 64); g.rotate(Math.PI / 4); g.fillStyle = '#ff2038'; g.fillRect(-34, -34, 68, 68); g.rotate(-Math.PI / 4)
+    g.fillStyle = '#fff'; g.font = 'italic 800 46px "Barlow Condensed", "Arial Narrow", sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText('IT', 0, 3)
+    const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: new THREE.CanvasTexture(c), transparent: true, depthWrite: false, depthTest: false, fog: false }))
+    sp.scale.set(0.9, 0.9, 1); sp.renderOrder = 7; sp.visible = false
+    return sp
+  })()
+  scene.add(itMark)
+  let touchWait = 0
+  const nameOf = (id: number) => race.racers.get(id)?.name.replace(/[&<>]/g, '') ?? 'Someone'
+  race.onTag = (it, was) => {
+    document.body.classList.toggle('it', it === race.id && race.live)
+    if (!racing?.rules.tag) return
+    if (it === race.id) { say('Tag', 'You are it', was >= 0 ? `${nameOf(was)} got you. Catch someone` : 'Count to four, then catch someone', 2400); flashThrough(0xff2030); sound.hit() }
+    else if (was === race.id) { say('Tag', 'Tagged', `${nameOf(it)} is it. Run`, 1800); sound.checkpoint() }
+    else if (was >= 0) say('Tag', `${nameOf(it)} is it`, '', 1400)
+  }
   // The hanging lines you swing on.
   const ropes = new Ropes()
   scene.add(ropes.group)
@@ -583,7 +605,7 @@ function courseStage(): Stage {
         mapAt = mapNow
         const cps = here().course.checkpoints, n = cps.indexOf(checkpoint) + 1, f = here().course.finish
         const next = n < cps.length ? cps[n].at : new THREE.Vector3((f.x0 + f.x1) / 2, f.y, f.z)
-        minimap.draw(mover.feet, view.yaw, gems.map(g => ({ x: g.root.position.x, z: g.root.position.z, rare: g.rare, bonus: g.bonus })), next, guards.list.filter(g => g.state === 'stand').map(g => g.at), ghostHere, [...others.values()].filter(o => o.seen).map(o => ({ x: o.at.x, z: o.at.z, colour: `#${o.fig.colour.toString(16).padStart(6, '0')}` })))
+        minimap.draw(mover.feet, view.yaw, gems.map(g => ({ x: g.root.position.x, z: g.root.position.z, rare: g.rare, bonus: g.bonus })), next, guards.list.filter(g => g.state === 'stand').map(g => g.at), ghostHere, [...others].filter(([, o]) => o.seen).map(([id, o]) => ({ x: o.at.x, z: o.at.z, colour: race.tag?.it === id && race.live ? '#ff2038' : `#${o.fig.colour.toString(16).padStart(6, '0')}` })))
       }
       // The mark on the guard you are locked onto (or one close enough to strike): where he is on the screen.
       view.camera.getWorldDirection(sight)
@@ -656,11 +678,11 @@ function courseStage(): Stage {
     canReplay: which => !racing && (!started || finished) && !!(which === 'best' ? tape : lastTape),
     replay(which) { const t = which === 'best' ? tape : lastTape; if (!t || racing || (started && !finished)) return false; ghost.hide(); return replay.start(t, prefs.runner) },
     hud: () => ({
-      sub: `${asJooka ? 'Jooka · ' : practice ? 'Practice · ' : ''}${String(index + 1).padStart(2, '0')} · ${PLACES[index].name}`,
-      top: started || finished ? formatTime(time, true) : (SURF ? best.legs?.[index] : best.time) ? `Best ${formatTime((SURF ? best.legs![index] : best.time)!, true)}` : 'Ready',
+      sub: racing?.rules.tag ? `Tag · ${PLACES[index].name}` : `${asJooka ? 'Jooka · ' : practice ? 'Practice · ' : ''}${String(index + 1).padStart(2, '0')} · ${PLACES[index].name}`,
+      top: racing?.rules.tag ? formatTime(Math.max(0, TAG.round - Math.max(0, time)), true) : started || finished ? formatTime(time, true) : (SURF ? best.legs?.[index] : best.time) ? `Best ${formatTime((SURF ? best.legs![index] : best.time)!, true)}` : 'Ready',
       gap: started ? gap : null,
       progress,
-      right: SURF ? `<em>◆</em> ${got}<small> / ${here().course.diamonds.length}</small><span>rings ${rings} / ${here().hoops.length} · falls ${legFalls}</span>` : `<em>◆</em> ${got}<small> / ${total}</small><span>bonus ${bonusGot} / ${bonusTotal} · guards ${downs} / ${guardTotal}</span>`,
+      right: racing?.rules.tag ? `<em>◆</em> ${got}<span>${race.tag?.it === race.id ? 'you are it' : `${nameOf(race.tag?.it ?? -1)} is it`} · you ${race.held(race.id).toFixed(0)} s</span>` : SURF ? `<em>◆</em> ${got}<small> / ${here().course.diamonds.length}</small><span>rings ${rings} / ${here().hoops.length} · falls ${legFalls}</span>` : `<em>◆</em> ${got}<small> / ${total}</small><span>bonus ${bonusGot} / ${bonusTotal} · guards ${downs} / ${guardTotal}</span>`,
     }),
     tick(dt) {
       clock += dt
@@ -684,13 +706,34 @@ function courseStage(): Stage {
       if (racing) {
         const left = (racing.goAt - performance.now()) / 1000
         if (left > 0) {
-          const c = here().course.checkpoints[0]
-          mover.feet.copy(c.at); mover.vel.set(0, 0, 0)
+          const c = here().course.checkpoints[0], kind = racing.rules.tag ? 'Tag' : 'Race'
+          // (In tag everyone starts side by side and out of reach, so that nobody starts inside the one who is it.)
+          mover.feet.copy(c.at); if (racing.rules.tag) mover.feet.x += (race.id - 1.5) * 2.3
+          mover.vel.set(0, 0, 0)
           const n = Math.ceil(left)
-          if (n !== racing.counted) { racing.counted = n; if (n <= 3) { say('Race', String(n), racing.rules.whole ? 'The whole run' : PLACES[racing.rules.place].name, 950); sound.menu('tab') } else say('Race', 'Get ready', controls.live ? '' : 'Click the game to take control', 1900) }
+          if (n !== racing.counted) { racing.counted = n; if (n <= 3) { say(kind, String(n), racing.rules.whole ? 'The whole run' : PLACES[racing.rules.place].name, 950); sound.menu('tab') } else say(kind, 'Get ready', controls.live ? '' : 'Click the game to take control', 1900) }
         } else {
-          if (!started) { started = true; say('Race', 'Go', '', 1100); sound.checkpoint() }
+          if (!started) { started = true; if (!racing.rules.tag) say('Race', 'Go', '', 1100); else if (race.tag?.it !== race.id) say('Tag', 'Run', `${nameOf(race.tag?.it ?? -1)} is it`, 1600); else say('Tag', 'You are it', 'Count to four, then catch someone', TAG.head * 1000 - 200); sound.checkpoint() }
           if (!finished) time = -left
+        }
+      }
+      // Tag: the one who is it stands still at the start; a touch is theirs to claim; the round ends for everyone at once.
+      if (racing?.rules.tag && started && !finished) {
+        const it = race.tag?.it === race.id
+        if (it && time < TAG.head) { const c = here().course.checkpoints[0]; mover.feet.copy(c.at); mover.feet.x += (race.id - 1.5) * 2.3; mover.vel.set(0, 0, 0) }
+        else if (it && race.phase === 'racing' && (touchWait -= dt) <= 0) {
+          for (const [id, o] of others) if (o.seen && Math.hypot(o.at.x - feet.x, o.at.z - feet.z) < TAG.reach && Math.abs(o.at.y - feet.y) < 2.4) { race.touch(id); touchWait = 0.25; break }
+        }
+        if (race.phase === 'done') {
+          finished = true
+          const order = race.standings(), mine = order.find(r => r.id === race.id), won = order.length > 1 && order[0].id === race.id && (order[1].time ?? 0) > (order[0].time ?? 0)
+          if (won) stats.add('wins')
+          const counted = race.tagEnded && tagPlayed(tagBook, dayOf(new Date()), order.length)
+          if (counted) try { localStorage.setItem(TAG_KEY, JSON.stringify(tagBook)) } catch { /* not kept */ }
+          sound.finish(won); flashThrough(0xffffff)
+          say('Tag', won ? 'You win' : `${order[0]?.name ?? 'Nobody'} wins`, `You were it for ${(mine?.time ?? 0).toFixed(1)} s${counted ? ` · round of the day +${TAG_POINTS}` : ''} · Esc for the standings`, 8000)
+          document.body.classList.remove('it'); itMark.visible = false
+          racing = null
         }
       }
       if (race.on) {
@@ -700,6 +743,7 @@ function courseStage(): Stage {
         for (let i = 0; i < route.length; i++) { const d = route[i].at.distanceToSquared(feet); if (d < least) { least = d; near = i } }
         race.me = { place: index, x: feet.x, y: feet.y, z: feet.z, g: finished ? 99 : index + near / route.length, a: doing() }
         const now = performance.now()
+        let marked = false
         for (const r of race.racers.values()) {
           if (r.id === race.id) continue
           let o = others.get(r.id)
@@ -713,12 +757,14 @@ function courseStage(): Stage {
           o.seen = true
           o.fig.set(o.at, o.to, dt, view.camera.position, r.a)
           o.tag.visible = true; o.tag.position.set(o.at.x, o.at.y + 2.25, o.at.z)
+          if (race.tag?.it === r.id && race.live) { marked = true; itMark.position.set(o.at.x, o.at.y + 2.85 + Math.sin(clock * 5) * 0.08, o.at.z) }
         }
+        itMark.visible = marked
         for (const [id, o] of others) if (!race.racers.has(id)) { scene.remove(o.fig.root, o.tag); others.delete(id) }
         if ((raceHudAt -= dt) <= 0) {
           raceHudAt = 0.3
           raceHud.hidden = !(race.live || race.phase === 'done')
-          raceHud.innerHTML = race.standings().map((r, i) => `<div class="${r.id === race.id ? 'you' : ''}"><i style="background: #${RACER_COLOURS[r.id % 4].toString(16).padStart(6, '0')}"></i><b>${i + 1}. ${r.name.replace(/[&<>]/g, '')}</b><span>${r.time !== null ? formatTime(r.time, true) : r.g >= 99 ? '' : `${String(Math.min(PLACES.length, Math.floor(r.g) + 1)).padStart(2, '0')}`}</span></div>`).join('')
+          raceHud.innerHTML = race.standings().map((r, i) => `<div class="${r.id === race.id ? 'you' : ''}"><i style="background: #${RACER_COLOURS[r.id % 4].toString(16).padStart(6, '0')}"></i><b>${i + 1}. ${r.name.replace(/[&<>]/g, '')}</b><span>${race.tag ? `${race.tag.it === r.id && race.live ? '<u class="it">it</u> ' : ''}${(r.time ?? race.held(r.id)).toFixed(0)} s` : r.time !== null ? formatTime(r.time, true) : r.g >= 99 ? '' : `${String(Math.min(PLACES.length, Math.floor(r.g) + 1)).padStart(2, '0')}`}</span></div>`).join('')
         }
       } else if (others.size || !raceHud.hidden) dropOthers()
       // What you are doing goes on the tape and to the others: a double jump is a flip for a moment.
@@ -770,6 +816,8 @@ function courseStage(): Stage {
       if (mover.vel.y < 0 && mover.state === 'air' && feet.y < floorNear(p.course.route, feet) - 10) { toCheckpoint(checkpoint); mover.flow = 0; stats.add('falls'); legFalls++ }
       const f = p.course.finish
       if (!finished && feet.z < f.z && feet.x > f.x0 && feet.x < f.x1 && feet.y > f.y - 1) {
+        // Tag: the place goes round. Through the rift you are at its start again, with your speed.
+        if (racing?.rules.tag) { enter(index, true, true); return [] }
         splits.push(time)
         // A surf map is a run of its own: its time, its best, its ghost, its board; the first ride of the day on it counts.
         if (SURF) {
@@ -967,7 +1015,7 @@ setTimeout(() => { levelKnown = Earned.standing.level }, 0)
 // (What the other way to play has kept counts all the same: the run's bests while surfing, the surf maps' on the run.)
 const keptRun = (() => { try { const b = JSON.parse(localStorage.getItem(RUN_KEY) ?? '{}') as { layout?: number; legs?: (number | null)[]; time?: number }, ok = b.layout === RUN_LAYOUT; return { legs: ok ? b.legs ?? [] : [], time: ok ? b.time : undefined } } catch { return { legs: [] as (number | null)[], time: undefined } } })()
 const keptSurf = surfKept(localStorage.getItem(SURF_KEY))
-Earned.from(() => ({ diamonds: stats.t.diamonds, finished: stats.t.finished, metres: stats.t.metres, rifts: stats.t.rifts, takedowns: stats.t.takedowns, wins: stats.t.wins, legs: SURF ? keptRun.legs : stage.legs?.() ?? [], run: SURF ? keptRun.time : stage.bestRun?.(), feats: stage.feats?.() ?? [], surf: surfProgress(SURF ? stage.surf?.() ?? keptSurf : keptSurf) }))
+Earned.from(() => ({ diamonds: stats.t.diamonds, finished: stats.t.finished, metres: stats.t.metres, rifts: stats.t.rifts, takedowns: stats.t.takedowns, wins: stats.t.wins, legs: SURF ? keptRun.legs : stage.legs?.() ?? [], run: SURF ? keptRun.time : stage.bestRun?.(), feats: stage.feats?.() ?? [], surf: surfProgress(SURF ? stage.surf?.() ?? keptSurf : keptSurf), tag: { rounds: tagBook.rounds ?? 0 } }))
 
 // ---- Play.
 const mover = new Mover(stage.space, stage.start.clone())

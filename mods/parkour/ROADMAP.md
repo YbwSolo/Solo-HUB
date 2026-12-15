@@ -1567,3 +1567,36 @@ Shay: a friend gets lag spikes, mostly on diamonds; make it as smooth as it can 
 - Not done, and next: Tag online (in the race relay's room), then daily and weekly challenges, then more to
   wear and show. Surf maps are not raced yet. A surf ghost from a friend's board time is an idea, not built.
   The maps' rings and pars are set for the bot's line; a person who dives the faces may beat it.
+
+## Tag: 0.42.0 (15 December 2026, small hours)
+
+- The second of the four. Played in the race's room, so nothing new had to be built to find each other:
+  the relay's `/coop` room passes on whatever its players say (only a host's `lobby` is kept back, and none
+  is sent), so tag is two more messages in `game/race.ts` and no change to `relay/`.
+- The rules that are only rules are `game/tag.ts` (`scripts/tag-checks.ts`, 29, in `npm test`): who is it at
+  the start, a touch, the 2.5 s grace, the four seconds the one who is it stands still (not counted against
+  them), the one who is it leaving, the score (seconds as it; the least wins; they add up to the round), the
+  round of the day. The host keeps the state (`Race.tag`): it draws who is it and sends it with `go`; the one
+  who is it sees a touch themselves (1.8 m from where they see the other) and says so (`touch`); the host
+  passes it if it last heard the two within 5.5 m, and tells everyone (`tag`, also once a second for anyone
+  who missed one). At two minutes the host gives everyone their seconds as their time and ends it, so the
+  room's own standings and result page serve.
+- In the game (`main.ts`, the run's stage): everyone starts side by side 2.3 m apart (out of reach); the rift
+  puts you at the place's start again with your speed (the place is a circuit); the one who is it has a red
+  IT mark over their head and is red on the map; your own picture has a red edge while it is you; the clock
+  counts down; the list on the left is seconds as it.
+- Points: a whole round (not one the host ended early) with two or more in it, once a UTC day: 30 (kept in
+  `runaway-tag`). A win counts as a race won. The ledger has a twelfth line.
+- From the hub, `test/runaway-tag.mjs` (two hubs, a local relay): Tag alone does not start; both agree who is
+  it; apart nobody is tagged; a touch passes it and both hear; not straight back, then back after the grace
+  (2.6 s); through the rift a runner is at the start again; the host ends it and both have the same result.
+  It is played against the wall clock with both games drawing in software, so it sets both to Low-spec; it was
+  about 70 s into the 120 s round when the host ended it. With `SHOT` set it takes two pictures and then runs
+  out of round: that is for looking, not for passing.
+- Looked at: the picture of the one who is it (red edge, "You are it", the list). Not looked at well: the IT
+  mark over the other runner (the picture taken for it was blank, taken while the window was being resized),
+  and in that test the hands were drawn black on the just-tagged player's picture, which a single game on
+  Low-spec does not show (hands lit before and after a resize). Not played by people yet: the reach, the grace
+  and whether a place as a circuit is a good tag ground are guesses to be tried.
+- Next: daily and weekly challenges; then more to wear and show. Ideas kept for after: an arena built for tag,
+  surf maps raced in a room, a friend's ghost from the board, a fourth surf map.
