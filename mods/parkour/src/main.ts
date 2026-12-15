@@ -23,6 +23,7 @@ import { BUILDERS } from './world/course/places'
 import { SURF_BUILDERS } from './world/surf/maps'
 import { SURF_TOP, type SurfMap } from './world/surf/line'
 import { CHALLENGE_KEY, board as challengeBoard, dayEnds, readBook, settle, tell, turn, weekEnds, type Event as Happening, type Stat } from './game/challenges'
+import { TITLES, holds, titleName, worn } from './game/titles'
 import { TAG, TAG_KEY, TAG_POINTS, tagKept, tagPlayed } from './game/tag'
 import { RIDE_POINTS, SURF_KEY, SURF_LAYOUT, SURF_MAPS, SURF_PAR, dayOf, rode, surfKept, surfProgress, type SurfKept } from './game/surf'
 import { floorNear, nearSwing, nearZip, onVent, type Boost, type Hoop, type Swing, type Vent, type Zip } from './world/course/path'
@@ -362,13 +363,20 @@ function courseStage(): Stage {
   const others = new Map<number, { fig: RunnerFigure; tag: THREE.Sprite; at: THREE.Vector3; to: THREE.Vector3; seen: boolean; look: string }>()
   const raceHud = document.querySelector<HTMLElement>('#race-hud')!
   let raceHudAt = 0
-  const nameTag = (name: string, colour: number) => {
-    const c = Object.assign(document.createElement('canvas'), { width: 256, height: 64 }), g = c.getContext('2d')!
+  /** A name over a runner's head, and under it the title they wear (game/titles.ts), if any. */
+  const nameTag = (name: string, colour: number, title = '') => {
+    const c = Object.assign(document.createElement('canvas'), { width: 256, height: title ? 96 : 64 }), g = c.getContext('2d')!
     g.font = '600 34px "Barlow Condensed", "Arial Narrow", sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle'
     g.fillStyle = 'rgba(6,8,12,0.55)'; const w = Math.min(240, g.measureText(name).width + 28); g.fillRect(128 - w / 2, 12, w, 40)
     g.fillStyle = `#${colour.toString(16).padStart(6, '0')}`; g.fillRect(128 - w / 2, 48, w, 4); g.fillStyle = '#fff'; g.fillText(name, 128, 32)
+    if (title) {
+      g.font = 'italic 600 22px "Barlow Condensed", "Arial Narrow", sans-serif'
+      const tw = Math.min(240, g.measureText(title.toUpperCase()).width + 22)
+      g.fillStyle = 'rgba(6,8,12,0.55)'; g.fillRect(128 - tw / 2, 56, tw, 30); g.fillStyle = '#ffd36a'; g.fillText(title.toUpperCase(), 128, 72)
+    }
     const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: new THREE.CanvasTexture(c), transparent: true, depthWrite: false, fog: false }))
-    s.scale.set(2.2, 0.55, 1); s.renderOrder = 6
+    // (Taller with a title, and its middle moved so that the name stays where it was.)
+    s.scale.set(2.2, title ? 0.825 : 0.55, 1); if (title) s.center.set(0.5, 2 / 3); s.renderOrder = 6
     return s
   }
   const dropOthers = () => { for (const o of others.values()) { scene.remove(o.fig.root, o.tag) } others.clear(); raceHud.hidden = true; itMark.visible = false; document.body.classList.remove('it') }
@@ -752,7 +760,7 @@ function courseStage(): Stage {
           let o = others.get(r.id)
           const lookKey = `${r.name}|${JSON.stringify(r.look)}|${r.artV}`
           if (o && o.look !== lookKey) { scene.remove(o.fig.root, o.tag); others.delete(r.id); o = undefined }
-          if (!o) { o = { fig: new RunnerFigure(r.look, false, r.art), tag: nameTag(r.name, r.look.body), at: new THREE.Vector3(), to: new THREE.Vector3(), seen: false, look: lookKey }; others.set(r.id, o); scene.add(o.fig.root, o.tag) }
+          if (!o) { o = { fig: new RunnerFigure(r.look, false, r.art), tag: nameTag(r.name, r.look.body, titleName(r.look.title)), at: new THREE.Vector3(), to: new THREE.Vector3(), seen: false, look: lookKey }; others.set(r.id, o); scene.add(o.fig.root, o.tag) }
           const here_ = race.live || race.phase === 'done' ? r.place === index && now - r.heard < 3000 : false
           if (!here_) { o.fig.hide(); o.tag.visible = false; o.seen = false; continue }
           o.to.set(r.x, r.y, r.z)
@@ -1002,7 +1010,7 @@ let levelKnown = Infinity, levelTick = 0
 /** Is the player running as Jooka just now (who is far faster)? Never in a race: there everyone runs alike. */
 const asJookaNow = () => !SURF && prefs.runner.figure === 'ped' && prefs.runner.who === 'jooka' && Earned.has('runner', 'jooka') && !stage.inRace?.()
 // A race with friends through the hub (off until the Race page starts or joins one).
-const race = new Race(racerName, __VERSION__, () => ({ ...prefs.runner, level: Earned.standing.level }))
+const race = new Race(racerName, __VERSION__, () => ({ ...prefs.runner, level: Earned.standing.level, title: worn(prefs.title, Earned.progress) }))
 // What you have made goes to the room with you: each designed piece you are wearing, and your body if it is inked.
 race.myArt = () => {
   const art: Art = {}, look = prefs.runner
@@ -1552,12 +1560,27 @@ addEventListener('resize', () => {
       const row = (c: NonNullable<typeof b.week>, cls: string) => `<div class="${cls}${c.done ? ' done' : ''}"><b>${c.text}</b><em>+${c.points}</em><i><u style="width: ${Math.round(c.at / c.goal * 100)}%"></u></i><span>${c.done ? 'Done' : amount(c)}</span></div>`
       chalBox.innerHTML = `<p class="kicker">Today<small>new in ${span(dayEnds(now) - now)}</small></p>${b.day.map(c => row(c, 'day')).join('')}<p class="kicker">This week<small>${span(weekEnds(now) - now)} left</small></p>${b.week ? row(b.week, 'week') : ''}`
     }
+    // Titles (game/titles.ts), on the Unlocks page: those held can be worn, one at a time; the rest say what they take.
+    const titleBox = document.querySelector<HTMLElement>('#titles')
+    const drawTitles = () => {
+      if (!titleBox) return
+      const p = Earned.progress, on = worn(prefs.title, p)
+      titleBox.innerHTML = `<button data-title="" class="${on ? '' : 'on'}"><b>No title</b><small>Just your name</small></button>` + TITLES.map(t => { const has = t.has(p); return `<button data-title="${t.key}" class="${on === t.key ? 'on' : ''}${has ? '' : ' locked'}" ${has ? '' : 'disabled'}><b>${t.name}</b><small>${has ? (on === t.key ? 'Worn' : 'Yours: click to wear') : t.how}</small></button>` }).join('')
+    }
+    titleBox?.addEventListener('click', e => {
+      const b = (e.target as HTMLElement).closest<HTMLButtonElement>('[data-title]')
+      if (!b || b.disabled) return
+      const key = b.dataset.title ?? ''
+      if (key && !holds(key, Earned.progress)) return
+      prefs.title = key; savePrefs(prefs); race.relook(); refresh()
+    })
     const refresh = () => {
-      drawChallenges()
+      drawChallenges(); drawTitles()
       const st = Earned.standing
       // Your level, how far to the next, and what the next one opens.
       const opens = st.next ? Earned.opens(st.level + 1) : []
-      if (level) level.innerHTML = `<b>Level ${st.level}</b><i><u style="width: ${Math.round(st.into * 100)}%"></u></i><small>${st.next ? `${st.next} to level ${st.level + 1}` : 'The top level'}</small>${opens.length ? `<em>Next: ${opens.slice(0, 2).join(', ')}${opens.length > 2 ? ` and ${opens.length - 2} more` : ''}</em>` : ''}`
+      const wearing = titleName(worn(prefs.title, Earned.progress))
+      if (level) level.innerHTML = `<b>Level ${st.level}${wearing ? `<span class="ttl">${wearing}</span>` : ''}</b><i><u style="width: ${Math.round(st.into * 100)}%"></u></i><small>${st.next ? `${st.next} to level ${st.level + 1}` : 'The top level'}</small>${opens.length ? `<em>Next: ${opens.slice(0, 2).join(', ')}${opens.length > 2 ? ` and ${opens.length - 2} more` : ''}</em>` : ''}`
       const progress = Earned.progress
       m.setUnlocks(ledger(progress), [
         ...Array.from({ length: LEVELS }, (_, k) => k + 1).map(n => ({ level: `Level ${n}`, opens: Earned.opens(n).join(' · ') || 'Nothing new: keep going', note: n === st.level + 1 ? `${st.next} points to go` : n <= st.level ? '' : `${pointsFor(n).toLocaleString()} points`, state: n <= st.level ? 'have' as const : n === st.level + 1 ? 'next' as const : '' as const })),

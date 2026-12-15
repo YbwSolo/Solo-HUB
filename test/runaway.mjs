@@ -126,6 +126,9 @@ try {
   });
   assert.deepEqual({ who: fast.who, quicker: fast.quicker, back: fast.back, again: fast.again }, { who: "jooka", quicker: true, back: "", again: true }, `Jooka is far faster than the runner (${fast.plain} m/s) and only he is`);
   // The tattoo studio opens on the arms, and a finish goes onto the knife.
+  // Titles on the Unlocks page: every one is listed, a new player holds none of them and wears none.
+  const titles = await win.evaluate(() => { window.__menu.menu.show("unlocks"); const b = [...document.querySelectorAll("#titles button")]; return { all: b.length, locked: b.filter((x) => x.disabled).length, on: b.filter((x) => x.classList.contains("on")).map((x) => x.dataset.title), worn: !!document.querySelector("#level .ttl") }; });
+  assert.deepEqual(titles, { all: 18, locked: 17, on: [""], worn: false }, "seventeen titles and none, all still to earn for a new player");
   // The challenges on the front page: three for today, one for the week, none done by a new player, and the
   // book that counts them is kept.
   const chal = await win.evaluate(() => { window.__menu.menu.show("home"); const q = (sel) => [...document.querySelectorAll("#challenges " + sel)]; const book = JSON.parse(localStorage.getItem("runaway-challenges") || "null"); return { day: q(".day").length, week: q(".week").length, done: q(".done").length, kinds: new Set(q(".day b").map((b) => b.textContent)).size, worth: q("em").every((e) => /^\+\d+$/.test(e.textContent)), book: !!book && Number.isInteger(book.day?.id) && Number.isInteger(book.week?.id) && book.points === 0 }; });

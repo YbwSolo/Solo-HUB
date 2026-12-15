@@ -3,6 +3,7 @@
  * photographs. Its look is yours to make in the Runner studio: two colours, what it is made of, what it wears
  * on its head, the trail it leaves at speed, how much it glows. It is only ever drawn: nobody collides with it.
  */
+import { cleanTitle } from '../game/titles'
 import * as THREE from 'three'
 import { PedRig, held, jookaHandsMaterial, jookaMaterial, loadPed, pedReady, pedTemplate, type Who } from './ped'
 import { Crow } from './crow'
@@ -32,12 +33,14 @@ export type RunnerLook = {
   aura: number
   /** The player's level (game/earn.ts), for the others in a race to see beside the name. Not kept: set as the look is sent. */
   level: number
+  /** The title the player wears (game/titles.ts: a key, or '' for none), for the others to see under the name. Not kept here: set as the look is sent. */
+  title: string
 }
 // A slide is held at its lowest for as long as the slide lasts; a wall run and a swing go round softly.
 // (Times are into Shay's clips: the slide is down from 0.3 s to 0.7 s; the wall run strides from 0.2 s to 0.72 s.)
 const SLIDE = { from: 0.12, hold: 0.5 }, SLIDE_UNDER = { from: 0.4, hold: 0.5 }, WALL = { soft: true, from: 0.2, to: 0.72 }, SWING = { from: 0.1, hold: 0.7 }, STAND = { hold: 0.25 }, CROUCH = { from: 0.15, hold: 0.15 }, JUMP = { from: 0.05, hold: 0.52 }
 export const SKIN_TONES = [0xf1c9a5, 0xe0ac86, 0xc68e6f, 0x9c6a4c, 0x6f4630, 0x4a2e20]
-export const DEFAULT_LOOK: RunnerLook = { figure: 'light', who: '', skin: 0xc68e6f, wear: { ...DEFAULT_WEAR }, dye: { ...DEFAULT_DYE }, body: 0x8fe6ff, trim: 0xffffff, style: 'light', head: 'bare', trail: 'ribbon', trailColour: 0x8fe6ff, aura: 0.6, level: 0 }
+export const DEFAULT_LOOK: RunnerLook = { figure: 'light', who: '', skin: 0xc68e6f, wear: { ...DEFAULT_WEAR }, dye: { ...DEFAULT_DYE }, body: 0x8fe6ff, trim: 0xffffff, style: 'light', head: 'bare', trail: 'ribbon', trailColour: 0x8fe6ff, aura: 0.6, level: 0, title: '' }
 const STYLES = ['light', 'glass', 'wire', 'chrome'], HEADS = ['bare', 'hood', 'cap'], TRAILS = ['off', 'ribbon', 'sparks', 'echo']
 const colour = (v: unknown, or: number) => { const n = Number(v); return Number.isFinite(n) ? Math.max(0, Math.min(0xffffff, Math.round(n))) : or }
 /** A look from anywhere (kept settings, another racer's message): only what is allowed gets through. */
@@ -50,7 +53,7 @@ export function cleanLook(x: unknown): RunnerLook {
     body: colour(o.body, d.body), trim: colour(o.trim, d.trim), trailColour: colour(o.trailColour, d.trailColour),
     style: (STYLES.includes(o.style as string) ? o.style : d.style) as RunnerLook['style'], head: (HEADS.includes(o.head as string) ? o.head : d.head) as RunnerLook['head'],
     trail: (TRAILS.includes(o.trail as string) ? o.trail : d.trail) as RunnerLook['trail'], aura: Math.max(0, Math.min(1, Number(o.aura ?? d.aura) || 0)),
-    level: Math.max(0, Math.min(99, Math.round(Number(o.level) || 0))),
+    level: Math.max(0, Math.min(99, Math.round(Number(o.level) || 0))), title: cleanTitle(o.title),
   }
 }
 

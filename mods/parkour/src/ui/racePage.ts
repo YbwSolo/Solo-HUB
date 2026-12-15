@@ -4,6 +4,7 @@
  */
 import { RACER_COLOURS, type Race } from '../game/race'
 import { outfitIs, saveOutfit } from '../look/outfits'
+import { titleName } from '../game/titles'
 
 type Friend = { code: string; name: string; online: boolean }
 type Hub = { friends?: () => Promise<Friend[]>; invite?: (code: string, rel: string) => Promise<boolean>; onFriends?: (fn: (list: Friend[]) => void) => void; onInvite?: (fn: (invite: { name: string; rel: string }) => void) => void }
@@ -76,7 +77,7 @@ export class RacePage {
     // Beside each of the others (once they have made a runner): keep what they are wearing as one of your outfits.
     // Only the pieces and colours; what they drew on them stays theirs.
     const keep = (r: (typeof list)[number]) => r.id === race.id || r.look.figure !== 'ped' || r.look.who ? '' : outfitIs(r.look.wear, r.look.dye) >= 0 ? '<button class="keep" disabled>Kept</button>' : `<button class="keep" data-race="keep" data-id="${r.id}" title="Save what ${esc(r.name)} is wearing to your outfits (Runner, Clothes)">Keep outfit</button>`
-    const rows = list.map((r, i) => `<div class="${r.id === race.id ? 'you' : ''}"><i style="background: ${hex(RACER_COLOURS[r.id % 4])}"></i><b>${done || racing ? `${i + 1}. ` : ''}${esc(r.name)}${r.id === 0 ? ' <u>host</u>' : ''}${r.id === race.id ? ' <u class="me">you</u>' : ''}${r.look.level ? ` <u class="lv">Level ${r.look.level}</u>` : ''}</b><span>${tag && (racing || done) ? `${race.tag?.it === r.id && racing ? '<u class="it">it</u> ' : ''}${(done && r.time !== null ? r.time : race.held(r.id)).toFixed(1)} s as it` : r.time !== null ? this.time(r.time) : racing ? 'running' : done ? 'did not finish' : 'ready'}</span>${keep(r)}</div>`).join('')
+    const rows = list.map((r, i) => `<div class="${r.id === race.id ? 'you' : ''}"><i style="background: ${hex(RACER_COLOURS[r.id % 4])}"></i><b>${done || racing ? `${i + 1}. ` : ''}${esc(r.name)}${r.id === 0 ? ' <u>host</u>' : ''}${r.id === race.id ? ' <u class="me">you</u>' : ''}${r.look.level ? ` <u class="lv">Level ${r.look.level}</u>` : ''}${titleName(r.look.title) ? ` <u class="ttl">${esc(titleName(r.look.title))}</u>` : ''}</b><span>${tag && (racing || done) ? `${race.tag?.it === r.id && racing ? '<u class="it">it</u> ' : ''}${(done && r.time !== null ? r.time : race.held(r.id)).toFixed(1)} s as it` : r.time !== null ? this.time(r.time) : racing ? 'running' : done ? 'did not finish' : 'ready'}</span>${keep(r)}</div>`).join('')
     const online = this.friends.filter(f => f.online)
     const invite = race.host && race.phase === 'room' && hub()?.invite
       ? `<h3>Invite</h3><div class="race-friends">${online.length ? online.map(f => `<button data-race="invite" data-code="${esc(f.code)}" ${this.invited.has(f.code) ? 'disabled' : ''}>${esc(f.name)}<small>${this.invited.has(f.code) ? 'invited' : 'invite'}</small></button>`).join('') : '<p class="how">None of your Solo Hub friends are online. Give them the code.</p>'}</div>` : ''

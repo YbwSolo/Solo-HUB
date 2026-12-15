@@ -355,3 +355,11 @@ cut into clips by `fps/arms.json`); textures from Poly Haven and ambientCG and p
   player's computer (`runaway-challenges`); its points are a thirteenth line in the ledger. Nothing sent
   between players changes. The menu's rail is drawn a little closer on a window under 850 high, so that its
   new Modes door does not cover the foot of the page.
+- 0.44.0: Titles. Seventeen to earn, listed on the Unlocks page with what each takes (levels, whole runs,
+  diamonds, gold and diamond medals on places, medals on the surf maps, wins, tag played, challenge points, and
+  one for whoever holds Jooka); a player wears one of those they hold, or none. It shows by their level on the
+  front page, and to the others under their name in a race's or a tag's room and over their runner. A title
+  travels with the runner's look as a key that every game checks against its own list, never as words. That
+  is one more field in what a room's players send each other: **everyone in a room must be on this version**
+  (a guest on another is turned away, as before). Finish emotes are not in this: the runner's baked moves
+  have nothing that is one, and none were made.

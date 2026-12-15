@@ -1623,3 +1623,28 @@ Shay: a friend gets lag spikes, mostly on diamonds; make it as smooth as it can 
   line at the side in the game after a third rift.
 - Next: more to wear and show (finish emotes, titles). Ideas kept: an arena built for tag, surf maps raced in
   a room, a friend's ghost from the board, a fourth surf map, a challenge or two for playing with friends.
+
+## Titles: 0.44.0 (15 December 2026, small hours)
+
+- The fourth of the four, or half of it. `game/titles.ts` (`scripts/title-checks.ts`, 21, in `npm test`):
+  seventeen titles, each a key, a name, what it takes in words and a test against the same `Progress` the
+  points come from; `worn(chosen, progress)` is the chosen one if it is held, otherwise none, so a title
+  cannot be kept by someone who no longer holds it. `cleanTitle` lets through a known key and nothing else:
+  `cleanLook` uses it, so what another player's game sends can only ever name one of ours.
+- Chosen on the Unlocks page (a grid above the levels; `prefs.title`), shown by the level on the front page,
+  beside the name in the room's list (`ui/racePage.ts`) and under the name over a runner (`nameTag` in
+  `main.ts`: a taller tag with its anchor moved so the name stays where it was).
+- Names are plain words of our own (New Blood, Roof Rat, Skyline Regular, High Wire, Apex, Finisher, Nine
+  Lives, Magpie, Gilded, All That Glitters, Cut Diamond, Ramp Rider, Slipstreamer, Front Runner, Untouchable,
+  Clockwork, Crow's Friend).
+- Finish emotes: not done. The baked clips are run, walk, back, the strafes, fall, jump, hang, the starts, the
+  landings, roll, slide, vault, the wall moves, four flips and the swings: nothing that is a move for the end
+  of a run, and there are no new `.fbx` to bake. Making them from the 54 bones in code is its own piece of
+  work (and should be looked at on the stage from four sides, like Jooka's hands were).
+- `test/runaway.mjs`: eighteen buttons (seventeen and none), all locked for a new player, none worn. Looked
+  at: the grid with a title worn and several held, and the title by the level.
+- Not looked at: a title over another runner's head and in the room's list (they are drawn by code the two-hub
+  tests run, but no picture was taken).
+- The four asked for on 14 December are in: Surf (0.41.0), Tag (0.42.0), challenges (0.43.0), titles (0.44.0).
+  Next, from the ideas kept: a fourth surf map; surf maps raced in a room; an arena built for tag; a friend's
+  ghost from the board; finish emotes made in code; a challenge or two for playing with friends.

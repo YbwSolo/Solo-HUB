@@ -4,6 +4,8 @@ import { DEFAULT_LOOK, SKIN_TONES, cleanLook, type RunnerLook } from '../look/ru
 
 /** What the player has chosen, kept on this computer: the knife's camo and finish, their skin, what is on the screen. */
 export type Prefs = {
+  /** The title worn (game/titles.ts: a key), or none. */
+  title?: string
   /** A camo's key (public/camos/camos.json), 'steel' for bare metal handles, or '' for the knife as it comes. */
   camo: string
   /** Where the camo goes: the handles only, or the blade too. */
