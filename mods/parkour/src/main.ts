@@ -63,7 +63,8 @@ import { Photo } from './ui/photo'
 import { Replay } from './ui/replay'
 import { Stats } from './game/stats'
 import { Editor, type EditHost } from './ui/editor'
-import { solidsOf, type Edit } from './game/edit'
+import { solidsOf, type Edit, type Own } from './game/edit'
+import { BLANK as BLANK_RULES, buildBlank } from './world/blank'
 import { pieceGeometry, solidsGeometry } from './world/edit-solids'
 import { RACER_COLOURS, Race, type RaceRules } from './game/race'
 import { RacePage, racerName } from './ui/racePage'
@@ -306,7 +307,14 @@ function courseStage(): Stage {
   const courses: (Course & { vents?: Vent[]; zips?: Zip[]; boosts?: Boost[]; hoops?: Hoop[]; swings?: Swing[]; guards?: { at: THREE.Vector3; yaw: number }[] })[] = (SURF ? SURF_BUILDERS : BUILDERS).map(build => build())
   /** The Yard (world/arena/yard.ts): where tag is played. It is not one of the run's places: it stands after them, is made when a room first wants it, and nothing of the run (its places, its totals, its boards) knows of it. */
   const YARD = SURF ? -1 : PLACES.length
-  const meta = (i: number) => i === YARD ? YARD_PLACE : PLACES[i]
+  /**
+   * The blank base (world/blank.ts): what a map of one's own is built on. Only on the editor's page, after the
+   * yard, made when first asked for, and (like the yard) unknown to the run. Its name and its look are those of
+   * the map of one's own that is open.
+   */
+  const BLANK = EDIT ? PLACES.length + 1 : -2
+  const blankMeta: typeof YARD_PLACE = { ...YARD_PLACE, key: 'blank', name: 'My map' }
+  const meta = (i: number) => i === YARD ? YARD_PLACE : i === BLANK ? blankMeta : PLACES[i]
   const placeOf = (course: typeof courses[number], i: number) => {
     const group = new THREE.Group()
     const keys = course.geometry.userData.materials as string[]
@@ -326,13 +334,14 @@ function courseStage(): Stage {
     }
     props.place(course.props, group)
     // The way on: a rift into the next place, or (in the last) back home, which ends the run.
-    const f = course.finish, next = i === YARD ? YARD_PLACE : PLACES[SURF ? i : (i + 1) % PLACES.length]
+    const f = course.finish, next = i === YARD || i === BLANK ? meta(i) : PLACES[SURF ? i : (i + 1) % PLACES.length]
     const rift = new Rift(!SURF && i === courses.length - 1 ? 0xffd9a0 : next.rift, { top: next.start.skyTop, horizon: next.start.skyHorizon, fog: next.start.fog })
     rift.root.position.set((f.x0 + f.x1) / 2, f.y + 6.6, f.z)
     const z0 = course.checkpoints[0].at.z
     // (The Yard has no way out and no number.)
     // (Its name is on the face of the block you start in front of.)
     if (i === YARD) { rift.root.visible = false; group.add(wallSign(YARD_PLACE.name, 'Tag · nobody leaves', new THREE.Vector3(0, 3.1, YARD_SIZE.mid + 0.03))) }
+    else if (i === BLANK) rift.root.visible = false
     else { group.add(rift.root); group.add(deckSign(i, PLACES[i].key, PLACES[i].name, course.checkpoints[0].at)) }
     return { course, group, rift, world: new CollisionWorld(course.geometry), vents: course.vents ?? [], zips: course.zips ?? [], boosts: course.boosts ?? [], hoops: (course.hoops ?? []).map(h => ({ ...h, last: -9 })), swings: course.swings ?? [], posts: course.guards ?? [], z0 }
   }
@@ -341,6 +350,10 @@ function courseStage(): Stage {
   /** (For looking at the yard without a room: the checks' pictures. Then nothing puts you back or takes you out of it.) */
   let yardVisit = false
   const theYard = () => yard ??= placeOf(buildYard(), YARD)
+  let blank: ReturnType<typeof placeOf> | null = null
+  const theBlank = () => blank ??= placeOf(buildBlank(), BLANK)
+  /** How low the lowest thing built on the blank base is: a player well below it is put back at the start. */
+  let blankLow = 0
   /** Where a race or a round is: the place its rules name, or the arena. */
   const whereOf = (rules: RaceRules) => rules.tag && rules.arena === 'yard' && YARD >= 0 ? YARD : rules.whole ? 0 : Math.max(0, Math.min(places.length - 1, Math.round(rules.place) || 0))
   const KEY = SURF ? SURF_KEY : RUN_KEY, LAYOUT = SURF ? SURF_LAYOUT : RUN_LAYOUT
@@ -522,7 +535,7 @@ function courseStage(): Stage {
   let charge = 0
   /** Charge the rush; a sound when it is ready. */
   const fill = (by: number) => { if (SURF) return; const was = charge; charge = Math.min(1, charge + by); if (was < 1 && charge >= 1) sound.rushReady() }
-  const placeAt = (i: number) => i === YARD ? theYard() : places[i]
+  const placeAt = (i: number) => i === YARD ? theYard() : i === BLANK ? theBlank() : places[i]
   /** The editor: the diamonds an edit adds (only while it is played), and where playing from it began. */
   let editGems: { at: THREE.Vector3; rare: boolean; bonus?: boolean }[] = [], editStart: Checkpoint | null = null
   const here = () => placeAt(index)
@@ -559,7 +572,7 @@ function courseStage(): Stage {
   }
   const marksOf = (i: number) => {
     const c = placeAt(i).course, f = c.finish
-    return { route: c.route.map(r => r.at), checkpoints: i === YARD ? [] : c.checkpoints.slice(1).map(q => q.at), rift: new THREE.Vector3((f.x0 + f.x1) / 2, f.y, f.z), colour: `#${(i === YARD ? YARD_PLACE : PLACES[SURF ? i : (i + 1) % PLACES.length]).rift.toString(16).padStart(6, '0')}` }
+    return { route: c.route.map(r => r.at), checkpoints: i === YARD || i === BLANK ? [] : c.checkpoints.slice(1).map(q => q.at), rift: new THREE.Vector3((f.x0 + f.x1) / 2, f.y, f.z), colour: `#${(i === YARD || i === BLANK ? YARD_PLACE : PLACES[SURF ? i : (i + 1) % PLACES.length]).rift.toString(16).padStart(6, '0')}` }
   }
   /**
    * Get place `i` ready before it is needed, so stepping through a rift into it is instant: its shaders compiled,
@@ -657,10 +670,19 @@ function courseStage(): Stage {
     return m
   }
   let editSolids = '', editLamps = ''
+  /** The blank base takes the name and the look of the map of one's own that is open. */
+  const wear = (own: Own) => {
+    const from = own.look === 'yard' ? YARD_PLACE : RUN_PLACES.find(p => p.key === own.look) ?? RUN_PLACES[0]
+    blankMeta.name = own.name; blankMeta.weather = from.weather
+    if (blankMeta.start !== from.start) { blankMeta.start = blankMeta.end = from.start; if (index === BLANK) look.apply(from.start) }
+  }
   const editHost: EditHost = {
     maps: [...RUN_PLACES.map(p => ({ key: p.key, name: p.name })), { key: 'yard', name: YARD_PLACE.name }],
-    enter(map) {
-      const i = map === 'yard' ? YARD : Math.max(0, RUN_PLACES.findIndex(p => p.key === map))
+    // (The skies a map of one's own can have: each place's own, named by its weather.)
+    looks: [...RUN_PLACES, YARD_PLACE].map(p => ({ key: p.key, name: `${p.weather} (${p.name})` })),
+    enter(map, own) {
+      const i = map === 'blank' ? BLANK : map === 'yard' ? YARD : Math.max(0, RUN_PLACES.findIndex(p => p.key === map))
+      if (own) wear(own)
       yardVisit = true; racing = null; started = false; finished = false; practice = true; editGems = []; editSolids = ''; editLamps = ''
       enter(i, false, true); mover.vel.set(0, 0, 0); mover.flow = 0; ghost.hide()
       const p = here()
@@ -670,19 +692,21 @@ function courseStage(): Stage {
     },
     frame(camera, dt) {
       clock += dt
-      look.apply(blend(meta(index).start, meta(index).end, index === YARD ? 0 : progressOf(camera.position)))
+      look.apply(blend(meta(index).start, meta(index).end, index === YARD || index === BLANK ? 0 : progressOf(camera.position)))
       weather.update(look.look, camera.position, clock, dt)
       diamonds.update(dt); here().rift.update(clock)
     },
     ground(from, dir, far) { return here().world.raycast(from, dir.clone().normalize(), far)?.point ?? null },
     model: (name, then) => props.one(name, then),
-    piece(piece, map) {
-      const g = pieceGeometry(piece, map), mesh = new THREE.Mesh(g, (g.userData.materials as string[]).map(k => tinted(k, piece.tint)))
+    piece(piece, skin) {
+      const g = pieceGeometry(piece, skin), mesh = new THREE.Mesh(g, (g.userData.materials as string[]).map(k => tinted(k, piece.tint)))
       mesh.castShadow = mesh.receiveShadow = true
       return mesh
     },
     changed(edit: Edit) {
       const p = here()
+      // (A map of one's own: its name and its sky may have changed; and how low it now goes.)
+      if (edit.own && index === BLANK) { wear(edit.own); blankLow = Math.min(0, ...edit.added.map(a => a.at[1] - (a.size ? Math.max(...a.size) : 0))) }
       // (Its lamps are only lit again when one of them has changed: lighting them all again shows.)
       const lamps = edit.added.filter(a => a.kind === 'lamp'), lit = `${index}${JSON.stringify(lamps)}`
       if (lit !== editLamps) { editLamps = lit; look.setLamps([...p.course.lights, ...lamps.map(a => ({ at: new THREE.Vector3(...a.at), colour: a.colour ?? 0xffe0b0, power: a.power ?? 14 }))]) }
@@ -690,10 +714,10 @@ function courseStage(): Stage {
       // only when a block or a ramp has changed).
       // (A model made solid is a box its own size; one that has not come yet is left out until it has.)
       const waiting = new Set<string>()
-      const solids = solidsOf(edit), sig = JSON.stringify(solids.map(s => [s.kind, s.at, s.turn, s.tilt, s.size, s.mat, s.name, s.scale, s.name ? !!props.bounds(s.name) : 0]))
+      const solids = solidsOf(edit), sig = JSON.stringify(solids.map(s => [s.kind, s.at, s.turn, s.tilt, s.size, s.mat, s.name, s.scale, s.name ? !!props.bounds(s.name) : 0])) + (edit.own?.look ?? '')
       if (sig === editSolids) return
       editSolids = sig
-      const base = baseWorld.get(p) ?? p.world, extra = solidsGeometry(solids, edit.map, name => props.bounds(name), name => waiting.add(name))
+      const base = baseWorld.get(p) ?? p.world, extra = solidsGeometry(solids, edit.own?.look ?? edit.map, name => props.bounds(name), name => waiting.add(name))
       for (const name of waiting) props.one(name, () => { if (editor && editor.edit === edit) editHost.changed(edit) })
       p.world = extra ? new CollisionWorld(joined(base.geometry, extra)) : base
       mover.world = p.world
@@ -733,7 +757,8 @@ function courseStage(): Stage {
       if (prefs.minimap && mapNow - mapAt >= 12) {
         mapAt = mapNow
         const cps = here().course.checkpoints, n = cps.indexOf(checkpoint) + 1, f = here().course.finish
-        const next = n < cps.length ? cps[n].at : new THREE.Vector3((f.x0 + f.x1) / 2, f.y, f.z)
+        // (Where there is no way out, as in the yard and on a map of one's own, there is nothing to point at.)
+        const next = n < cps.length ? cps[n].at : f.z < -1e5 ? null : new THREE.Vector3((f.x0 + f.x1) / 2, f.y, f.z)
         minimap.draw(mover.feet, view.yaw, gems.map(g => ({ x: g.root.position.x, z: g.root.position.z, rare: g.rare, bonus: g.bonus })), next, guards.list.filter(g => g.state === 'stand').map(g => g.at), ghostHere, [...others].filter(([, o]) => o.seen).map(([id, o]) => ({ x: o.at.x, z: o.at.z, colour: race.tag?.it === id && race.live ? '#ff2038' : `#${o.fig.colour.toString(16).padStart(6, '0')}` })))
       }
       // The mark on the guard you are locked onto (or one close enough to strike): where he is on the screen.
@@ -807,7 +832,7 @@ function courseStage(): Stage {
     replayer: replay,
     canReplay: which => !racing && (!started || finished) && !!(which === 'best' ? tape : lastTape),
     replay(which) { const t = which === 'best' ? tape : lastTape; if (!t || racing || (started && !finished)) return false; ghost.hide(); return replay.start(t, prefs.runner) },
-    hud: () => EDIT ? { sub: `Editor · ${meta(index).name}`, top: 'Testing', gap: null, progress: 0, right: `<em>◆</em> ${got}<span>Esc: back to the editor</span>` } : ({
+    hud: () => EDIT ? { sub: `Editor · ${meta(index).name.replace(/[&<>"]/g, '')}`, top: 'Testing', gap: null, progress: 0, right: `<em>◆</em> ${got}<span>Esc: back to the editor</span>` } : ({
       sub: racing?.rules.tag || index === YARD ? `Tag · ${meta(index).name}` : `${asJooka ? 'Jooka · ' : practice ? 'Practice · ' : ''}${String(index + 1).padStart(2, '0')} · ${PLACES[index].name}`,
       top: racing?.rules.tag ? formatTime(Math.max(0, (race.tag?.round ?? TAG.round) - Math.max(0, time)), true) : started || finished ? formatTime(time, true) : (SURF ? best.legs?.[index] : best.time) ? `Best ${formatTime((SURF ? best.legs![index] : best.time)!, true)}` : 'Ready',
       gap: started ? gap : null,
@@ -959,10 +984,11 @@ function courseStage(): Stage {
         say('Checkpoint', c.name, started ? `${formatTime(time, true)}${against(best.marks?.[key])}` : '', 1800)
       }
       // A fall: well below the course hereabouts and still going down.
-      if (mover.vel.y < 0 && mover.state === 'air' && feet.y < floorNear(p.course.route, feet) - 10) { toCheckpoint(checkpoint); mover.flow = 0; stats.add('falls'); legFalls++ }
+      // (On the blank base: below everything that has been built on it.)
+      if (mover.vel.y < 0 && mover.state === 'air' && feet.y < (index === BLANK ? blankLow - BLANK_RULES.drop : floorNear(p.course.route, feet) - 10)) { toCheckpoint(checkpoint); mover.flow = 0; stats.add('falls'); legFalls++ }
       const f = p.course.finish
       // (Played from the editor, the way out only puts you back where you began.)
-      if (EDIT && index !== YARD && feet.z < f.z && feet.x > f.x0 && feet.x < f.x1 && feet.y > f.y - 1) { checkpoint = editStart ?? checkpoint; toCheckpoint(checkpoint); mover.vel.set(0, 0, 0); mover.flow = 0; say('Editor', 'The way out', 'From the editor it puts you back where you began', 2200) }
+      if (EDIT && index !== YARD && index !== BLANK && feet.z < f.z && feet.x > f.x0 && feet.x < f.x1 && feet.y > f.y - 1) { checkpoint = editStart ?? checkpoint; toCheckpoint(checkpoint); mover.vel.set(0, 0, 0); mover.flow = 0; say('Editor', 'The way out', 'From the editor it puts you back where you began', 2200) }
       if (!EDIT && !finished && feet.z < f.z && feet.x > f.x0 && feet.x < f.x1 && feet.y > f.y - 1) {
         // Tag: the place goes round. Through the rift you are at its start again, with your speed.
         if (racing?.rules.tag) { enter(index, true, true); return [] }

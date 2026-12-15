@@ -1,6 +1,6 @@
 import * as THREE from 'three'
 import { TransformControls } from 'three/addons/controls/TransformControls.js'
-import { EDIT_MAPS, History, MATERIALS, PROP_NAMES, SIZES, add, changed, cleanEdit, editKey, emptyEdit, isPiece, isSolid, itemsOf, place, readEdit, remove, restore, tune, writeEdit, type Edit, type Given, type Item, type Kind, type MatName, type PieceKind, type Vec } from '../game/edit'
+import { BLANK_MAP, EDIT_MAPS, History, MATERIALS, OWN_MOST, PROP_NAMES, SIZES, add, changed, cleanEdit, editKey, emptyEdit, isOwnId, isPiece, isSolid, itemsOf, newOwn, ownKey, place, readEdit, relook, remove, rename, restore, tune, writeEdit, type Edit, type Given, type Item, type Kind, type MatName, type Own, type PieceKind, type Vec } from '../game/edit'
 
 /**
  * The map editor (the page opened with ?edit): fly about a map, pick a thing, move it, turn it, size it; build
@@ -10,20 +10,26 @@ import { EDIT_MAPS, History, MATERIALS, PROP_NAMES, SIZES, add, changed, cleanEd
  *
  * What it edits is an `Edit` (game/edit.ts): plain data, kept on this computer under the map's name. Nothing
  * here changes what players get.
+ *
+ * A map is either one of the game's places (the edit is what was changed in it) or a map of one's own: the
+ * blank base, a name, a sky, and everything on it built by its maker. Several of those are kept, each under
+ * its own id.
  */
 export type EditHost = {
   /** The maps there are, by key and name. */
   maps: { key: string; name: string }[]
-  /** Go to a map: what it came with, the group that what is added goes into, and where it starts. */
-  enter(map: string): { given: Given[]; group: THREE.Group; start: { at: THREE.Vector3; yaw: number } }
+  /** The skies a map of one's own can have, by key and plain name. */
+  looks: { key: string; name: string }[]
+  /** Go to a map (`blank`, with whose it is, for a map of one's own): what it came with, the group that what is added goes into, and where it starts. */
+  enter(map: string, own?: Own): { given: Given[]; group: THREE.Group; start: { at: THREE.Vector3; yaw: number } }
   /** Where a ray first meets the map (as it stands, with what the edit has added to stand on): null if nowhere. */
   ground(from: THREE.Vector3, dir: THREE.Vector3, far: number): THREE.Vector3 | null
   /** Each frame the editor is open: the light, the sky and the weather as they are where the camera is. */
   frame(camera: THREE.Camera, dt: number): void
   /** A model by itself, now or when it has loaded. */
   model(name: string, then: (model: THREE.Object3D) => void): void
-  /** One of the kit's pieces to draw: its mesh, in its material (or the map's own) and its tint. */
-  piece(piece: { kind: PieceKind; size?: Vec; mat?: MatName; tint?: number }, map: string): THREE.Mesh
+  /** One of the kit's pieces to draw: its mesh, in its material (or that of the place `skin` names) and its tint. */
+  piece(piece: { kind: PieceKind; size?: Vec; mat?: MatName; tint?: number }, skin: string): THREE.Mesh
   /** The edit as it now is: the lamps are lit and what there is to stand on is stood on. */
   changed(edit: Edit): void
   /** Play from here with the edit in place; and stop (giving back where the player was). */
@@ -66,6 +72,10 @@ export class Editor {
   private looking = false
   private dragging = false
   private said = ''
+  /** The maps of one's own that are kept on this computer. */
+  private mine: { id: string; name: string }[] = []
+  /** Delete was pressed once: the next press deletes the map. */
+  private sure = false
   private ray = new THREE.Raycaster()
   /** The menu is wanted (its button): the editor steps aside until it is asked back. */
   onMenu: () => void = () => {}
@@ -108,11 +118,24 @@ export class Editor {
   }
 
   get edit() { return this.history.now }
+  /** Which place's materials a piece with none of its own is made of: the place, or the one a map of one's own takes its sky from. */
+  private get skin() { return this.edit.own?.look ?? this.map }
+  private list() {
+    this.mine = []
+    try {
+      for (let i = 0; i < localStorage.length; i++) {
+        const key = localStorage.key(i) ?? '', id = key.startsWith('runaway-edit-own-') ? key.slice(17) : ''
+        const e = isOwnId(id) ? readEdit(localStorage.getItem(key), BLANK_MAP) : null
+        if (e?.own && e.own.id === id) this.mine.push({ id, name: e.own.name })
+      }
+    } catch { /* none */ }
+    this.mine.sort((a, b) => a.name.localeCompare(b.name) || a.id.localeCompare(b.id))
+  }
   private forward() { return new THREE.Vector3(-Math.sin(this.yaw) * Math.cos(this.pitch), Math.sin(this.pitch), -Math.cos(this.yaw) * Math.cos(this.pitch)) }
 
   /** Open the editor on a map (the one last edited, or The Yard). */
   start(map = (() => { try { return localStorage.getItem('runaway-edit-map') ?? '' } catch { return '' } })()) {
-    this.enter(this.host.maps.some(m => m.key === map) ? map : this.host.maps[this.host.maps.length - 1].key)
+    this.enter(map)
     this.show(true)
   }
   /** Show the editor, or put it away (for the game played from it, or the menu). */
@@ -132,21 +155,29 @@ export class Editor {
     if (on) this.draw()
   }
 
-  private enter(map: string) {
+  /** Go to a map: a place by its key, or a map of one's own as `own:<id>`. Anything else is The Yard. */
+  private enter(target: string) {
     this.pick(null)
     if (this.group) this.group.remove(this.layer)
     for (const o of this.things.values()) this.layer.remove(o)
     this.things.clear()
+    this.sure = false
+    let own: Edit | null = null
+    const id = target.startsWith('own:') ? target.slice(4) : ''
+    try { if (isOwnId(id)) own = readEdit(localStorage.getItem(ownKey(id)), BLANK_MAP) } catch { /* none */ }
+    if (own?.own?.id !== id) own = null
+    const map = own ? BLANK_MAP : this.host.maps.some(m => m.key === target) ? target : this.host.maps[this.host.maps.length - 1].key
     this.map = map
-    try { localStorage.setItem('runaway-edit-map', map) } catch { /* not kept */ }
-    const got = this.host.enter(map)
+    try { localStorage.setItem('runaway-edit-map', own ? target : map) } catch { /* not kept */ }
+    this.list()
+    const got = this.host.enter(map, own?.own)
     this.given = got.given; this.group = got.group
     // What the map came with is put away (it is drawn many at once) and each is shown by itself, to be picked.
     got.group.traverse(o => { if (o.userData.given) o.visible = false })
     got.group.add(this.layer)
     if (!this.scene.children.includes(this.box)) this.scene.add(this.box, this.gizmoRoot)
-    let kept: Edit | null = null
-    try { kept = readEdit(localStorage.getItem(editKey(map)), map) } catch { /* none */ }
+    let kept: Edit | null = own
+    try { kept ??= readEdit(localStorage.getItem(editKey(map)), map) } catch { /* none */ }
     this.history = new History(kept ?? emptyEdit(map))
     this.build()
     this.host.changed(this.edit)
@@ -168,7 +199,7 @@ export class Editor {
       if (it.hidden) continue
       let o = this.things.get(it.id)
       // (A piece is made again when its size, its material or its tint changes: its texture keeps its scale.)
-      const made = isPiece(it.kind) ? `${(it.size ?? []).join()}|${it.mat ?? ''}|${it.tint ?? ''}` : ''
+      const made = isPiece(it.kind) ? `${(it.size ?? []).join()}|${it.mat ?? ''}|${it.tint ?? ''}|${it.mat ? '' : this.skin}` : ''
       if (o && isPiece(it.kind) && o.userData.made !== made) { this.layer.remove(o); this.things.delete(it.id); o = undefined }
       if (!o) { o = this.make(it); o.userData.made = made; this.things.set(it.id, o); this.layer.add(o); if (this.picked === it.id) { this.gizmo.attach(o); this.box.setFromObject(o) } }
       o.position.set(it.at[0], it.at[1], it.at[2]); o.rotation.set(it.tilt?.[0] ?? 0, it.turn, it.tilt?.[1] ?? 0)
@@ -187,7 +218,7 @@ export class Editor {
       o.add(wait)
       this.host.model(it.name!, model => { o.remove(wait); o.add(model); if (this.picked === it.id) this.box.setFromObject(o) })
     } else if (isPiece(it.kind)) {
-      const mesh = this.host.piece({ kind: it.kind, size: it.size, mat: it.mat, tint: it.tint }, this.map)
+      const mesh = this.host.piece({ kind: it.kind, size: it.size, mat: it.mat, tint: it.tint }, this.skin)
       const lines = new THREE.LineSegments(new THREE.EdgesGeometry(mesh.geometry, 30), OUTLINE)
       lines.userData.outline = true; lines.visible = this.open; lines.raycast = () => {}
       o.add(mesh, lines)
@@ -254,7 +285,11 @@ export class Editor {
     this.history.did(edit); this.after(say)
   }
   private after(say = '') {
-    try { if (changed(this.edit)) localStorage.setItem(editKey(this.map), writeEdit(this.edit)); else localStorage.removeItem(editKey(this.map)) } catch { /* not kept */ }
+    // (A map of one's own is kept even with nothing on it; an edit of a place is kept only while it changes something.)
+    const own = this.edit.own
+    try { if (own) localStorage.setItem(ownKey(own.id), writeEdit(this.edit)); else if (changed(this.edit)) localStorage.setItem(editKey(this.map), writeEdit(this.edit)); else localStorage.removeItem(editKey(this.map)) } catch { say = 'There was no room to keep that on this computer. Save it to a file.' }
+    if (own) { const m = this.mine.find(q => q.id === own.id); if (m) m.name = own.name }
+    this.sure = false
     this.build(); this.host.changed(this.edit)
     this.said = say
     this.draw()
@@ -303,10 +338,36 @@ export class Editor {
     this.show(true)
   }
 
+  // ---- Maps of one's own.
+  private freshId() { for (;;) { const id = Math.random().toString(36).slice(2, 10).padEnd(8, '0'); if (isOwnId(id) && !this.mine.some(m => m.id === id)) return id } }
+  /** A new map: `from` is one to copy (a duplicate, a file opened); otherwise the blank base and nothing on it. Returns whether there was room. */
+  private newMap(from?: Edit, name?: string) {
+    this.list()
+    if (this.mine.length >= OWN_MOST) { this.said = `There is room for ${OWN_MOST} maps of your own. Delete one, or save one to a file, first.`; this.draw(); return false }
+    const id = this.freshId(), names = new Set(this.mine.map(m => m.name))
+    let n = this.mine.length + 1
+    while (!name && names.has(`My map ${n}`)) n++
+    const made = from?.own ? { ...from, own: { ...from.own, id, name: name ?? from.own.name } } : newOwn(id, name ?? `My map ${n}`, this.edit.own?.look ?? (this.host.looks.some(l => l.key === this.map) ? this.map : 'monolith'))
+    const clean = cleanEdit(JSON.parse(writeEdit(made)), BLANK_MAP)
+    if (!clean) return false
+    try { localStorage.setItem(ownKey(id), writeEdit(clean)) } catch { this.said = 'There was no room to keep a new map on this computer.'; this.draw(); return false }
+    this.enter(`own:${id}`)
+    return true
+  }
+  private deleteMap() {
+    const own = this.edit.own
+    if (!own) return
+    if (!this.sure) { this.sure = true; this.draw(); return }
+    try { localStorage.removeItem(ownKey(own.id)) } catch { /* it stays */ }
+    this.list()
+    this.enter(this.mine[0] ? `own:${this.mine[0].id}` : 'yard')
+    this.said = `"${own.name}" is deleted.`; this.draw()
+  }
+
   private export() {
-    const a = document.createElement('a')
+    const a = document.createElement('a'), own = this.edit.own
     a.href = URL.createObjectURL(new Blob([JSON.stringify(this.edit, null, 1)], { type: 'application/json' }))
-    a.download = `${this.map}.runaway-edit.json`
+    a.download = own ? `${own.name.replace(/[^A-Za-z0-9 _-]/g, '').trim().replace(/\s+/g, '-') || 'my-map'}.runaway-map.json` : `${this.map}.runaway-edit.json`
     document.body.append(a); a.click(); a.remove()
     setTimeout(() => URL.revokeObjectURL(a.href), 4000)
     this.said = `Saved as ${a.download}`; this.draw()
@@ -316,7 +377,12 @@ export class Editor {
     let got: Edit | null = null
     try { got = cleanEdit(JSON.parse(text)) } catch { /* not an edit */ }
     if (!got) { this.said = 'That file is not a Runaway map edit.'; this.draw(); return this.said }
-    if (got.map !== this.map) this.enter(got.map)
+    // A map of somebody's own comes in as a new one of yours (unless it is the very one that is open).
+    if (got.own && got.own.id !== this.edit.own?.id) {
+      if (this.newMap(got)) { this.said = `Opened "${got.own.name}" as a new map of yours: ${got.added.length} things.`; this.draw() }
+      return this.said
+    }
+    if (!got.own && got.map !== this.map) this.enter(got.map)
     this.did(got, `Opened: ${got.added.length} added, ${got.moved.length} moved, ${got.hidden.length} hidden.`)
     return this.said
   }
@@ -348,7 +414,8 @@ export class Editor {
       p.addScaledVector(r, ((k.has('KeyD') ? 1 : 0) - (k.has('KeyA') ? 1 : 0)) * fast * dt)
       p.y += ((k.has('KeyE') ? 1 : 0) - (k.has('KeyQ') ? 1 : 0)) * fast * dt
     }
-    const snap = k.has('ControlLeft') || k.has('ControlRight')
+    // Things go by half metres and fifteen degrees, so that what is built lines up; Ctrl held lets them go freely.
+    const snap = !(k.has('ControlLeft') || k.has('ControlRight'))
     this.gizmo.setTranslationSnap(snap ? 0.5 : null); this.gizmo.setRotationSnap(snap ? Math.PI / 12 : null); this.gizmo.setScaleSnap(snap ? 0.25 : null)
     this.camera.rotation.set(this.pitch, this.yaw, 0)
     this.camera.aspect = aspect; this.camera.updateProjectionMatrix()
@@ -360,6 +427,10 @@ export class Editor {
     const b = t.closest<HTMLElement>('[data-ed]')
     if (!b) return
     const [what, arg] = b.dataset.ed!.split(':')
+    if (what !== 'delmap' && this.sure) this.sure = false
+    if (what === 'new') { this.newMap(); return }
+    if (what === 'dupmap' && this.edit.own) { this.newMap(this.edit, rename(this.edit, `${this.edit.own.name} copy`).own!.name); return }
+    if (what === 'delmap') { this.deleteMap(); return }
     if (what === 'add') this.addThing(arg as Kind, b.dataset.name)
     if (what === 'mode') { this.setMode(arg as 'translate' | 'rotate' | 'scale'); this.draw() }
     if (what === 'undo') this.undo()
@@ -374,13 +445,16 @@ export class Editor {
     if (what === 'play') this.play()
     if (what === 'export') this.export()
     if (what === 'import') this.root.querySelector<HTMLInputElement>('#ed-file')?.click()
-    if (what === 'clear' && changed(this.edit)) { this.pick(null); this.did(emptyEdit(this.map), 'The map as it came. Ctrl+Z brings your edit back.') }
+    if (what === 'clear' && changed(this.edit)) { const own = this.edit.own; this.pick(null); this.did(own ? { ...emptyEdit(BLANK_MAP), own } : emptyEdit(this.map), own ? 'Everything is taken off it. Ctrl+Z brings it back.' : 'The map as it came. Ctrl+Z brings your edit back.') }
     if (what === 'menu') { this.show(false); this.onMenu() }
   }
   /** A field of the panel was changed. `then`: the number field to go to next (Tab); otherwise the one typed in keeps the caret, if it had it. */
   private input(t: HTMLInputElement, then?: string) {
-    if (t.id === 'ed-map') { this.enter(t.value); return }
+    if (t.id === 'ed-map') { this.enter(t.value); this.draw(); return }
     if (t.id === 'ed-file' && t.files?.[0]) { void t.files[0].text().then(text => this.import(text)); t.value = ''; return }
+    // A map of one's own: its name, its sky.
+    if (t.id === 'ed-name') { const next = rename(this.edit, t.value); if (next.own?.name !== this.edit.own?.name) this.did(next); else this.draw(); return }
+    if (t.id === 'ed-look') { this.did(relook(this.edit, t.value)); return }
     if (!this.picked) return
     const it = this.item(this.picked), f = t.dataset.f, v = Number(t.value)
     // A number typed in: where it is, how it is turned, how big.
@@ -409,7 +483,7 @@ export class Editor {
 
   private draw() {
     if (!this.open) return
-    const e = this.edit, it = this.picked ? this.item(this.picked) : null
+    const e = this.edit, own = e.own, it = this.picked ? this.item(this.picked) : null
     const name = it ? (it.kind === 'prop' ? PRETTY[it.name!] ?? it.name! : KIND_NAME[it.kind]) : ''
     const n = (v: number) => (Math.round(v * 100) / 100).toString()
     const num = (f: string, v: number, step: number, label: string) => `<input type="number" data-f="${f}" value="${n(v)}" step="${step}" title="${label}" aria-label="${label}">`
@@ -418,9 +492,10 @@ export class Editor {
     this.root.innerHTML = `
       <div class="ed-top">
         <b>Map editor</b>
-        <select id="ed-map" aria-label="Map">${this.host.maps.map(m => `<option value="${m.key}" ${m.key === this.map ? 'selected' : ''}>${esc(m.name)}</option>`).join('')}</select>
+        <select id="ed-map" aria-label="Map">${this.mine.length ? `<optgroup label="My maps">${this.mine.map(m => `<option value="own:${m.id}" ${own?.id === m.id ? 'selected' : ''}>${esc(m.name)}</option>`).join('')}</optgroup>` : ''}<optgroup label="The game's places">${this.host.maps.map(m => `<option value="${m.key}" ${!own && m.key === this.map ? 'selected' : ''}>${esc(m.name)}</option>`).join('')}</optgroup></select>
+        <button data-ed="new">New map</button>
         <button data-ed="undo" ${this.history.canUndo ? '' : 'disabled'}>Undo</button><button data-ed="redo" ${this.history.canRedo ? '' : 'disabled'}>Redo</button>
-        <span class="ed-count">${e.added.length} added · ${e.moved.length} moved · ${e.hidden.length} hidden</span>
+        <span class="ed-count">${own ? `${e.added.length} ${e.added.length === 1 ? 'thing' : 'things'} built` : `${e.added.length} added · ${e.moved.length} moved · ${e.hidden.length} hidden`}</span>
         <button data-ed="play" class="go">Play from here</button>
         <button data-ed="export">Save to a file</button><button data-ed="import">Open a file</button><input id="ed-file" type="file" accept=".json,application/json" hidden>
         <button data-ed="clear" class="quiet" ${changed(e) ? '' : 'disabled'}>Start again</button>
@@ -446,14 +521,19 @@ export class Editor {
         ${(piece || it.kind === 'prop') && !it.given ? `<label class="check"><input id="ed-solid" type="checkbox" ${isSolid(it) ? 'checked' : ''}> Solid: stood on and stopped by</label>` : ''}
         ${it.kind === 'lamp' ? `<label>Colour <input id="ed-colour" type="color" value="${hex(it.colour ?? 0xffe0b0)}"></label><label>Power <input id="ed-power" type="range" min="2" max="40" step="1" value="${it.power ?? 14}"></label>` : ''}
         ${it.kind === 'diamond' ? `<button data-ed="rare">${it.rare ? 'A rose one: make it plain' : 'Make it a rose one'}</button>` : ''}
-        <div class="ed-acts"><button data-ed="copy">Copy<kbd>Ctrl D</kbd></button><button data-ed="delete">${it.given ? 'Hide' : 'Delete'}<kbd>Del</kbd></button>${piece && it.tilt ? '<button data-ed="flat">Stand it straight</button>' : ''}${it.given && it.moved ? '<button data-ed="restore">Put it back</button>' : ''}</div>` : `
-        <h4>Nothing picked</h4><p>Click a thing to pick it.</p>`}
+        <div class="ed-acts"><button data-ed="copy">Copy<kbd>Ctrl D</kbd></button><button data-ed="delete">${it.given ? 'Hide' : 'Delete'}<kbd>Del</kbd></button>${piece && it.tilt ? '<button data-ed="flat">Stand it straight</button>' : ''}${it.given && it.moved ? '<button data-ed="restore">Put it back</button>' : ''}</div>` : own ? `
+        <h4>Your map</h4>
+        <label>Name <input id="ed-name" type="text" maxlength="32" value="${esc(own.name)}" spellcheck="false"></label>
+        <label>Sky <select id="ed-look">${this.host.looks.map(l => `<option value="${l.key}" ${l.key === own.look ? 'selected' : ''}>${esc(l.name)}</option>`).join('')}</select></label>
+        <div class="ed-acts"><button data-ed="dupmap">Duplicate</button><button data-ed="delmap" class="${this.sure ? 'warn' : ''}">${this.sure ? 'Really delete it?' : 'Delete map'}</button></div>
+        <p>Click a thing to pick it. The sky also decides what a piece with no material of its own is made of.</p>` : `
+        <h4>Nothing picked</h4><p>Click a thing to pick it. For a map that is all your own, press New map.</p>`}
         ${e.hidden.length ? `<button data-ed="unhide" class="quiet">Bring back the ${e.hidden.length} hidden</button>` : ''}
       </div>
       <div class="ed-foot">
         <span><kbd>Right mouse</kbd> held: look, and fly with <kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> <kbd>Q</kbd><kbd>E</kbd> (<kbd>Shift</kbd> fast) · wheel: forward and back</span>
-        <span><kbd>G</kbd> move <kbd>R</kbd> turn <kbd>S</kbd> size · <kbd>Ctrl</kbd> held snaps · <kbd>F</kbd> go to it · <kbd>Del</kbd> · <kbd>Ctrl Z</kbd> <kbd>Ctrl Y</kbd></span>
-        <span class="ed-note">${esc(this.said) || 'The roofs and walls a place came with are built by code and cannot be edited yet: only what stands on them, and what you build. Nothing here changes the game for anyone else.'}</span>
+        <span><kbd>G</kbd> move <kbd>R</kbd> turn <kbd>S</kbd> size, by half metres and 15° (<kbd>Ctrl</kbd> held: freely) · <kbd>F</kbd> go to it · <kbd>Del</kbd> · <kbd>Ctrl Z</kbd> <kbd>Ctrl Y</kbd></span>
+        <span class="ed-note">${esc(this.said) || (own ? 'A map of your own, kept on this computer. Sharing maps with other players comes next.' : 'The roofs and walls a place came with are built by code and cannot be edited yet: only what stands on them, and what you build. Nothing here changes the game for anyone else.')}</span>
       </div>`
   }
 }

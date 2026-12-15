@@ -3884,3 +3884,36 @@ know, not a fault.
 Not done here, and next: things that do something (spawn points, checkpoints, the way out, portals in pairs,
 boosters, bounce pads), then words, graffiti and a player's own pictures, then a map from nothing.
 
+## Maps of one's own: 0.53.0 (15 December 2026)
+
+Moved up the list because Shay asked (10:26): "can u make it so they can start from a blank canvas not editing the
+maps we already made". Until now the editor only worked on top of a place.
+
+- **New map** makes an edit of the **blank base** (`world/blank.ts`): a deck twenty metres square at height 0,
+  ruled every two metres, one lamp, a start, no way out. It is place number `BLANK` in `main.ts`, after the
+  yard, only on the editor's page, made when first asked for; the run, its totals and its boards know nothing
+  of it.
+- **Whose it is** (`own` on the `Edit`): an id (eight small letters and digits), a name, a look. `cleanEdit`
+  refuses the blank base without it, cleans the name (`cleanName`: one line, no `< > & " \``, 32 letters) and
+  takes the look only from `LOOKS` (the ten places' keys). The name is shown as text everywhere; the HUD
+  strips it once more because that line is written as HTML.
+- **The look** is a place's own start look, weather and all (the blank base takes it and the name in `wear`).
+  It also decides what a piece with no material of its own is made of.
+- **Kept** under `runaway-edit-own-<id>`, even with nothing on it; the list is whatever keys are there (no list
+  of its own to fall out of step). Forty at most. An edit of a place is kept as before.
+- **In the editor**: the map box lists My maps first; with nothing picked, the right panel is the map's own
+  (name, sky, duplicate, delete: asked once). A file that is somebody's own map opens as a new map of yours.
+- **Lining up**: the gizmo moves by half metres, turns by fifteen degrees and sizes by quarters unless Ctrl is
+  held. (In 0.51.0 and 0.52.0 Ctrl was what snapped; nobody had built with it yet.)
+- **Falling**: below the lowest thing built, less fifteen metres, you are put back where play began (the
+  places' own rule is ten metres below the route). The mover's own rule still holds everywhere: a drop of more
+  than 24 metres from where you last stood puts you back there, and nothing can be played below -90.
+
+**How much room there is.** Up: as far as anyone will build. Down: the cloud is some forty to sixty metres
+under the deck, and the mover gives up at -90, so a map is built from the deck upwards and a little below. A
+drop of more than 24 metres in one fall cannot be made part of a map yet: that wants a setting on the map
+(with the things that do something, next).
+
+**Not done:** a way out, checkpoints and spawns on one's own map (next round); playing an own map from the
+menu rather than from the editor; sharing.
+

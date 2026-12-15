@@ -732,3 +732,7 @@ body.editing > div:not(#game):not(#editor) { display: none !important; }
 .ed-right label.check input { width: 15px; height: 15px; accent-color: var(--gold); }
 #editor button.small { padding: 5px 8px; font-size: 11px; }
 .ed-right { max-height: calc(100% - 172px); overflow-y: auto; }
+.ed-right input[type="text"] { width: 150px; min-width: 0; font: 600 13px/1 var(--body); color: var(--ink); background: rgba(0, 0, 0, 0.35); border: 1px solid var(--line); padding: 6px 7px; }
+.ed-right input[type="text"]:focus { outline: none; border-color: var(--gold); }
+#editor button.warn, #editor button.warn:hover:not(:disabled) { color: #fff; background: var(--pink); border-color: var(--pink); }
+#editor select optgroup { color: #555; font-style: normal; }

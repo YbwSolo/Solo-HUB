@@ -17,6 +17,31 @@
  */
 /** The maps that can be edited: the run's nine places, and The Yard. */
 export const EDIT_MAPS = ['monolith', 'neon', 'whiteout', 'eye', 'harbour', 'deep', 'ember', 'golden', 'bluehour', 'yard'] as const
+/**
+ * A map of one's own, from nothing (from 0.53.0): an edit of the blank base, which is a deck to start on and
+ * nothing else. It has an id, a name its maker gave it, and a look (its sky, light and weather: one of the
+ * places' own, by that place's key). `own` is only on such an edit, so an edit of a place reads as it always did.
+ */
+export const BLANK_MAP = 'blank'
+export const LOOKS = EDIT_MAPS
+export type LookKey = typeof LOOKS[number]
+export type Own = { id: string; name: string; look: LookKey }
+/** How many maps of one's own are kept, and how long a name may be (in letters). */
+export const OWN_MOST = 40, NAME_MOST = 32
+const OWN_ID = /^[a-z0-9]{6,12}$/
+export const isOwnId = (id: unknown): id is string => typeof id === 'string' && OWN_ID.test(id)
+export const ownKey = (id: string) => `runaway-edit-own-${id}`
+/**
+ * A name from anywhere: one line of plain words, no longer than it may be. It is only ever shown as text; even
+ * so nothing that could be read as markup is let through.
+ */
+export function cleanName(x: unknown, or = 'My map') {
+  const s = typeof x === 'string' ? [...x.replace(/[\u0000-\u001f\u007f-\u009f\u2028\u2029<>&"`]/g, ' ').replace(/\s+/g, ' ').trim()].slice(0, NAME_MOST).join('').trim() : ''
+  return s || or
+}
+/** A new map of one's own: the blank base and nothing on it. */
+export const newOwn = (id: string, name: unknown, look: unknown): Edit => ({ ...emptyEdit(BLANK_MAP), own: { id, name: cleanName(name), look: (LOOKS as readonly unknown[]).includes(look) ? look as LookKey : 'monolith' } })
+
 /** The models there are to place (CC0, public/props; look/props.ts loads these). */
 export const PROP_NAMES = ['exterior_aircon_unit', 'potted_plant_02', 'painted_wooden_bench', 'Barrel_01', 'plastic_crate_01', 'portable_generator', 'cardboard_box_01', 'metal_trash_can',
   'concrete_road_barrier', 'utility_box_01', 'power_box_01', 'propane_tank', 'cement_bag', 'security_camera_01', 'street_lamp_01', 'trashbag', 'old_tyre', 'wooden_crate_02'] as const
@@ -52,7 +77,7 @@ export type Added = { id: string; kind: Kind; name?: string; at: Vec; turn: numb
 export const isSolid = (a: { kind: Kind; solid?: boolean }) => a.solid ?? (isPiece(a.kind) && a.kind !== 'plane')
 /** A thing the map came with, put somewhere else. Its id is its place in the map's list and its name ("12:Barrel_01"). */
 export type Moved = { id: string; at: Vec; turn: number; scale: number }
-export type Edit = { map: string; version: 1; next: number; added: Added[]; moved: Moved[]; hidden: string[] }
+export type Edit = { map: string; version: 1; next: number; added: Added[]; moved: Moved[]; hidden: string[]; own?: Own }
 /** What a map comes with, as far as an edit goes: its models. */
 export type Given = { name: string; x: number; y: number; z: number; turn: number; scale: number }
 
@@ -94,18 +119,24 @@ function cleanAdded(x: unknown): Added | null {
  */
 export function cleanEdit(x: unknown, map?: string): Edit | null {
   const o = (x && typeof x === 'object' && !Array.isArray(x) ? x : null) as Record<string, unknown> | null
-  if (!o || !isMap(o.map) || (map !== undefined && o.map !== map) || o.version !== 1) return null
+  const blank = !!o && o.map === BLANK_MAP
+  if (!o || !(isMap(o.map) || blank) || (map !== undefined && o.map !== map) || o.version !== 1) return null
+  // (A map of one's own must say which it is; its name and its look are cleaned like everything else.)
+  const w = (blank && o.own && typeof o.own === 'object' ? o.own : null) as Record<string, unknown> | null
+  if (blank && !(w && isOwnId(w.id))) return null
+  const own = w ? newOwn(w.id as string, w.name, w.look).own! : null
   const seen = new Set<string>(), added: Added[] = []
   for (const raw of Array.isArray(o.added) ? o.added.slice(0, EDIT_MOST) : []) { const a = cleanAdded(raw); if (a && !seen.has(a.id)) { seen.add(a.id); added.push(a) } }
   const moved: Moved[] = []
-  for (const raw of Array.isArray(o.moved) ? o.moved.slice(0, EDIT_MOST) : []) {
+  // (The blank base comes with nothing, so there is nothing of it to move or hide.)
+  for (const raw of Array.isArray(o.moved) && !blank ? o.moved.slice(0, EDIT_MOST) : []) {
     const m = (raw && typeof raw === 'object' ? raw : {}) as Record<string, unknown>
     if (typeof m.id !== 'string' || !GIVEN_ID.test(m.id) || seen.has(m.id)) continue
     seen.add(m.id); moved.push({ id: m.id, at: vec(m.at, -5000, 5000, [0, 0, 0]), turn: num(m.turn, -Math.PI * 4, Math.PI * 4, 0), scale: num(m.scale, 0.1, 20, 1) })
   }
-  const hidden = [...new Set((Array.isArray(o.hidden) ? o.hidden.slice(0, EDIT_MOST) : []).filter((h): h is string => typeof h === 'string' && GIVEN_ID.test(h)))]
+  const hidden = [...new Set((Array.isArray(o.hidden) && !blank ? o.hidden.slice(0, EDIT_MOST) : []).filter((h): h is string => typeof h === 'string' && GIVEN_ID.test(h)))]
   const most = added.reduce((n, a) => Math.max(n, Number(a.id.slice(1))), 0)
-  return { map: o.map, version: 1, next: Math.max(most + 1, Math.round(num(o.next, 1, 999999, 1))), added, moved, hidden }
+  return { map: o.map as string, version: 1, next: Math.max(most + 1, Math.round(num(o.next, 1, 999999, 1))), added, moved, hidden, ...(own ? { own } : {}) }
 }
 /** An edit as it is kept or sent, and read back. */
 export const writeEdit = (edit: Edit) => JSON.stringify(edit)
@@ -175,6 +206,9 @@ export function restore(edit: Edit, id: string): Edit {
 }
 /** Is anything changed? */
 export const changed = (edit: Edit) => edit.added.length + edit.moved.length + edit.hidden.length > 0
+/** A map of one's own, given another name or another look. (An edit of a place has neither: it is given back as it was.) */
+export function rename(edit: Edit, name: unknown): Edit { const e = copy(edit); if (e.own) e.own = { ...e.own, name: cleanName(name, e.own.name) }; return e }
+export function relook(edit: Edit, look: unknown): Edit { const e = copy(edit); if (e.own && (LOOKS as readonly unknown[]).includes(look)) e.own = { ...e.own, look: look as LookKey }; return e }
 
 /** The edits made, so that the last can be undone and done again. */
 export class History {

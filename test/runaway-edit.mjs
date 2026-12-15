@@ -158,7 +158,7 @@ try {
   // Made of wood, tinted; the tint taken off again.
   await type("#ed-mat", "wood"); await type("#ed-tint", "#ff8800");
   let made = await win.evaluate(() => { const e = window.__editor, a = e.edit.added[2], m = e.things.get("a3").children[0].material; return { mat: a.mat, tint: a.tint, drawn: e.things.get("a3").userData.made, colours: (Array.isArray(m) ? m : [m]).map((x) => x.color.getHexString()), none: !!document.querySelector('[data-ed="untint"]') }; });
-  assert.equal(made.mat, "wood"); assert.equal(made.tint, 0xff8800); assert.match(made.drawn, /wood\|16746496$/); assert.ok(made.none, "a way to take the tint off");
+  assert.equal(made.mat, "wood"); assert.equal(made.tint, 0xff8800); assert.match(made.drawn, /\|wood\|16746496\|/); assert.ok(made.none, "a way to take the tint off");
   await click('[data-ed="untint"]');
   const plain = await win.evaluate(() => { const e = window.__editor, m = e.things.get("a3").children[0].material; return { tint: e.edit.added[2].tint, colours: (Array.isArray(m) ? m : [m]).map((x) => x.color.getHexString()) }; });
   assert.ok(plain.tint === undefined && plain.colours.join() !== made.colours.join(), "the tint is drawn, and gone when taken off: " + JSON.stringify([made.colours, plain.colours]));
@@ -185,6 +185,55 @@ try {
   const text2 = await win.evaluate(() => JSON.stringify(window.__editor.edit));
   assert.match(text2, /"kind":"floor".*"tilt":\[1\.57/, "(undone: it is the wall again, and that is what is kept)");
   assert.equal(await kept(), before, "still nothing the game keeps has changed");
+
+  // A map of one's own, from nothing: New map makes the blank base, named and with a sky; it is built on, played
+  // (a fall puts you back at the start), kept, listed, duplicated and deleted; and the yard's edit is untouched.
+  await click('[data-ed="new"]');
+  await win.waitForFunction(() => window.__editor.map === "blank" && window.__course.index === 10 && !!window.__editor.edit.own, null, { timeout: 30000 });
+  await win.waitForTimeout(1000); await draw();
+  const fresh = await win.evaluate(() => { const e = window.__editor, own = e.edit.own; return { own, things: e.things.size, added: e.edit.added.length, mine: e.mine.length, box: document.querySelector("#ed-map").value, groups: [...document.querySelectorAll("#ed-map optgroup")].map((g) => g.label), kept: !!localStorage.getItem("runaway-edit-own-" + own.id), last: localStorage.getItem("runaway-edit-map"), name: document.querySelector("#ed-name").value, skies: document.querySelectorAll("#ed-look option").length }; });
+  assert.match(fresh.own.id, /^[a-z0-9]{8}$/); assert.equal(fresh.own.name, "My map 1"); assert.equal(fresh.own.look, "yard", "it takes the sky of the place it was made from");
+  assert.deepEqual([fresh.things, fresh.added, fresh.mine, fresh.box, fresh.kept, fresh.last, fresh.name, fresh.skies], [0, 0, 1, "own:" + fresh.own.id, true, "own:" + fresh.own.id, "My map 1", 10], "nothing on it, listed, kept, and the one that is open: " + JSON.stringify(fresh));
+  assert.deepEqual(fresh.groups, ["My maps", "The game's places"]);
+  await type("#ed-name", "  The <b>Works</b>  "); await type("#ed-look", "neon");
+  const named = await win.evaluate(() => { const e = window.__editor; return { own: e.edit.own, option: document.querySelector("#ed-map option:checked").textContent, html: document.querySelector("#ed-map").innerHTML.includes("<b>"), kept: JSON.parse(localStorage.getItem("runaway-edit-own-" + e.edit.own.id)).own }; });
+  assert.deepEqual(named.own, { id: fresh.own.id, name: "The b Works /b", look: "neon" }, "named (as plain words) and given a night sky");
+  assert.ok(named.option === "The b Works /b" && named.html === false && named.kept.name === named.own.name && named.kept.look === "neon", "and that is what is shown and kept");
+  // Built on: a floor on the deck.
+  await win.evaluate(() => { const e = window.__editor; e.camera.position.set(0, 7, 17); e.yaw = 0; e.pitch = -0.45; }); await draw();
+  await click('[data-ed="add:floor"]');
+  const slab = await win.evaluate(() => window.__editor.edit.added[0]);
+  assert.ok(slab.kind === "floor" && Math.abs(slab.at[1]) < 0.01 && Math.abs(slab.at[0]) <= 10 && Math.abs(slab.at[2]) <= 10, "a floor laid on the deck: " + JSON.stringify(slab.at));
+  assert.ok(near((await probe([slab.at[0] + 1, 9, slab.at[2] + 1], [0, -1, 0]))?.[1], slab.at[1] + 0.25), "and stood on");
+  // Played: on the deck at the start; off its edge, and back at the start.
+  await win.evaluate(() => { const e = window.__editor; e.camera.position.set(0, 5, 6); e.yaw = 0; e.pitch = -0.3; }); await draw();
+  await win.evaluate(() => document.querySelector('[data-ed="play"]').click());
+  const atStart = await win.evaluate(() => { const p = window.__parkour, r = p.advance(() => ({}), 1); return { ...r, hud: document.querySelector("#hud-distance").innerText, html: document.querySelector("#hud-distance").innerHTML.includes("<b>Works") }; });
+  assert.ok(atStart.state === "ground" && Math.abs(atStart.feet[1]) < 0.3 && Math.abs(atStart.feet[2] - 6) < 0.5, "standing on the deck where play began: " + JSON.stringify(atStart.feet));
+  assert.ok(/The b Works \/b/i.test(atStart.hud) && !atStart.html, "the game says whose map it is, in plain words: " + atStart.hud);
+  const fell = await win.evaluate(() => { const p = window.__parkour; p.view.yaw = Math.PI / 2; let low = 0, far = 0, t = 0; const r = p.advance((m) => { low = Math.min(low, m.feet.y); far = Math.max(far, Math.abs(m.feet.x)); t += 1 / 120; return t < 3 ? { forward: 1 } : {}; }, 8); return { ...r, low, far }; });
+  assert.ok(fell.far > 10 && fell.low < -10 && fell.state === "ground" && Math.abs(fell.feet[0]) < 0.5 && Math.abs(fell.feet[2] - 6) < 0.5 && Math.abs(fell.feet[1]) < 0.3, "run off the deck's edge: a long fall, and back at the start: " + JSON.stringify(fell));
+  await win.evaluate(() => { window.__editor.back(); window.__parkour.advance(() => null); });
+  assert.equal(await kept(), before, "nothing the game keeps has changed: only the maps");
+  // Duplicated, and the copy deleted (asked once).
+  await win.evaluate(() => window.__editor.pick(null)); await draw();
+  await click('[data-ed="dupmap"]');
+  await win.waitForFunction((id) => window.__editor.edit.own && window.__editor.edit.own.id !== id, fresh.own.id, { timeout: 30000 });
+  await draw();
+  const copy = await win.evaluate(() => { const e = window.__editor; return { own: e.edit.own, added: e.edit.added.length, mine: e.mine.map((m) => m.name), things: e.things.size }; });
+  assert.ok(copy.own.name === "The b Works /b copy" && copy.own.look === "neon" && copy.added === 1 && copy.things === 1 && copy.mine.length === 2, "a copy, with what was built on it: " + JSON.stringify(copy));
+  await click('[data-ed="delmap"]');
+  assert.deepEqual(await win.evaluate(() => [window.__editor.mine.length, document.querySelector('[data-ed="delmap"]').textContent, window.__editor.edit.own.id]), [2, "Really delete it?", copy.own.id], "Delete asks once");
+  await click('[data-ed="delmap"]');
+  await win.waitForFunction((id) => window.__editor.edit.own?.id === id, fresh.own.id, { timeout: 30000 });
+  await draw();
+  const after = await win.evaluate((gone) => { const e = window.__editor; return { mine: e.mine.map((m) => m.name), gone: localStorage.getItem("runaway-edit-own-" + gone), added: e.edit.added.length, note: document.querySelector(".ed-note").textContent }; }, copy.own.id);
+  assert.deepEqual([after.mine, after.gone, after.added], [["The b Works /b"], null, 1], "the copy is gone, the first map is open again with its floor");
+  assert.match(after.note, /is deleted/);
+  // The yard again: its edit as it was left.
+  await type("#ed-map", "yard");
+  await win.waitForFunction(() => window.__editor.map === "yard" && window.__course.index === 9, null, { timeout: 30000 });
+  assert.equal(await win.evaluate(() => JSON.stringify(window.__editor.edit)), text2, "the yard's edit is as it was left");
 
   // Menu: the run again, the yard as it was made; the edit still there for the editor.
   await Promise.all([win.waitForNavigation({ timeout: 60000 }), win.evaluate(() => document.querySelector('[data-ed="menu"]').click())]);

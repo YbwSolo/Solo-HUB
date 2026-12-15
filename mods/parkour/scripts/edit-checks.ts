@@ -1,12 +1,13 @@
 // The editor's data: an edit of a map is cleaned from anywhere, names things by ids that stay the same, is applied
 // to what a map came with, and can be undone. Run: tsx scripts/edit-checks.ts
 import assert from 'node:assert/strict'
-import { BLOCK, EDIT_MAPS, EDIT_MOST, History, KINDS, MATERIALS, PIECES, PROP_NAMES, SIZES, isSolid, add, changed, cleanEdit, editKey, emptyEdit, givenId, isMap, itemsOf, place, readEdit, remove, restore, solidsOf, tune, writeEdit, type Edit, type Given } from '../src/game/edit'
+import { BLANK_MAP, BLOCK, EDIT_MAPS, EDIT_MOST, History, KINDS, LOOKS, MATERIALS, NAME_MOST, PIECES, PROP_NAMES, SIZES, cleanName, isOwnId, isSolid, newOwn, ownKey, relook, rename, add, changed, cleanEdit, editKey, emptyEdit, givenId, isMap, itemsOf, place, readEdit, remove, restore, solidsOf, tune, writeEdit, type Edit, type Given } from '../src/game/edit'
 import { PLACES } from '../src/look/worlds'
 import * as THREE from 'three'
 import { readFileSync } from 'node:fs'
 import { KIT, pieceGeometry, solidsGeometry } from '../src/world/edit-solids'
 import { CollisionWorld } from '../src/world/collision'
+import { BLANK, BLANK_START, buildBlank } from '../src/world/blank'
 import { buildYard } from '../src/world/arena/yard'
 
 let passed = 0
@@ -126,6 +127,35 @@ w = tune(add(emptyEdit('yard'), { kind: 'prop', name: 'wooden_crate_02', at: [0,
 check(Math.abs(worldOf(w)!.raycast(new THREE.Vector3(0.9, 20, 0.9), down, 50)!.point.y - 5) < 1e-4 && worldOf(w)!.raycast(new THREE.Vector3(1.1, 20, 0), down, 50) === null, 'a model made solid is a box its own size')
 const late: string[] = []
 check(solidsGeometry(solidsOf(w), 'yard', () => null, n => late.push(n)) === null && late.join() === 'wooden_crate_02', 'and one whose model has not come is left out, and asked after')
+
+// An edit written by 0.52.0 (the kit, before maps of one's own) reads back to the letter too.
+const KITTED = '{"map":"neon","version":1,"next":5,"added":[{"id":"a1","kind":"floor","at":[10,2,11],"turn":0,"scale":1,"size":[6,0.25,6],"tilt":[1.5708,0],"mat":"wood","tint":16746496},{"id":"a2","kind":"plane","at":[0,0,0],"turn":1.5708,"scale":1,"size":[4,1.6,0.2],"mat":"glow-pink","solid":true},{"id":"a3","kind":"prop","at":[1,0,2],"turn":0,"scale":2,"name":"wooden_crate_02","solid":true},{"id":"a4","kind":"wall","at":[0,0,0],"turn":0,"scale":1,"size":[6,3,0.3],"solid":false}],"moved":[],"hidden":[]}'
+check(writeEdit(readEdit(KITTED)!) === KITTED && readEdit(KITTED)!.own === undefined, 'an edit from 0.52.0 reads back to the letter, and is nobody\'s own map')
+
+// A map of one's own: the blank base, an id, a name, a sky.
+const mine = newOwn('abc12345', '  The   Works ', 'neon')
+check(mine.map === BLANK_MAP && mine.own!.id === 'abc12345' && mine.own!.name === 'The Works' && mine.own!.look === 'neon' && !changed(mine) && ownKey('abc12345') === 'runaway-edit-own-abc12345', 'a new map: the blank base, named, with a sky, and nothing on it')
+check(LOOKS.length === 10 && newOwn('abc12345', 'x', 'the moon').own!.look === 'monolith', 'its sky is one of the ten the game has, or the first of them')
+check(writeEdit(readEdit(writeEdit(mine))!) === writeEdit(mine) && readEdit(writeEdit(mine), BLANK_MAP)!.own!.name === 'The Works' && readEdit(writeEdit(mine), 'yard') === null, 'written and read back the same; and it is not an edit of a place')
+check(cleanName('<img src=x onerror=alert(1)>') === 'img src=x onerror=alert(1)' && cleanName('a\u0000b\nc\u2028d') === 'a b c d' && cleanName('"quoted" & `ticked`') === 'quoted ticked' && cleanName("Shay's map") === "Shay's map", 'a name is one line of plain words: nothing that could be read as markup')
+check([...cleanName('x'.repeat(500))].length === NAME_MOST && [...cleanName('😀'.repeat(50))].length === NAME_MOST && cleanName('   ') === 'My map' && cleanName(42) === 'My map' && cleanName(null, 'Kept') === 'Kept', `no longer than ${NAME_MOST} letters (a picture letter is one), and never nothing`)
+check(isOwnId('abc12345') && !isOwnId('ABC12345') && !isOwnId('../../x') && !isOwnId('abc') && !isOwnId(12345678), 'an id is small letters and digits')
+check(readEdit('{"map":"blank","version":1,"added":[]}') === null && readEdit('{"map":"blank","version":1,"added":[],"own":{"id":"../etc","name":"x","look":"neon"}}') === null && readEdit('{"map":"blank","version":1,"added":[],"own":"mine"}') === null, 'the blank base without whose it is, or with an id that is no id, is no map')
+const dirtyOwn = readEdit('{"map":"blank","version":1,"added":[{"id":"a1","kind":"box","at":[0,0,0]}],"moved":[{"id":"2:Barrel_01","at":[0,0,0]}],"hidden":["3:old_tyre"],"own":{"id":"abc12345","name":"<b>Mine</b>","look":"nowhere","admin":true}}')!
+check(JSON.stringify(dirtyOwn.own) === '{"id":"abc12345","name":"b Mine /b","look":"monolith"}' && dirtyOwn.moved.length === 0 && dirtyOwn.hidden.length === 0 && dirtyOwn.added.length === 1, 'its name and its sky are cleaned, nothing else of it is kept, and there is nothing of the base to move or hide')
+const built = add(mine, { kind: 'floor', at: [0, 0, 0], turn: 0, scale: 1 })!.edit
+check(built.own === mine.own || JSON.stringify(built.own) === JSON.stringify(mine.own), 'building on it leaves whose it is alone')
+check(rename(built, ' Second  name ').own!.name === 'Second name' && rename(built, '').own!.name === 'The Works' && relook(built, 'golden').own!.look === 'golden' && relook(built, 'nowhere').own!.look === 'neon' && built.own!.name === 'The Works', 'renamed and given another sky (and the edit before is left as it was)')
+check(rename(readEdit(OLD)!, 'x').own === undefined && relook(readEdit(OLD)!, 'neon').own === undefined && writeEdit(rename(readEdit(OLD)!, 'x')) === OLD, 'an edit of a place has no name and no sky to change')
+const hist = new History(built); hist.did(rename(built, 'Other')); hist.undo()
+check(hist.now.own!.name === 'The Works', 'a new name can be undone')
+
+// The blank base itself (world/blank.ts): a deck, its start on it, and nothing else.
+const base = buildBlank(), deck = new CollisionWorld(base.geometry)
+const under = deck.raycast(BLANK_START.at.clone().setY(5), down, 50)
+check(!!under && Math.abs(under.point.y) < 1e-6 && Math.abs(BLANK_START.at.y - 0.05) < 1e-6 && base.checkpoints[0] === BLANK_START, 'the blank base: the start stands on the deck')
+check(deck.raycast(new THREE.Vector3(BLANK.half - 0.5, 5, BLANK.half - 0.5), down, 50) !== null && deck.raycast(new THREE.Vector3(BLANK.half + 0.5, 5, 0), down, 50) === null, `the deck is ${BLANK.half * 2} metres square, and beyond it there is nothing`)
+check(base.props.length === 0 && base.diamonds.length === 0 && base.finish.z < -1e5 && base.lights.length >= 1 && [...base.decor.keys()].join() === 'laneMark', 'no models, no diamonds, no way out: only its ruled lines and a lamp')
 
 // Undo and redo.
 const h = new History(emptyEdit('yard'))

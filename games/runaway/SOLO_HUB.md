@@ -443,3 +443,12 @@ cut into clips by `fps/arms.json`); textures from Poly Haven and ambientCG and p
   edit made in 0.51.0 reads back to the letter. The Map editor and the Clothes studio are in the menu's rail,
   with Loadout, Runner, Unlocks and the Tattoo studio (Shay asked, 15 December); the clothes studio opened from
   there is on the top worn, and has a switch of its own between the pieces worn.
+- 0.53.0: maps of one's own, from nothing (Shay asked for a blank canvas, 15 December). "New map" in the editor
+  makes an empty map: a deck twenty metres square, ruled in two-metre squares, in the sky, and nothing else. It
+  has a name (plain words, 32 letters) and a sky, light and weather picked from the ten the game has; a piece
+  with no material of its own is made of that place's. Up to forty are kept on the player's computer, listed
+  first in the editor's map box; rename, another sky, duplicate, delete (asked once), save to a file, open one
+  (somebody else's comes in as a new map of yours). Played from the editor as the places are: a fall below
+  everything built puts you back where play began. In the editor things now move by half metres and turn by
+  fifteen degrees unless Ctrl is held (it was the other way round). The minimap no longer points a million
+  metres away where there is no way out (The Yard had this too).
