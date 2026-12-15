@@ -33,9 +33,9 @@ try {
   await ready();
   await win.waitForFunction(() => document.body.classList.contains("making") && !!document.querySelector("#runner-done"), null, { timeout: 60000, polling: 500 });
   await win.evaluate(() => document.querySelector("#runner-done").click());
-  // The Modes page: four ways to play, the run marked as where you are; Surf opens the page another way.
+  // The Modes page: the ways to play (and the editor), the run marked as where you are; Surf opens the page another way.
   const modes = await win.evaluate(() => { window.__menu.menu.show("modes"); return [...document.querySelectorAll("#modes button")].map((b) => [b.dataset.mode, b.classList.contains("on")]); });
-  assert.deepEqual(modes, [["run", true], ["surf", false], ["endless", false], ["gym", false]], "the modes, and the run is where you are");
+  assert.deepEqual(modes, [["run", true], ["surf", false], ["endless", false], ["gym", false], ["edit", false]], "the modes, and the run is where you are");
   assert.equal(await win.evaluate(() => document.body.classList.contains("surf")), false);
   await Promise.all([win.waitForNavigation({ timeout: 60000 }), win.evaluate(() => document.querySelector('#modes [data-mode="surf"]').click())]);
   assert.match(win.url(), /^sologame:\/\/builtin\.runaway\/index\.html\?mode=surf$/);

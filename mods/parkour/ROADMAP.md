@@ -14,6 +14,9 @@ Things only he can say. None of them is being assumed.
 - **Ramp Rider.** "A medal on every surf map" means five maps now, so whoever held it on four must medal on
   Updraft to hold it again. Keep it for those who had it instead?
 - **Emotes.** The four are made in code. Mixamo clips dropped in `RunAway Animations` would go in beside them.
+- **Steam, and things to buy** (he asked on 15 December): he wants the game free on Steam and, later, paid
+  cosmetics. Nothing of either is started. Steam needs his account, the fee and a name checked; anything paid
+  needs him to change the rule "nothing is sold" himself, and a server that knows who owns what.
 - **Older ones, still open:** how long a level should take; whether the owner gets Jooka without earning him;
   the hairs made of flat cards (they need their textures to look like hair); which arms "move weird".
 
@@ -3791,4 +3794,59 @@ cheap laptop gives it about 1366 x 700), a room as its host, and a new player's 
 - The yard's tag test failed once in this round's full run and passed alone, again on a wait of its own: it
   waited for the count of tags to be exactly two, and on a slow run the two games, standing side by side,
   had already passed it on again. It waits for it to be back with the first one at any even count now.
+
+## The map editor, first version: 0.51.0 (15 December 2026)
+
+Shay asked for "my own map builder app ... like roblox studio": move props, add more, place things; then, the same
+morning, for an editor for everyone, with a Community maps page where a map has a name and a picture taken in
+the map, is downloaded (a queue, an Installed list) and, in a room, offered to the others when the host picks
+it. He gave his plain yes (15 December, 08:11) to changing the relay **for posting and downloading maps**, and
+for nothing else.
+
+**What 0.51.0 is.** The page opened with `?edit` (Modes, "Map editor"): the game itself with an editor in place
+of the menu, so what is placed is drawn and stood on by the real game.
+
+- The nine places and The Yard. A free camera (right mouse held: look, WASD, Q/E, Shift; the wheel).
+- Click a thing to pick it; move, turn and size it with a gizmo (G, R, S as in Blender; Ctrl snaps) or by numbers
+  typed in. Models keep their shape; blocks and ramps are sized on each axis.
+- Add: the eighteen models, a block, a ramp (both solid, in the place's own materials), a lamp (colour, power),
+  a diamond (plain or rose). Copy (Ctrl+D), delete; a thing the map came with is hidden, never deleted, and can
+  be brought back. Undo and redo, a hundred steps.
+- Play from here: the game from where the camera is, with the edit in place; Esc comes back. Nothing done
+  there counts.
+- The edit is kept on the player's computer (`runaway-edit-<map>`), saved to a file and opened from one.
+
+**What it is not, yet.** It does not change what anyone else gets, and it cannot touch a place's roofs and walls
+(they are built by code as one piece): only what stands on them and what is added.
+
+**How it is made.** `game/edit.ts` is the data and every rule about it (an `Edit`: added, moved, hidden; ids
+that stay the same; cleaned from anywhere; `scripts/edit-checks.ts`). `ui/editor.ts` is the editor; it asks the
+game for everything through `EditHost`, which `courseStage` in `main.ts` gives it. `world/edit-solids.ts` builds
+blocks and ramps with the maps' own builder. On the `?edit` page every write the game would make to the
+player's storage is refused but the edits (`EDIT` in `main.ts`), `Stats` is frozen, and challenges hear nothing.
+`test/runaway-edit.mjs` plays it from the hub.
+
+**Found on the way.** A frame could be handed a time from before the last one (seen at -3.6 s on the first frame
+after a long start): the weather's lightning then flashed for seconds. `frame()` never steps backwards now.
+
+**Next, in this order** (Shay's lists of 15 December, 08:06 to 08:24):
+
+1. **A building kit.** Planes, floors, walls, pillars, wedges, each stretched, turned any way (not only about
+   the vertical), with a material and a colour picked for it, solid or not. Models solid if wanted.
+2. **Things that do something**, each with its own settings: spawn points, checkpoints, the way out; portals in
+   pairs (a way in and where it lets out); speed boosters (how fast), bounce pads (how high), speed jumps;
+   zip lines, swings, vents; guards.
+3. **Things to look at.** Words (a choice of our fonts), graffiti drawn in the game (the tattoo studio's
+   canvas), a player's own PNG as a flat piece for a wall or a floor.
+4. **A map of one's own, from nothing**: an empty deck, a sky, weather and time of day chosen, a name. A map is
+   then data alone (no code), which is what lets it be passed on.
+5. **Community maps** (the relay change he has said yes to): post a map with its name and a picture the game
+   takes inside it; browse; download with a queue; Installed; remove. A map is data, checked by
+   `game/edit.ts` on the way in, so it cannot run anything. Pictures a player brings (their PNGs, graffiti)
+   are the hard part: size, and people posting what is not theirs or not fit to be seen. To be thought
+   through before any of it is public: a size limit, a way to report a map, a way for Shay to take one down.
+6. **In a room**: the host picks a community map; whoever has not got it is offered the download; the round
+   starts when everyone has it.
+7. **His own models** (.glb, .obj) on his own computer first; passing them on with a map comes after 5.
+8. **Baking an edit of one of the nine places into the game** for everyone, if he wants a place changed.
 

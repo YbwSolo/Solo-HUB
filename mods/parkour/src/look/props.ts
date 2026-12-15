@@ -2,6 +2,7 @@ import * as THREE from 'three'
 import type { Prop } from '../world/endless/decor'
 import { assetUrl } from './asset'
 import { gltfLoader } from './gltf'
+import { PROP_NAMES } from '../game/edit'
 
 /**
  * The 3D models (CC0, from Poly Haven; public/props): loaded once, each with its base at its origin. A place's
@@ -9,12 +10,17 @@ import { gltfLoader } from './gltf'
  * of them (they were a copy of the model each: twelve cement bags were twelve draws in every pass, now one).
  * Placements asked for before a model has loaded are made as soon as it arrives.
  */
-const NAMES = ['exterior_aircon_unit', 'potted_plant_02', 'painted_wooden_bench', 'Barrel_01', 'plastic_crate_01', 'portable_generator', 'cardboard_box_01', 'metal_trash_can',
-  'concrete_road_barrier', 'utility_box_01', 'power_box_01', 'propane_tank', 'cement_bag', 'security_camera_01', 'street_lamp_01', 'trashbag', 'old_tyre', 'wooden_crate_02']
+const NAMES = PROP_NAMES
 
 export class Props {
   private models = new Map<string, THREE.Object3D>()
   private waiting: { name: string; props: Prop[]; into: THREE.Group }[] = []
+  private asked = new Map<string, ((model: THREE.Object3D) => void)[]>()
+  /** A model by itself (the editor moves them one at a time): a copy with its base at its origin, now or when it has loaded. */
+  one(name: string, then: (model: THREE.Object3D) => void) {
+    const model = this.models.get(name)
+    if (model) then(model.clone(true)); else this.asked.set(name, [...(this.asked.get(name) ?? []), then])
+  }
 
   constructor() {
     const loader = gltfLoader()
@@ -34,6 +40,8 @@ export class Props {
         const holder = new THREE.Group(); holder.add(model)
         holder.updateMatrixWorld(true)
         this.models.set(name, holder)
+        for (const w of this.asked.get(name) ?? []) w(holder.clone(true))
+        this.asked.delete(name)
         this.waiting = this.waiting.filter(w => w.name !== name || (this.put(w.name, w.props, w.into), false))
       }, undefined, () => { /* a prop that will not load is left out */ }))
     }
@@ -47,6 +55,8 @@ export class Props {
       if (!part.isMesh) return
       const many = new THREE.InstancedMesh(part.geometry, part.material, props.length)
       many.name = part.name; many.castShadow = part.castShadow; many.receiveShadow = part.receiveShadow
+      // (Marked as what the map came with: the editor puts these away and shows each by itself.)
+      many.userData.given = true
       props.forEach((p, i) => many.setMatrixAt(i, where.compose(at.set(p.x, p.y, p.z), turn.setFromAxisAngle(UP, p.turn), size.setScalar(p.scale)).multiply(part.matrixWorld)))
       many.instanceMatrix.needsUpdate = true
       into.add(many)

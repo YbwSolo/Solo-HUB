@@ -16,6 +16,8 @@ export class Controls {
   /** Called with mouse movement while locked. */
   onLook: (dx: number, dy: number) => void = () => {}
   onKey: (code: string) => void = () => {}
+  /** A click on the game takes the pointer (not in the editor, where a click picks a thing). */
+  clickLocks = true
   /** A controller is driving the game (Start was pressed on it), so it runs without the pointer locked. */
   padDriving = false
   /** Asked for by the pad's Start button while the menu is up: begin, or go back to, the run. */
@@ -35,7 +37,7 @@ export class Controls {
     })
     addEventListener('keyup', e => this.keys.delete(e.code))
     addEventListener('blur', () => this.keys.clear())
-    element.addEventListener('click', () => { if (!this.locked) element.requestPointerLock?.() })
+    element.addEventListener('click', () => { if (!this.locked && this.clickLocks) element.requestPointerLock?.() })
     document.addEventListener('pointerlockchange', () => { this.locked = document.pointerLockElement === element; if (!this.locked) this.keys.clear() })
     document.addEventListener('mousemove', e => { if (this.locked) this.onLook(e.movementX, e.movementY) })
     // The right button is a flip: a jump (from the ground, or the second one in the air) that the game turns over.

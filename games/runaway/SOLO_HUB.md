@@ -428,3 +428,10 @@ cut into clips by `fps/arms.json`); textures from Poly Haven and ambientCG and p
   that showed the same board (Jooka does not surf); the Surf card on the Modes page ran onto two lines; How to
   play had grown to twelve hundred words under one heading and is now under five (Moves, The run, Points and
   levels, With friends, Surf), with a line on racing it never had. Nothing in how the game plays is changed.
+- 0.51.0: the map editor, first version (Modes, "Map editor"; the page opened with `?edit`). The nine places and
+  The Yard: a free camera, click a thing to pick it, move, turn and size it (a gizmo, G R S, or numbers typed
+  in), add the eighteen models, solid blocks and ramps, lamps and diamonds, copy, delete (a thing the map came
+  with is hidden and can be brought back), undo and redo, Play from here, save to a file and open one. An edit
+  is kept on the player's own computer and changes nothing for anyone else; on that page nothing done counts
+  (no points, no totals, no challenges, no boards). Also: a frame handed a time from before the last one no
+  longer steps the game backwards (it could set the lightning flashing for seconds on the first frame).

@@ -1,0 +1,153 @@
+// Runaway's map editor from the hub: the Modes page opens it (the page opened with ?edit), The Yard is picked, a
+// model and a block are added, the model is moved by a number typed in, a thing the yard came with is picked by a
+// click and hidden, that is undone and done again, the edit is read back from its own text, "Play from here"
+// stands the player on the block, nothing the game keeps has changed but the edit, and back on the run the yard
+// is as it was made while the edit is still there for the editor.
+import assert from "node:assert/strict";
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
+import { _electron as electron } from "playwright-core";
+
+const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "solohub-edit-"));
+const app = await electron.launch({
+  args: [".", "--no-sandbox"],
+  env: { ...process.env, SOLO_USER_DATA: path.join(tmp, "data"), SOLO_GAMES_DIR: path.join(tmp, "games"), SOLO_CATALOG_URL: "http://127.0.0.1:9/" },
+});
+try {
+  const page = await app.firstWindow();
+  await page.waitForSelector("#firstName");
+  await page.keyboard.type("Shay");
+  await page.keyboard.press("Enter");
+  await page.waitForFunction(() => document.querySelector("#modal").hidden);
+  await page.waitForSelector("#dock");
+  await page.click('#dock [data-view="games"]');
+  await page.waitForSelector('.card[data-key="builtin:runaway"]');
+  const [win] = await Promise.all([app.waitForEvent("window"), page.click('.card[data-key="builtin:runaway"] .btn.primary')]);
+  const problems = [];
+  win.on("pageerror", (e) => problems.push("error: " + String(e.message || e)));
+  win.on("response", (r) => r.status() >= 400 && problems.push(`${r.status()} ${r.url()}`));
+  win.on("requestfailed", (r) => problems.push(`failed ${r.url()} ${r.failure()?.errorText}`));
+  win.on("console", (m) => m.type() === "error" && problems.push("console: " + m.text()));
+  const ready = () => win.waitForFunction(() => !!window.__parkour && !!window.__course && !!window.__menu?.menu, null, { timeout: 90000, polling: 500 });
+  await ready();
+  await win.waitForFunction(() => document.body.classList.contains("making") && !!document.querySelector("#runner-done"), null, { timeout: 60000, polling: 500 });
+  await win.evaluate(() => document.querySelector("#runner-done").click());
+
+  // The Modes page has the editor, and it opens the page another way.
+  const modes = await win.evaluate(() => { window.__menu.menu.show("modes"); return [...document.querySelectorAll("#modes button")].map((b) => b.dataset.mode); });
+  assert.deepEqual(modes, ["run", "surf", "endless", "gym", "edit"], "the modes, the editor last");
+  await Promise.all([win.waitForNavigation({ timeout: 60000 }), win.evaluate(() => document.querySelector('#modes [data-mode="edit"]').click())]);
+  assert.match(win.url(), /^sologame:\/\/builtin\.runaway\/index\.html\?edit$/);
+  await ready();
+  await win.waitForFunction(() => !!window.__editor?.open, null, { timeout: 60000, polling: 500 });
+  await win.waitForTimeout(3000);
+  const draw = () => win.evaluate(() => { window.__parkour.advance(() => null); });
+  // (Clicks and typing are done in the page: on the test machine the window draws too slowly for the driver's own.)
+  const click = async (q) => { await win.evaluate((q) => document.querySelector(q).click(), q); await draw(); };
+  const type = async (q, v) => { await win.evaluate(([q, v]) => { const el = document.querySelector(q); el.value = v; el.dispatchEvent(new Event("change", { bubbles: true })); }, [q, v]); await draw(); };
+  // Everything the game keeps, but the edits: it must be the same at the end.
+  const kept = () => win.evaluate(() => JSON.stringify(Object.keys(localStorage).filter((k) => !k.startsWith("runaway-edit")).sort().map((k) => [k, localStorage.getItem(k)])));
+  const before = await kept();
+
+  const first = await win.evaluate(() => ({
+    shown: !document.querySelector("#editor").hidden, menu: document.querySelector("#overlay").hidden, editing: document.body.classList.contains("editing"),
+    maps: [...document.querySelectorAll("#ed-map option")].map((o) => o.value), models: document.querySelectorAll('[data-ed="add:prop"]').length,
+  }));
+  assert.deepEqual(first, { shown: true, menu: true, editing: true, maps: ["monolith", "neon", "whiteout", "eye", "harbour", "deep", "ember", "golden", "bluehour", "yard"], models: 18 }, "the editor is up, over nothing of the menu: " + JSON.stringify(first));
+
+  // The Yard.
+  await type("#ed-map", "neon");
+  await win.waitForFunction(() => window.__editor.map === "neon" && window.__course.index === 1, null, { timeout: 30000 });
+  await type("#ed-map", "yard");
+  await win.waitForFunction(() => window.__editor.map === "yard" && window.__course.index === 9, null, { timeout: 30000 });
+  await win.waitForTimeout(1500); await draw();
+  const yard = await win.evaluate(() => { const e = window.__editor; return { given: e.given.length, drawn: e.things.size, changed: e.edit.added.length + e.edit.moved.length + e.edit.hidden.length }; });
+  assert.ok(yard.given >= 10 && yard.drawn === yard.given && yard.changed === 0, "the yard as it came, each of its models there to be picked: " + JSON.stringify(yard));
+
+  // A model, where the middle of the view meets the ground; then moved by a number typed in.
+  await win.evaluate(() => { const e = window.__editor; e.camera.position.set(0, 9, 22); e.yaw = 0; e.pitch = -0.6; }); await draw();
+  await click('[data-ed="add:prop"][data-name="Barrel_01"]');
+  let state = await win.evaluate(() => { const e = window.__editor; return { added: e.edit.added, picked: e.picked, title: document.querySelector(".ed-right h4").textContent, undo: !document.querySelector('[data-ed="undo"]').disabled }; });
+  assert.equal(state.added.length, 1); assert.equal(state.added[0].id, "a1"); assert.equal(state.added[0].name, "Barrel_01"); assert.equal(state.picked, "a1");
+  assert.match(state.title, /Barrel/); assert.ok(state.undo, "there is something to undo");
+  assert.ok(Math.abs(state.added[0].at[1]) < 0.3 && state.added[0].at[2] < 22 && state.added[0].at[2] > 0, "it stands on the yard's floor, ahead of the camera: " + JSON.stringify(state.added[0].at));
+  await type('.ed-right [data-f="x"]', "-4");
+  await type('.ed-right [data-f="turn"]', "90");
+  state = await win.evaluate(() => { const e = window.__editor, o = e.things.get("a1"); return { at: e.edit.added[0].at, turn: e.edit.added[0].turn, drawn: [o.position.x, o.rotation.y] }; });
+  assert.equal(state.at[0], -4); assert.ok(Math.abs(state.turn - Math.PI / 2) < 1e-6); assert.ok(state.drawn[0] === -4 && Math.abs(state.drawn[1] - Math.PI / 2) < 1e-6, "and is drawn where it now is");
+
+  // A block: solid.
+  await win.evaluate(() => { const e = window.__editor; e.camera.position.set(6, 9, 22); }); await draw();
+  await click('[data-ed="add:box"]');
+  const box = await win.evaluate(() => window.__editor.edit.added[1]);
+  assert.equal(box.id, "a2"); assert.equal(box.kind, "box"); assert.deepEqual(box.size, [3, 1, 3]);
+
+  // A thing the yard came with: picked by a click on it, hidden with Delete; undone, and done again.
+  let picked = null;
+  for (let k = 0; k < 6 && !(picked && /^\d+:/.test(picked)); k++) {
+    // (Over it and a little back, looking down at it: it is in the middle of the view.)
+    const spot = await win.evaluate((k) => {
+      const e = window.__editor, [id, o] = [...e.things].filter(([id]) => /^\d+:/.test(id))[k];
+      e.camera.position.set(o.position.x, o.position.y + 5, o.position.z + 6); e.yaw = 0; e.pitch = -Math.atan2(4.7, 6);
+      window.__parkour.advance(() => null); e.camera.updateMatrixWorld();
+      const p = o.position.clone(); p.y += 0.3; p.project(e.camera);
+      return { id, x: (p.x + 1) / 2 * innerWidth, y: (1 - p.y) / 2 * innerHeight };
+    }, k);
+    await win.mouse.click(spot.x, spot.y); await draw();
+    picked = await win.evaluate(() => window.__editor.picked);
+  }
+  assert.ok(picked && /^\d+:/.test(picked), "a click on one of the yard's own models picks it");
+  assert.match(await win.evaluate(() => document.querySelector(".ed-right h4").textContent), /came with the map/);
+  await win.keyboard.press("Delete"); await draw();
+  state = await win.evaluate(() => { const e = window.__editor; return { hidden: e.edit.hidden, drawn: e.things.size, picked: e.picked, note: document.querySelector(".ed-note").textContent }; });
+  assert.deepEqual(state.hidden, [picked]); assert.equal(state.drawn, yard.given + 2 - 1, "it is no longer drawn"); assert.equal(state.picked, null); assert.match(state.note, /brought back/);
+  await win.keyboard.press("Control+z"); await draw();
+  assert.deepEqual(await win.evaluate(() => { const e = window.__editor; return [e.edit.hidden.length, e.things.size, e.edit.added.length]; }), [0, yard.given + 2, 2], "undone: it is back");
+  await win.keyboard.press("Control+y"); await draw();
+  assert.deepEqual(await win.evaluate(() => { const e = window.__editor; return [e.edit.hidden.length, e.things.size]; }), [1, yard.given + 1], "done again: it is hidden");
+
+  // The edit is kept on this computer as it is made, and its own text reads back as the same edit.
+  const text = await win.evaluate(() => JSON.stringify(window.__editor.edit));
+  assert.equal(await win.evaluate(() => localStorage.getItem("runaway-edit-yard")), text, "kept as it is made");
+  await click('[data-ed="clear"]');
+  assert.deepEqual(await win.evaluate(() => { const e = window.__editor; return [e.edit.added.length, e.edit.hidden.length, e.things.size, localStorage.getItem("runaway-edit-yard")]; }), [0, 0, yard.given, null], "start again: the yard as it came");
+  assert.match(await win.evaluate(() => window.__editor.import("this is not a map")), /not a Runaway map edit/);
+  assert.match(await win.evaluate((t) => window.__editor.import(t), text), /Opened: 2 added, 0 moved, 1 hidden/); await draw();
+  assert.equal(await win.evaluate(() => JSON.stringify(window.__editor.edit)), text, "the edit read back from its own text is the same edit");
+
+  // Play from here: over the block, and the player stands on its top.
+  await win.evaluate((b) => { const e = window.__editor; e.camera.position.set(b.at[0], b.at[1] + 6, b.at[2]); e.yaw = 0; e.pitch = -0.4; }, box); await draw();
+  await win.evaluate(() => document.querySelector('[data-ed="play"]').click());
+  const stood = await win.evaluate(() => { const r = window.__parkour.advance(() => ({}), 1.5), e = window.__editor; return { ...r, playing: e.playing, open: e.open, editing: document.body.classList.contains("editing"), shown: !document.querySelector("#editor").hidden, menu: document.querySelector("#overlay").hidden, hud: document.querySelector("#hud-distance").innerText }; });
+  assert.equal(stood.state, "ground"); assert.ok(Math.abs(stood.feet[1] - (box.at[1] + box.size[1])) < 0.06, `standing on the block's top (${box.at[1] + box.size[1]}): ${JSON.stringify(stood.feet)}`);
+  assert.deepEqual([stood.playing, stood.open, stood.editing, stood.shown, stood.menu], [true, false, false, false, true], "the game is what is on the screen, not the editor and not the menu");
+  assert.match(stood.hud, /Editor/i, "and says it is the editor's: " + stood.hud);
+  // Beside the block: the yard's own floor, as it ever was.
+  const off = await win.evaluate((b) => { const p = window.__parkour; p.mover.teleport(p.mover.feet.clone().set(b.at[0] + 3.5, b.at[1] + 2.5, b.at[2] + 2)); p.mover.vel.set(0, 0, 0); return p.advance(() => ({}), 1.5); }, box);
+  assert.ok(off.state === "ground" && Math.abs(off.feet[1] - box.at[1]) < 0.1, "beside it, the floor the block stands on: " + JSON.stringify(off.feet));
+  const back = await win.evaluate(() => { const e = window.__editor; e.back(); window.__parkour.advance(() => null); return { playing: e.playing, open: e.open, shown: !document.querySelector("#editor").hidden }; });
+  assert.deepEqual(back, { playing: false, open: true, shown: true }, "and back to the editor");
+  assert.equal(await kept(), before, "nothing the game keeps has changed: only the edit");
+
+  // Menu: the run again, the yard as it was made; the edit still there for the editor.
+  await Promise.all([win.waitForNavigation({ timeout: 60000 }), win.evaluate(() => document.querySelector('[data-ed="menu"]').click())]);
+  assert.match(win.url(), /^sologame:\/\/builtin\.runaway\/index\.html(\?)?$/);
+  await ready();
+  await win.evaluate(() => window.__course.visitYard());
+  await win.waitForFunction(() => { let n = 0; window.__course.here().group.traverse((o) => { if (o.userData.given) n++; }); return n > 0; }, null, { timeout: 60000, polling: 500 });
+  const run = await win.evaluate(() => {
+    const c = window.__course;
+    let items = 0, given = 0, shown = 0;
+    c.here().group.traverse((o) => { if (o.userData.item) items++; if (o.userData.given) { given++; if (o.visible) shown++; } });
+    return { editor: !!window.__editor, editing: document.body.classList.contains("editing"), places: c.places.length, items, given, shown, edit: localStorage.getItem("runaway-edit-yard") };
+  });
+  assert.equal(run.editor, false); assert.equal(run.editing, false); assert.equal(run.places, 9);
+  assert.ok(run.items === 0 && run.given > 0 && run.shown === run.given, "the yard on the run: nothing of the edit, all its own models drawn: " + JSON.stringify({ items: run.items, given: run.given, shown: run.shown }));
+  assert.equal(run.edit, text, "the edit is still kept for the editor");
+  const real = problems.filter((p) => !/ERR_ABORTED/.test(p));
+  assert.deepEqual(real, [], "no errors or missing files");
+  console.log("runaway edit: ok");
+} finally {
+  await app.close();
+}

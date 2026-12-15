@@ -62,6 +62,9 @@ import type { SkinPaint } from './look/skinpaint'
 import { Photo } from './ui/photo'
 import { Replay } from './ui/replay'
 import { Stats } from './game/stats'
+import { Editor, type EditHost } from './ui/editor'
+import { solidsOf, type Edit } from './game/edit'
+import { solidGeometry, solidsGeometry } from './world/edit-solids'
 import { RACER_COLOURS, Race, type RaceRules } from './game/race'
 import { RacePage, racerName } from './ui/racePage'
 import { boardsHere, giveSurf, giveTime, readBoard, readSurf } from './game/board'
@@ -83,6 +86,16 @@ const GYM = PARAMS.has('gym')
 const COURSE = !GYM && PARAMS.get('mode') !== 'endless'
 /** `?mode=surf`: the surf maps (world/surf), run by the same stage as the places, each map a run of its own. */
 const SURF = COURSE && PARAMS.get('mode') === 'surf'
+/**
+ * `?edit`: the map editor (ui/editor.ts) over the run's places and The Yard. Nothing done on this page counts for
+ * anything or is kept, but the edits themselves: every other thing the game would write down is refused here.
+ */
+const EDIT = COURSE && !SURF && PARAMS.has('edit')
+if (EDIT) {
+  const set = Storage.prototype.setItem, remove = Storage.prototype.removeItem
+  Storage.prototype.setItem = function (key: string, value: string) { if (this !== localStorage || key.startsWith('runaway-edit')) set.call(this, key, value) }
+  Storage.prototype.removeItem = function (key: string) { if (this !== localStorage || key.startsWith('runaway-edit')) remove.call(this, key) }
+}
 
 // (If the computer will not give the page its graphics, which a browser can do for a while after the graphics
 // were lost, say so and offer to try again, rather than leave a black window.)
@@ -164,7 +177,7 @@ applyQuality()
 let qualityChosen = (() => { try { return localStorage.getItem(QUALITY_KEY) !== null } catch { return true } })()
 
 /** One world or the other: what the body runs in, what is drawn, where the sharks are, where the light goes. */
-type Stage = { course?: boolean; feats?: () => string[]; legs?: () => (number | null | undefined)[]; bestRun?: () => number | undefined; inRace?: () => boolean; surf?: () => SurfKept; picked?: () => string; begin?: () => void; warm?: () => boolean; startAt?: (index: number) => void; places?: () => PlaceCard[]; bests?: () => [string, string][]; respawn?: () => boolean; restart?: () => void; running?: () => boolean; focus?: (held: boolean, realDt: number) => number; strike?: () => boolean; rush?: () => { charge: number; left: number }; boards?: () => string[]; board?: (i: number, jooka?: boolean) => Promise<import('./ui/menu').BoardView | string>; giveBests?: () => void; relook?: () => void; replayer?: Replay; canReplay?: (which: 'last' | 'best') => boolean; replay?: (which: 'last' | 'best') => boolean; air?: () => { rain: number; snow: number; wind: number; embers: number; works: number }; fire?: () => void; over?: () => boolean; runs?: () => { when: string; time: string; diamonds: string }[]; hud?: () => { top: string; sub?: string; progress?: number; gap?: { text: string; better: boolean } | null; right: string }; space: Space; start: THREE.Vector3; startYaw: number; sharks: () => Sharks[]; follow(at: THREE.Vector3): void; update(at: THREE.Vector3): void; metres(at: THREE.Vector3): number; tick(dt: number): RunEvent[] }
+type Stage = { course?: boolean; feats?: () => string[]; legs?: () => (number | null | undefined)[]; bestRun?: () => number | undefined; inRace?: () => boolean; surf?: () => SurfKept; picked?: () => string; begin?: () => void; warm?: () => boolean; startAt?: (index: number) => void; places?: () => PlaceCard[]; bests?: () => [string, string][]; respawn?: () => boolean; restart?: () => void; running?: () => boolean; focus?: (held: boolean, realDt: number) => number; strike?: () => boolean; rush?: () => { charge: number; left: number }; boards?: () => string[]; board?: (i: number, jooka?: boolean) => Promise<import('./ui/menu').BoardView | string>; giveBests?: () => void; relook?: () => void; replayer?: Replay; canReplay?: (which: 'last' | 'best') => boolean; replay?: (which: 'last' | 'best') => boolean; edit?: EditHost; air?: () => { rain: number; snow: number; wind: number; embers: number; works: number }; fire?: () => void; over?: () => boolean; runs?: () => { when: string; time: string; diamonds: string }[]; hud?: () => { top: string; sub?: string; progress?: number; gap?: { text: string; better: boolean } | null; right: string }; space: Space; start: THREE.Vector3; startYaw: number; sharks: () => Sharks[]; follow(at: THREE.Vector3): void; update(at: THREE.Vector3): void; metres(at: THREE.Vector3): number; tick(dt: number): RunEvent[] }
 
 function cityStage(): Stage & { endless: Endless; goMetres(m: number): void } {
   const materials = makeMaterials(renderer)
@@ -267,6 +280,19 @@ function cityStage(): Stage & { endless: Endless; goMetres(m: number): void } {
 const tagBook = tagKept(localStorage.getItem(TAG_KEY))
 /** The run's places as they are laid now: a best time from an older layout is not one to race. */
 const RUN_LAYOUT = 16, RUN_KEY = 'parkour-run', FEATS_KEY = 'runaway-feats'
+/** Two solid geometries as one to collide with: their places, their triangles and what each is made of. */
+function joined(a: THREE.BufferGeometry, b: THREE.BufferGeometry) {
+  const pa = a.getAttribute('position'), pb = b.getAttribute('position'), sa = a.getAttribute('surface'), sb = b.getAttribute('surface'), ia = a.index!, ib = b.index!
+  const position = new Float32Array((pa.count + pb.count) * 3), surface = new Float32Array(pa.count + pb.count), index = new Uint32Array(ia.count + ib.count)
+  position.set(pa.array as Float32Array); position.set(pb.array as Float32Array, pa.count * 3)
+  for (let i = 0; i < pa.count; i++) surface[i] = sa ? sa.getX(i) : 0
+  for (let i = 0; i < pb.count; i++) surface[pa.count + i] = sb ? sb.getX(i) : 0
+  for (let i = 0; i < ia.count; i++) index[i] = ia.getX(i)
+  for (let i = 0; i < ib.count; i++) index[ia.count + i] = ib.getX(i) + pa.count
+  const g = new THREE.BufferGeometry()
+  g.setAttribute('position', new THREE.BufferAttribute(position, 3)); g.setAttribute('surface', new THREE.BufferAttribute(surface, 1)); g.setIndex(new THREE.BufferAttribute(index, 1))
+  return g
+}
 function courseStage(): Stage {
   // The run through the nine places, or (SURF) the surf maps: the same stage, with a map for a place. On the
   // surf maps each map is a run of its own (its clock, its best, its ghost, its board), nothing is a race, and
@@ -497,10 +523,12 @@ function courseStage(): Stage {
   /** Charge the rush; a sound when it is ready. */
   const fill = (by: number) => { if (SURF) return; const was = charge; charge = Math.min(1, charge + by); if (was < 1 && charge >= 1) sound.rushReady() }
   const placeAt = (i: number) => i === YARD ? theYard() : places[i]
+  /** The editor: the diamonds an edit adds (only while it is played), and where playing from it began. */
+  let editGems: { at: THREE.Vector3; rare: boolean; bonus?: boolean }[] = [], editStart: Checkpoint | null = null
   const here = () => placeAt(index)
   const placeGems = () => {
     for (const g of gems) scene.remove(g.root)
-    gems = here().course.diamonds.map(d => { const g = diamonds.make(d.at, d.rare); g.bonus = d.bonus; scene.add(g.root); return g })
+    gems = [...here().course.diamonds, ...editGems].map(d => { const g = diamonds.make(d.at, d.rare); g.bonus = d.bonus; scene.add(g.root); return g })
   }
   const toCheckpoint = (c: Checkpoint) => { mover.teleport(c.at.clone()); view.yaw = c.yaw; view.pitch = 0; if (c.go) mover.vel.set(-Math.sin(c.yaw) * c.go, 0, -Math.cos(c.yaw) * c.go) }
   /** Into place `i`: its world, its look, its lamps and diamonds; at its start, keeping your speed if you have any. */
@@ -526,7 +554,7 @@ function courseStage(): Stage {
     toCheckpoint(checkpoint)
     if (keep) { mover.vel.copy(vel); mover.flow = flow }
     if (!quiet) arms.draw()
-    if (!SURF && !quiet && i !== YARD && i > (best.reached ?? 0)) { best.reached = i; keep_() }
+    if (!SURF && !EDIT && !quiet && i !== YARD && i > (best.reached ?? 0)) { best.reached = i; keep_() }
     minimap.setPlace(p.course.geometry, marksOf(i))
   }
   const marksOf = (i: number) => {
@@ -616,6 +644,59 @@ function courseStage(): Stage {
     return false
   }
   const progressOf = (feet: THREE.Vector3) => { const p = here(); return THREE.MathUtils.clamp((p.z0 - feet.z) / (p.z0 - p.course.finish.z), 0, 1) }
+  // ---- The editor's side of the game (ui/editor.ts): going to a map, what an edit adds to it, playing from it.
+  const baseWorld = new Map<object, CollisionWorld>()
+  let editSolids = '', editLamps = ''
+  const editHost: EditHost = {
+    maps: [...RUN_PLACES.map(p => ({ key: p.key, name: p.name })), { key: 'yard', name: YARD_PLACE.name }],
+    enter(map) {
+      const i = map === 'yard' ? YARD : Math.max(0, RUN_PLACES.findIndex(p => p.key === map))
+      yardVisit = true; racing = null; started = false; finished = false; practice = true; editGems = []; editSolids = ''; editLamps = ''
+      enter(i, false, true); mover.vel.set(0, 0, 0); mover.flow = 0; ghost.hide()
+      const p = here()
+      if (!baseWorld.has(p)) baseWorld.set(p, p.world)
+      const c = p.course.checkpoints[0]
+      return { given: p.course.props, group: p.group, start: { at: c.at.clone(), yaw: c.yaw } }
+    },
+    frame(camera, dt) {
+      clock += dt
+      look.apply(blend(meta(index).start, meta(index).end, index === YARD ? 0 : progressOf(camera.position)))
+      weather.update(look.look, camera.position, clock, dt)
+      diamonds.update(dt); here().rift.update(clock)
+    },
+    ground(from, dir, far) { return here().world.raycast(from, dir.clone().normalize(), far)?.point ?? null },
+    model: (name, then) => props.one(name, then),
+    solid(kind, size, map) {
+      const g = solidGeometry(kind, size, map), mesh = new THREE.Mesh(g, (g.userData.materials as string[]).map(k => materials.get(k) ?? materials.get('grey')!))
+      mesh.castShadow = mesh.receiveShadow = true
+      return mesh
+    },
+    changed(edit: Edit) {
+      const p = here()
+      // (Its lamps are only lit again when one of them has changed: lighting them all again shows.)
+      const lamps = edit.added.filter(a => a.kind === 'lamp'), lit = `${index}${JSON.stringify(lamps)}`
+      if (lit !== editLamps) { editLamps = lit; look.setLamps([...p.course.lights, ...lamps.map(a => ({ at: new THREE.Vector3(...a.at), colour: a.colour ?? 0xffe0b0, power: a.power ?? 14 }))]) }
+      // What there is to stand on: the map's own ground and the edit's blocks and ramps, as one world (made again
+      // only when a block or a ramp has changed).
+      const solids = solidsOf(edit), sig = JSON.stringify(solids.map(s => [s.kind, s.at, s.turn, s.size]))
+      if (sig === editSolids) return
+      editSolids = sig
+      const base = baseWorld.get(p) ?? p.world, extra = solidsGeometry(solids, edit.map)
+      p.world = extra ? new CollisionWorld(joined(base.geometry, extra)) : base
+      mover.world = p.world
+    },
+    play(at, yaw, edit) {
+      racing = null; recorder.reset(); ghost.hide(); downs = 0; meter = 1; marks = {}; gap = null; charge = 0; started = false; practice = true; asJooka = false; finished = false; time = 0; got = 0; bonusGot = 0; splits.length = 0
+      editStart = { at: at.clone(), yaw, name: 'Editor', quiet: true }; checkpoint = editStart
+      editGems = edit.added.filter(a => a.kind === 'diamond').map(a => ({ at: new THREE.Vector3(a.at[0], a.at[1] + 0.9, a.at[2]), rare: !!a.rare }))
+      placeGems(); toCheckpoint(editStart); mover.vel.set(0, 0, 0); mover.flow = 0; arms.draw()
+    },
+    stop() {
+      const was = { at: mover.feet.clone(), yaw: view.yaw }
+      editGems = []; placeGems(); mover.vel.set(0, 0, 0); mover.flow = 0
+      return was
+    },
+  }
   ;(window as unknown as { __course: unknown }).__course = { places, enter, toCheckpoint, warm, guards, ghost, replay, others, here, visitYard: () => { if (YARD >= 0) { yardVisit = true; enter(YARD, false, true) } }, watch: (t: Tape) => replay.start(t, prefs.runner), strike: () => stage.strike?.(), focus: (held: boolean, dt: number) => stage.focus?.(held, dt), get index() { return index }, get course() { return here().course } }
   race.onGo = (rules, goAt) => {
     if (SURF !== (rules.surf === true)) return
@@ -664,8 +745,9 @@ function courseStage(): Stage {
     update: () => {},
     metres: () => 0,
     respawn() { toCheckpoint(checkpoint); legFalls++; return true },
-    restart() { if (racing) { enter(whereOf(racing.rules)); mover.vel.set(0, 0, 0); return } recorder.reset(); ghost.hide(); downs = 0; meter = 1; marks = {}; gap = null; charge = 0; started = false; practice = false; asJooka = false; pointsAt = Earned.standing.points; runFeats = 0; finished = false; time = 0; got = 0; bonusGot = 0; splits.length = 0; mover.vel.set(0, 0, 0); mover.flow = 0; enter(pick) },
+    restart() { if (EDIT) { if (editStart) { checkpoint = editStart; toCheckpoint(editStart); mover.vel.set(0, 0, 0); mover.flow = 0 } return } if (racing) { enter(whereOf(racing.rules)); mover.vel.set(0, 0, 0); return } recorder.reset(); ghost.hide(); downs = 0; meter = 1; marks = {}; gap = null; charge = 0; started = false; practice = false; asJooka = false; pointsAt = Earned.standing.points; runFeats = 0; finished = false; time = 0; got = 0; bonusGot = 0; splits.length = 0; mover.vel.set(0, 0, 0); mover.flow = 0; enter(pick) },
     running: () => started && !finished,
+    edit: EDIT ? editHost : undefined,
     legs: () => best.legs ?? [], bestRun: () => best.time, inRace: () => !!racing, feats: () => [...feats], surf: () => best, picked: () => PLACES[pick].name,
     /** Holding the lock: slows time while a guard is in sight and there is focus left. Returns how fast time should run. */
     focus(held, realDt) {
@@ -712,7 +794,7 @@ function courseStage(): Stage {
     replayer: replay,
     canReplay: which => !racing && (!started || finished) && !!(which === 'best' ? tape : lastTape),
     replay(which) { const t = which === 'best' ? tape : lastTape; if (!t || racing || (started && !finished)) return false; ghost.hide(); return replay.start(t, prefs.runner) },
-    hud: () => ({
+    hud: () => EDIT ? { sub: `Editor · ${meta(index).name}`, top: 'Testing', gap: null, progress: 0, right: `<em>◆</em> ${got}<span>Esc: back to the editor</span>` } : ({
       sub: racing?.rules.tag || index === YARD ? `Tag · ${meta(index).name}` : `${asJooka ? 'Jooka · ' : practice ? 'Practice · ' : ''}${String(index + 1).padStart(2, '0')} · ${PLACES[index].name}`,
       top: racing?.rules.tag ? formatTime(Math.max(0, (race.tag?.round ?? TAG.round) - Math.max(0, time)), true) : started || finished ? formatTime(time, true) : (SURF ? best.legs?.[index] : best.time) ? `Best ${formatTime((SURF ? best.legs![index] : best.time)!, true)}` : 'Ready',
       gap: started ? gap : null,
@@ -722,7 +804,7 @@ function courseStage(): Stage {
     tick(dt) {
       clock += dt
       // (Challenges: looked at about once a second; the fastest you have been today is one of the things counted.)
-      if ((chalWait -= dt) <= 0) { chalWait = 1; if (mover.speed < 80 && mover.speed > (book.day?.ev.speed ?? 0)) tell(book, 'speed', Math.floor(mover.speed * 10) / 10); challenges() }
+      if (!EDIT && (chalWait -= dt) <= 0) { chalWait = 1; if (mover.speed < 80 && mover.speed > (book.day?.ev.speed ?? 0)) tell(book, 'speed', Math.floor(mover.speed * 10) / 10); challenges() }
       // The guards: a shove if you run into one; the blow landing when a dash reaches its man.
       for (const _g of guards.update(dt, mover)) { say('Shoved', 'Strike first', 'Click when he is in front of you, or hold Q to lock on', 1700); flashThrough(0xff3a2a) }
       if (guards.clock >= hitAt) {
@@ -866,7 +948,9 @@ function courseStage(): Stage {
       // A fall: well below the course hereabouts and still going down.
       if (mover.vel.y < 0 && mover.state === 'air' && feet.y < floorNear(p.course.route, feet) - 10) { toCheckpoint(checkpoint); mover.flow = 0; stats.add('falls'); legFalls++ }
       const f = p.course.finish
-      if (!finished && feet.z < f.z && feet.x > f.x0 && feet.x < f.x1 && feet.y > f.y - 1) {
+      // (Played from the editor, the way out only puts you back where you began.)
+      if (EDIT && index !== YARD && feet.z < f.z && feet.x > f.x0 && feet.x < f.x1 && feet.y > f.y - 1) { checkpoint = editStart ?? checkpoint; toCheckpoint(checkpoint); mover.vel.set(0, 0, 0); mover.flow = 0; say('Editor', 'The way out', 'From the editor it puts you back where you began', 2200) }
+      if (!EDIT && !finished && feet.z < f.z && feet.x > f.x0 && feet.x < f.x1 && feet.y > f.y - 1) {
         // Tag: the place goes round. Through the rift you are at its start again, with your speed.
         if (racing?.rules.tag) { enter(index, true, true); return [] }
         splits.push(time)
@@ -1018,6 +1102,7 @@ const prefs = loadPrefs()
 /** Set once the menu is up: a run has ended. */
 let onResults: (r: Results) => void = () => {}
 const stats = new Stats()
+stats.frozen = EDIT
 // Challenges (game/challenges.ts): today's three and this week's one. The book is kept on this computer, and is
 // the same book whichever way the game is being played.
 const book = readBook((() => { try { return localStorage.getItem(CHALLENGE_KEY) } catch { return null } })())
@@ -1038,9 +1123,9 @@ function challenges() {
   if (changed) keepBook()
 }
 /** Something a challenge may be counting has happened. */
-function happened(what: Happening, by = 1) { turn(book, Date.now(), totalsNow()); tell(book, what, by); challenges(); keepBook() }
+function happened(what: Happening, by = 1) { if (EDIT) return; turn(book, Date.now(), totalsNow()); tell(book, what, by); challenges(); keepBook() }
 /** Something was done with friends, in a room of two or more (today's optional one may be counting it). */
-function together(...what: FriendEvent[]) { turn(book, Date.now(), totalsNow()); for (const w of what) tellFriends(book, w); challenges(); keepBook() }
+function together(...what: FriendEvent[]) { if (EDIT) return; turn(book, Date.now(), totalsNow()); for (const w of what) tellFriends(book, w); challenges(); keepBook() }
 // The first time earning is met: what a player who was here before it has on is theirs for good (their runner's
 // clothes and hair, their saved outfits, their knife's camo and finish, their sleeve, what they are made of,
 // their trail). A new player starts with the starter set and nothing owned.
@@ -1123,6 +1208,7 @@ addEventListener('keyup', e => {
   heldR = false
 })
 controls.onKey = code => {
+  if (editor?.open) return
   if (GYM) {
     const digit = /^Digit([0-9])$/.exec(code)
     if (digit) goTo(digit[1] === '0' ? 9 : Number(digit[1]) - 1)
@@ -1141,7 +1227,7 @@ controls.onKey = code => {
   if (code === 'KeyE') stage.fire?.()
   if (code === 'PadStrike' && !stage.strike?.()) arms.attack()
   // A photograph of where you are (only out on a run, never over the menu's pages).
-  if (code === 'KeyP' && COURSE && !photo.open && race.phase === 'off' && (controls.live || menu?.mode() === 'pause')) enterPhoto()
+  if (code === 'KeyP' && COURSE && !EDIT && !photo.open && race.phase === 'off' && (controls.live || menu?.mode() === 'pause')) enterPhoto()
 }
 function enterPhoto() {
   if (document.pointerLockElement) document.exitPointerLock()
@@ -1300,6 +1386,8 @@ arms.onPlay = (name, seconds) => {
   else if (name.startsWith('inspect') || name.startsWith('trick')) sound.flips(Math.max(2, Math.round(seconds * 2.6)), seconds * 0.9)
 }
 let menu: Menu | null = null, studio: Studio | null = null
+/** The map editor, on its own page (?edit). */
+let editor: Editor | null = null
 // Behind your hands in the loadout and the arms in the studio: a dark room with a little light in it.
 const backdrop = new THREE.Scene(), backdropCamera = new THREE.PerspectiveCamera(50, 1, 0.1, 10)
 {
@@ -1341,21 +1429,22 @@ function drawFrame() {
   if (bannerUntil && performance.now() > bannerUntil) { hud.banner.classList.remove('on'); bannerUntil = 0 }
   if (!controls.live) showRecords()
   const open = paused(), rp = stage.replayer?.open ? stage.replayer : null
-  hud.overlay.hidden = !open || photo.open || !!rp
+  hud.overlay.hidden = !open || photo.open || !!rp || EDIT
   document.body.classList.toggle('menu-open', open && !photo.open && !rp)
   // What is drawn: the game, or (behind the menu) nothing at all, the game held still, your hands, or the studio.
-  const mode = open ? menu?.mode() ?? 'cover' : 'game'
+  const ed = editor?.open ? editor : null
+  const mode = open ? EDIT ? 'pause' : menu?.mode() ?? 'cover' : 'game'
   grade.uniforms.speed.value = mode === 'game' ? Math.max(0, Math.min(1, (mover.speed - 9) / 12)) : 0
   grade.uniforms.time.value = (grade.uniforms.time.value + 0.37) % 100
   arms.followFov(view.settings.fov)
-  const sunNow = mode === 'game' && !photo.open && !rp ? theSun() : null
+  const sunNow = mode === 'game' && !photo.open && !rp && !ed ? theSun() : null
   if (sunNow) {
     const up = shadowMan.root.position.subVectors(sunNow.position, sunNow.target.position), far = up.length()
     up.multiplyScalar(Math.min(100, far * 0.8) / Math.max(far, 1e-3))
     shadowMan.set(mover.feet, shadowAhead.set(mover.feet.x - Math.sin(view.yaw), mover.feet.y, mover.feet.z - Math.cos(view.yaw)), Math.max(frameDt, 1e-3), null, mover.state === 'ground' || mover.state === 'slide' ? 0 : 1)
-  } else if (mode !== 'pause' && shadowMan.root.visible) shadowMan.hide()
+  } else if ((mode !== 'pause' || ed) && shadowMan.root.visible) shadowMan.hide()
   // Your own body: only in the game itself (the photographer and the replay have their own runner).
-  if (prefs.body && prefs.runner.figure === 'ped' && !photo.open && !rp && (mode === 'game' || mode === 'pause')) {
+  if (prefs.body && prefs.runner.figure === 'ped' && !photo.open && !rp && !ed && (mode === 'game' || mode === 'pause')) {
     if (ownFor !== prefs.runner) { ownFor = prefs.runner; ownBody.apply(ownLook()) }
     // Running and looking ahead it is never in sight, so it is not drawn at all: only when you look down, or
     // your legs come up (a slide, a vault, the air, a wall).
@@ -1364,7 +1453,16 @@ function drawFrame() {
     if (mode === 'game') { if (primeBody && ownBody.drawn) primeBody = false; if (!view.turningOver && (primeBody || view.pitch < -0.4 || mover.state !== 'ground' || ownBody.gripping > 0.04)) ownBody.own(mover.feet, view.yaw, view.pitch, mover.speed, frameDt, doing(), mover.grip); else if (ownBody.root.visible) ownBody.hide() }
   } else if (ownBody.root.visible) ownBody.hide()
   // Photo mode: the world as it stands, through the photographer's camera, nothing over it.
-  armsPass.enabled = !photo.open
+  armsPass.enabled = !photo.open && !ed
+  // The editor: the map as it stands, through the editor's own camera.
+  if (ed) {
+    ed.update(realDt, innerWidth / innerHeight)
+    stage.follow(ed.camera.position)
+    // (The soft dark in the corners is worked out from the camera the map is drawn through.)
+    worldPass.scene = scene; worldPass.camera = ed.camera; ao.camera = ed.camera; ao.enabled = quality === 'high'; grade.uniforms.speed.value = 0
+    composer.render()
+    return
+  }
   if (photo.open) {
     worldPass.scene = scene; worldPass.camera = photo.camera; ao.enabled = quality === 'high'; grade.uniforms.speed.value = 0
     photo.update(realDt, innerWidth / innerHeight)
@@ -1382,6 +1480,7 @@ function drawFrame() {
   }
   const stand = mode === 'show' || mode === 'studio' || mode === 'runner'
   worldPass.scene = stand ? backdrop : scene; worldPass.camera = stand ? backdropCamera : view.camera
+  if (EDIT) ao.camera = view.camera
   ao.enabled = quality === 'high' && !stand
   const onStand = mode === 'studio' && studio && !studio.hands
   if (mode === 'runner') runnerStage ??= new RunnerStage(prefs.runner)
@@ -1420,7 +1519,8 @@ function frame(now: number) {
     fpsFrames++; fpsWorst = Math.max(fpsWorst, now - last)
     if (now - fpsSince >= 500) { const each = (now - fpsSince) / fpsFrames; fpsEl.textContent = `${Math.round(1000 / each)} fps\n${each.toFixed(1)} ms · slowest ${fpsWorst.toFixed(1)}`; fpsFrames = 0; fpsSince = now; fpsWorst = 0 }
   }
-  let dt = Math.min(0.1, (now - last) / 1000)
+  // (Never less than nothing: a frame can be handed a time from before the last one was.)
+  let dt = Math.max(0, Math.min(0.1, (now - last) / 1000))
   last = now
   realDt = dt
   if (manual) { requestAnimationFrame(frame); return }
@@ -1525,6 +1625,17 @@ addEventListener('resize', () => {
   // Nobody plays before they have made their runner.
   let making = COURSE && !prefs.made
   const lock = () => { if (!making) renderer.domElement.requestPointerLock?.() }
+  if (EDIT && stage.edit) {
+    making = false
+    controls.clickLocks = false
+    editor = new Editor(stage.edit, scene, renderer.domElement, () => renderer.domElement.requestPointerLock?.())
+    editor.onMenu = () => { location.search = '' }
+    // Esc while playing from the editor lets the pointer go: back to editing. (And if the pointer cannot be taken.)
+    document.addEventListener('pointerlockchange', () => { if (!document.pointerLockElement && editor!.playing && !manual) editor!.back() })
+    document.addEventListener('pointerlockerror', () => { if (editor!.playing && !manual) editor!.back() })
+    editor.start()
+    ;(window as unknown as { __editor: Editor }).__editor = editor
+  }
   document.addEventListener('pointerlockchange', () => { if (document.pointerLockElement && making) document.exitPointerLock() })
   // The studio's stand holds the arms (tattoos) or a piece of clothing; what to do when it is left.
   let afterStudio: (() => void) | null = null
@@ -1648,7 +1759,7 @@ addEventListener('resize', () => {
   const modeNow = GYM ? 'gym' : SURF ? 'surf' : COURSE ? 'run' : 'endless'
   document.querySelectorAll<HTMLButtonElement>('#modes button').forEach(b => {
     b.classList.toggle('on', b.dataset.mode === modeNow)
-    b.addEventListener('click', () => { if (b.dataset.mode !== modeNow) location.search = b.dataset.mode === 'run' ? '' : b.dataset.mode === 'gym' ? '?gym' : `?mode=${b.dataset.mode}` })
+    b.addEventListener('click', () => { if (b.dataset.mode !== modeNow) location.search = b.dataset.mode === 'run' ? '' : b.dataset.mode === 'gym' ? '?gym' : b.dataset.mode === 'edit' ? '?edit' : `?mode=${b.dataset.mode}` })
   })
   ;(window as unknown as { __menu: unknown }).__menu = { open: openStudio, get studio() { return studio }, get menu() { return menu } }
 }

@@ -12,10 +12,13 @@ export class Stats {
   readonly t: Totals
   private dirty = false
   private kept = 0
+  /** In the editor nothing done counts: nothing is added up and nothing is kept. */
+  frozen = false
   constructor() { try { this.t = { ...ZERO, ...JSON.parse(localStorage.getItem(KEY) ?? '{}') } } catch { this.t = { ...ZERO } } }
-  add(what: keyof Totals, by = 1) { this.t[what] += by; this.dirty = true }
+  add(what: keyof Totals, by = 1) { if (this.frozen) return; this.t[what] += by; this.dirty = true }
   /** While you are playing: the time, the ground covered, the fastest you have been. */
   frame(dt: number, speed: number, onWall: boolean) {
+    if (this.frozen) return
     this.t.seconds += dt; this.t.metres += speed * dt
     if (onWall) this.t.wallMetres += speed * dt
     if (speed > this.t.top && speed < 80) this.t.top = speed
