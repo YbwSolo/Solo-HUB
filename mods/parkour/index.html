@@ -51,6 +51,8 @@
         <button data-tab="runner" class="course-only"><b>Runner</b><small>How the others see you</small></button>
         <button data-tab="unlocks" class="course-only"><b>Unlocks</b><small>Your level and what it opens</small></button>
         <button data-act="studio"><b>Tattoo studio</b><small>Draw on your arms</small></button>
+        <button data-act="clothes" class="course-only"><b>Clothes studio</b><small>Draw on what you wear</small></button>
+        <button data-act="editor" class="course-only"><b>Map editor</b><small>Build on the maps</small></button>
         <span class="group">Game</span>
         <button data-tab="settings"><b>Settings</b><small>Camera, sound, screen</small></button>
         <button data-tab="how"><b>How to play</b><small>Keys and moves</small></button>
@@ -63,7 +65,7 @@
               <div class="news">
                 <p class="kicker">New in <span id="news-ver"></span></p>
                 <ul>
-                  <li><b>Map editor, early version</b><span>Under Modes. Fly round any of the nine places or The Yard and change what stands there: pick a thing and move, turn or size it, add models, solid blocks and ramps, lamps and diamonds, then press Play from here to run it. Undo, save to a file, open one. Your edits stay on your computer for now: building whole maps and sharing them come next</span></li>
+                  <li><b>Map editor: a building kit</b><span>Build with blocks, floors, walls, ramps, pillars and flat planes: any size, turned any way, each in one of 26 materials with a tint of its own, solid or not. The editor is in the menu now, beside the studios (the Clothes studio is there too). Fly round a place or The Yard, build, and press Play from here. Your edits stay on your computer for now: whole maps of your own and sharing them come next</span></li>
                   <li><b>Surf: Updraft</b><span>A fifth surf map, at sundown, and the one that climbs: a plunge and then a ramp that rises and spends the speed, a long S, three short ramps in a row, a kicker through two rings and the long fall to the deck. Surf is under Modes: maps that are nothing but ramps, a clock, a medal and a leaderboard for each</span></li>
                   <li><b>A challenge with friends</b><span>Beside the three of the day and the one of the week there is now one more a day for playing together: finish a race, play a whole round of tag, win one. It is optional, and a day without it costs nothing</span></li>
                   <li><b>The Yard</b><span>An arena made for tag: a walled yard on three levels with ramps, two cables down from the block, walls to run along and no way out. Tag is under Race and tag, with friends: one of you is it, a touch passes it, whoever was it least wins</span></li>
@@ -88,7 +90,7 @@
             <button data-mode="surf"><b>Surf</b><small>Five maps · nothing but ramps</small><span>Nothing but ramps. Hold into one and ride it, look down its face to dive for speed, fly the gaps to the next. A clock, a medal and a leaderboard for each map.</span></button>
             <button data-mode="endless"><b>Endless city</b><small>Preview</small><span>A city that never ends, laid out as you run it. How far can you get?</span></button>
             <button data-mode="gym"><b>Movement gym</b><small>Practice</small><span>Every move on a lane of its own, with no clock.</span></button>
-            <button data-mode="edit"><b>Map editor</b><small>Early version</small><span>Fly round a place or The Yard and change what stands in it: move things, add models, blocks, ramps, lamps and diamonds, then play it. Your edits stay on this computer.</span></button>
+            <button data-mode="edit"><b>Map editor</b><small>Early version</small><span>Fly round a place or The Yard and build on it: floors, walls, ramps, pillars, models, lamps and diamonds, then play it. Your edits stay on this computer.</span></button>
           </div></section>
         <section id="tab-race" class="tab panel"><header><h2><span class="run-only">Race and tag</span><span class="surf-only">Race</span></h2><p class="surf-only">With your friends: up to four in a room, everyone started together on a map's deck, on one clock, each of you the runner you made, to the others. First to the way out wins. A friend who joins from the run is brought round to the surf maps by the game.</p><p class="run-only">With your friends: up to four in a room, each of you the runner you made, to the others. Race a place or the whole run on one clock, or play tag, in The Yard (an arena made for it) or in a place: one of you is it, a touch passes it, and whoever was it least when the round is over wins.</p></header>
           <div id="race-page"></div></section>
@@ -183,6 +185,7 @@
       <header class="st-top">
         <div class="st-title"><b>Tattoo studio</b><span>Paint on the arm. Drag off it to turn it, scroll to zoom.</span></div>
         <div class="seg ink-only" id="st-part"><button data-part="arms">FPS hands</button><button data-part="body">Full body</button></div>
+        <div class="seg cloth-only" id="st-piece" hidden></div>
         <div class="seg body-only" id="st-zone"><button data-zone="head">Face</button><button data-zone="chest">Chest</button><button data-zone="back">Back</button><button data-zone="arm">Arm</button><button data-zone="legs">Legs</button><button data-zone="whole">All</button></div>
         <div class="seg arms-only" id="st-arm"><button data-arm="left">Left arm</button><button data-arm="right">Right arm</button></div>
         <span class="grow"></span>

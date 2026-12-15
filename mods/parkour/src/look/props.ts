@@ -17,6 +17,15 @@ export class Props {
   private waiting: { name: string; props: Prop[]; into: THREE.Group }[] = []
   private asked = new Map<string, ((model: THREE.Object3D) => void)[]>()
   /** A model by itself (the editor moves them one at a time): a copy with its base at its origin, now or when it has loaded. */
+  /** A model's own box (its base at its origin): null until it has loaded. */
+  private boxes = new Map<string, THREE.Box3>()
+  bounds(name: string) {
+    const model = this.models.get(name)
+    if (!model) return null
+    let box = this.boxes.get(name)
+    if (!box) { model.updateMatrixWorld(true); box = new THREE.Box3().setFromObject(model); this.boxes.set(name, box) }
+    return box
+  }
   one(name: string, then: (model: THREE.Object3D) => void) {
     const model = this.models.get(name)
     if (model) then(model.clone(true)); else this.asked.set(name, [...(this.asked.get(name) ?? []), then])

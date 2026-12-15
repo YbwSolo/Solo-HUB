@@ -54,6 +54,14 @@ export class Studio {
   kind: 'arms' | 'body' | 'cloth' = 'arms'
   /** The tattoo studio's two halves: the other one was asked for. */
   onPart: (part: 'arms' | 'body') => void = () => {}
+  /** The clothes studio: another of the pieces worn was asked for. */
+  onPiece: (slot: string) => void = () => {}
+  /** The pieces worn that can be drawn on, and which is on the stand (the clothes studio's switch between them). */
+  pieces(list: { slot: string; name: string }[], now: string) {
+    const el = $('#st-piece')
+    el.replaceChildren(...list.map(p => { const b = document.createElement('button'); b.dataset.piece = p.slot; b.textContent = p.name; b.classList.toggle('on', p.slot === now); return b }))
+    el.hidden = list.length < 2
+  }
   /** For a piece of clothing: its colour was changed here. */
   onBase: (colour: number) => void = () => {}
   private far = 2.5
@@ -299,6 +307,7 @@ export class Studio {
       const [y, dist, theta, phi] = ZONES[b.dataset.zone!]
       this.goal.set(b.dataset.zone === 'arm' ? 0.38 / this.paint.forearm : 0, y / this.paint.forearm, 0); this.dist = dist || this.far; this.theta = theta; this.phi = phi
     }))
+    $('#st-piece').addEventListener('click', e => { const b = (e.target as HTMLElement).closest<HTMLElement>('[data-piece]'); if (b && !b.classList.contains('on')) this.onPiece(b.dataset.piece!) })
     // The tattoo studio's two halves, and the shelf of saved tattoos.
     document.querySelectorAll<HTMLElement>('#st-part button').forEach(b => b.addEventListener('click', () => { if (b.dataset.part !== this.kind) this.onPart(b.dataset.part as 'arms' | 'body') }))
     $('#st-lift').addEventListener('click', () => {

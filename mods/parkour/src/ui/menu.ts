@@ -64,7 +64,7 @@ export function syncRanges(root: ParentNode = document) {
 }
 
 export class Menu {
-  private tab = 'home'
+  tab = 'home'
   private placeWired = false
   /** How far the hands in the loadout have been turned by dragging (radians). */
   readonly turn = { x: 0, y: 0 }

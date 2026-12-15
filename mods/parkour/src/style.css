@@ -724,3 +724,11 @@ body.editing #game { cursor: crosshair; }
 .ed-right input[type="number"] { width: 100%; min-width: 0; font: 400 12px/1 var(--body); font-variant-numeric: tabular-nums; color: var(--ink); background: rgba(0, 0, 0, 0.35); border: 1px solid var(--line); padding: 5px 4px; }
 .ed-right input[type="number"]:focus { outline: none; border-color: var(--gold); }
 body.editing > div:not(#game):not(#editor) { display: none !important; }
+.ed-add.three { grid-template-columns: 1fr 1fr 1fr; }
+#editor .ed-add.three button { padding: 8px 4px; }
+.ed-right label span { display: flex; align-items: center; gap: 6px; }
+.ed-right label select { max-width: 150px; padding: 6px 6px; font: 600 12px/1 var(--body); letter-spacing: 0; text-transform: none; }
+.ed-right label.check { justify-content: flex-start; gap: 8px; color: var(--ink); cursor: pointer; }
+.ed-right label.check input { width: 15px; height: 15px; accent-color: var(--gold); }
+#editor button.small { padding: 5px 8px; font-size: 11px; }
+.ed-right { max-height: calc(100% - 172px); overflow-y: auto; }

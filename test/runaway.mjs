@@ -70,6 +70,18 @@ try {
   await win.waitForFunction(() => !document.querySelector("#studio").hidden && document.querySelector("#studio").dataset.kind === "cloth", null, { timeout: 60000, polling: 500 }).catch((e) => { console.log(problems); throw new Error("Design it did not open the clothes studio"); });
   await win.evaluate(() => document.querySelector("#st-done").click());
   await win.waitForFunction(() => document.querySelector("#studio").hidden, null, { timeout: 30000, polling: 500 });
+  // The clothes studio is in the menu's rail too, with the map editor: it opens on the top worn, and its own switch
+  // goes from one piece worn to another.
+  const rail = await win.evaluate(() => [...document.querySelectorAll("#menu .rail button")].map((b) => b.dataset.tab ?? b.dataset.act));
+  assert.deepEqual(rail.slice(rail.indexOf("loadout"), rail.indexOf("settings")), ["loadout", "runner", "unlocks", "studio", "clothes", "editor"], "the studios and the editor together: " + rail);
+  await win.evaluate(() => { window.__menu.menu.show("home"); document.querySelector('#menu .rail [data-act="clothes"]').click(); });
+  await win.waitForFunction(() => !document.querySelector("#studio").hidden && document.querySelector("#studio").dataset.kind === "cloth", null, { timeout: 60000, polling: 500 });
+  const pieces = await win.evaluate(() => ({ title: document.querySelector(".st-title b").textContent, list: [...document.querySelectorAll("#st-piece button")].map((b) => [b.dataset.piece, b.classList.contains("on")]), shown: !document.querySelector("#st-piece").hidden }));
+  assert.ok(/^Clothes studio: /.test(pieces.title) && pieces.shown && pieces.list.length >= 2 && pieces.list[0][0] === "top" && pieces.list[0][1] === true, "from the rail: the top is on the stand, the other pieces worn beside it: " + JSON.stringify(pieces));
+  await win.evaluate(() => document.querySelector('#st-piece button:not(.on)').click());
+  await win.waitForFunction((was) => document.querySelector(".st-title b").textContent !== was && document.querySelector("#st-piece button.on")?.dataset.piece !== "top", pieces.title, { timeout: 30000, polling: 300 });
+  await win.evaluate(() => document.querySelector("#st-done").click());
+  await win.waitForFunction(() => document.querySelector("#studio").hidden, null, { timeout: 30000, polling: 500 });
   // Your own body: there when you look down, not drawn when you look ahead.
   const own = await win.evaluate(() => { const p = window.__parkour; p.view.pitch = -1; p.advance(() => ({}), 0.1); const down = p.body.root.visible; p.view.pitch = 0; p.advance(() => ({}), 0.1); return { down, ahead: p.body.root.visible }; });
   assert.deepEqual(own, { down: true, ahead: false }, "your own body is under you when you look down");

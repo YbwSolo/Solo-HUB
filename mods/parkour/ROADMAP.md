@@ -3850,3 +3850,37 @@ after a long start): the weather's lightning then flashed for seconds. `frame()`
 7. **His own models** (.glb, .obj) on his own computer first; passing them on with a map comes after 5.
 8. **Baking an edit of one of the nine places into the game** for everyone, if he wants a place changed.
 
+## The building kit: 0.52.0 (15 December 2026)
+
+Step 1 of the list above. Shay: people should "use plains etc to build floors, walls", have "full control", make
+"crazy insane maps". And, at 09:50: the map editor "in the same part as loadout, runner, unlocks, tattoo studio",
+and the clothing editor there too "so its easier for people to find".
+
+- **Pieces** (`PIECES` in `game/edit.ts`): block, ramp, floor, wall, pillar (round, fourteen sides), plane (one
+  flat face, drawn from both sides). Each has a size on every axis (`SIZES` is what it is added at).
+- **Turned any way**: `turn` (about the vertical) and now `tilt` (tipped about its own side-to-side axis, then
+  leant about its own front-to-back one; the order is Y, X, Z). The gizmo's Turn shows three rings for a piece
+  and one for a model. "Stand it straight" takes a tilt off.
+- **Made of**: nothing said is the place's own (its floor on top, its wall on the sides); or one of 26 by plain
+  names (`MATERIALS`; `KIT` in `world/edit-solids.ts` says which of the game's materials each is, and what it
+  sounds like underfoot). A **tint** multiplies its colour (a material is copied once for each material and
+  tint in use; nothing is made during a run).
+- **Solid or not**: a piece is, a plane is not, a model is not, until told otherwise. A solid model is a box
+  the size of its own bounds.
+- **Seen while editing**: every added piece has its edges drawn (put away when the map is played).
+- **Numbers**: Tab and Shift+Tab go between them (the panel is still drawn again at every change; the caret
+  is put back); a number that changes nothing is not a step to undo.
+- **Older edits**: what the kit adds is only written down when it is not the plain case, so an edit from
+  0.51.0 reads back to the letter (checked with one kept in `scripts/edit-checks.ts`).
+- **The rail**: Map editor and Clothes studio are entries of the menu's rail under "You". The clothes studio
+  from there opens the Runner page and then the studio on the top worn (or the first thing worn that can be
+  drawn on); inside it a switch goes between the pieces worn, keeping each as it is left.
+
+Looked at before keeping: a small build (a floor on four pillars, a ramp up to it, a glass wall, a ribbed
+one, a glowing plane, a tipped kicker, a tinted block) in Neon Downpour, High Harbour (in the place's own
+materials) and The Monolith Gate. The dark materials (wood, metal plate) are very dark at night: a thing to
+know, not a fault.
+
+Not done here, and next: things that do something (spawn points, checkpoints, the way out, portals in pairs,
+boosters, bounce pads), then words, graffiti and a player's own pictures, then a map from nothing.
+

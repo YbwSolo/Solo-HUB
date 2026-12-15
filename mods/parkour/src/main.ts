@@ -64,7 +64,7 @@ import { Replay } from './ui/replay'
 import { Stats } from './game/stats'
 import { Editor, type EditHost } from './ui/editor'
 import { solidsOf, type Edit } from './game/edit'
-import { solidGeometry, solidsGeometry } from './world/edit-solids'
+import { pieceGeometry, solidsGeometry } from './world/edit-solids'
 import { RACER_COLOURS, Race, type RaceRules } from './game/race'
 import { RacePage, racerName } from './ui/racePage'
 import { boardsHere, giveSurf, giveTime, readBoard, readSurf } from './game/board'
@@ -646,6 +646,16 @@ function courseStage(): Stage {
   const progressOf = (feet: THREE.Vector3) => { const p = here(); return THREE.MathUtils.clamp((p.z0 - feet.z) / (p.z0 - p.course.finish.z), 0, 1) }
   // ---- The editor's side of the game (ui/editor.ts): going to a map, what an edit adds to it, playing from it.
   const baseWorld = new Map<object, CollisionWorld>()
+  /** A material with a tint laid over it: one made for each pair, the first time it is asked for. */
+  const tints = new Map<string, THREE.Material>()
+  const tinted = (key: string, tint?: number) => {
+    const base = materials.get(key) ?? materials.get('grey')!
+    if (tint === undefined) return base
+    const id = `${key}:${tint}`
+    let m = tints.get(id)
+    if (!m) { m = base.clone(); (m as THREE.MeshStandardMaterial).color.multiply(new THREE.Color(tint)); tints.set(id, m) }
+    return m
+  }
   let editSolids = '', editLamps = ''
   const editHost: EditHost = {
     maps: [...RUN_PLACES.map(p => ({ key: p.key, name: p.name })), { key: 'yard', name: YARD_PLACE.name }],
@@ -666,8 +676,8 @@ function courseStage(): Stage {
     },
     ground(from, dir, far) { return here().world.raycast(from, dir.clone().normalize(), far)?.point ?? null },
     model: (name, then) => props.one(name, then),
-    solid(kind, size, map) {
-      const g = solidGeometry(kind, size, map), mesh = new THREE.Mesh(g, (g.userData.materials as string[]).map(k => materials.get(k) ?? materials.get('grey')!))
+    piece(piece, map) {
+      const g = pieceGeometry(piece, map), mesh = new THREE.Mesh(g, (g.userData.materials as string[]).map(k => tinted(k, piece.tint)))
       mesh.castShadow = mesh.receiveShadow = true
       return mesh
     },
@@ -678,10 +688,13 @@ function courseStage(): Stage {
       if (lit !== editLamps) { editLamps = lit; look.setLamps([...p.course.lights, ...lamps.map(a => ({ at: new THREE.Vector3(...a.at), colour: a.colour ?? 0xffe0b0, power: a.power ?? 14 }))]) }
       // What there is to stand on: the map's own ground and the edit's blocks and ramps, as one world (made again
       // only when a block or a ramp has changed).
-      const solids = solidsOf(edit), sig = JSON.stringify(solids.map(s => [s.kind, s.at, s.turn, s.size]))
+      // (A model made solid is a box its own size; one that has not come yet is left out until it has.)
+      const waiting = new Set<string>()
+      const solids = solidsOf(edit), sig = JSON.stringify(solids.map(s => [s.kind, s.at, s.turn, s.tilt, s.size, s.mat, s.name, s.scale, s.name ? !!props.bounds(s.name) : 0]))
       if (sig === editSolids) return
       editSolids = sig
-      const base = baseWorld.get(p) ?? p.world, extra = solidsGeometry(solids, edit.map)
+      const base = baseWorld.get(p) ?? p.world, extra = solidsGeometry(solids, edit.map, name => props.bounds(name), name => waiting.add(name))
+      for (const name of waiting) props.one(name, () => { if (editor && editor.edit === edit) editHost.changed(edit) })
       p.world = extra ? new CollisionWorld(joined(base.geometry, extra)) : base
       mover.world = p.world
     },
@@ -1667,9 +1680,11 @@ addEventListener('resize', () => {
     return true
   }
   /** The clothes studio: the piece the runner wears in `slot`, to draw on, with images and words. */
-  const openClothStudio = (slot: Slot, page: RunnerPage) => {
+  /** What the runner has on that can be drawn on (not the hair). */
+  const drawable = (page: RunnerPage) => SLOTS.filter(s => s !== 'hair' && !!page.current.wear[s] && !!piece(s, page.current.wear[s]))
+  const openClothStudio = (slot: Slot, page: RunnerPage): boolean => {
     const look = page.current, key = look.wear[slot], geometry = runnerStage?.figure.clothGeometry(slot)
-    if (!key || !geometry) return
+    if (!key || !geometry) return false
     const d = design(slot, key, geometry, look.dye[slot]), about = piece(slot, key)
     clothMat ??= new THREE.MeshStandardMaterial({ roughness: 0.9, metalness: 0, envMapIntensity: 0.3 })
     clothMat.map = d.texture; clothMat.side = about?.side === 'front' ? THREE.FrontSide : THREE.DoubleSide; clothMat.needsUpdate = true
@@ -1681,10 +1696,14 @@ addEventListener('resize', () => {
     const body = template ? bodyShape(template, n => near.includes(n) && !hidden.includes(n)) : null
     st.use(d, clothMat, 'cloth', about?.name ?? '', look.dye[slot], body ? [{ geometry: body, colour: held(look.skin), rough: 0.62 }] : [])
     st.onBase = colour => page.dye(slot, colour)
+    // (Another piece from the studio itself: this one is kept, and the other goes on the stand.)
+    st.pieces(drawable(page).map(s => ({ slot: s, name: piece(s, look.wear[s])?.name ?? s })), slot)
+    st.onPiece = other => { d.keep(); openClothStudio(other as Slot, page) }
     // Left: kept, and the runner (here, as your ghost, in photographs) wears it.
     afterStudio = () => { d.keep(); page.again(); stage.relook?.() }
     st.resize(innerWidth, innerHeight)
     st.show()
+    return true
   }
   fetch(`${import.meta.env.BASE_URL}camos/camos.json`).then(r => r.ok ? r.json() : []).catch(() => []).then((camos: { key: string; name: string }[]) => {
     Earned.camos(camos)
@@ -1698,7 +1717,22 @@ addEventListener('resize', () => {
     // The times already on this computer go to the leaderboards once the hub is listening.
     setTimeout(() => stage.giveBests?.(), 5000)
     const runnerPage: RunnerPage = new RunnerPage(prefs.runner, look => { prefs.runner = look; prefs.skin = nearestSkin(look.skin); savePrefs(prefs); arms.setSkin(look.skin); m.skinIs(look.skin); stage.relook?.(); race.relook() }, () => runnerStage ??= new RunnerStage(prefs.runner))
-    runnerPage.onDesign = slot => openClothStudio(slot, runnerPage)
+    runnerPage.onDesign = slot => { openClothStudio(slot, runnerPage) }
+    // The menu's own way into the clothes studio: the Runner page (so the runner is there and dressed), then
+    // the studio on the top worn, or the first thing worn that can be drawn on.
+    document.querySelector('#menu [data-act="clothes"]')?.addEventListener('click', () => {
+      m.show('runner')
+      runnerStage ??= new RunnerStage(prefs.runner)
+      let tries = 0
+      const go = () => {
+        const all = drawable(runnerPage), slot = all.includes('top') ? 'top' : all[0]
+        if (!slot || m.tab !== 'runner') return
+        if (!openClothStudio(slot, runnerPage) && tries++ < 60) setTimeout(go, 150)
+      }
+      go()
+    })
+    // And into the map editor: the page opened another way.
+    document.querySelector('#menu [data-act="editor"]')?.addEventListener('click', () => { location.search = '?edit' })
     runnerPage.onInk = () => { openStudio('body'); const was = afterStudio; afterStudio = () => { was?.(); runnerPage.again() } }
     const racePage = new RacePage(race, (SURF ? SURF_MAPS : RUN_PLACES).map(p => p.name), sec => formatTime(sec, true), () => lock(), SURF)
     const joining = racePage.joinFromLink()

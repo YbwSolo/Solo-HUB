@@ -435,3 +435,11 @@ cut into clips by `fps/arms.json`); textures from Poly Haven and ambientCG and p
   is kept on the player's own computer and changes nothing for anyone else; on that page nothing done counts
   (no points, no totals, no challenges, no boards). Also: a frame handed a time from before the last one no
   longer steps the game backwards (it could set the lightning flashing for seconds on the first frame).
+- 0.52.0: the editor's building kit. Beside blocks and ramps: floors, walls, pillars (round) and planes (one
+  flat face). Every piece is sized on each axis and turned any way (about the vertical, tipped, leant: by the
+  gizmo's three rings or by numbers), is made of the place's own material or one of 26 of the game's own picked
+  by name, takes a tint, and is solid or not (a plane is not, to begin with); a model can be made solid (a box
+  its own size). Added pieces have their edges drawn while editing. Tab goes from one number to the next. An
+  edit made in 0.51.0 reads back to the letter. The Map editor and the Clothes studio are in the menu's rail,
+  with Loadout, Runner, Unlocks and the Tattoo studio (Shay asked, 15 December); the clothes studio opened from
+  there is on the top worn, and has a switch of its own between the pieces worn.

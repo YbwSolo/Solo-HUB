@@ -7,24 +7,49 @@
  * from it there: a run, a race, a round of tag, the boards, the pars and the checks know nothing of edits.
  * Putting an edit into a real map is a step of its own, done on purpose (it changes times).
  *
- * In this first version only what stands on a map can be edited: its props, and what is added. The roofs and
- * walls a map is built from are made by code and are not things here.
+ * Only what stands on a map can be edited: its props, and what is added. The roofs and walls a map is built
+ * from are made by code and are not things here. What is added can be a building kit's piece (a block, a ramp,
+ * a floor, a wall, a pillar, a plane: any size, turned any way, in a material and a tint of its own, solid or
+ * not), a model, a lamp or a diamond.
+ *
+ * An edit made by an older version reads as it was written: what the newer ones add (a tilt, a material, a
+ * tint, solid or not) is only written down when it is not the plain case.
  */
 /** The maps that can be edited: the run's nine places, and The Yard. */
 export const EDIT_MAPS = ['monolith', 'neon', 'whiteout', 'eye', 'harbour', 'deep', 'ember', 'golden', 'bluehour', 'yard'] as const
 /** The models there are to place (CC0, public/props; look/props.ts loads these). */
 export const PROP_NAMES = ['exterior_aircon_unit', 'potted_plant_02', 'painted_wooden_bench', 'Barrel_01', 'plastic_crate_01', 'portable_generator', 'cardboard_box_01', 'metal_trash_can',
   'concrete_road_barrier', 'utility_box_01', 'power_box_01', 'propane_tank', 'cement_bag', 'security_camera_01', 'street_lamp_01', 'trashbag', 'old_tyre', 'wooden_crate_02'] as const
-/** What can be added: a model, a block or a ramp to stand on (solid, in the map's own concrete), a lamp, a diamond. */
-export const KINDS = ['prop', 'box', 'ramp', 'lamp', 'diamond'] as const
+/** What can be added: a model, the kit's pieces, a lamp, a diamond. */
+export const KINDS = ['prop', 'box', 'ramp', 'lamp', 'diamond', 'floor', 'wall', 'pillar', 'plane'] as const
 export type Kind = typeof KINDS[number]
 export type Vec = [number, number, number]
+/** The building kit: pieces with a size, a material and a tint. A plane is one flat face (its depth is not used). */
+export const PIECES = ['box', 'ramp', 'floor', 'wall', 'pillar', 'plane'] as const
+export type PieceKind = typeof PIECES[number]
+export const isPiece = (kind: unknown): kind is PieceKind => (PIECES as readonly unknown[]).includes(kind)
+/** The size each piece is added at (width, height, depth in metres). */
+export const SIZES: Record<PieceKind, Vec> = { box: [3, 1, 3], ramp: [3, 1.5, 5], floor: [6, 0.25, 6], wall: [6, 3, 0.3], pillar: [0.8, 4, 0.8], plane: [3, 2, 0.2] }
+/**
+ * What a piece can be made of, by plain names of our own (world/edit-solids.ts knows which of the game's
+ * materials each is). A piece with none is made of what the place it stands in is made of.
+ */
+export const MATERIALS = ['concrete', 'pale', 'tiles', 'panel', 'asphalt', 'steel', 'plate', 'grate', 'rust', 'wood', 'stone', 'rock', 'snow', 'plaster', 'ribbed-blue', 'ribbed-red', 'ribbed-white', 'red', 'dark', 'glass',
+  'glow-warm', 'glow-cool', 'glow-red', 'glow-cyan', 'glow-pink', 'glow-gold'] as const
+export type MatName = typeof MATERIALS[number]
 /**
  * A thing added. `at` is where its base stands; `turn` is about the vertical (radians); `scale` is a model's
  * size (1 as it comes); `size` is a block's or a ramp's width, height and depth in metres (a ramp rises to
  * its far edge); a lamp has a colour and a power; a diamond may be a rare one.
+ *
+ * A piece may also be tipped and leant: `tilt` is its turn about its own side-to-side axis and then its own
+ * front-to-back axis, after `turn` (radians; the order is Y, X, Z). `mat` is what it is made of and `tint` a
+ * colour laid over that (white is none). `solid` says whether it is stood on and stopped by, when that is not
+ * what its kind is to begin with (a piece is, but for a plane; a model is not).
  */
-export type Added = { id: string; kind: Kind; name?: string; at: Vec; turn: number; scale: number; size?: Vec; colour?: number; power?: number; rare?: boolean }
+export type Added = { id: string; kind: Kind; name?: string; at: Vec; turn: number; scale: number; size?: Vec; colour?: number; power?: number; rare?: boolean; tilt?: [number, number]; mat?: MatName; tint?: number; solid?: boolean }
+/** Is a thing stood on and stopped by? */
+export const isSolid = (a: { kind: Kind; solid?: boolean }) => a.solid ?? (isPiece(a.kind) && a.kind !== 'plane')
 /** A thing the map came with, put somewhere else. Its id is its place in the map's list and its name ("12:Barrel_01"). */
 export type Moved = { id: string; at: Vec; turn: number; scale: number }
 export type Edit = { map: string; version: 1; next: number; added: Added[]; moved: Moved[]; hidden: string[] }
@@ -41,16 +66,24 @@ export const givenId = (index: number, name: string) => `${index}:${name}`
 const num = (v: unknown, lo: number, hi: number, or: number) => { const n = Number(v); return Number.isFinite(n) ? Math.max(lo, Math.min(hi, n)) : or }
 const vec = (v: unknown, lo: number, hi: number, or: Vec): Vec => Array.isArray(v) && v.length === 3 ? [num(v[0], lo, hi, or[0]), num(v[1], lo, hi, or[1]), num(v[2], lo, hi, or[2])] : [...or]
 const GIVEN_ID = /^\d{1,5}:[A-Za-z0-9_]{1,40}$/, ADDED_ID = /^a\d{1,6}$/
-/** The size a block or a ramp is added at, and the most and least either may be. */
-export const BLOCK: Vec = [3, 1, 3], RAMP: Vec = [3, 1.5, 5]
+/** (The size a block and a ramp are added at: `SIZES` has every piece's.) */
+export const BLOCK: Vec = SIZES.box, RAMP: Vec = SIZES.ramp
 function cleanAdded(x: unknown): Added | null {
   const o = (x && typeof x === 'object' ? x : {}) as Record<string, unknown>
   if (typeof o.id !== 'string' || !ADDED_ID.test(o.id) || !(KINDS as readonly unknown[]).includes(o.kind)) return null
   const kind = o.kind as Kind
   if (kind === 'prop' && !(PROP_NAMES as readonly unknown[]).includes(o.name)) return null
   const a: Added = { id: o.id, kind, at: vec(o.at, -5000, 5000, [0, 0, 0]), turn: num(o.turn, -Math.PI * 4, Math.PI * 4, 0), scale: kind === 'prop' ? num(o.scale, 0.1, 20, 1) : 1 }
-  if (kind === 'prop') a.name = o.name as string
-  if (kind === 'box' || kind === 'ramp') a.size = vec(o.size, 0.2, 80, kind === 'box' ? BLOCK : RAMP)
+  if (kind === 'prop') { a.name = o.name as string; if (o.solid === true) a.solid = true }
+  if (isPiece(kind)) {
+    a.size = vec(o.size, 0.2, 80, SIZES[kind])
+    // (Only what is not the plain case is written down, so that an older edit reads as it was written.)
+    const t = Array.isArray(o.tilt) && o.tilt.length === 2 ? [num(o.tilt[0], -Math.PI, Math.PI, 0), num(o.tilt[1], -Math.PI, Math.PI, 0)] as [number, number] : null
+    if (t && (t[0] !== 0 || t[1] !== 0)) a.tilt = t
+    if ((MATERIALS as readonly unknown[]).includes(o.mat)) a.mat = o.mat as MatName
+    if (typeof o.tint === 'number' && Number.isFinite(o.tint) && Math.round(o.tint) >= 0 && Math.round(o.tint) < 0xffffff) a.tint = Math.round(o.tint)
+    if (typeof o.solid === 'boolean' && o.solid !== (kind !== 'plane')) a.solid = o.solid
+  }
   if (kind === 'lamp') { a.colour = Math.round(num(o.colour, 0, 0xffffff, 0xffe0b0)); a.power = num(o.power, 0, 60, 14) }
   if (kind === 'diamond') a.rare = o.rare === true
   return a
@@ -79,7 +112,7 @@ export const writeEdit = (edit: Edit) => JSON.stringify(edit)
 export function readEdit(text: string | null, map?: string): Edit | null { try { return cleanEdit(JSON.parse(text ?? 'null'), map) } catch { return null } }
 
 /** A thing in a map as edited: one it came with (perhaps moved, perhaps hidden) or one added. */
-export type Item = { id: string; given: boolean; kind: Kind; name?: string; at: Vec; turn: number; scale: number; size?: Vec; colour?: number; power?: number; rare?: boolean; hidden: boolean; moved: boolean }
+export type Item = Omit<Added, 'id'> & { id: string; given: boolean; hidden: boolean; moved: boolean }
 /** Everything in a map as edited, the things it came with first and in their own order. An id that names nothing the map has is passed over. */
 export function itemsOf(given: Given[], edit: Edit): Item[] {
   const moved = new Map(edit.moved.map(m => [m.id, m])), hidden = new Set(edit.hidden)
@@ -87,14 +120,14 @@ export function itemsOf(given: Given[], edit: Edit): Item[] {
     const id = givenId(i, g.name), m = moved.get(id)
     return { id, given: true, kind: 'prop' as Kind, name: g.name, at: m ? [...m.at] as Vec : [g.x, g.y, g.z], turn: m ? m.turn : g.turn, scale: m ? m.scale : g.scale, hidden: hidden.has(id), moved: !!m }
   })
-  for (const a of edit.added) out.push({ ...a, at: [...a.at] as Vec, size: a.size ? [...a.size] as Vec : undefined, given: false, hidden: false, moved: false })
+  for (const a of edit.added) out.push({ ...a, at: [...a.at] as Vec, size: a.size ? [...a.size] as Vec : undefined, tilt: a.tilt ? [...a.tilt] as [number, number] : undefined, given: false, hidden: false, moved: false })
   return out
 }
-/** What an edit adds for a player to stand on: its blocks and ramps. */
-export const solidsOf = (edit: Edit) => edit.added.filter(a => a.kind === 'box' || a.kind === 'ramp')
+/** What an edit adds for a player to stand on and be stopped by: its solid pieces, and any model made solid. */
+export const solidsOf = (edit: Edit) => edit.added.filter(a => (isPiece(a.kind) || a.kind === 'prop') && isSolid(a))
 
 // ---- Changing an edit. Each gives a new edit and leaves the old one as it was (so that undoing is keeping the old one).
-const copy = (e: Edit): Edit => ({ ...e, added: e.added.map(a => ({ ...a, at: [...a.at] as Vec, size: a.size ? [...a.size] as Vec : undefined })), moved: e.moved.map(m => ({ ...m, at: [...m.at] as Vec })), hidden: [...e.hidden] })
+const copy = (e: Edit): Edit => ({ ...e, added: e.added.map(a => { const c: Added = { ...a, at: [...a.at] as Vec }; if (a.size) c.size = [...a.size] as Vec; if (a.tilt) c.tilt = [...a.tilt] as [number, number]; return c }), moved: e.moved.map(m => ({ ...m, at: [...m.at] as Vec })), hidden: [...e.hidden] })
 /** Add a thing: returns the edit and the thing's id. Null if there is no room or it is not a thing that can be added. */
 export function add(edit: Edit, what: Omit<Added, 'id'>): { edit: Edit; id: string } | null {
   if (edit.added.length >= EDIT_MOST) return null
@@ -105,10 +138,10 @@ export function add(edit: Edit, what: Omit<Added, 'id'>): { edit: Edit; id: stri
   return { edit: e, id: a.id }
 }
 /** Put a thing somewhere else, turned and sized (a thing the map came with is then one that was moved). */
-export function place(edit: Edit, id: string, to: { at: Vec; turn: number; scale: number; size?: Vec }): Edit {
+export function place(edit: Edit, id: string, to: { at: Vec; turn: number; scale: number; size?: Vec; tilt?: [number, number] }): Edit {
   const e = copy(edit), a = e.added.find(q => q.id === id)
   if (a) {
-    const next = cleanAdded({ ...a, at: to.at, turn: to.turn, scale: to.scale, size: to.size ?? a.size })
+    const next = cleanAdded({ ...a, at: to.at, turn: to.turn, scale: to.scale, size: to.size ?? a.size, tilt: to.tilt ?? a.tilt })
     if (next) e.added[e.added.indexOf(a)] = next
     return e
   }
@@ -118,8 +151,11 @@ export function place(edit: Edit, id: string, to: { at: Vec; turn: number; scale
   if (at >= 0) e.moved[at] = m; else if (e.moved.length < EDIT_MOST) e.moved.push(m)
   return e
 }
-/** Change what an added thing is like (a lamp's colour and power, a diamond's kind). */
-export function tune(edit: Edit, id: string, to: { colour?: number; power?: number; rare?: boolean }): Edit {
+/**
+ * Change what an added thing is like: a lamp's colour and power, a diamond's kind, what a piece is made of
+ * (`mat: null` is the place's own again), its tint (`tint: null` is none), whether it is solid.
+ */
+export function tune(edit: Edit, id: string, to: { colour?: number; power?: number; rare?: boolean; mat?: MatName | null; tint?: number | null; solid?: boolean }): Edit {
   const e = copy(edit), a = e.added.find(q => q.id === id)
   if (a) { const next = cleanAdded({ ...a, ...to }); if (next) e.added[e.added.indexOf(a)] = next }
   return e

@@ -1,8 +1,10 @@
-// Runaway's map editor from the hub: the Modes page opens it (the page opened with ?edit), The Yard is picked, a
-// model and a block are added, the model is moved by a number typed in, a thing the yard came with is picked by a
+// Runaway's map editor from the hub: the menu's rail opens it (the page opened with ?edit; the Modes page has it
+// too), The Yard is picked, a model and a block are added, the model is moved by a number typed in, a thing the yard came with is picked by a
 // click and hidden, that is undone and done again, the edit is read back from its own text, "Play from here"
 // stands the player on the block, nothing the game keeps has changed but the edit, and back on the run the yard
-// is as it was made while the edit is still there for the editor.
+// is as it was made while the edit is still there for the editor. And the building kit: a floor laid and stood
+// on, moved by numbers with Tab between them, made of wood and tinted, made not solid and solid again, then
+// tipped on its side, where it is a wall that stops whoever runs at it.
 import assert from "node:assert/strict";
 import fs from "node:fs";
 import os from "node:os";
@@ -37,7 +39,8 @@ try {
   // The Modes page has the editor, and it opens the page another way.
   const modes = await win.evaluate(() => { window.__menu.menu.show("modes"); return [...document.querySelectorAll("#modes button")].map((b) => b.dataset.mode); });
   assert.deepEqual(modes, ["run", "surf", "endless", "gym", "edit"], "the modes, the editor last");
-  await Promise.all([win.waitForNavigation({ timeout: 60000 }), win.evaluate(() => document.querySelector('#modes [data-mode="edit"]').click())]);
+  assert.match(await win.evaluate(() => document.querySelector('#menu .rail [data-act="editor"]')?.innerText ?? ""), /MAP EDITOR/i, "and it is in the rail, with the studios");
+  await Promise.all([win.waitForNavigation({ timeout: 60000 }), win.evaluate(() => document.querySelector('#menu .rail [data-act="editor"]').click())]);
   assert.match(win.url(), /^sologame:\/\/builtin\.runaway\/index\.html\?edit$/);
   await ready();
   await win.waitForFunction(() => !!window.__editor?.open, null, { timeout: 60000, polling: 500 });
@@ -130,6 +133,59 @@ try {
   assert.deepEqual(back, { playing: false, open: true, shown: true }, "and back to the editor");
   assert.equal(await kept(), before, "nothing the game keeps has changed: only the edit");
 
+  // The building kit. A floor: laid where the view meets the ground, and stood on.
+  await win.evaluate(() => { const e = window.__editor; e.camera.position.set(10, 9, 27.2); e.yaw = 0; e.pitch = -0.6; }); await draw();
+  await click('[data-ed="add:floor"]');
+  const laid = await win.evaluate(() => { const e = window.__editor; return { it: e.edit.added[2], picked: e.picked, fields: [...document.querySelectorAll(".ed-right [data-f]")].map((el) => el.dataset.f), mats: document.querySelectorAll("#ed-mat option").length, solid: document.querySelector("#ed-solid").checked, lines: e.things.get("a3").children.filter((c) => c.userData.outline && c.visible).length }; });
+  assert.equal(laid.it.kind, "floor"); assert.deepEqual(laid.it.size, [6, 0.25, 6]); assert.equal(laid.picked, "a3");
+  assert.deepEqual(laid.fields, ["x", "y", "z", "turn", "tip", "lean", "w", "h", "d"], "its numbers: where, how turned (three ways), how big");
+  assert.ok(laid.mats > 20 && laid.solid === true && laid.lines === 1, "materials to pick from, solid to begin with, its edges drawn while editing: " + JSON.stringify([laid.mats, laid.solid, laid.lines]));
+  const probe = (from, dir) => win.evaluate(([f, d]) => { const p = window.__parkour, v = (a) => p.mover.feet.clone().set(a[0], a[1], a[2]); const hit = window.__course.here().world.raycast(v(f), v(d), 60); return hit ? [hit.point.x, hit.point.y, hit.point.z].map((n) => Math.round(n * 1000) / 1000) : null; }, [from, dir]);
+  // (Put by numbers onto open ground, whatever the view happened to meet.)
+  // (In the yard that is between the block's north face, at z 8, and the step up at z 15.)
+  const g = (await probe([10, 2.5, 11], [0, -1, 0]))[1];
+  await type('.ed-right [data-f="x"]', "10"); await type('.ed-right [data-f="y"]', String(g)); await type('.ed-right [data-f="z"]', "11");
+  const [fx, fy, fz] = await win.evaluate(() => window.__editor.edit.added[2].at);
+  assert.deepEqual([fx, fy, fz], [10, g, 11]);
+  const near = (a, b, by = 0.02) => a !== null && Math.abs(a - b) < by;
+  const on = await probe([fx + 2, fy + 9, fz + 2], [0, -1, 0]), beside = await probe([fx - 4, fy + 9, fz], [0, -1, 0]);
+  assert.ok(near(on?.[1], fy + 0.25) && near(beside?.[1], fy), "the floor is stood on, and beside it is the yard's own ground: " + JSON.stringify([laid.it.at, on, beside]));
+  // Numbers, with Tab from one to the next: the number is taken and the next one has the caret.
+  const tabbed = await win.evaluate((y) => { const el = document.querySelector('.ed-right [data-f="y"]'); el.focus(); el.value = String(y); el.dispatchEvent(new KeyboardEvent("keydown", { key: "Tab", bubbles: true, cancelable: true })); return { y: window.__editor.edit.added[2].at[1], focus: document.activeElement?.dataset?.f ?? null }; }, fy + 2);
+  await draw();
+  assert.deepEqual(tabbed, { y: fy + 2, focus: "z" }, "Tab takes the number and goes on to the next");
+  assert.ok(near((await probe([fx + 2, fy + 9, fz + 2], [0, -1, 0]))?.[1], fy + 2.25), "raised two metres, it is stood on two metres up");
+  // Made of wood, tinted; the tint taken off again.
+  await type("#ed-mat", "wood"); await type("#ed-tint", "#ff8800");
+  let made = await win.evaluate(() => { const e = window.__editor, a = e.edit.added[2], m = e.things.get("a3").children[0].material; return { mat: a.mat, tint: a.tint, drawn: e.things.get("a3").userData.made, colours: (Array.isArray(m) ? m : [m]).map((x) => x.color.getHexString()), none: !!document.querySelector('[data-ed="untint"]') }; });
+  assert.equal(made.mat, "wood"); assert.equal(made.tint, 0xff8800); assert.match(made.drawn, /wood\|16746496$/); assert.ok(made.none, "a way to take the tint off");
+  await click('[data-ed="untint"]');
+  const plain = await win.evaluate(() => { const e = window.__editor, m = e.things.get("a3").children[0].material; return { tint: e.edit.added[2].tint, colours: (Array.isArray(m) ? m : [m]).map((x) => x.color.getHexString()) }; });
+  assert.ok(plain.tint === undefined && plain.colours.join() !== made.colours.join(), "the tint is drawn, and gone when taken off: " + JSON.stringify([made.colours, plain.colours]));
+  // Not solid: walked through. Solid again.
+  const solid = async (on) => { await win.evaluate((on) => { const el = document.querySelector("#ed-solid"); el.checked = on; el.dispatchEvent(new Event("change", { bubbles: true })); }, on); await draw(); };
+  await solid(false);
+  assert.ok(near((await probe([fx + 2, fy + 9, fz + 2], [0, -1, 0]))?.[1], fy), "made not solid, there is nothing there to stand on");
+  await solid(true);
+  assert.ok(near((await probe([fx + 2, fy + 9, fz + 2], [0, -1, 0]))?.[1], fy + 2.25), "and solid again");
+  // Tipped on its side it is a wall: nothing to stand on where the floor was, and it stops whoever runs at it.
+  await type('.ed-right [data-f="tip"]', "90");
+  const wall = await win.evaluate(() => { const e = window.__editor, a = e.edit.added[2], o = e.things.get("a3"); return { tilt: a.tilt, drawn: o.rotation.x, straight: !!document.querySelector('[data-ed="flat"]') }; });
+  assert.ok(Math.abs(wall.tilt[0] - Math.PI / 2) < 1e-6 && wall.tilt[1] === 0 && Math.abs(wall.drawn - Math.PI / 2) < 1e-6 && wall.straight, "tipped a quarter turn, drawn so, and a way to stand it straight");
+  assert.ok(near((await probe([fx + 2, fy + 9, fz + 2], [0, -1, 0]))?.[1], fy) && near((await probe([fx, fy + 1, fz - 2.5], [0, 0, 1]))?.[2], fz), "a wall now: its face is where the floor's edge was");
+  await win.evaluate(([x, y, z]) => { const e = window.__editor; e.camera.position.set(x, y + 4, z - 2.5); e.yaw = Math.PI; e.pitch = -0.2; }, [fx, fy, fz]); await draw();
+  await win.evaluate(() => document.querySelector('[data-ed="play"]').click());
+  const ran = await win.evaluate(() => { const p = window.__parkour; p.advance(() => ({}), 0.8); p.view.yaw = Math.PI; return p.advance(() => ({ forward: 1 }), 2); });
+  assert.ok(ran.feet[2] < fz - 0.2 && ran.feet[2] > fz - 1 && Math.abs(ran.feet[0] - fx) < 0.6, `run at it from two and a half metres, the wall stops you (its face is at ${fz}): ` + JSON.stringify(ran.feet));
+  await win.evaluate(() => { window.__editor.back(); window.__parkour.advance(() => null); });
+  await win.evaluate(() => { window.__editor.pick("a3"); }); await draw();
+  await click('[data-ed="flat"]');
+  assert.equal(await win.evaluate(() => window.__editor.edit.added[2].tilt), undefined, "stood straight again");
+  await win.keyboard.press("Control+z"); await draw();
+  const text2 = await win.evaluate(() => JSON.stringify(window.__editor.edit));
+  assert.match(text2, /"kind":"floor".*"tilt":\[1\.57/, "(undone: it is the wall again, and that is what is kept)");
+  assert.equal(await kept(), before, "still nothing the game keeps has changed");
+
   // Menu: the run again, the yard as it was made; the edit still there for the editor.
   await Promise.all([win.waitForNavigation({ timeout: 60000 }), win.evaluate(() => document.querySelector('[data-ed="menu"]').click())]);
   assert.match(win.url(), /^sologame:\/\/builtin\.runaway\/index\.html(\?)?$/);
@@ -144,7 +200,7 @@ try {
   });
   assert.equal(run.editor, false); assert.equal(run.editing, false); assert.equal(run.places, 9);
   assert.ok(run.items === 0 && run.given > 0 && run.shown === run.given, "the yard on the run: nothing of the edit, all its own models drawn: " + JSON.stringify({ items: run.items, given: run.given, shown: run.shown }));
-  assert.equal(run.edit, text, "the edit is still kept for the editor");
+  assert.equal(run.edit, text2, "the edit is still kept for the editor");
   const real = problems.filter((p) => !/ERR_ABORTED/.test(p));
   assert.deepEqual(real, [], "no errors or missing files");
   console.log("runaway edit: ok");
