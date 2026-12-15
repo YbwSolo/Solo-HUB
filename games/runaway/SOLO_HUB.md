@@ -321,3 +321,16 @@ cut into clips by `fps/arms.json`); textures from Poly Haven and ambientCG and p
   down to the hand and a little wrist so nothing stands out through his sleeves, in his own skin's colour
   (read from his face in his picture; the hands he came with were painted far paler). Done when he is
   fetched (`handsFor` in `look/ped.ts`); his file is not changed. Nothing sent between players changes.
+- 0.41.0: Surf, a second way to play, under a new Modes page in the menu (the same window, opened with
+  `?mode=surf`). Three maps that are nothing but ramps, each its own world: Slipstream (dusk, 8 ramps, two wide
+  bends, a kicker, a plunge), Afterburn (ash, 10 ramps, kickers thrown one to the next through rings, a
+  carousel right round and back, a long jump) and Cold Front (snow, 12 ramps, a slalom from side to side, a
+  long S between the towers, a forty-metre drop). Held into a ramp you ride it; looking up climbs its face
+  and costs speed, looking down drops and gives it; steeper ramps are faster. Each map has its own clock, best
+  time, ghost, medal and leaderboard (`runaway:surf<map>-<layout>`); a fall puts you back on the last ramp
+  you held, moving. Points: a medal on each map, and the first finished ride of a (UTC) day on each is worth
+  40. Nothing of the run changes, and nothing sent between players changes (surfing is not raced yet).
+  Settings has a fourth graphics choice, Low-spec, for older PCs and MacBooks (the picture drawn at three
+  quarters of the window and scaled up, no shadows, no bloom), and a player who never chose their graphics and
+  whose game is under 24 frames a second is given it and told. On a dense screen (a MacBook's) Fast and Fastest
+  now really draw fewer pixels: before, only High changed how many.

@@ -25,10 +25,11 @@ export function actOf(m: { state: string; wallSide: number; grinding: boolean })
 export const sampled = { act: -1 }
 const round = (v: number, to: number) => Math.round(v * to) / to
 
-export function loadTape(layout: number): Tape | null {
-  try { const t = JSON.parse(localStorage.getItem(KEY) ?? 'null') as Tape | null; return t && t.layout === layout && Array.isArray(t.places) ? t : null } catch { return null }
+/** `key`: where it is kept, for a tape that is not the run's (a surf map's best ride). */
+export function loadTape(layout: number, key = KEY): Tape | null {
+  try { const t = JSON.parse(localStorage.getItem(key) ?? 'null') as Tape | null; return t && t.layout === layout && Array.isArray(t.places) ? { ...t, places: Array.from(t.places, p => p ?? []) } : null } catch { return null }
 }
-export function saveTape(tape: Tape) { try { localStorage.setItem(KEY, JSON.stringify(tape)) } catch { /* too big or not allowed: no ghost */ } }
+export function saveTape(tape: Tape, key = KEY) { try { localStorage.setItem(key, JSON.stringify(tape)) } catch { /* too big or not allowed: no ghost */ } }
 
 /** Writes a run down as it happens. */
 export class Recorder {
@@ -40,7 +41,7 @@ export class Recorder {
     this.last = time
     ;(this.places[place] ??= []).push(round(time, 100), round(feet.x, 100), round(feet.y, 100), round(feet.z, 100), act)
   }
-  tape(layout: number, time: number): Tape { return { layout, time, n: 5, places: this.places.map(p => p ?? []) } }
+  tape(layout: number, time: number): Tape { return { layout, time, n: 5, places: Array.from(this.places, p => p ?? []) } }
 }
 
 const at = new THREE.Vector3(), next = new THREE.Vector3()

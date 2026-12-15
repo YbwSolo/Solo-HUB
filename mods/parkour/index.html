@@ -31,16 +31,17 @@
     <div class="fx"></div>
     <div id="menu">
       <header class="topbar">
-        <div class="logo"><b data-text="RUNAWAY">RUNAWAY</b><span class="course-only">Nine places · one run</span><span class="endless-only">Endless city · preview</span><span class="gym-only">Movement gym</span></div>
+        <div class="logo"><b data-text="RUNAWAY">RUNAWAY</b><span class="course-only run-only">Nine places · one run</span><span class="surf-only">Surf · ramps all the way down</span><span class="endless-only">Endless city · preview</span><span class="gym-only">Movement gym</span></div>
         <div id="level" class="level-line course-only"></div>
         <div id="bests" class="stats course-only"></div>
       </header>
       <nav class="rail">
         <button class="play" data-act="play"><b id="play-label">Play</b><small id="play-sub">Start the run</small></button>
-        <span class="group course-only">The run</span>
-        <button data-tab="places" class="course-only"><b>Places</b><small>Pick where to start</small></button>
-        <button data-tab="records" class="course-only"><b>Records</b><small>Best runs and totals</small></button>
-        <button data-tab="race" class="course-only"><b>Race</b><small>Up to four, one clock</small></button>
+        <button data-tab="modes"><b>Modes</b><small>The Run · Surf · more</small></button>
+        <span class="group course-only"><span class="run-only">The run</span><span class="surf-only">Surf</span></span>
+        <button data-tab="places" class="course-only"><b><span class="run-only">Places</span><span class="surf-only">Maps</span></b><small><span class="run-only">Pick where to start</span><span class="surf-only">Pick one to ride</span></small></button>
+        <button data-tab="records" class="course-only"><b>Records</b><small><span class="run-only">Best runs and totals</span><span class="surf-only">Best rides and totals</span></small></button>
+        <button data-tab="race" class="course-only run-only"><b>Race</b><small>Up to four, one clock</small></button>
         <button data-tab="board" class="course-only"><b>Leaderboard</b><small>Every Solo Hub account</small></button>
         <span class="group">You</span>
         <button data-tab="loadout"><b>Loadout</b><small>Knife, finish, arms</small></button>
@@ -59,11 +60,11 @@
               <div class="news">
                 <p class="kicker">New in <span id="news-ver"></span></p>
                 <ul>
+                  <li><b>Surf</b><span>A new way to play, under Modes: three maps that are nothing but ramps. Hold into a ramp and ride it, look down its face to dive for speed, fly the gaps. A clock, a medal and a leaderboard for each</span></li>
                   <li><b>Something to run for</b><span>Clothes, camos, finishes and trails are earned now: play raises your level, and what you already had on is yours</span></li>
-                  <li><b>Feats and Unlocks</b><span>Three feats in every place, worth points; the Unlocks page shows what every level opens</span></li>
                   <li><b>Jooka</b><span>The rarest runner: level 20 and gold on every place. His own crow, and far faster. Try him on under Runner</span></li>
                   <li><b>One skin, six new finishes</b><span>Your knife hand and your own hands are the same skin in the same light now. Voltage, Magma, Phantom, Royal, Solar flare and Void are earned by level</span></li>
-                  <li><b>Smoother</b><span>No more stutter on a diamond, half as much to draw each frame, nothing left to load when you press Play. Settings has a Fastest graphics choice and a frame rate readout</span></li>
+                  <li><b>Smoother</b><span>No more stutter on a diamond, half as much to draw each frame, nothing left to load when you press Play. Settings has Low-spec graphics for older PCs and MacBooks, and a frame rate readout</span></li>
                 </ul>
               </div>
               <button id="resume" class="next" hidden></button>
@@ -76,12 +77,19 @@
             <div id="lanes" class="gym-only"></div>
           </div>
         </section>
-        <section id="tab-places" class="tab panel"><header><h2>Places</h2><p>Start a run from any place you have reached. Only a run from the first place counts for your best time. Each place has feats to do, worth points once each.</p></header><div id="place-view"><i class="a"></i><i class="b"></i><button class="pv-arrow prev" aria-label="Previous place">‹</button><button class="pv-arrow next" aria-label="Next place">›</button><div class="pv-info"><u id="pv-num"></u><div><b id="pv-name"></b><small id="pv-weather"></small></div><em id="pv-best"></em><button class="go" id="pv-go">Run from here</button></div></div><div id="pv-feats"></div><div id="places"></div></section>
+        <section id="tab-places" class="tab panel"><header><h2><span class="run-only">Places</span><span class="surf-only">Maps</span></h2><p class="run-only">Start a run from any place you have reached. Only a run from the first place counts for your best time. Each place has feats to do, worth points once each.</p><p class="surf-only">Each map is a ride of its own: the clock starts when you leave the deck and stops at the way out. A medal for each by time, and the first ride of the day on each is worth points.</p></header><div id="place-view"><i class="a"></i><i class="b"></i><button class="pv-arrow prev" aria-label="Previous place">‹</button><button class="pv-arrow next" aria-label="Next place">›</button><div class="pv-info"><u id="pv-num"></u><div><b id="pv-name"></b><small id="pv-weather"></small></div><em id="pv-best"></em><button class="go" id="pv-go">Run from here</button></div></div><div id="pv-feats"></div><div id="places"></div></section>
+        <section id="tab-modes" class="tab panel"><header><h2>Modes</h2><p>Ways to play. Points and levels are the same everywhere: what you earn in one counts in all of them.</p></header>
+          <div id="modes">
+            <button data-mode="run"><b>The Run</b><small>Nine places · one run</small><span>Roofs, walls, zip lines and guards, from the Monolith Gate to Blue Hour. Medals, feats, a ghost to beat, races with friends.</span></button>
+            <button data-mode="surf"><b>Surf</b><small>Three maps · ramps all the way down</small><span>Nothing but ramps. Hold into one and ride it, look down its face to dive for speed, fly the gaps to the next. A clock, a medal and a leaderboard for each map.</span></button>
+            <button data-mode="endless"><b>Endless city</b><small>Preview</small><span>A city that never ends, laid out as you run it. How far can you get?</span></button>
+            <button data-mode="gym"><b>Movement gym</b><small>Practice</small><span>Every move on a lane of its own, with no clock.</span></button>
+          </div></section>
         <section id="tab-race" class="tab panel"><header><h2>Race</h2><p>Run it against your friends: up to four in a room, everyone started together, each of you the runner you made, to the others.</p></header>
           <div id="race-page"></div></section>
-        <section id="tab-board" class="tab panel"><header><h2>Leaderboard</h2><p>The best time of every Solo Hub account, for the whole run and for each place. Your times go up by themselves when you finish.</p></header>
+        <section id="tab-board" class="tab panel"><header><h2>Leaderboard</h2><p class="run-only">The best time of every Solo Hub account, for the whole run and for each place. Your times go up by themselves when you finish.</p><p class="surf-only">The best time of every Solo Hub account on each surf map. Your times go up by themselves when you finish.</p></header>
           <div id="board-picks"></div><div id="board-rows"></div><p id="board-foot" class="how"></p></section>
-        <section id="tab-records" class="tab panel"><header><h2>Records</h2><p>Full runs from the first place, quickest first. While you run, the clock shows how far ahead of or behind your best run you are.</p></header><div id="runs"></div><button id="rec-watch" class="quiet" hidden>Watch your best run</button><h3>All time</h3><div id="totals" class="stats wrap"></div></section>
+        <section id="tab-records" class="tab panel"><header><h2>Records</h2><p class="run-only">Full runs from the first place, quickest first. While you run, the clock shows how far ahead of or behind your best run you are.</p><p class="surf-only">Your quickest rides, on any map. While you ride, the clock shows how far ahead of or behind your best ride of that map you are.</p></header><div id="runs"></div><button id="rec-watch" class="quiet" hidden>Watch your best run</button><h3>All time</h3><div id="totals" class="stats wrap"></div></section>
         <section id="tab-unlocks" class="tab panel"><header><h2>Unlocks</h2><p>Everything you do is worth points, and points are levels. This is where yours come from, and what every level opens.</p></header>
           <div id="ledger" class="stats wrap"></div><div id="ladder"></div></section>
         <section id="tab-runner" class="tab panel"><header><h2><span class="not-making">Runner</span><span class="only-making">Create your runner</span></h2><p class="not-making">Make the runner the others see when you race. Your ghost wears it too.</p><p class="only-making">Before the first run: pick a skin, a top, trousers and shoes. This is who the others see when you race.</p></header>
@@ -123,7 +131,8 @@
           <div id="toggles"></div>
           <button id="fullscreen" class="quiet">Fullscreen on or off</button>
           <h3 class="city-only">Graphics</h3>
-          <div class="seg city-only" id="graphics"><button data-q="high">High · ambient occlusion</button><button data-q="fast">Fast</button><button data-q="max">Fastest · no smoothing</button></div>
+          <div class="seg city-only" id="graphics"><button data-q="high">High · ambient occlusion</button><button data-q="fast">Fast</button><button data-q="max">Fastest · no smoothing</button><button data-q="low">Low-spec · older PCs and MacBooks</button></div>
+          <p class="how city-only">If the game stutters or the fan runs hard, choose Low-spec: a smaller picture scaled up, no shadows, no bloom. The frame rate readout above shows what each choice gives you.</p>
         </section>
         <section id="tab-how" class="tab panel">
           <header><h2>How to play</h2></header>
@@ -138,6 +147,7 @@
           <p class="how endless-only">Jump over the low stuff, slide under the high stuff, and run the walls. Wall-runs, wall jumps, clean jumps over obstacles, slide-hops and surfing all build <b>flow</b> (the bar under your speed), and flow raises your top speed. On a surf ramp, hold towards the ramp to keep your line; let go to slip down it. Big walls: run at them and jump.</p>
           <p class="how gym-only">Run at a wall beside you with W held and you run along it. Jump into a wall you are facing and you run up it. Sprint for the long gaps and the wall-runs. Hold slide as you land to dive into a slide. Jump at a ledge to climb it, or catch it if it is high. Low things you jump over; high ones you slide under.</p>
           <p class="how course-only"><b>Earning.</b> Diamonds, places crossed, runs finished, ground covered, takedowns, races won and medals are all worth points, and points are levels (your level is at the top of the menu). Levels open clothes, hair, camos, finishes, sleeves, trails and what your runner is made of; anything locked says what it takes, and on the Runner page you can try a locked thing on for a moment. What you had on before earning came in is yours for good. The rarest thing is <b>Jooka</b>: level 20 and gold or better on all nine places.</p>
+          <p class="how course-only"><b>Surf.</b> Under Modes. A surf map is only ramps, too steep to stand on. Come down onto a face and <b>steer into it</b> (<kbd>A</kbd> or <kbd>D</kbd>, towards the ramp) and you ride it; steeper ramps are faster. <b>Look up</b> and you climb the face, which costs speed; <b>look down</b> and you drop, which gives it. Leave a ramp from as high as you can: you have to come over the start of the next one, not into the end of it. <kbd>Space</kbd> jumps off a face, and once more in the air. Rings in the air give a kick. A fall puts you back on the last ramp you held, moving; <kbd>R</kbd> does the same, and held, starts the map again.</p>
           <h3>Credits</h3>
           <p class="how">Arms and knife: "FPS Butterfly Knife" by BURNER (Alexander_Ovelar on Sketchfab), CC BY 4.0. Textures and models: Poly Haven and ambientCG (CC0). Type: Barlow (SIL Open Font License). Camos, cover art and clothes: Shay. The runner's body: made for Shay by a friend. The runner's moves: Mixamo. Jooka: Shay's character; model created with Meshy, rigged for this game; his crow is made in the game's own code.</p>
         </section>

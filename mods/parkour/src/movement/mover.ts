@@ -18,7 +18,7 @@ export type MoveEvent = {
 type Ledge = { face: THREE.Vector3; normal: THREE.Vector3; distance: number; top: number; rise: number; depth: number; standRoom: boolean; lowRoom: boolean }
 
 const UP = new THREE.Vector3(0, 1, 0), DOWN = new THREE.Vector3(0, -1, 0), ACROSS = new THREE.Vector3(1, 0, 0)
-const v1 = new THREE.Vector3(), v2 = new THREE.Vector3()
+const v1 = new THREE.Vector3(), v2 = new THREE.Vector3(), v3 = new THREE.Vector3()
 const flat = (v: THREE.Vector3) => Math.hypot(v.x, v.z)
 const rightOf = (v: THREE.Vector3) => new THREE.Vector3(-v.z, 0, v.x)
 const smooth = (t: number) => t * t * (3 - 2 * t)
@@ -51,6 +51,12 @@ export class Mover {
    * lasts longer, a harder pull up to speed, and speed above the top that bleeds away more slowly. Null: none.
    */
   gift: { sprint: number; flowMax: number; flowGain: number; flowDrain: number; accel: number; drag: number } | null = null
+  /**
+   * On a surf map (world/surf/maps.ts) there is nothing but ramps: they may run any way (`run`: the way on,
+   * flat, where the feet are; null where no ramp is near), they are ridden up to `top`, nothing else is caught
+   * in the air (no ledge, no wall), and a fall is the map's to see to, not the mover's.
+   */
+  surfing: { top: number; run(at: THREE.Vector3): THREE.Vector3 | null } | null = null
   private flowHeld = 0
   /** A steep ramp touched this step, and the one being surfed. */
   private slope: THREE.Vector3 | null = null
@@ -254,7 +260,7 @@ export class Mover {
     // (Standing on something is never a fall, however far down it is.)
     const standing = this.state === 'ground' || this.state === 'slide'
     if (standing && this.feet.y < this.safe.y - 20) { this.safe.copy(this.feet); this.safeWait = 0.25 }
-    if (!standing && this.feet.y < Math.max(KILL_Y, Math.min(this.safe.y, this.heldAt) - 24)) { this.teleport(this.safe); this.heldAt = Infinity; this.events.push({ type: 'respawn' }) }
+    if (!this.surfing && !standing && this.feet.y < Math.max(KILL_Y, Math.min(this.safe.y, this.heldAt) - 24)) { this.teleport(this.safe); this.heldAt = Infinity; this.events.push({ type: 'respawn' }) }
   }
 
   // ------------------------------------------------------------------------------------------------ helpers
@@ -298,7 +304,7 @@ export class Mover {
   hoop() {
     const h = v1.set(this.vel.x, 0, this.vel.z), s = h.length()
     if (s < 1) return
-    h.setLength(Math.min(Math.max(s, BOOST.cap), s + BOOST.hoop)); this.vel.x = h.x; this.vel.z = h.z
+    h.setLength(Math.min(Math.max(s, this.surfing?.top ?? BOOST.cap), s + BOOST.hoop * (this.surfing ? 2 : 1))); this.vel.x = h.x; this.vel.z = h.z
     this.glide = Math.max(this.glide, 1)
     this.events.push({ type: 'hoop' })
   }
@@ -358,9 +364,12 @@ export class Mover {
     this.grounded = false
     this.slope = null
     let ceiling = false
+    // (On a surf map only what is all but flat is ground: coming down hard onto a ramp, the body's round foot
+    // can touch the edge of one of its tiles and be told it is standing.)
+    const flat = this.surfing ? 0.9 : 0.64
     for (const c of contacts) {
       // The ground only stops you going down: it never bends your run.
-      if (c.y > 0.64) { this.grounded = true; this.groundNormal.copy(c); if (this.vel.y < 0) this.vel.y = 0; continue }
+      if (c.y > flat) { this.grounded = true; this.groundNormal.copy(c); if (this.vel.y < 0) this.vel.y = 0; continue }
       if (c.y > SURF.minNormal) this.slope = c.clone()
       if (c.y < -0.6) ceiling = true
       const into = this.vel.dot(c)
@@ -530,7 +539,7 @@ export class Mover {
     if (this.coyote > 0 && this.jumpBuffer > 0) { this.jump(); this.move(dt); return }
     const heading = this.heading(), speed = this.speed, pushing = this.input.forward > 0.3
 
-    if (pushing) {
+    if (pushing && !this.surfing) {
       // Ledges ahead: climb onto low ones, catch higher ones.
       const ledge = this.ledge(heading.dot(forward) > 0.2 ? heading : forward)
       if (ledge && ledge.distance < BODY.radius + LEDGE.reach + 0.2 && (ledge.standRoom || ledge.lowRoom)) {
@@ -632,8 +641,10 @@ export class Mover {
     }
     // The ramp's own directions: along its ridge (ramps run with the way on, along z, so that is the line in
     // its face that does not move across), falling with it if it falls away ahead; and up its face, square to it.
-    const along = new THREE.Vector3().crossVectors(n, ACROSS).normalize()
-    if (along.dot(this.vel) < 0 || (Math.abs(along.dot(this.vel)) < 0.1 && along.z > 0)) along.negate()
+    // (On a surf map a ramp may run any way: the map says which.)
+    const run = this.surfing?.run(this.feet) ?? null
+    const along = new THREE.Vector3().crossVectors(n, run ? v3.set(-run.z, 0, run.x) : ACROSS).normalize()
+    if (along.dot(this.vel) < 0 || (Math.abs(along.dot(this.vel)) < 0.1 && (run ? along.dot(run) < 0 : along.z > 0))) along.negate()
     const up = new THREE.Vector3().crossVectors(along, n).normalize()
     if (up.y < 0) up.negate()
     const g = JUMP.gravityDown
@@ -642,12 +653,14 @@ export class Mover {
     const inH = new THREE.Vector3(-n.x, 0, -n.z).normalize()
     const into = wish.dot(inH), on = wish.dot(new THREE.Vector3(along.x, 0, along.z).normalize())
     // Along: gravity where the ramp falls away ahead, a little push from steering on, no friction.
-    vAlong += (-g * along.y * SURF.pull + Math.max(0, on) * SURF.accel) * dt
+    vAlong += (-g * along.y * SURF.pull + Math.max(0, on) * (this.surfing ? SURF.push : SURF.accel)) * dt
     // Up and down the face: steer into the ramp and you hold your line on it; let go and you slip slowly down
     // it; steer away and you slide off. A jump or a landing's push up the face settles out.
-    const target = into > 0.2 ? -0.35 : into < -0.2 ? -SURF.off : -SURF.slip
-    vUp += (target - vUp) * Math.min(1, SURF.hold * dt)
-    vAlong = Math.min(SURF.max, vAlong)
+    const free = !!this.surfing
+    const target = into > 0.2 ? (free ? THREE.MathUtils.clamp(this.input.pitch * SURF.aim, -SURF.climb, SURF.climb) : -0.35) : into < -0.2 ? -SURF.off : -SURF.slip
+    vUp += (target - vUp) * Math.min(1, (free ? SURF.holdFast : SURF.hold) * dt)
+    if (free) vAlong -= (g * vUp * up.y / Math.max(10, vAlong) + SURF.drag * vAlong * Math.abs(vAlong)) * dt
+    vAlong = Math.min(this.surfing?.top ?? SURF.max, vAlong)
     this.vel.copy(along).multiplyScalar(vAlong).addScaledVector(up, vUp).addScaledVector(n, -0.4)
     this.move(dt)
     // Down onto real ground (not the ramp itself, whose contacts can read a little flatter than it is).

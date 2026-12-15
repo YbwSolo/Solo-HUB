@@ -7,7 +7,8 @@ import type { Prop } from '../endless/decor'
  */
 export type RouteAct = 'jump' | 'slide' | 'stand' | 'wall' | 'walljump' | 'wallup' | 'surf'
 export type RoutePoint = { at: THREE.Vector3; act?: RouteAct; side?: number }
-export type Checkpoint = { at: THREE.Vector3; yaw: number; name: string }
+/** `go`: on a surf map, the speed you are put back on the ramp with. `quiet`: reached without a word. */
+export type Checkpoint = { at: THREE.Vector3; yaw: number; name: string; go?: number; quiet?: boolean }
 
 export type Course = {
   geometry: THREE.BufferGeometry

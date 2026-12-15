@@ -311,6 +311,25 @@ function chevrons() {
   return t
 }
 
+/**
+ * A surf ramp's face (world/surf): dark, with lines of light on it. A line along it every two metres of height
+ * (how high you are on the face, and how fast it is falling away), a rib across it every four metres (how
+ * fast you are going). One tile is 8 m by 4 m.
+ */
+function surfFace(base: string, line: string) {
+  const draw = (g: CanvasRenderingContext2D, lit: boolean) => {
+    g.fillStyle = lit ? '#000' : base; g.fillRect(0, 0, 512, 256)
+    if (!lit) { g.fillStyle = 'rgba(255,255,255,0.035)'; for (let x = 0; x < 512; x += 64) g.fillRect(x, 0, 32, 256) }
+    g.fillStyle = lit ? '#fff' : line
+    for (const y of [0, 128]) { g.fillRect(0, y === 0 ? 0 : y - 2, 512, y === 0 ? 2 : 4); g.fillRect(0, 254, 512, 2) }
+    g.globalAlpha = lit ? 0.45 : 0.6
+    for (const x of [0, 256]) g.fillRect(x === 0 ? 0 : x - 1, 0, x === 0 ? 1 : 2, 256)
+    g.fillRect(511, 0, 1, 256)
+    g.globalAlpha = 1
+  }
+  return { map: texture(canvas(512, 256, g => draw(g, false)), 8, 4), emissiveMap: texture(canvas(512, 256, g => draw(g, true)), 8, 4), emissive: new THREE.Color(line) }
+}
+
 export type Materials = Map<string, THREE.Material>
 
 export function makeMaterials(renderer: THREE.WebGLRenderer): Materials {
@@ -486,6 +505,10 @@ export function makeMaterials(renderer: THREE.WebGLRenderer): Materials {
   m.set('lightWarm', glow(5, 3.4, 1.8))
   m.set('lightRed', glow(6, 0.5, 0.35))
   m.set('lightStrip', glow(1.5, 1.05, 0.6))
+  // The surf maps' ramps: one face for each map's light.
+  m.set('surfBlue', std({ ...surfFace('#16243e', '#6fd8ff'), emissiveIntensity: 1.5, roughness: 0.5, metalness: 0.3, envMapIntensity: 0.6 }))
+  m.set('surfEmber', std({ ...surfFace('#2a1a16', '#ff8a3a'), emissiveIntensity: 1.7, roughness: 0.55, metalness: 0.3, envMapIntensity: 0.6 }))
+  m.set('surfIce', std({ ...surfFace('#273545', '#d6f1ff'), emissiveIntensity: 1.3, roughness: 0.45, metalness: 0.3, envMapIntensity: 0.6 }))
   const arrows = chevrons()
   m.set('chevron', new THREE.MeshStandardMaterial({ map: arrows, roughness: 0.6, emissive: 0xffffff, emissiveMap: arrows, emissiveIntensity: 0.3, side: THREE.DoubleSide }))
   return m

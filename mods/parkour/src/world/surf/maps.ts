@@ -1,0 +1,83 @@
+import type { Skin } from '../course/kit'
+import { Line, type SurfMap } from './line'
+
+/**
+ * The surf maps. Each starts on a deck heading -z, is ramps all the way down, and ends on a deck with the way
+ * out on it. They are laid by hand and tried by the checks' rider (scripts/surf-checks.ts), which must get
+ * down each of them, and down the rest of each from every ramp.
+ */
+const GLASS: Skin = { floor: 'blueDeck', panel: 'glassTower', cast: 'whiteCast', run: 'surfBlue', edge: 'iceStrip', lamp: 'lampCold', mark: 'lampWarm', wall: 'glassTower', slit: 'slitWarm', pool: 'poolBlue' }
+
+/** Slipstream: the first one. Long straight ramps, face about, two wide bends, a kicker and a plunge. */
+function laySlipstream() {
+  const l = new Line(GLASS, 186)
+  l.ramp({ len: 70, fall: 9, side: 1, gap: 3, down: 3.6, name: 'The first ramp', go: 12 })
+  l.ramp({ len: 80, fall: 11, side: -1, gap: 12, down: 7 })
+  l.ramp({ len: 120, fall: 15, side: -1, turn: 0.9, gap: 14, down: 8, name: 'The long left' })
+  l.ramp({ len: 120, fall: 15, side: 1, turn: -0.9, gap: 14, down: 8.5, go: 26 })
+  l.ramp({ len: 70, fall: 10, side: -1, gap: 14, down: 9, kick: 16, lift: 3, name: 'The kicker', go: 28 })
+  l.ramp({ len: 110, fall: 30, side: 1, gap: 24, down: 9, hoop: [0.5, 5.5], name: 'The plunge' })
+  l.ramp({ len: 80, fall: 8, side: -1, gap: 16, down: 9, over: -4 })
+  l.ramp({ len: 80, fall: 8, side: 1, gap: 16, down: 9, over: 4 })
+  return l
+}
+export function buildSlipstream(): SurfMap {
+  const l = laySlipstream()
+  const finish = l.land()
+  l.towers(90, ['monolith', 'slab', 'monolith', 'gate', 'drum'], { seed: 11 })
+  return l.finish(finish)
+}
+
+const EMBER: Skin = { floor: 'emberFloor', panel: 'formEmber', cast: 'emberCast', run: 'surfEmber', edge: 'emberStrip', lamp: 'lampSodium', mark: 'lampWarm', wall: 'formEmber', slit: 'slitWarm', pool: 'poolEmber' }
+const FROST: Skin = { floor: 'snowDeck', panel: 'formCold', cast: 'coldCast', run: 'surfIce', edge: 'iceStrip', lamp: 'lampCold', mark: 'lampWarm', wall: 'formCold', slit: 'slitCool', pool: 'poolCool' }
+
+/** Afterburn: kickers thrown one to the next through rings, a carousel right round and back, a plunge, a long jump. */
+function layAfterburn() {
+  const l = new Line(EMBER, 268)
+  l.ramp({ len: 60, fall: 10, side: -1, gap: 3, down: 3.6, name: 'Light the fuse', go: 12 })
+  l.ramp({ len: 60, fall: 9, side: 1, gap: 12, down: 7, kick: 14, lift: 3.5, go: 28 })
+  l.ramp({ len: 60, fall: 9, side: -1, gap: 20, down: 11, hoop: [0.5, 6.6], kick: 14, lift: 3.5, name: 'The stairs', go: 28 })
+  l.ramp({ len: 60, fall: 9, side: 1, gap: 20, down: 11, hoop: [0.5, 6.7] })
+  l.ramp({ len: 150, fall: 20, side: -1, turn: Math.PI / 2, single: true, gap: 14, down: 8, name: 'The carousel' })
+  l.ramp({ len: 260, fall: 34, side: 1, turn: -Math.PI, single: true, gap: 14, down: 8 })
+  l.ramp({ len: 150, fall: 20, side: -1, turn: Math.PI / 2, gap: 14, down: 8 })
+  l.ramp({ len: 90, fall: 30, side: 1, gap: 16, down: 10, name: 'Burn', go: 26 })
+  l.ramp({ len: 80, fall: 12, side: -1, gap: 14, down: 9, kick: 18, lift: 4.5, go: 33 })
+  l.ramp({ len: 100, fall: 12, side: 1, gap: 30, down: 18, hoop: [0.5, 11.2], name: 'The long jump' })
+  return l
+}
+export function buildAfterburn(): SurfMap {
+  const l = layAfterburn()
+  const finish = l.land()
+  l.towers(110, ['stack', 'monolith', 'cooling', 'slab', 'stack', 'gate'], { seed: 23 })
+  return l.finish(finish)
+}
+
+/** Cold Front: steep from the first, a slalom from side to side, a long S between the towers, and the white drop. */
+function layColdFront() {
+  const l = new Line(FROST, 339)
+  l.ramp({ len: 60, fall: 14, side: 1, gap: 3, down: 3.6, name: 'The cornice', go: 12 })
+  l.ramp({ len: 100, fall: 30, side: -1, gap: 12, down: 8 })
+  l.ramp({ len: 50, fall: 7, side: 1, gap: 16, down: 9, over: 5, name: 'The slalom' })
+  l.ramp({ len: 50, fall: 7, side: -1, gap: 16, down: 9, over: -5 })
+  l.ramp({ len: 50, fall: 7, side: 1, gap: 16, down: 9, over: 5 })
+  l.ramp({ len: 50, fall: 7, side: -1, gap: 16, down: 9, over: -5 })
+  l.ramp({ len: 160, fall: 22, side: -1, turn: 1.2, gap: 14, down: 8, name: 'Between the towers' })
+  l.ramp({ len: 200, fall: 28, side: 1, turn: -2, gap: 14, down: 8 })
+  l.ramp({ len: 120, fall: 16, side: -1, turn: 0.8, gap: 14, down: 8 })
+  l.ramp({ len: 70, fall: 8, side: 1, gap: 14, down: 8, kick: 18, lift: 5 })
+  l.ramp({ len: 140, fall: 40, side: -1, gap: 30, down: 40, hoop: [0.5, 20.4], name: 'The white drop' })
+  l.ramp({ len: 90, fall: 8, side: 1, gap: 18, down: 10 })
+  return l
+}
+export function buildColdFront(): SurfMap {
+  const l = layColdFront()
+  const finish = l.land()
+  l.towers(110, ['monolith', 'drum', 'slab', 'monolith', 'cooling', 'gate'], { seed: 37 })
+  return l.finish(finish)
+}
+
+/** What each map is laid from, before its end and what stands round it (for the checks). */
+export const SURF_LAYS = [laySlipstream, layAfterburn, layColdFront]
+/** Every surf map, in order. */
+export const SURF_BUILDERS = [buildSlipstream, buildAfterburn, buildColdFront]

@@ -1522,3 +1522,48 @@ Shay: a friend gets lag spikes, mostly on diamonds; make it as smooth as it can 
   Order taken: 1 a Surf mode (its own maps of ramps only, its own times and boards), 2 Tag online (over the
   race relay's room), 3 daily and weekly challenges, 4 more to wear and show (emotes at the finish, titles).
 
+## Surf: 0.41.0 (15 December 2026, small hours)
+
+- The first of the four. A mode is the page opened another way (`?mode=surf`, as the endless city and the gym
+  already were), reached from a new Modes page in the menu (four cards; the one you are in is marked).
+- The maps are laid in `world/surf/line.ts` (`Line`: a ramp after a ramp from where you ride, not from the
+  ridge, so a ramp facing the other way is put down on the same line) and `world/surf/maps.ts`. A ramp is a
+  ridge with a face at 60 degrees down one side or both, in short straight pieces (a bend is pieces turned a
+  tenth of a radian each, their sections on the bisector so they meet), with an optional kicker at its end.
+  Every ramp is a checkpoint with a speed to be put back on it with.
+- The mover (`Mover.surfing`, null everywhere but on a surf map, so the run's movement is what it was: its
+  checks pass with the same times): ramps may run any way (the map says which way, from the nearest piece);
+  the top speed on one is 42 m/s; held into a ramp, looking up or down moves you up or down its face, and
+  height is speed along it; the air holds you back by the square of your speed, so every ramp has a speed of
+  its own by how steeply it falls (about 27 m/s at 8 in 100, 42 at 27 in 100); a ring gives twice the kick;
+  nothing else is caught in the air (no ledge, no wall); only what is all but flat counts as ground (coming
+  down at 34 m/s onto a face, the body's round foot touched a tile's edge and was told it was standing).
+- The stage is the run's own (`courseStage` in `main.ts`), with a map for a place (`SURF`): each map is a
+  run of its own. What is kept is in `runaway-surf` (`game/surf.ts`: best times, the day each map was last
+  ridden for points, the rides that counted), each map's best ride's tape in `runaway-ghost-surf<map>`. No
+  feats, guards, rush or race on the maps; Jooka runs like everyone else there.
+- Points (`game/earn.ts`): a medal on each surf map is worth what one is on a place; the first finished ride
+  of a UTC day on each map is worth 40. The run's own bests still count while surfing, and the other way
+  round (each reads what the other kept). Par is the checks' rider's time over 0.9, so its own ride is the
+  diamond time and gold is 14% slower.
+- Checks: `scripts/surf-checks.ts` (in `npm test`, 107): each map ridden by a bot with the real movement,
+  no fall, every ramp, every ring, three quarters of the diamonds, over the start of every ramp with room;
+  from every ramp at its own speed the rest is ridden, with the rings and without them; the par; and the
+  movement (a turned ramp, up and down a face, height for speed). Bot times: Slipstream 35.6 s, Afterburn
+  47.6 s, Cold Front 48.0 s. `scripts/earn-checks.ts` has 14 more (129). From the hub,
+  `test/runaway-surf.mjs`: Modes opens it, three maps, one ridden to its way out by a rider in the page
+  (34.8 s), kept, ridden again (not another ride of the day), back on the run with the ledger's two new lines.
+  `test/runaway.mjs` expects eleven lines in the ledger now, not nine; nothing else in it changed.
+- Measured (the test machine draws in software: counts, not frame rates): a surf map is 200 to 225 draw calls
+  and 0.8 to 1.3 million triangles a frame on High (the first place of the run: 264 and 2.1 million).
+- Low-spec graphics (Shay, 00:04: "something in the settings that also makes the game optimised for bad pcs
+  and mac books"): a fourth choice. Three quarters of the window's size scaled up, no samples, no ambient
+  shadow, no bloom, and no light throws a shadow: on the first place, 61 draw calls and 0.75 million triangles
+  against 268 and 2.16 million on High. A player who never chose and is under 24 frames a second over five
+  seconds of play is given it, once, and told. Found on the way: the composer kept the pixel ratio it was
+  made with, so on a dense screen Fast and Fastest still drew the full-size picture; with a screen scale of 2
+  forced, a 640 by 400 window is now drawn 960 by 600 on High, 640 by 400 on Fast and Fastest, 480 by 300 on
+  Low-spec. Not run on a real MacBook or a real slow PC: the numbers are counts and sizes, not frame rates.
+- Not done, and next: Tag online (in the race relay's room), then daily and weekly challenges, then more to
+  wear and show. Surf maps are not raced yet. A surf ghost from a friend's board time is an idea, not built.
+  The maps' rings and pars are set for the bot's line; a person who dives the faces may beat it.

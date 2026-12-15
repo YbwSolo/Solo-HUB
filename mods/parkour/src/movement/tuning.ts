@@ -161,6 +161,16 @@ export const SURF = {
   pull: 0.85,
   /** Off a ramp with a jump: away and up. */
   jumpOut: 4.5, jumpUp: 5.5,
+  /**
+   * On a surf map (`Mover.surfing`): held into the ramp you go up or down its face as you look up or down (`aim`
+   * m/s for each radian, `climb` at most), it settles quicker (`holdFast`), and height is speed: what you climb
+   * you pay for and what you drop you are given, along the ramp.
+   */
+  aim: 9, climb: 4.5, holdFast: 7,
+  /** There, steering on along a ramp pushes less: the speed is the ramps' to give. */
+  push: 1.6,
+  /** And the air holds you back, more the faster you go: every ramp has a speed of its own, by how steeply it falls. */
+  drag: 0.004,
 }
 
 /** Zip lines: the least speed on one, the most, how much of gravity down the line becomes speed, how far under it you hang. */

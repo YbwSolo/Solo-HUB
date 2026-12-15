@@ -24,3 +24,14 @@ export async function readBoard(layout: number, place?: number, jooka = false): 
   if (!boardsHere()) return null
   try { return await hub()!.board!(boardName(layout, place, jooka)) } catch { return null }
 }
+
+/** A surf map's board (game/surf.ts): one for each map, for a layout of the maps. */
+export const surfBoard = (layout: number, map: number) => `runaway:surf${map}-${layout}`
+export function giveSurf(layout: number, map: number, seconds: number, version: string) {
+  if (!boardsHere() || !(seconds >= 1)) return
+  void hub()!.score!(surfBoard(layout, map), Math.round(seconds * 1000) / 1000, version).catch(() => false)
+}
+export async function readSurf(layout: number, map: number): Promise<Board | null> {
+  if (!boardsHere()) return null
+  try { return await hub()!.board!(surfBoard(layout, map)) } catch { return null }
+}

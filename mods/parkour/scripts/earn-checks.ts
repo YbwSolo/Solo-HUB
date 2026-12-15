@@ -1,7 +1,8 @@
 // The earning rules: points, levels, what is free and what the rarest thing takes. Run: npm test.
 import assert from 'node:assert/strict'
 import { FEATS, JOOKA, LEVELS, NOTHING, earned, featId, featsOf, held, ledger, levelOf, need, points, pointsFor, standing, wants, type Progress } from '../src/game/earn'
-import { PAR } from '../src/game/medals'
+import { MEDALS, PAR } from '../src/game/medals'
+import { RIDE_POINTS, SURF_LAYOUT, SURF_PAR, dayOf, rode, surfKept, surfProgress, type SurfKept } from '../src/game/surf'
 import clothes from '../src/look/clothes.json' with { type: 'json' }
 import { DEFAULT_WEAR } from '../src/look/clothes'
 
@@ -60,5 +61,32 @@ const feats: Progress = { ...run, feats: [featId('clean', 0), featId('clean', 0)
 check(points(feats) === points(run) + 100 + 150 + 100, 'feats add their points once each, and made-up ones add none')
 check(FEATS.every(f => f.points >= 50 && f.points <= 200), 'a feat is worth less than a gold medal')
 check(Math.floor(ledger(feats).reduce((sum, row) => sum + row[2], 0)) === points(feats) && ledger(NOTHING).every(row => row[2] === 0), 'the ledger adds up to the points')
+
+// Surfing (game/surf.ts): a medal on each map by its best time, and the first finished ride of a day on each.
+{
+  const kept: SurfKept = { layout: SURF_LAYOUT }
+  const first = rode(kept, 0, SURF_PAR[0] * 1.5, '2026-12-14')
+  check(first.record && first.counts && kept.rides === 1 && kept.legs![0] === SURF_PAR[0] * 1.5, 'the first ride of a map is its best and counts')
+  const again = rode(kept, 0, SURF_PAR[0] * 1.0, '2026-12-14')
+  check(again.record && !again.counts && again.was === SURF_PAR[0] * 1.5 && kept.rides === 1 && kept.legs![0] === SURF_PAR[0], 'a quicker one the same day is the new best but not another ride')
+  const slow = rode(kept, 0, SURF_PAR[0] * 2, '2026-12-15')
+  check(!slow.record && slow.counts && kept.rides === 2 && kept.legs![0] === SURF_PAR[0], 'the next day a ride counts again, and a slower time changes nothing')
+  check(rode(kept, 1, SURF_PAR[1] * 3, '2026-12-15').counts && kept.rides === 3, 'each map has its own ride of the day')
+  check(dayOf(new Date('2026-12-14T23:59:59Z')) === '2026-12-14' && dayOf(new Date('2026-12-15T00:00:01Z')) === '2026-12-15', 'the day turns at midnight UTC, for everyone')
+  const p = surfProgress(kept)
+  check(p.rides === 3 && p.legs.length === SURF_PAR.length && p.legs[0] === SURF_PAR[0] && p.legs[2] === undefined, 'what counts for points is the rides and each map\'s best')
+  const withSurf: Progress = { ...NOTHING, surf: p }
+  // (Par itself is gold, not diamond; three times par is no medal.)
+  check(points(withSurf) === 3 * RIDE_POINTS + 320, `three rides and one gold are ${3 * RIDE_POINTS + 320} points`)
+  check(points({ ...NOTHING, surf: { legs: SURF_PAR.map(par => par * MEDALS[0].factor), rides: 0 } }) === 600 * SURF_PAR.length, 'a diamond on every surf map is worth what one is on a place')
+  check(Math.floor(ledger(withSurf).reduce((sum, row) => sum + row[2], 0)) === points(withSurf), 'and the ledger still adds up')
+  check(held(withSurf, 'gold') === 0, 'a surf medal is not a medal on a place (Jooka still takes gold on the nine)')
+  // What is kept: read back as it was; an older layout keeps the rides made and drops the times.
+  check(surfKept(JSON.stringify(kept)).legs![0] === SURF_PAR[0] && surfKept(JSON.stringify(kept)).rides === 3, 'what is kept reads back')
+  const old = surfKept(JSON.stringify({ ...kept, layout: SURF_LAYOUT - 1 }))
+  check(old.layout === SURF_LAYOUT && old.rides === 3 && !old.legs, 'a new layout of the maps keeps the rides made and forgets the times')
+  check(surfKept(null).layout === SURF_LAYOUT && surfKept('not json').layout === SURF_LAYOUT && surfProgress(surfKept('[]')).rides === 0, 'nothing kept, or rubbish, is nothing done')
+  check(RIDE_POINTS < 150, 'a ride of the day is worth less than finishing the run')
+}
 
 console.log(`earning checks: ok (${passed})`)

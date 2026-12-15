@@ -112,7 +112,8 @@ try {
     document.querySelector('#menu .rail [data-tab="runner"]').click();
     return { rows, cells, next, feats: feats.slice(0, 2) };
   });
-  assert.deepEqual(pages, { rows: 31, cells: 9, next: 1, feats: ["Clean", "Every diamond"] }, "the Unlocks page and a place's feats are there");
+  // (Eleven lines in the ledger since 0.41.0: the two from surfing were added.)
+  assert.deepEqual(pages, { rows: 31, cells: 11, next: 1, feats: ["Clean", "Every diamond"] }, "the Unlocks page and a place's feats are there");
   // Once he is the player's, Jooka can be chosen, and he is far faster on the same ground; then back to the runner.
   const fast = await win.evaluate(() => {
     const q = (sel) => document.querySelector("#runner-page " + sel), look = () => JSON.parse(localStorage.getItem(Object.keys(localStorage).find((k) => /prefs/.test(k)))).runner, p = window.__parkour;

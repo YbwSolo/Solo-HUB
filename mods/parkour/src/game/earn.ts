@@ -6,16 +6,18 @@
  * - **Points** come from what the game already counts and keeps (game/stats.ts, the best times): diamonds,
  *   places crossed, runs finished, ground covered, takedowns, races won, and the medals held on each place and
  *   on the whole run. So everything a player did before earning existed counts from its first day.
+ *   Surfing (game/surf.ts) gives points too: a medal on each surf map, and the first ride of a day on each.
  * - **Levels** come from points: level n takes 50 n (n + 1) of them (100, 300, 600 ... 46,500 at level 30).
  * - **A thing** is a kind and a key ("wear:top-puffer", "camo:glitch", "runner:jooka"). It is free, or needs a
  *   level, or (the rarest) needs medals as well. A thing a player already had on when earning came in is
  *   theirs for good (`owned`: main.ts keeps the list on their computer).
  */
 import { MEDALS, PAR, RUN_PAR, medalFor, type Medal } from './medals'
+import { RIDE_POINTS, surfMedals } from './surf'
 
 export type Kind = 'wear' | 'camo' | 'finish' | 'style' | 'trail' | 'tattoo' | 'runner'
 /** What a player has done, as the game keeps it. `legs`: the best time on each place (undefined: never finished it). */
-export type Progress = { diamonds: number; finished: number; metres: number; rifts: number; takedowns: number; wins: number; legs: (number | null | undefined)[]; run?: number; /** Feats done (`featId`). */ feats?: string[] }
+export type Progress = { diamonds: number; finished: number; metres: number; rifts: number; takedowns: number; wins: number; legs: (number | null | undefined)[]; run?: number; /** Feats done (`featId`). */ feats?: string[]; /** Surfing (game/surf.ts): the best time on each map, and the rides that counted (the first of a day on a map). */ surf?: { legs: (number | null | undefined)[]; rides: number } }
 export const NOTHING: Progress = { diamonds: 0, finished: 0, metres: 0, rifts: 0, takedowns: 0, wins: 0, legs: [] }
 
 const MEDAL_POINTS: Record<Medal['key'], number> = { bronze: 60, silver: 150, gold: 320, diamond: 600 }
@@ -51,12 +53,13 @@ const featPoints = (p: Progress) => [...new Set(p.feats ?? [])].reduce((sum, id)
 /** Where the points come from, line by line (what, how many, the points they are worth): they add up to `points`. */
 export function ledger(p: Progress): [string, string, number][] {
   const medals = medalsOf(p), medalPoints = medals.reduce((sum, m) => sum + (m ? MEDAL_POINTS[m.key] : 0), 0), whole = medalFor(p.run, RUN_PAR)
-  const km = p.metres / 1000
+  const km = p.metres / 1000, rides = p.surf?.rides ?? 0, surfed = surfMedals(p.surf?.legs ?? [])
   return [
     ['Diamonds', `${p.diamonds} x 2`, p.diamonds * 2], ['Places crossed', `${p.rifts} x 20`, p.rifts * 20], ['Runs finished', `${p.finished} x 150`, p.finished * 150],
     ['Ground covered', `${km.toFixed(1)} km`, p.metres / 100], ['Takedowns', `${p.takedowns} x 5`, p.takedowns * 5], ['Races won', `${p.wins} x 120`, p.wins * 120],
     ['Medals on places', `${medals.filter(m => m).length} of ${PAR.length}`, medalPoints], ['Medal on the whole run', whole ? whole.name : 'none yet', whole ? MEDAL_POINTS[whole.key] * 3 : 0],
     ['Feats', `${new Set(p.feats ?? []).size} done`, featPoints(p)],
+    ['Surf maps ridden', `${rides} (one a day on each)`, rides * RIDE_POINTS], ['Medals on surf maps', `${surfed.filter(m => m).length} of ${surfed.length}`, surfed.reduce((sum, m) => sum + (m ? MEDAL_POINTS[m.key] : 0), 0)],
   ]
 }
 export function points(p: Progress) { return Math.floor(ledger(p).reduce((sum, row) => sum + row[2], 0)) }

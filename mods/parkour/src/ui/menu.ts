@@ -28,6 +28,8 @@ export type Results = {
 /** A leaderboard as the page shows it. */
 export type BoardView = { rows: { rank: number; name: string; time: string; when: string; you: boolean; friend: boolean; medal: { name: string; colour: number } | null }[]; you: { rank: number; time: string } | null; with: number; accounts: number }
 export type MenuHost = {
+  /** On the surf maps: the name of the map Play begins. */
+  surf?: () => string
   /** The leaderboards: their names (the whole run first, then each place), and one of them read (null: none to be had; a string: why). */
   boards?: () => string[]
   board?: (index: number, jooka?: boolean) => Promise<BoardView | string>
@@ -205,7 +207,7 @@ export class Menu {
       const running = this.host.running()
       $('#play-label').textContent = running ? 'Resume' : 'Play'
       const now = running ? this.host.now?.() : ''
-      $('#play-sub').textContent = running ? (now ? `Back to ${now}` : 'Back to the run') : 'Start the run'
+      $('#play-sub').textContent = running ? (now ? `Back to ${now}` : 'Back to the run') : this.host.surf ? `Ride ${this.host.surf()}` : 'Start the run'
     }
     return mode
   }
@@ -331,7 +333,7 @@ export class Menu {
     $('#pv-best').innerHTML = !p.reached ? '' : `${p.leg ? `Best ${this.placeTime(p.leg)}${p.medal ? ` <u class="medal" style="--m: ${hex(p.medal.colour)}">◆ ${p.medal.name}</u>` : ''}` : 'No time yet'}${p.next ? ` <span>· ${p.next.name} at ${this.placeTime(p.next.time)}</span>` : ''}`
     $('#pv-feats').innerHTML = !p.reached ? '' : (p.feats ?? []).map(f => `<span class="${f.done ? 'done' : ''}" title="${f.what}"><b>${f.done ? '◆' : '◇'} ${f.name}</b><small>${f.done ? 'Done' : `${f.what} · +${f.points}`}</small></span>`).join('')
     const go = $<HTMLButtonElement>('#pv-go')
-    go.disabled = !p.reached; go.textContent = i === 0 ? 'Start the run' : 'Run from here'
+    go.disabled = !p.reached; go.textContent = this.host.surf ? 'Ride it' : i === 0 ? 'Start the run' : 'Run from here'
     $('#places').querySelectorAll('button').forEach((b, k) => b.classList.toggle('on', k === i))
   }
 
@@ -366,14 +368,15 @@ export class Menu {
       })
     }
     // Open on the furthest place reached.
-    const furthest = places.reduce((best, p, i) => p.reached ? i : best, 0)
+    const furthest = this.host.surf ? Math.max(0, places.findIndex(p => p.name === this.host.surf!())) : places.reduce((best, p, i) => p.reached ? i : best, 0)
     this.pick(this.placeAt < 0 ? furthest : this.placeAt)
     // On the front page: straight back to the furthest place reached.
-    const far = [...places].reverse().find(p => p.reached), at = far ? places.indexOf(far) : 0, resume = $<HTMLButtonElement>('#resume')
-    resume.hidden = !far || at === 0
-    if (far && at > 0) {
+    // (On the surf maps: the first one not ridden yet.)
+    const surf = !!this.host.surf, far = surf ? places.find(p => !p.leg) : [...places].reverse().find(p => p.reached), at = far ? places.indexOf(far) : 0, resume = $<HTMLButtonElement>('#resume')
+    resume.hidden = !far || (!surf && at === 0)
+    if (far && (surf || at > 0)) {
       resume.style.setProperty('--c', hex(far.colour))
-      resume.innerHTML = `<i style="background-image: url(${this.host.base}menu/places/${far.key}.jpg)"></i><span><small>Furthest reached · practice</small><b>${String(at + 1).padStart(2, '0')} · ${far.name}</b><em>${far.weather}</em></span>`
+      resume.innerHTML = `<i style="background-image: url(${this.host.base}menu/places/${far.key}.jpg)"></i><span><small>${surf ? 'Not ridden yet' : 'Furthest reached · practice'}</small><b>${String(at + 1).padStart(2, '0')} · ${far.name}</b><em>${far.weather}</em></span>`
       resume.onclick = () => this.host.onPlace(at)
     }
   }
@@ -417,7 +420,7 @@ export class Menu {
 
   /** Your ten best runs. */
   setRuns(runs: { when: string; time: string; diamonds: string }[]) {
-    $('#runs').innerHTML = runs.length ? runs.map((r, i) => `<div class="${i === 0 ? 'first' : ''}"><i>${String(i + 1).padStart(2, '0')}</i><b>${r.time}</b><span>◆ ${r.diamonds}</span><em>${r.when}</em></div>`).join('') : '<p class="how">No finished runs yet. Run all nine places from the first and your time goes here.</p>'
+    $('#runs').innerHTML = runs.length ? runs.map((r, i) => `<div class="${i === 0 ? 'first' : ''}"><i>${String(i + 1).padStart(2, '0')}</i><b>${r.time}</b><span>◆ ${r.diamonds}</span><em>${r.when}</em></div>`).join('') : `<p class="how">${this.host.surf ? 'No rides yet. Ride a map to its way out and your time goes here.' : 'No finished runs yet. Run all nine places from the first and your time goes here.'}</p>`
   }
 
   /** A run is over: its time, what was collected, each place's split against the best. */
