@@ -16,6 +16,10 @@ export const TAG = {
 }
 /** The lengths a host may pick for a round (seconds). */
 export const ROUNDS = [120, 180, 300]
+/** Where tag can be played besides one of the run's places: an arena made for it (world/arena). */
+export const ARENAS = ['yard']
+/** An arena's key as it may be kept or sent: itself if there is such an arena, or none (one of the run's places). */
+export const cleanArena = (key: unknown) => typeof key === 'string' && ARENAS.includes(key) ? key : ''
 /** A round's length as it may be kept or sent: one of `ROUNDS`, or the usual. */
 export const cleanRound = (seconds: unknown) => ROUNDS.includes(Number(seconds)) ? Number(seconds) : TAG.round
 export type Tag = { /** How long this round is. */ round: number; it: number; /** Since when. */ since: number; /** Nobody can be tagged before this. */ safe: number; /** Seconds each has been it, not counting the one who is it now. */ held: Record<number, number>; /** How many tags there have been. */ tags: number }

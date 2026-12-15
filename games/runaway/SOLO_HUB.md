@@ -389,3 +389,15 @@ cut into clips by `fps/arms.json`); textures from Poly Haven and ambientCG and p
   light has no bones and does none. **Between players:** the emote is one more key in the runner's look, and
   `cleanLook` lets through only a key on the list, so nothing new is sent and an older game simply ignores it
   (racers must be on the same version anyway). Jooka does them too.
+- 0.48.0: The Yard, an arena made for tag (`mods/parkour/src/world/arena/yard.ts`). A walled square sixty metres
+  a side: the ground, a terrace along the north and south walls a storey up, a block in the middle two storeys
+  up; four ramps to the terraces and two up the block, stepping blocks between, two cables down from the block,
+  low walls to vault, two walls standing free and the long side walls to run along. No rift and no way out: the
+  wall leans in over the yard from nine metres, where it can be neither run along nor climbed, and whoever
+  does leave is put back on the nearest of seven spawns. Built only from what the places are built from (the
+  same builder, kit, materials and CC0 props); nothing brought in. It is not one of the run's nine: it is made
+  when a room first names it, and the run's totals, medals, boards, layout number and Jooka's checks do not
+  know of it. Tag is played there unless the host picks one of the places instead ("Where" on the room page).
+  **Between players:** the room's rules have one more word, `arena` (`yard` or nothing), in the `roster` and
+  `go` messages; `cleanArena` (`game/tag.ts`) lets through only a key on its list. Everyone in a room must be
+  on this version: an older game would not know of the yard and would stand in a place instead.

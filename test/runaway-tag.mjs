@@ -3,6 +3,8 @@
 // it cannot be passed straight back, the rift brings a runner round to the start, and at the end both have the
 // same result: the least time as it first. (The room, the count and the runners are the race's own:
 // test/runaway-race.mjs.) Run with: xvfb-run -a -s "-screen 0 1400x950x24" node test/runaway-tag.mjs
+// With YARD=1 the round is played in The Yard, the arena made for tag (which is where tag is played unless the
+// host picks a place): both are in it, and a runner put over its wall is back inside on the nearest spawn.
 import { spawn } from "node:child_process";
 import fs from "node:fs";
 import os from "node:os";
@@ -12,6 +14,7 @@ import { _electron as electron } from "playwright-core";
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const PORT = "7798";
+const YARD = !!process.env.YARD;
 const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "solohub-tag-"));
 const relay = spawn("node", [path.join(root, "relay/server.mjs")], { env: { ...process.env, PORT, SOCIAL_FILE: path.join(tmp, "social.json") }, stdio: "ignore" });
 await new Promise((r) => setTimeout(r, 1200));
@@ -55,6 +58,7 @@ try {
   // Tag takes two: alone, the host is told so and nothing starts.
   await ga.evaluate(() => { const s = document.querySelector("#race-game"); s.value = "tag"; s.dispatchEvent(new Event("change", { bubbles: true })); });
   await ga.waitForFunction(() => window.__race.rules.tag === true && !document.querySelector('#race-what option[value="run"]'), null, { timeout: 30000, polling: 250 });
+  check(await ga.evaluate(() => window.__race.rules.arena === "yard" && document.querySelector("#race-what").value === "yard"), "tag is played in The Yard unless the host says otherwise");
   check(true, "the host picks Tag, and then there is no whole run to pick, only a place");
   await ga.evaluate(() => document.querySelector('[data-race="start"]').click());
   await wait(500);
@@ -67,8 +71,15 @@ try {
   // (Two games drawing in software: the lightest graphics too, since tag is played against the wall clock.)
   for (const g of [ga, gb]) await g.evaluate(() => document.querySelector('#graphics [data-q="low"]').click());
   const bestBefore = await ga.evaluate(() => localStorage.getItem("parkour-run"));
-  await ga.evaluate(() => { const s = document.querySelector("#race-what"); s.value = "0"; s.dispatchEvent(new Event("change", { bubbles: true })); });
-  await wait(300);
+  // (YARD=1: the round is played in The Yard, the arena made for tag; without it, on the first of the run's places.)
+  if (YARD) {
+    await gb.waitForFunction(() => window.__race.rules.arena === "yard" && /The Yard/.test(document.querySelector("#race-page").textContent), null, { timeout: 90000, polling: 250 });
+    check(true, "the guest reads that it is in The Yard");
+  } else {
+    await ga.evaluate(() => { const s = document.querySelector("#race-what"); s.value = "0"; s.dispatchEvent(new Event("change", { bubbles: true })); });
+    await gb.waitForFunction(() => window.__race.rules.arena === "" && window.__race.rules.place === 0 && /Monolith/.test(document.querySelector("#race-page").textContent), null, { timeout: 90000, polling: 250 });
+    check(await ga.evaluate(() => window.__race.rules.tag === true && window.__race.rules.arena === ""), "the host picks one of the run's places instead, and the guest reads it");
+  }
   // (The longest round there is: the test is played against the wall clock by two games drawing in software,
   // and has taken up to two minutes to get to its second tag.)
   await ga.evaluate(() => { const s = document.querySelector("#race-round"); s.value = "300"; s.dispatchEvent(new Event("change", { bubbles: true })); });
@@ -79,6 +90,10 @@ try {
   for (const g of [ga, gb]) await g.evaluate(() => window.__parkour.setInput({ forward: 0 }));
   const who = async (g) => g.evaluate(() => ({ it: window.__race.tag?.it, id: window.__race.id, mine: document.body.classList.contains("it"), tags: window.__race.tag?.tags, held: [0, 1].map((id) => window.__race.held(id)), clock: window.__race.clock, phase: window.__race.phase, round: window.__race.tag?.round }));
   const wa = await who(ga), wb = await who(gb);
+  const where = [];
+  for (const g of [ga, gb]) where.push(await g.evaluate(() => { const f = window.__parkour.mover.feet; return { index: window.__course.index, inside: Math.abs(f.x) < 30 && Math.abs(f.z) < 30 && f.y > -1 && f.y < 9, zips: window.__course.here().zips.length, gems: window.__course.here().course.diamonds.length }; }));
+  if (YARD) check(where.every((w) => w.index === 9 && w.inside && w.zips === 2 && w.gems === 0), `both are in The Yard (${JSON.stringify(where)})`);
+  else check(where.every((w) => w.index === 0 && w.gems > 0), `both are on the first place (${JSON.stringify(where)})`);
   check(wa.round === 300 && wb.round === 300, "the round is five minutes for both");
   check((wa.it === 0 || wa.it === 1) && wa.it === wb.it && wa.mine === (wa.it === 0) && wb.mine === (wb.it === 1), `one of them is it, both agree who, and only that one's picture has the red edge (${JSON.stringify([wa.it, wb.it, wa.mine, wb.mine])})`);
   const gi = wa.it === 0 ? ga : gb, gr = wa.it === 0 ? gb : ga, first = wa.it, other = 1 - first;
@@ -109,10 +124,19 @@ try {
   const t2 = await who(ga);
   console.log(`     (${t1.clock.toFixed(1)} s in at the first tag, ${t2.clock.toFixed(1)} s at the second)`);
   check(t2.held[other] >= 2.4, `and after a moment (${t2.held[other].toFixed(1)} s, never less than the grace) it is, since they are still side by side`);
-  // The place goes round: through the rift a runner is at its start again, still playing.
-  await gr.evaluate(() => { const f = window.__course.places[window.__course.index].course.finish, m = window.__parkour.mover; m.teleport(m.feet.clone().set((f.x0 + f.x1) / 2, f.y + 0.1, f.z - 1.5)); });
-  await gr.waitForFunction(() => { const c = window.__course.places[window.__course.index].course.checkpoints[0].at, f = window.__parkour.mover.feet; return Math.hypot(f.x - c.x, f.z - c.z) < 12; }, null, { timeout: 90000, polling: 250 });
-  check((await who(gr)).phase === "racing" && (await state(gr)).racers.every((r) => r.time === null), "through the rift a runner is at the start of the place again, and the round goes on");
+  if (YARD) {
+    // Nobody leaves the yard: put over its wall, a runner is back inside on the spawn nearest, still playing.
+    await gr.evaluate(() => { const m = window.__parkour.mover; m.teleport(m.feet.clone().set(-26, 40, -34)); });
+    await gr.waitForFunction(() => { const f = window.__parkour.mover.feet; return Math.abs(f.x) < 30 && Math.abs(f.z) < 30 && f.y < 9; }, null, { timeout: 90000, polling: 100 });
+    const back = await gr.evaluate(() => { const f = window.__parkour.mover.feet; return { x: Math.round(f.x), y: Math.round(f.y), z: Math.round(f.z), index: window.__course.index }; });
+    check(back.index === 9 && back.z < -10, `put over the wall, a runner is back inside on the nearest spawn (${JSON.stringify(back)})`);
+    check((await who(gr)).phase === "racing" && (await state(gr)).racers.every((r) => r.time === null), "and the round goes on");
+  } else {
+    // The place goes round: through the rift a runner is at its start again, still playing.
+    await gr.evaluate(() => { const f = window.__course.places[window.__course.index].course.finish, m = window.__parkour.mover; m.teleport(m.feet.clone().set((f.x0 + f.x1) / 2, f.y + 0.1, f.z - 1.5)); });
+    await gr.waitForFunction(() => { const c = window.__course.places[window.__course.index].course.checkpoints[0].at, f = window.__parkour.mover.feet; return Math.hypot(f.x - c.x, f.z - c.z) < 12; }, null, { timeout: 90000, polling: 250 });
+    check((await who(gr)).phase === "racing" && (await state(gr)).racers.every((r) => r.time === null), "through the rift a runner is at the start of the place again, and the round goes on");
+  }
   // The host ends it: both have the same result, the least time as it first.
   await ga.evaluate(() => window.__race.settle(true));
   for (const g of [ga, gb]) await g.waitForFunction(() => window.__race.phase === "done", null, { timeout: 90000, polling: 250 });
@@ -130,6 +154,14 @@ try {
   check(await ga.evaluate(() => !!document.querySelector('#race-what option[value="run"]')), "play again: both are back in the room, and it can be a race again");
   await ga.evaluate(() => document.querySelector('[data-race="leave"]').click());
   await gb.waitForFunction(() => window.__race.phase === "off", null, { timeout: 90000, polling: 250 });
+  if (YARD) {
+    // Out of the room, nobody is left standing in the yard: each is back on the run.
+    // (A game standing still under its menu takes one step, as when the player goes back in; one that was
+    // running is back already.)
+    const after = [];
+    for (const g of [ga, gb]) after.push(await g.evaluate(() => { const was = window.__course.index; window.__parkour.advance(() => ({}), 1 / 60); return [was, window.__course.index]; }));
+    check(after.every(([, now]) => now < 9), `out of the room, nobody is left in the yard: each is back on the run (${JSON.stringify(after)})`);
+  }
 } catch (error) {
   failed = true;
   console.log("FAIL", String(error?.stack ?? error).slice(0, 700));
@@ -137,5 +169,5 @@ try {
   for (const app of apps) await app.close().catch(() => {});
   relay.kill();
 }
-console.log(failed ? "runaway tag: FAILED" : "runaway tag: ok");
+console.log(failed ? `runaway tag${YARD ? " (the yard)" : ""}: FAILED` : `runaway tag${YARD ? " (the yard)" : ""}: ok`);
 process.exit(failed ? 1 : 0);

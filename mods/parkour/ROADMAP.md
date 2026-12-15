@@ -1746,3 +1746,54 @@ kept list: finish emotes, made in code.
 - Next from the list: an arena built for tag; a friend's ghost from the board; a challenge or two for playing
   with friends. Shay could also drop Mixamo emote clips in `RunAway Animations` and they would go in beside
   these (a clip by name, as the moves are).
+
+## The Yard: 0.48.0 (15 December 2026, before dawn)
+
+From the kept list: an arena built for tag. Tag had only the run's places, which are corridors with a rift at
+the end: a chase there is a race with a loop in it.
+
+- `world/arena/yard.ts`, `buildYard()`: laid by hand with `WorldBuilder`, `Kit` and `Decor`, in the first
+  place's concrete. The ground (60 by 60 m); terraces along the north and south walls at 3 m, each with two
+  ramps down; a block in the middle (16 m square, 6 m) with a ramp up its west side and one up its east; a
+  stepping block between each terrace and the block (a 4 m jump up 1.5 m, twice); two cables from the block
+  down to the terraces; two walls standing free (5 m, run along either side); eight low things to vault; the
+  east and west walls red to 6 m to run along. `YARD_SPAWNS`: seven, the first where a round starts.
+- Closing it in. The first wall was 18 m and plain, and the checks' bot (run, hop, look up at whatever wall is
+  met) was over it from the start spawn inside fourteen seconds, by climbing a corner. A wall-run or a climb
+  needs a face within about twenty degrees of upright (`mover.ts`), so from 9 m the wall now leans in over
+  the yard at thirty: it cannot be run or climbed, and there is nothing on it to stand on. The highest any of
+  the bots gets is 9.4 m of a 14 m wall. `inYard` is the rule behind that (outside, under, or within half a
+  metre of the wall's top): whoever is not in the yard is put back on `nearestSpawn`. A fall cannot happen
+  (the floor is whole).
+- How it sits in the game without being one of the nine: `courseStage` makes its places with `placeOf`; the
+  yard is made by the same function the first time a room's rules name it (in the room, not at the count), at
+  index `YARD` (9), which only `placeAt`, `meta` and `whereOf` know. `courses`, `places`, `PLACES`,
+  `RUN_LAYOUT`, the totals, the map page, the boards and the checks are the nine as before (course checks:
+  the whole run still 355.6 s). In the yard there are no checkpoints to reach and no rift; R puts you on the
+  spawn you were last put on. Out of the room, the next step of the game puts you back on the run.
+- Rules: `RaceRules.arena` (`'yard'` or `''`), cleaned by `cleanArena` at every place a message is read or
+  sent; a place number from another game is now clamped too (`whereOf`). The host's "Where" has The Yard
+  first, and choosing Tag chooses it.
+- Checks: `scripts/arena-checks.ts` (336): every spawn stands on ground, is clear, is its own nearest; the
+  four start places are clear and out of reach of each other; from every spawn in sixteen directions, level
+  and looking up, hopping all the way for fourteen seconds, nobody leaves or falls (224 runs); a climbing
+  wall-run from the ground and from a terrace stays under the lean; twenty ways between spawns are each gone
+  by a bot with the real movement (ground both ways round, every ramp up and down, both cables, both stepping
+  routes), and together they join every spawn to every other, each with at least two ways in and two out.
+  `test/runaway-tag.mjs` plays on a place as before, and with `YARD=1` plays the round in the yard between
+  two hubs: both there, a tag passes and passes back, a runner put over the wall is back inside on the
+  nearest spawn, the round ends for both, and out of the room each is back on the run.
+- Counts (the test machine draws in software, so counts, not frame rates): the yard is 13,580 triangles to
+  stand on, 145,392 of decoration in 13 materials, 20 props, 7 lamps; on High, from six places in and over
+  it, 277 to 304 draw calls and 1.14 to 1.23 million triangles a frame (the first place is 268 and 2.16
+  million). Nothing is made during a round.
+- Looked at in pictures from above and from five places inside before it was kept: it reads as a place
+  (concrete, red walls with chevrons, the cables, the city over the wall). The first try had the whole block
+  and the side walls to their tops in the run-wall red, which was too much; the block is concrete now and the
+  red stops at 6 m.
+- Not done, and not known: nobody has played tag in it. Whether sixty metres is the right size for two, and
+  for four; whether the block is too strong a place to hold; whether R (back to a spawn) is too easy a way
+  out of a chase (it is the same on the places). No diamonds, vents or boosts in it. The map shows it from
+  above as it is.
+- Next from the list: the optional with-friends challenge of the day; more emotes if Shay drops clips; a
+  fifth surf map; a second arena if the first is liked.

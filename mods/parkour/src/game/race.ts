@@ -19,10 +19,10 @@
 export type Racer = { id: number; name: string; look: RunnerLook; place: number; x: number; y: number; z: number; g: number; /** What it is doing (look/ghost ACTS). */ a: number; heard: number; time: number | null; /** The pictures of what it has made, by piece (look/art.ts), and a count that goes up when they change. */ art: Art; artV: number }
 export type RacePhase = 'off' | 'joining' | 'room' | 'count' | 'racing' | 'done'
 /** What is raced: the whole run, or one place. `tag`: not a race at all but a round of tag in that place (game/tag.ts). */
-export type RaceRules = { whole: boolean; place: number; tag?: boolean; /** Tag: how long the round is (one of game/tag.ts ROUNDS; the usual if absent). */ round?: number; /** A race on a surf map (`place` is which): the room is one of the surf page's. */ surf?: boolean }
+export type RaceRules = { whole: boolean; place: number; tag?: boolean; /** Tag: how long the round is (one of game/tag.ts ROUNDS; the usual if absent). */ round?: number; /** Tag: the arena it is played in (one of game/tag.ts ARENAS), or none: the place `place`. */ arena?: string; /** A race on a surf map (`place` is which): the room is one of the surf page's. */ surf?: boolean }
 import { DEFAULT_LOOK, cleanLook, type RunnerLook } from '../look/runner'
 import { ART_COUNT, cleanArt, type Art } from '../look/art'
-import { cleanRound, tagHeld, tagLeft, tagOver, tagResult, tagStart, tagTouch, type Tag } from './tag'
+import { cleanArena, cleanRound, tagHeld, tagLeft, tagOver, tagResult, tagStart, tagTouch, type Tag } from './tag'
 
 type Message = { t: string; from?: number; [key: string]: unknown }
 
@@ -130,7 +130,7 @@ export class Race {
   }
   /** The host tells everyone who is here and what is to be raced. */
   private roster() {
-    if (this.host) this.send({ t: 'roster', who: [...this.racers.values()].map(r => ({ id: r.id, name: r.name, time: r.time, look: r.look })), whole: this.rules.whole, place: this.rules.place, tag: this.rules.tag === true, round: cleanRound(this.rules.round), surf: this.surf, phase: this.phase, left: Math.max(0, this.goAt - performance.now()) })
+    if (this.host) this.send({ t: 'roster', who: [...this.racers.values()].map(r => ({ id: r.id, name: r.name, time: r.time, look: r.look })), whole: this.rules.whole, place: this.rules.place, tag: this.rules.tag === true, round: cleanRound(this.rules.round), arena: this.rules.tag ? cleanArena(this.rules.arena) : '', surf: this.surf, phase: this.phase, left: Math.max(0, this.goAt - performance.now()) })
     this.onChange()
   }
 
@@ -184,7 +184,7 @@ export class Race {
       const who = Array.isArray(m.who) ? m.who as { id: number; name: string; time: number | null; look?: unknown }[] : []
       for (const id of [...this.racers.keys()]) if (!who.some(w => w.id === id)) this.racers.delete(id)
       for (const w of who) { const r = this.racer(Number(w.id)); r.name = String(w.name ?? 'Runner').slice(0, 16); r.time = typeof w.time === 'number' ? w.time : null; if (r.id !== this.id) r.look = cleanLook(w.look) }
-      this.rules = { whole: m.whole === true, place: Number(m.place) || 0, tag: m.tag === true, round: cleanRound(m.round), surf: this.surf }
+      this.rules = { whole: m.whole === true, place: Number(m.place) || 0, tag: m.tag === true, round: cleanRound(m.round), arena: m.tag === true ? cleanArena(m.arena) : '', surf: this.surf }
       // Joined while a race is on: wait in the room for the next one.
       if (this.phase === 'room' || m.phase === 'room') this.phase = 'room'
       this.onChange()
@@ -196,7 +196,7 @@ export class Race {
       if (this.host) this.send({ t: 'p', id, p: r.place, x: r.x, y: r.y, z: r.z, g: r.g, a: r.a, skip: id })
     } else if (m.t === 'go' && !this.host) {
       if ((m.surf === true) !== this.surf) return
-      this.begin({ whole: m.whole === true, place: Number(m.place) || 0, tag: m.tag === true, round: cleanRound(m.round), surf: this.surf }, Number(m.in) || COUNT, Number(m.it) || 0)
+      this.begin({ whole: m.whole === true, place: Number(m.place) || 0, tag: m.tag === true, round: cleanRound(m.round), arena: m.tag === true ? cleanArena(m.arena) : '', surf: this.surf }, Number(m.in) || COUNT, Number(m.it) || 0)
     } else if (m.t === 'fin') {
       const id = this.host ? from : Number(m.id), time = Number(m.time)
       if (!(id >= 0) || !(time > 0)) return
@@ -223,17 +223,18 @@ export class Race {
   }
 
   /** The host: what is to be raced. */
-  setRules(rules: RaceRules) { if (this.host && this.phase === 'room') { this.rules = this.surf ? { whole: false, place: rules.place, tag: false, surf: true } : rules.tag ? { ...rules, whole: false } : rules; this.roster() } }
+  setRules(rules: RaceRules) { if (this.host && this.phase === 'room') { this.rules = this.surf ? { whole: false, place: rules.place, tag: false, surf: true } : rules.tag ? { ...rules, whole: false, arena: cleanArena(rules.arena) } : { ...rules, arena: '' }; this.roster() } }
   /** The host: start it for everyone. */
   start() {
     if (!this.host || this.phase !== 'room') return
     // (Tag: one place, never the whole run, and never alone; who is it is the host's to draw.)
-    if (this.rules.tag) this.rules = { ...this.rules, whole: false }
+    if (this.rules.tag) this.rules = { ...this.rules, whole: false, arena: cleanArena(this.rules.arena) }
+    else this.rules = { ...this.rules, arena: '' }
     // (A surf map is raced one at a time, and is never tag.)
     if (this.surf) this.rules = { whole: false, place: this.rules.place, tag: false, surf: true }
     if (this.rules.tag && this.racers.size < 2) { this.note = 'Tag takes two or more.'; this.onChange(); return }
     const it = this.rules.tag ? tagStart([...this.racers.keys()], Math.random()).it : 0
-    this.send({ t: 'go', whole: this.rules.whole, place: this.rules.place, tag: this.rules.tag === true, round: cleanRound(this.rules.round), surf: this.surf, it, in: COUNT })
+    this.send({ t: 'go', whole: this.rules.whole, place: this.rules.place, tag: this.rules.tag === true, round: cleanRound(this.rules.round), arena: this.rules.arena ?? '', surf: this.surf, it, in: COUNT })
     this.begin(this.rules, COUNT, it)
   }
   private begin(rules: RaceRules, wait: number, it = 0) {

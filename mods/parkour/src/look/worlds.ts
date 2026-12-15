@@ -31,6 +31,9 @@ const look = (l: Partial<Look>): Look => ({ ...base, ...l })
 
 export type Place = { key: string; name: string; weather: string; start: Look; end: Look; rift: number }
 
+/** The Yard (world/arena/yard.ts): where tag is played. Not one of the run's places. High cloud, the sun well up so that the walls throw short shadows. */
+export const YARD_PLACE: Place = (() => { const l = look({ sunBearing: 150, sunHeight: 58, sunPower: 3.0, hemiPower: 2.6, fogFar: 640, motes: 0.2 }); return { key: 'yard', name: 'The Yard', weather: 'High cloud, sun overhead', rift: 0xffd9a0, start: l, end: l } })()
+
 /** The run's places, in order. `rift`: the colour of the way through into each. */
 export const PLACES: Place[] = [
   {

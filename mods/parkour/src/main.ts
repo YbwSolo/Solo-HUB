@@ -17,7 +17,8 @@ import { CourseLook } from './look/courseLook'
 import { Weather } from './look/weather'
 import { Rift } from './look/rift'
 import { Viewmodel } from './look/viewmodel'
-import { PLACES as RUN_PLACES, blend } from './look/worlds'
+import { PLACES as RUN_PLACES, YARD_PLACE, blend } from './look/worlds'
+import { buildYard, inYard, nearestSpawn } from './world/arena/yard'
 import type { Checkpoint, Course } from './world/course/monolith'
 import { BUILDERS } from './world/course/places'
 import { SURF_BUILDERS } from './world/surf/maps'
@@ -277,7 +278,10 @@ function courseStage(): Stage {
   const props = new Props()
   const diamonds = new Diamonds(scene)
   const courses: (Course & { vents?: Vent[]; zips?: Zip[]; boosts?: Boost[]; hoops?: Hoop[]; swings?: Swing[]; guards?: { at: THREE.Vector3; yaw: number }[] })[] = (SURF ? SURF_BUILDERS : BUILDERS).map(build => build())
-  const places = courses.map((course, i) => {
+  /** The Yard (world/arena/yard.ts): where tag is played. It is not one of the run's places: it stands after them, is made when a room first wants it, and nothing of the run (its places, its totals, its boards) knows of it. */
+  const YARD = SURF ? -1 : PLACES.length
+  const meta = (i: number) => i === YARD ? YARD_PLACE : PLACES[i]
+  const placeOf = (course: typeof courses[number], i: number) => {
     const group = new THREE.Group()
     const keys = course.geometry.userData.materials as string[]
     const solid = new THREE.Mesh(course.geometry, keys.map(k => materials.get(k) ?? materials.get('grey')!))
@@ -296,14 +300,22 @@ function courseStage(): Stage {
     }
     props.place(course.props, group)
     // The way on: a rift into the next place, or (in the last) back home, which ends the run.
-    const f = course.finish, next = PLACES[SURF ? i : (i + 1) % PLACES.length]
+    const f = course.finish, next = i === YARD ? YARD_PLACE : PLACES[SURF ? i : (i + 1) % PLACES.length]
     const rift = new Rift(!SURF && i === courses.length - 1 ? 0xffd9a0 : next.rift, { top: next.start.skyTop, horizon: next.start.skyHorizon, fog: next.start.fog })
     rift.root.position.set((f.x0 + f.x1) / 2, f.y + 6.6, f.z)
-    group.add(rift.root)
     const z0 = course.checkpoints[0].at.z
-    group.add(deckSign(i, PLACES[i].key, PLACES[i].name, course.checkpoints[0].at))
+    // (The Yard has no way out and no number.)
+    if (i === YARD) rift.root.visible = false
+    else { group.add(rift.root); group.add(deckSign(i, PLACES[i].key, PLACES[i].name, course.checkpoints[0].at)) }
     return { course, group, rift, world: new CollisionWorld(course.geometry), vents: course.vents ?? [], zips: course.zips ?? [], boosts: course.boosts ?? [], hoops: (course.hoops ?? []).map(h => ({ ...h, last: -9 })), swings: course.swings ?? [], posts: course.guards ?? [], z0 }
-  })
+  }
+  const places = courses.map(placeOf)
+  let yard: ReturnType<typeof placeOf> | null = null
+  /** (For looking at the yard without a room: the checks' pictures. Then nothing puts you back or takes you out of it.) */
+  let yardVisit = false
+  const theYard = () => yard ??= placeOf(buildYard(), YARD)
+  /** Where a race or a round is: the place its rules name, or the arena. */
+  const whereOf = (rules: RaceRules) => rules.tag && rules.arena === 'yard' && YARD >= 0 ? YARD : rules.whole ? 0 : Math.max(0, Math.min(places.length - 1, Math.round(rules.place) || 0))
   const KEY = SURF ? SURF_KEY : RUN_KEY, LAYOUT = SURF ? SURF_LAYOUT : RUN_LAYOUT
   type Best = SurfKept & { time?: number; diamonds?: number; splits?: number[]; reached?: number; marks?: Record<string, number>; layout?: number; legs?: (number | null)[] }
   const best = SURF ? surfKept(localStorage.getItem(KEY)) as Best : (() => { try { return JSON.parse(localStorage.getItem(KEY) ?? '{}') as Best } catch { return {} as Best } })()
@@ -359,7 +371,7 @@ function courseStage(): Stage {
     frame: (at, camera, dt) => {
       clock += dt
       progress = progressOf(at)
-      look.apply(blend(PLACES[index].start, PLACES[index].end, progress))
+      look.apply(blend(meta(index).start, meta(index).end, progress))
       weather.update(look.look, camera.position, clock, dt)
     },
     name: i => PLACES[i].name,
@@ -483,7 +495,8 @@ function courseStage(): Stage {
   let charge = 0
   /** Charge the rush; a sound when it is ready. */
   const fill = (by: number) => { if (SURF) return; const was = charge; charge = Math.min(1, charge + by); if (was < 1 && charge >= 1) sound.rushReady() }
-  const here = () => places[index]
+  const placeAt = (i: number) => i === YARD ? theYard() : places[i]
+  const here = () => placeAt(index)
   const placeGems = () => {
     for (const g of gems) scene.remove(g.root)
     gems = here().course.diamonds.map(d => { const g = diamonds.make(d.at, d.rare); g.bonus = d.bonus; scene.add(g.root); return g })
@@ -505,19 +518,19 @@ function courseStage(): Stage {
     // A surf map: its ramps run their own ways, and its best ride's ghost is its own.
     mover.surfing = SURF ? { top: SURF_TOP, run: (p.course as SurfMap).run } : null
     if (SURF) { tape = best.legs?.[i] ? loadTape(LAYOUT, tapeKey(i)) : null; rings = 0 }
-    look.apply(PLACES[i].start)
+    look.apply(meta(i).start)
     placeGems()
     checkpoint = p.course.checkpoints[0]
     const vel = mover.vel.clone(), flow = mover.flow
     toCheckpoint(checkpoint)
     if (keep) { mover.vel.copy(vel); mover.flow = flow }
     if (!quiet) arms.draw()
-    if (!SURF && !quiet && i > (best.reached ?? 0)) { best.reached = i; keep_() }
+    if (!SURF && !quiet && i !== YARD && i > (best.reached ?? 0)) { best.reached = i; keep_() }
     minimap.setPlace(p.course.geometry, marksOf(i))
   }
   const marksOf = (i: number) => {
-    const c = places[i].course, f = c.finish
-    return { route: c.route.map(r => r.at), checkpoints: c.checkpoints.slice(1).map(q => q.at), rift: new THREE.Vector3((f.x0 + f.x1) / 2, f.y, f.z), colour: `#${PLACES[SURF ? i : (i + 1) % PLACES.length].rift.toString(16).padStart(6, '0')}` }
+    const c = placeAt(i).course, f = c.finish
+    return { route: c.route.map(r => r.at), checkpoints: i === YARD ? [] : c.checkpoints.slice(1).map(q => q.at), rift: new THREE.Vector3((f.x0 + f.x1) / 2, f.y, f.z), colour: `#${(i === YARD ? YARD_PLACE : PLACES[SURF ? i : (i + 1) % PLACES.length]).rift.toString(16).padStart(6, '0')}` }
   }
   /**
    * Get place `i` ready before it is needed, so stepping through a rift into it is instant: its shaders compiled,
@@ -602,13 +615,13 @@ function courseStage(): Stage {
     return false
   }
   const progressOf = (feet: THREE.Vector3) => { const p = here(); return THREE.MathUtils.clamp((p.z0 - feet.z) / (p.z0 - p.course.finish.z), 0, 1) }
-  ;(window as unknown as { __course: unknown }).__course = { places, enter, toCheckpoint, warm, guards, ghost, replay, others, watch: (t: Tape) => replay.start(t, prefs.runner), strike: () => stage.strike?.(), focus: (held: boolean, dt: number) => stage.focus?.(held, dt), get index() { return index }, get course() { return here().course } }
+  ;(window as unknown as { __course: unknown }).__course = { places, enter, toCheckpoint, warm, guards, ghost, replay, others, here, visitYard: () => { if (YARD >= 0) { yardVisit = true; enter(YARD, false, true) } }, watch: (t: Tape) => replay.start(t, prefs.runner), strike: () => stage.strike?.(), focus: (held: boolean, dt: number) => stage.focus?.(held, dt), get index() { return index }, get course() { return here().course } }
   race.onGo = (rules, goAt) => {
     if (SURF !== (rules.surf === true)) return
     // Everybody to the start of what is raced; nothing of it counts for bests, the ghost or the boards.
     recorder.reset(); ghost.hide(); downs = 0; meter = 1; marks = {}; gap = null; charge = 0; started = false; practice = true; asJooka = false; pointsAt = Earned.standing.points; runFeats = 0; finished = false; time = 0; got = 0; bonusGot = 0; splits.length = 0
     mover.vel.set(0, 0, 0); mover.flow = 0
-    enter(rules.whole ? 0 : rules.place)
+    enter(whereOf(rules))
     racing = { rules, goAt, counted: 99 }
   }
 
@@ -650,7 +663,7 @@ function courseStage(): Stage {
     update: () => {},
     metres: () => 0,
     respawn() { toCheckpoint(checkpoint); legFalls++; return true },
-    restart() { if (racing) { enter(racing.rules.whole ? 0 : racing.rules.place); mover.vel.set(0, 0, 0); return } recorder.reset(); ghost.hide(); downs = 0; meter = 1; marks = {}; gap = null; charge = 0; started = false; practice = false; asJooka = false; pointsAt = Earned.standing.points; runFeats = 0; finished = false; time = 0; got = 0; bonusGot = 0; splits.length = 0; mover.vel.set(0, 0, 0); mover.flow = 0; enter(pick) },
+    restart() { if (racing) { enter(whereOf(racing.rules)); mover.vel.set(0, 0, 0); return } recorder.reset(); ghost.hide(); downs = 0; meter = 1; marks = {}; gap = null; charge = 0; started = false; practice = false; asJooka = false; pointsAt = Earned.standing.points; runFeats = 0; finished = false; time = 0; got = 0; bonusGot = 0; splits.length = 0; mover.vel.set(0, 0, 0); mover.flow = 0; enter(pick) },
     running: () => started && !finished,
     legs: () => best.legs ?? [], bestRun: () => best.time, inRace: () => !!racing, feats: () => [...feats], surf: () => best, picked: () => PLACES[pick].name,
     /** Holding the lock: slows time while a guard is in sight and there is focus left. Returns how fast time should run. */
@@ -692,14 +705,14 @@ function courseStage(): Stage {
     giveBests: () => { if (SURF) { (best.legs ?? []).forEach((leg, i) => { if (leg) giveSurf(LAYOUT, i, leg, __VERSION__) }); return } if (jbest.time) giveTime(LAYOUT, undefined, jbest.time, __VERSION__, true); if (best.time) giveTime(LAYOUT, undefined, best.time, __VERSION__); (best.legs ?? []).forEach((leg, i) => { if (leg) giveTime(LAYOUT, i, leg, __VERSION__) }) },
     /** Your runner's look changed: your ghost wears it (without the trail). */
     relook: () => ghost.apply({ ...prefs.runner, trail: 'off' }),
-    air: () => ({ rain: look.look.rain, snow: look.look.snow, wind: Math.hypot(look.look.wind[0], look.look.wind[1]), embers: PLACES[index].key === 'ember' ? 1 : 0, works: PLACES[index].key === 'deep' ? 1 : 0 }),
+    air: () => ({ rain: look.look.rain, snow: look.look.snow, wind: Math.hypot(look.look.wind[0], look.look.wind[1]), embers: meta(index).key === 'ember' ? 1 : 0, works: meta(index).key === 'deep' ? 1 : 0 }),
     fire() { if (charge >= 1 && mover.rush <= 0) { charge = 0; mover.rushNow(); say('Rush', 'Go', '', 900) } },
     over: () => finished,
     replayer: replay,
     canReplay: which => !racing && (!started || finished) && !!(which === 'best' ? tape : lastTape),
     replay(which) { const t = which === 'best' ? tape : lastTape; if (!t || racing || (started && !finished)) return false; ghost.hide(); return replay.start(t, prefs.runner) },
     hud: () => ({
-      sub: racing?.rules.tag ? `Tag · ${PLACES[index].name}` : `${asJooka ? 'Jooka · ' : practice ? 'Practice · ' : ''}${String(index + 1).padStart(2, '0')} · ${PLACES[index].name}`,
+      sub: racing?.rules.tag || index === YARD ? `Tag · ${meta(index).name}` : `${asJooka ? 'Jooka · ' : practice ? 'Practice · ' : ''}${String(index + 1).padStart(2, '0')} · ${PLACES[index].name}`,
       top: racing?.rules.tag ? formatTime(Math.max(0, (race.tag?.round ?? TAG.round) - Math.max(0, time)), true) : started || finished ? formatTime(time, true) : (SURF ? best.legs?.[index] : best.time) ? `Best ${formatTime((SURF ? best.legs![index] : best.time)!, true)}` : 'Ready',
       gap: started ? gap : null,
       progress,
@@ -726,6 +739,10 @@ function courseStage(): Stage {
       if (started && !finished) time += dt / Math.max(0.05, timeScale)
       // In a race: held at the start through the count, then the clock is the one everybody shares.
       if (racing && !race.on) { racing = null; dropOthers() }
+      // The room names the yard: have it made now, in the room, not as the round starts.
+      if (race.on && !yard && race.rules.tag && race.rules.arena === 'yard' && YARD >= 0) theYard()
+      // Out of the room while standing in the yard: back to the run, as it was left.
+      if (index === YARD && !race.on && !yardVisit) { racing = null; started = false; finished = false; practice = false; time = 0; mover.vel.set(0, 0, 0); mover.flow = 0; enter(pick, false, true) }
       if (racing) {
         const left = (racing.goAt - performance.now()) / 1000
         if (left > 0) {
@@ -734,7 +751,7 @@ function courseStage(): Stage {
           mover.feet.copy(c.at); if (racing.rules.tag || SURF) mover.feet.x += (race.id - 1.5) * 2.3
           mover.vel.set(0, 0, 0)
           const n = Math.ceil(left)
-          if (n !== racing.counted) { racing.counted = n; if (n <= 3) { say(kind, String(n), racing.rules.whole ? 'The whole run' : PLACES[racing.rules.place].name, 950); sound.menu('tab') } else say(kind, 'Get ready', controls.live ? '' : 'Click the game to take control', 1900) }
+          if (n !== racing.counted) { racing.counted = n; if (n <= 3) { say(kind, String(n), racing.rules.whole ? 'The whole run' : meta(whereOf(racing.rules)).name, 950); sound.menu('tab') } else say(kind, 'Get ready', controls.live ? '' : 'Click the game to take control', 1900) }
         } else {
           if (!started) { started = true; if (!racing.rules.tag) say('Race', 'Go', '', 1100); else if (race.tag?.it !== race.id) say('Tag', 'Run', `${nameOf(race.tag?.it ?? -1)} is it`, 1600); else say('Tag', 'You are it', 'Count to four, then catch someone', TAG.head * 1000 - 200); sound.checkpoint() }
           if (!finished) time = -left
@@ -813,7 +830,7 @@ function courseStage(): Stage {
       }
       // The weather turns as you go: from the place's start look to its end look.
       progress += (progressOf(feet) - progress) * Math.min(1, dt * 0.8)
-      look.apply(blend(PLACES[index].start, PLACES[index].end, progress))
+      look.apply(blend(meta(index).start, meta(index).end, progress))
       weather.update(look.look, view.camera.position, clock, dt)
       if (weather.struck) { weather.struck = false; sound.thunder() }
       // Wind leans on you in the air.
@@ -834,7 +851,8 @@ function courseStage(): Stage {
       const cps = p.course.checkpoints
       // (On a surf map the checkpoint is the last ramp you held: a fall puts you back on it, moving.)
       const held = SURF && mover.state === 'surf' ? (p.course as SurfMap).near(feet) : null
-      for (const c of cps) if (cps.indexOf(c) > cps.indexOf(checkpoint) && (SURF ? held?.ramp === cps.indexOf(c) : c.at.distanceTo(feet) < 4)) {
+      if (index === YARD) { if (!inYard(feet) && !yardVisit) { checkpoint = nearestSpawn(feet); toCheckpoint(checkpoint); mover.vel.set(0, 0, 0); mover.flow = 0; say('The Yard', 'Back inside', 'Nobody leaves the yard', 1600) } }
+      else for (const c of cps) if (cps.indexOf(c) > cps.indexOf(checkpoint) && (SURF ? held?.ramp === cps.indexOf(c) : c.at.distanceTo(feet) < 4)) {
         checkpoint = c
         if (c.quiet) continue
         const key = `${index}:${cps.indexOf(c)}`

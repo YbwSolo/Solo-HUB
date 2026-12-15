@@ -1,7 +1,7 @@
 // Tag's rules: who is it after touches, the grace, a player leaving while it, the score, the round of the day.
 // Run: tsx scripts/tag-checks.ts
 import assert from 'node:assert/strict'
-import { ROUNDS, TAG, TAG_POINTS, cleanRound, tagHeld, tagKept, tagLeft, tagOver, tagPlayed, tagResult, tagStart, tagTouch, type TagKept } from '../src/game/tag'
+import { ARENAS, ROUNDS, TAG, TAG_POINTS, cleanArena, cleanRound, tagHeld, tagKept, tagLeft, tagOver, tagPlayed, tagResult, tagStart, tagTouch, type TagKept } from '../src/game/tag'
 import { NOTHING, ledger, points } from '../src/game/earn'
 
 let passed = 0
@@ -58,4 +58,7 @@ check(tagResult(tagStart([0, 1, 2, 3], 0), [0, 1, 2, 3], 60).map(r => r.id).join
   check(points(p) === 2 * TAG_POINTS && Math.floor(ledger(p).reduce((sum, row) => sum + row[2], 0)) === points(p), `two rounds of the day are ${2 * TAG_POINTS} points, and the ledger adds up`)
   check(TAG_POINTS <= 40, 'a round of tag is worth no more than a surf ride of the day')
 }
+// Where: an arena goes between players as a key, and only a key on the list gets through.
+check(ARENAS.length === 1 && cleanArena('yard') === 'yard', 'The Yard is the one arena')
+check(cleanArena('') === '' && cleanArena(undefined) === '' && cleanArena('Yard') === '' && cleanArena('<b>') === '' && cleanArena(9) === '' && cleanArena(['yard']) === '' && cleanArena({ key: 'yard' }) === '', 'anything else is no arena: one of the places')
 console.log(`tag checks: ok (${passed})`)
