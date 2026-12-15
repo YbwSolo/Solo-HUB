@@ -4,7 +4,9 @@
 // stands the player on the block, nothing the game keeps has changed but the edit, and back on the run the yard
 // is as it was made while the edit is still there for the editor. And the building kit: a floor laid and stood
 // on, moved by numbers with Tab between them, made of wood and tinted, made not solid and solid again, then
-// tipped on its side, where it is a wall that stops whoever runs at it.
+// tipped on its side, where it is a wall that stops whoever runs at it. And a map of one's own with the things
+// that do something on it: a start, a booster, a bounce pad, a portal and its exit, a checkpoint, a finish and a
+// longest fall, each doing what it says when the map is played from its start.
 import assert from "node:assert/strict";
 import fs from "node:fs";
 import os from "node:os";
@@ -230,6 +232,75 @@ try {
   const after = await win.evaluate((gone) => { const e = window.__editor; return { mine: e.mine.map((m) => m.name), gone: localStorage.getItem("runaway-edit-own-" + gone), added: e.edit.added.length, note: document.querySelector(".ed-note").textContent }; }, copy.own.id);
   assert.deepEqual([after.mine, after.gone, after.added], [["The b Works /b"], null, 1], "the copy is gone, the first map is open again with its floor");
   assert.match(after.note, /is deleted/);
+  // The things that do something, on the map of one's own. Each is added from the panel and put by numbers.
+  await win.evaluate(() => { const e = window.__editor; e.camera.position.set(0, 9, 14); e.yaw = 0; e.pitch = -0.6; }); await draw();
+  const put = async (kind, at, more = {}) => {
+    await click(`[data-ed="add:${kind}"]`);
+    for (const [f, v] of [["x", at[0]], ["y", at[1]], ["z", at[2]], ...Object.entries(more)]) await type(`.ed-right [data-f="${f}"]`, String(v));
+    return win.evaluate(() => window.__editor.picked);
+  };
+  const ids = {};
+  ids.start = await put("start", [-8, 0, 8], { turn: 0 });
+  ids.boost = await put("boost", [-8, 0, 3], { turn: 0, speed: 30 });
+  ids.bounce = await put("bounce", [7, 0, 7], { lift: 10 });
+  ids.portal = await put("portal", [0, 0, -5], { turn: 0 });
+  ids.exit = await win.evaluate(() => { document.querySelector('[data-ed="pair"]').click(); return window.__editor.picked; }); await draw();
+  for (const [f, v] of [["x", 7], ["y", 0], ["z", -7], ["turn", 90]]) await type(`.ed-right [data-f="${f}"]`, String(v));
+  ids.cp = await put("checkpoint", [-7, 0, -7], { turn: 0 }); await type("#ed-label", "Half");
+  ids.finish = await put("finish", [7, 0, 0], { turn: 0 });
+  const set = await win.evaluate((ids) => { const e = window.__editor, by = (id) => e.edit.added.find((a) => a.id === id); return { kinds: Object.fromEntries(Object.entries(ids).map(([k, id]) => [k, by(id)?.kind])), boost: by(ids.boost), bounce: by(ids.bounce), exit: by(ids.exit), cp: by(ids.cp), starts: e.edit.added.filter((a) => a.kind === "start").length, drawn: Object.values(ids).every((id) => e.things.has(id)), groups: [...document.querySelectorAll(".ed-left h4")].map((h) => h.textContent) }; }, ids);
+  assert.deepEqual(set.kinds, { start: "start", boost: "boost", bounce: "bounce", portal: "portal", exit: "exit", cp: "checkpoint", finish: "finish" }, "each was added, and the portal came with its exit");
+  assert.ok(set.boost.speed === 30 && set.bounce.lift === 10 && set.exit.of === ids.portal && Math.abs(set.exit.turn - Math.PI / 2) < 1e-6 && set.cp.label === "Half" && set.drawn, "their settings are as typed: " + JSON.stringify([set.boost, set.bounce, set.exit, set.cp]));
+  assert.ok(set.groups.includes("Makes things happen"));
+  await click('[data-ed="add:start"]');
+  assert.deepEqual(await win.evaluate(() => { const e = window.__editor; return [e.edit.added.filter((a) => a.kind === "start").length, /one start/.test(document.querySelector(".ed-note").textContent)]; }), [1, true], "a second start moves the first: there is one to a map");
+  await type('.ed-right [data-f="x"]', "-8"); await type('.ed-right [data-f="y"]', "0"); await type('.ed-right [data-f="z"]', "8"); await type('.ed-right [data-f="turn"]', "0");
+  // Played from the start, against the clock.
+  const playStart = () => win.evaluate(() => { document.querySelector('[data-ed="playstart"]').click(); const p = window.__parkour, r = p.advance(() => ({}), 0.5); return { ...r, yaw: p.view.yaw, hud: document.querySelector("#hud-distance").innerText }; });
+  const hudNow = () => win.evaluate(() => document.querySelector("#hud-distance").innerText);
+  const place = (x, y, z, vx = 0, vz = 0, yaw = 0) => win.evaluate(([x, y, z, vx, vz, yaw]) => { const p = window.__parkour; p.mover.teleport(p.mover.feet.clone().set(x, y, z)); p.mover.vel.set(vx, 0, vz); p.view.yaw = yaw; }, [x, y, z, vx, vz, yaw]);
+  const go = (drive, most) => win.evaluate(([drive, most]) => { const p = window.__parkour; let top = 0, high = -1e9; const r = p.advance((m) => { top = Math.max(top, m.speed); high = Math.max(high, m.feet.y); return drive; }, most); return { ...r, top, high, yaw: p.view.yaw, banner: document.querySelector("#banner").innerText }; }, [drive, most]);
+  const began = await playStart();
+  assert.ok(began.state === "ground" && Math.abs(began.feet[0] + 8) < 0.2 && Math.abs(began.feet[2] - 8) < 0.2 && /Ready/i.test(began.hud), "Play begins at the start, the clock waiting: " + JSON.stringify(began));
+  const sped = await go({ forward: 1 }, 1.3);
+  assert.ok(sped.top > 29.5 && sped.top < 30.5 && /\d:\d\d/.test(await hudNow()), "over the booster: thirty metres a second, and the clock is running: " + JSON.stringify([sped.top, await hudNow()]));
+  await place(7, 0.05, 7);
+  const thrown = await go({}, 2.2);
+  assert.ok(thrown.high > 9.4 && thrown.high < 11, "the bounce pad throws ten metres up: " + thrown.high);
+  await place(-7, 0.05, -5.5);
+  const held = await go({}, 0.3);
+  assert.match(held.banner, /CHECKPOINT\s+HALF/i, "the checkpoint is reached, by its name: " + held.banner);
+  // Off the deck's edge from there: a fall, and back at the checkpoint (not where play began, and not the edge).
+  const backAt = await win.evaluate(() => { const p = window.__parkour; p.view.yaw = Math.PI / 2; let low = 0, t = 0; const r = p.advance((m) => { low = Math.min(low, m.feet.y); t += 1 / 120; return t < 1.5 ? { forward: 1 } : {}; }, 7); return { ...r, low }; });
+  assert.ok(backAt.low < -10 && backAt.state === "ground" && Math.abs(backAt.feet[0] + 7) < 0.5 && Math.abs(backAt.feet[2] + 7) < 0.5, "a fall puts you back at the checkpoint: " + JSON.stringify(backAt));
+  await place(0, 0.05, -2, 0, -8, 0);
+  const warped = await go({ forward: 1 }, 0.7);
+  assert.ok(Math.abs(warped.yaw - Math.PI / 2) < 1e-6 && warped.feet[0] < 7 && warped.feet[0] > -3 && Math.abs(warped.feet[2] + 7) < 1 && warped.top > 6, "through the portal: out at its exit, facing its way, still moving: " + JSON.stringify(warped));
+  await place(7, 0.05, 3.5, 0, 0, 0);
+  const done = await go({ forward: 1 }, 1.2);
+  assert.match(done.banner, /FINISH\s+\d:\d\d\.\d/i, "through the finish: the run is over, with its time: " + done.banner);
+  const stopped = await hudNow(); await go({}, 1);
+  assert.equal(await hudNow(), stopped, "and the clock has stopped");
+  // R held: the whole thing again, from the start, the clock waiting.
+  await win.evaluate(() => window.dispatchEvent(new KeyboardEvent("keydown", { code: "KeyR", key: "r", bubbles: true }))); await win.waitForTimeout(900);
+  await win.evaluate(() => window.dispatchEvent(new KeyboardEvent("keyup", { code: "KeyR", key: "r", bubbles: true })));
+  const again = await go({}, 0.3);
+  assert.ok(Math.abs(again.feet[0] + 8) < 0.3 && Math.abs(again.feet[2] - 8) < 0.3 && /Ready/i.test(await hudNow()), "R held: at the start again, the clock waiting: " + JSON.stringify([again.feet, await hudNow()]));
+  await win.evaluate(() => { window.__editor.back(); window.__parkour.advance(() => null); });
+  // The longest fall: forty metres down onto the deck is too far as the game has it, and allowed once the map says sixty.
+  const slabId = await win.evaluate(() => window.__editor.edit.added.find((a) => a.kind === "floor").id);
+  await win.evaluate((id) => window.__editor.pick(id), slabId); await draw();
+  await type('.ed-right [data-f="x"]', "0"); await type('.ed-right [data-f="y"]', "40"); await type('.ed-right [data-f="z"]', "2");
+  const longFall = async () => { await playStart(); await place(0, 40.3, 2); await go({}, 0.5); await place(5, 40.3, 2); const r = await go({}, 4); await win.evaluate(() => { window.__editor.back(); window.__parkour.advance(() => null); }); return r; };
+  const tooFar = await longFall();
+  assert.ok(Math.abs(tooFar.feet[0] + 8) < 0.5 && Math.abs(tooFar.feet[2] - 8) < 0.5, "forty metres is too far to fall: back at the start: " + JSON.stringify(tooFar.feet));
+  await win.evaluate(() => window.__editor.pick(null)); await draw();
+  await type("#ed-drop", "60");
+  assert.equal(await win.evaluate(() => window.__editor.edit.drop), 60);
+  const allowed = await longFall();
+  assert.ok(allowed.state === "ground" && Math.abs(allowed.feet[0] - 5) < 0.5 && Math.abs(allowed.feet[1]) < 0.3 && Math.abs(allowed.feet[2] - 2) < 0.5, "with a longest fall of sixty metres, you land on the deck: " + JSON.stringify(allowed.feet));
+  assert.equal(await kept(), before, "and still nothing the game keeps has changed");
+
   // The yard again: its edit as it was left.
   await type("#ed-map", "yard");
   await win.waitForFunction(() => window.__editor.map === "yard" && window.__course.index === 9, null, { timeout: 30000 });

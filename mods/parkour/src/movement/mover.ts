@@ -43,6 +43,8 @@ export class Mover {
   wallSide = 0
   /** The last place it was safe to stand: where a fall puts you back. */
   readonly safe = new THREE.Vector3()
+  /** How far below where it last stood it may fall before it is put back there (metres). A map made in the editor may allow more. */
+  fallMost = 24
   readonly stats = { distance: 0, wallDistance: 0, longestJump: 0, time: 0, topSpeed: 0 }
   /** Flow, 0 to 1: momentum built by chaining moves, raising the top sprint (see FLOW). */
   flow = 0
@@ -260,7 +262,7 @@ export class Mover {
     // (Standing on something is never a fall, however far down it is.)
     const standing = this.state === 'ground' || this.state === 'slide'
     if (standing && this.feet.y < this.safe.y - 20) { this.safe.copy(this.feet); this.safeWait = 0.25 }
-    if (!this.surfing && !standing && this.feet.y < Math.max(KILL_Y, Math.min(this.safe.y, this.heldAt) - 24)) { this.teleport(this.safe); this.heldAt = Infinity; this.events.push({ type: 'respawn' }) }
+    if (!this.surfing && !standing && this.feet.y < Math.max(KILL_Y, Math.min(this.safe.y, this.heldAt) - this.fallMost)) { this.teleport(this.safe); this.heldAt = Infinity; this.events.push({ type: 'respawn' }) }
   }
 
   // ------------------------------------------------------------------------------------------------ helpers
@@ -272,9 +274,10 @@ export class Mover {
   private glide = 0
 
   /** A boost strip underfoot, heading `dir`: faster along it, and it carries. */
-  boost(dir: THREE.Vector3) {
+  boost(dir: THREE.Vector3, to?: number) {
     if (this.state !== 'ground' && this.state !== 'slide') return false
-    const along = Math.max(0, this.vel.x * dir.x + this.vel.z * dir.z), speed = Math.min(BOOST.cap, Math.max(BOOST.least, along + BOOST.add))
+    // (`to`: a pad set to a speed of its own, on a map made in the editor: that speed, whatever you came at.)
+    const along = Math.max(0, this.vel.x * dir.x + this.vel.z * dir.z), speed = to ?? Math.min(BOOST.cap, Math.max(BOOST.least, along + BOOST.add))
     if (speed <= along) return false
     this.vel.x = dir.x * speed; this.vel.z = dir.z * speed
     this.glide = BOOST.glide

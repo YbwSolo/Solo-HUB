@@ -45,14 +45,30 @@ export const newOwn = (id: string, name: unknown, look: unknown): Edit => ({ ...
 /** The models there are to place (CC0, public/props; look/props.ts loads these). */
 export const PROP_NAMES = ['exterior_aircon_unit', 'potted_plant_02', 'painted_wooden_bench', 'Barrel_01', 'plastic_crate_01', 'portable_generator', 'cardboard_box_01', 'metal_trash_can',
   'concrete_road_barrier', 'utility_box_01', 'power_box_01', 'propane_tank', 'cement_bag', 'security_camera_01', 'street_lamp_01', 'trashbag', 'old_tyre', 'wooden_crate_02'] as const
-/** What can be added: a model, the kit's pieces, a lamp, a diamond. */
-export const KINDS = ['prop', 'box', 'ramp', 'lamp', 'diamond', 'floor', 'wall', 'pillar', 'plane'] as const
+/** What can be added: a model, the kit's pieces, a lamp, a diamond, and (from 0.54.0) the things that do something. */
+export const KINDS = ['prop', 'box', 'ramp', 'lamp', 'diamond', 'floor', 'wall', 'pillar', 'plane', 'start', 'checkpoint', 'finish', 'portal', 'exit', 'boost', 'bounce'] as const
 export type Kind = typeof KINDS[number]
 export type Vec = [number, number, number]
 /** The building kit: pieces with a size, a material and a tint. A plane is one flat face (its depth is not used). */
 export const PIECES = ['box', 'ramp', 'floor', 'wall', 'pillar', 'plane'] as const
 export type PieceKind = typeof PIECES[number]
 export const isPiece = (kind: unknown): kind is PieceKind => (PIECES as readonly unknown[]).includes(kind)
+/**
+ * The things that do something when a map is played (game/edit-play.ts has what each does):
+ * a start (one to a map: where it is played from); a checkpoint (reached, it is where a fall puts you back);
+ * a finish (a gate: through it the run is over); a portal and its exit (through the one you come out at the
+ * other, the way it faces, keeping your speed); a booster (a pad that sends you along the way it faces at a
+ * speed, and with a lift is a speed jump); a bounce pad (it throws you so many metres up).
+ */
+export const DOERS = ['start', 'checkpoint', 'finish', 'portal', 'exit', 'boost', 'bounce'] as const
+export type DoerKind = typeof DOERS[number]
+export const isDoer = (kind: unknown): kind is DoerKind => (DOERS as readonly unknown[]).includes(kind)
+/** Those of them that can be made bigger and smaller (a gate, a ring, a pad). */
+export const isSized = (kind: unknown) => kind === 'finish' || kind === 'portal' || kind === 'boost' || kind === 'bounce'
+/** What each setting may be, and what it is to begin with: a booster's speed (m/s) and lift (m), a bounce pad's height (m), the longest fall a map allows (m). */
+export const LIMITS = { speed: [8, 45, 20], lift: [0, 40, 0], bounce: [1, 60, 6], drop: [24, 500, 24], size: [0.5, 5, 1] } as const
+export const PORTAL_COLOUR = 0x8fe6ff
+
 /** The size each piece is added at (width, height, depth in metres). */
 export const SIZES: Record<PieceKind, Vec> = { box: [3, 1, 3], ramp: [3, 1.5, 5], floor: [6, 0.25, 6], wall: [6, 3, 0.3], pillar: [0.8, 4, 0.8], plane: [3, 2, 0.2] }
 /**
@@ -72,12 +88,17 @@ export type MatName = typeof MATERIALS[number]
  * colour laid over that (white is none). `solid` says whether it is stood on and stopped by, when that is not
  * what its kind is to begin with (a piece is, but for a plane; a model is not).
  */
-export type Added = { id: string; kind: Kind; name?: string; at: Vec; turn: number; scale: number; size?: Vec; colour?: number; power?: number; rare?: boolean; tilt?: [number, number]; mat?: MatName; tint?: number; solid?: boolean }
+export type Added = {
+  id: string; kind: Kind; name?: string; at: Vec; turn: number; scale: number; size?: Vec; colour?: number; power?: number; rare?: boolean; tilt?: [number, number]; mat?: MatName; tint?: number; solid?: boolean
+  /** A checkpoint's name; the portal an exit is the way out of (its id); a booster's speed; a booster's or a bounce pad's lift. */
+  label?: string; of?: string; speed?: number; lift?: number
+}
 /** Is a thing stood on and stopped by? */
 export const isSolid = (a: { kind: Kind; solid?: boolean }) => a.solid ?? (isPiece(a.kind) && a.kind !== 'plane')
 /** A thing the map came with, put somewhere else. Its id is its place in the map's list and its name ("12:Barrel_01"). */
 export type Moved = { id: string; at: Vec; turn: number; scale: number }
-export type Edit = { map: string; version: 1; next: number; added: Added[]; moved: Moved[]; hidden: string[]; own?: Own }
+/** `drop`: the longest fall the map allows before a player is put back where they last stood (metres; the game's own is 24, and is not written down). */
+export type Edit = { map: string; version: 1; next: number; added: Added[]; moved: Moved[]; hidden: string[]; own?: Own; drop?: number }
 /** What a map comes with, as far as an edit goes: its models. */
 export type Given = { name: string; x: number; y: number; z: number; turn: number; scale: number }
 
@@ -98,7 +119,7 @@ function cleanAdded(x: unknown): Added | null {
   if (typeof o.id !== 'string' || !ADDED_ID.test(o.id) || !(KINDS as readonly unknown[]).includes(o.kind)) return null
   const kind = o.kind as Kind
   if (kind === 'prop' && !(PROP_NAMES as readonly unknown[]).includes(o.name)) return null
-  const a: Added = { id: o.id, kind, at: vec(o.at, -5000, 5000, [0, 0, 0]), turn: num(o.turn, -Math.PI * 4, Math.PI * 4, 0), scale: kind === 'prop' ? num(o.scale, 0.1, 20, 1) : 1 }
+  const a: Added = { id: o.id, kind, at: vec(o.at, -5000, 5000, [0, 0, 0]), turn: num(o.turn, -Math.PI * 4, Math.PI * 4, 0), scale: kind === 'prop' ? num(o.scale, 0.1, 20, 1) : isSized(kind) ? num(o.scale, LIMITS.size[0], LIMITS.size[1], 1) : 1 }
   if (kind === 'prop') { a.name = o.name as string; if (o.solid === true) a.solid = true }
   if (isPiece(kind)) {
     a.size = vec(o.size, 0.2, 80, SIZES[kind])
@@ -111,6 +132,12 @@ function cleanAdded(x: unknown): Added | null {
   }
   if (kind === 'lamp') { a.colour = Math.round(num(o.colour, 0, 0xffffff, 0xffe0b0)); a.power = num(o.power, 0, 60, 14) }
   if (kind === 'diamond') a.rare = o.rare === true
+  // The things that do something: each with its own settings, within what the game can do.
+  if (kind === 'checkpoint') { const label = cleanName(o.label, 'Checkpoint'); if (label !== 'Checkpoint') a.label = label }
+  if (kind === 'portal') { const c = Math.round(num(o.colour, 0, 0xffffff, PORTAL_COLOUR)); if (c !== PORTAL_COLOUR) a.colour = c }
+  if (kind === 'exit') { if (typeof o.of !== 'string' || !ADDED_ID.test(o.of)) return null; a.of = o.of }
+  if (kind === 'boost') { a.speed = num(o.speed, LIMITS.speed[0], LIMITS.speed[1], LIMITS.speed[2]); const lift = num(o.lift, LIMITS.lift[0], LIMITS.lift[1], 0); if (lift > 0) a.lift = lift }
+  if (kind === 'bounce') a.lift = num(o.lift, LIMITS.bounce[0], LIMITS.bounce[1], LIMITS.bounce[2])
   return a
 }
 /**
@@ -126,7 +153,13 @@ export function cleanEdit(x: unknown, map?: string): Edit | null {
   if (blank && !(w && isOwnId(w.id))) return null
   const own = w ? newOwn(w.id as string, w.name, w.look).own! : null
   const seen = new Set<string>(), added: Added[] = []
-  for (const raw of Array.isArray(o.added) ? o.added.slice(0, EDIT_MOST) : []) { const a = cleanAdded(raw); if (a && !seen.has(a.id)) { seen.add(a.id); added.push(a) } }
+  let all: Added[] = []
+  for (const raw of Array.isArray(o.added) ? o.added.slice(0, EDIT_MOST) : []) { const a = cleanAdded(raw); if (a && !seen.has(a.id)) { seen.add(a.id); all.push(a) } }
+  // One start to a map (the first); a portal and its exit go together, or neither is there.
+  const start = all.find(a => a.kind === 'start'), portals = new Set(all.filter(a => a.kind === 'portal').map(a => a.id)), exits = new Map<string, string>()
+  for (const a of all) if (a.kind === 'exit' && portals.has(a.of!) && !exits.has(a.of!)) exits.set(a.of!, a.id)
+  all = all.filter(a => a.kind === 'start' ? a === start : a.kind === 'portal' ? exits.has(a.id) : a.kind === 'exit' ? exits.get(a.of!) === a.id : true)
+  added.push(...all)
   const moved: Moved[] = []
   // (The blank base comes with nothing, so there is nothing of it to move or hide.)
   for (const raw of Array.isArray(o.moved) && !blank ? o.moved.slice(0, EDIT_MOST) : []) {
@@ -136,7 +169,8 @@ export function cleanEdit(x: unknown, map?: string): Edit | null {
   }
   const hidden = [...new Set((Array.isArray(o.hidden) && !blank ? o.hidden.slice(0, EDIT_MOST) : []).filter((h): h is string => typeof h === 'string' && GIVEN_ID.test(h)))]
   const most = added.reduce((n, a) => Math.max(n, Number(a.id.slice(1))), 0)
-  return { map: o.map as string, version: 1, next: Math.max(most + 1, Math.round(num(o.next, 1, 999999, 1))), added, moved, hidden, ...(own ? { own } : {}) }
+  const drop = Math.round(num(o.drop, LIMITS.drop[0], LIMITS.drop[1], LIMITS.drop[2]))
+  return { map: o.map as string, version: 1, next: Math.max(most + 1, Math.round(num(o.next, 1, 999999, 1))), added, moved, hidden, ...(own ? { own } : {}), ...(drop !== LIMITS.drop[2] ? { drop } : {}) }
 }
 /** An edit as it is kept or sent, and read back. */
 export const writeEdit = (edit: Edit) => JSON.stringify(edit)
@@ -159,14 +193,34 @@ export const solidsOf = (edit: Edit) => edit.added.filter(a => (isPiece(a.kind) 
 
 // ---- Changing an edit. Each gives a new edit and leaves the old one as it was (so that undoing is keeping the old one).
 const copy = (e: Edit): Edit => ({ ...e, added: e.added.map(a => { const c: Added = { ...a, at: [...a.at] as Vec }; if (a.size) c.size = [...a.size] as Vec; if (a.tilt) c.tilt = [...a.tilt] as [number, number]; return c }), moved: e.moved.map(m => ({ ...m, at: [...m.at] as Vec })), hidden: [...e.hidden] })
-/** Add a thing: returns the edit and the thing's id. Null if there is no room or it is not a thing that can be added. */
+/**
+ * Add a thing: returns the edit and the thing's id. Null if there is no room or it is not a thing that can be
+ * added (a second start; an exit by itself: `addPortal` adds a portal and its exit together).
+ */
 export function add(edit: Edit, what: Omit<Added, 'id'>): { edit: Edit; id: string } | null {
   if (edit.added.length >= EDIT_MOST) return null
+  if (what.kind === 'exit' || what.kind === 'portal' || (what.kind === 'start' && edit.added.some(a => a.kind === 'start'))) return null
   const a = cleanAdded({ ...what, id: `a${edit.next}` })
   if (!a) return null
   const e = copy(edit)
   e.added.push(a); e.next = edit.next + 1
   return { edit: e, id: a.id }
+}
+/** Add a portal and, at `out`, its exit: returns the edit and both ids. */
+export function addPortal(edit: Edit, portal: Omit<Added, 'id' | 'kind'>, out: { at: Vec; turn: number }): { edit: Edit; id: string; exit: string } | null {
+  if (edit.added.length + 2 > EDIT_MOST) return null
+  const a = cleanAdded({ ...portal, kind: 'portal', id: `a${edit.next}` }), b = cleanAdded({ kind: 'exit', id: `a${edit.next + 1}`, at: out.at, turn: out.turn, of: `a${edit.next}` })
+  if (!a || !b) return null
+  const e = copy(edit)
+  e.added.push(a, b); e.next = edit.next + 2
+  return { edit: e, id: a.id, exit: b.id }
+}
+/** The other of a portal and its exit: its id, or null. */
+export function pairOf(edit: Edit, id: string): string | null {
+  const a = edit.added.find(q => q.id === id)
+  if (a?.kind === 'exit') return a.of ?? null
+  if (a?.kind === 'portal') return edit.added.find(q => q.kind === 'exit' && q.of === id)?.id ?? null
+  return null
 }
 /** Put a thing somewhere else, turned and sized (a thing the map came with is then one that was moved). */
 export function place(edit: Edit, id: string, to: { at: Vec; turn: number; scale: number; size?: Vec; tilt?: [number, number] }): Edit {
@@ -186,7 +240,7 @@ export function place(edit: Edit, id: string, to: { at: Vec; turn: number; scale
  * Change what an added thing is like: a lamp's colour and power, a diamond's kind, what a piece is made of
  * (`mat: null` is the place's own again), its tint (`tint: null` is none), whether it is solid.
  */
-export function tune(edit: Edit, id: string, to: { colour?: number; power?: number; rare?: boolean; mat?: MatName | null; tint?: number | null; solid?: boolean }): Edit {
+export function tune(edit: Edit, id: string, to: { colour?: number; power?: number; rare?: boolean; mat?: MatName | null; tint?: number | null; solid?: boolean; label?: string; speed?: number; lift?: number }): Edit {
   const e = copy(edit), a = e.added.find(q => q.id === id)
   if (a) { const next = cleanAdded({ ...a, ...to }); if (next) e.added[e.added.indexOf(a)] = next }
   return e
@@ -194,7 +248,9 @@ export function tune(edit: Edit, id: string, to: { colour?: number; power?: numb
 /** Take a thing away: one that was added is gone; one the map came with is hidden (and can be brought back). */
 export function remove(edit: Edit, id: string): Edit {
   const e = copy(edit)
-  if (e.added.some(a => a.id === id)) e.added = e.added.filter(a => a.id !== id)
+  // (A portal and its exit go together.)
+  const other = pairOf(edit, id)
+  if (e.added.some(a => a.id === id)) e.added = e.added.filter(a => a.id !== id && a.id !== other)
   else if (GIVEN_ID.test(id) && !e.hidden.includes(id) && e.hidden.length < EDIT_MOST) e.hidden.push(id)
   return e
 }
@@ -208,6 +264,8 @@ export function restore(edit: Edit, id: string): Edit {
 export const changed = (edit: Edit) => edit.added.length + edit.moved.length + edit.hidden.length > 0
 /** A map of one's own, given another name or another look. (An edit of a place has neither: it is given back as it was.) */
 export function rename(edit: Edit, name: unknown): Edit { const e = copy(edit); if (e.own) e.own = { ...e.own, name: cleanName(name, e.own.name) }; return e }
+/** The longest fall the map allows (metres): the game's own, 24, is the least. */
+export function setDrop(edit: Edit, metres: unknown): Edit { const e = copy(edit), d = Math.round(num(metres, LIMITS.drop[0], LIMITS.drop[1], LIMITS.drop[2])); if (d === LIMITS.drop[2]) delete e.drop; else e.drop = d; return e }
 export function relook(edit: Edit, look: unknown): Edit { const e = copy(edit); if (e.own && (LOOKS as readonly unknown[]).includes(look)) e.own = { ...e.own, look: look as LookKey }; return e }
 
 /** The edits made, so that the last can be undone and done again. */

@@ -1,0 +1,78 @@
+import { PORTAL_COLOUR, type Added, type Edit, type Vec } from './edit'
+
+/**
+ * What the things that do something (game/edit.ts, `DOERS`) do when a map is played: the rules alone, with no
+ * page and no drawing, so that they can be checked by themselves (scripts/edit-checks.ts). main.ts asks these
+ * each step of the game while a map is played from the editor, and does what they say with the game's own
+ * machinery (the mover's launch and boost, its teleport).
+ *
+ * A way faced is a turn about the vertical, as everywhere in the game: turned by `t`, a thing faces
+ * (-sin t, 0, -cos t).
+ */
+export const PLAY = {
+  /** How near a checkpoint's post your feet must come (metres). */
+  reach: 2.5,
+  /** A finish gate's and a portal's ring: how big across at size 1 (their radius), and how high their middle is above their foot. */
+  gate: 2.2, ring: 1.5,
+  /** A pad at size 1: half its width, half its length, and how far above or below it your feet may be. */
+  padWide: 1.5, padLong: 2, padNear: 0.6, bounceHalf: 1.5,
+  /** After a portal, how long before another takes you (seconds): its exit may stand in front of one. */
+  again: 0.6,
+  /** How hard the game pulls on someone thrown up (the mover's own): what a height comes to as a speed. */
+  pull: 19,
+}
+/** The speed upward that carries someone `metres` up. */
+export const upFor = (metres: number) => Math.sqrt(2 * PLAY.pull * Math.max(0, metres))
+/** The way a thing faces. */
+export const facing = (turn: number): Vec => [-Math.sin(turn), 0, -Math.cos(turn)]
+
+export type Doing = { start: Added | null; checkpoints: Added[]; finishes: Added[]; portals: { way: Added; out: Added }[]; boosts: Added[]; bounces: Added[] }
+/** Everything in an edit that does something, sorted out once (when the edit changes, not each step). */
+export function doingOf(edit: Edit): Doing {
+  const of = (kind: string) => edit.added.filter(a => a.kind === kind)
+  const portals: Doing['portals'] = []
+  for (const way of of('portal')) { const out = edit.added.find(a => a.kind === 'exit' && a.of === way.id); if (out) portals.push({ way, out }) }
+  return { start: of('start')[0] ?? null, checkpoints: of('checkpoint'), finishes: of('finish'), portals, boosts: of('boost'), bounces: of('bounce') }
+}
+/** Has an edit anything that does something? */
+export const doesAnything = (d: Doing) => !!d.start || d.checkpoints.length + d.finishes.length + d.portals.length + d.boosts.length + d.bounces.length > 0
+
+/** Are these feet on this pad? (A booster is longer than it is wide, along the way it faces; a bounce pad is square.) */
+export function onPad(pad: Added, feet: Vec) {
+  const dx = feet[0] - pad.at[0], dz = feet[2] - pad.at[2], c = Math.cos(pad.turn), s = Math.sin(pad.turn)
+  const across = dx * c - dz * s, along = dx * s + dz * c
+  const wide = (pad.kind === 'bounce' ? PLAY.bounceHalf : PLAY.padWide) * pad.scale, long = (pad.kind === 'bounce' ? PLAY.bounceHalf : PLAY.padLong) * pad.scale
+  return Math.abs(across) < wide && Math.abs(along) < long && Math.abs(feet[1] - pad.at[1]) < PLAY.padNear
+}
+/** The middle of a gate or a ring standing on its foot, and how big it is. */
+export function ringOf(thing: Added): { mid: Vec; r: number } {
+  const r = (thing.kind === 'finish' ? PLAY.gate : PLAY.ring) * thing.scale
+  return { mid: [thing.at[0], thing.at[1] + r, thing.at[2]], r }
+}
+/** Is a body (its middle) inside a gate or a ring? */
+export function inRing(thing: Added, body: Vec) {
+  const { mid, r } = ringOf(thing)
+  return Math.hypot(body[0] - mid[0], body[1] - mid[1], body[2] - mid[2]) < r
+}
+/** The portal a body is in, if any. */
+export const portalAt = (d: Doing, body: Vec) => d.portals.find(p => inRing(p.way, body)) ?? null
+/**
+ * Through a portal: where you come out (your feet, just above its exit), the way you face, and how you are
+ * moving: as fast along the ground as you went in, but the way the exit faces; rising or falling as you were.
+ */
+export function through(out: Added, vel: Vec): { at: Vec; yaw: number; vel: Vec } {
+  const speed = Math.hypot(vel[0], vel[2]), f = facing(out.turn)
+  return { at: [out.at[0], out.at[1] + 0.05, out.at[2]], yaw: out.turn, vel: [f[0] * speed, vel[1], f[2] * speed] }
+}
+/** The checkpoint these feet have reached, if it is not the one already held. */
+export function reached(d: Doing, held: string | null, feet: Vec) {
+  return d.checkpoints.find(c => c.id !== held && Math.hypot(feet[0] - c.at[0], feet[1] - c.at[1], feet[2] - c.at[2]) < PLAY.reach) ?? null
+}
+/** The finish a body has gone through, if any. */
+export const finishAt = (d: Doing, body: Vec) => d.finishes.find(f => inRing(f, body)) ?? null
+/** What a booster does: the way it sends you, how fast, and (a speed jump) how fast upward. */
+export function boostOf(pad: Added): { dir: Vec; speed: number; up: number } {
+  return { dir: facing(pad.turn), speed: pad.speed ?? 20, up: pad.lift ? upFor(pad.lift) : 0 }
+}
+/** A portal's colour (its exit's too). */
+export const colourOf = (portal: Added) => portal.colour ?? PORTAL_COLOUR

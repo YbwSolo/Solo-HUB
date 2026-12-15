@@ -736,3 +736,6 @@ body.editing > div:not(#game):not(#editor) { display: none !important; }
 .ed-right input[type="text"]:focus { outline: none; border-color: var(--gold); }
 #editor button.warn, #editor button.warn:hover:not(:disabled) { color: #fff; background: var(--pink); border-color: var(--pink); }
 #editor select optgroup { color: #555; font-style: normal; }
+.ed-right p.does { color: var(--dim); }
+.ed-right label input[type="number"] { width: 70px; }
+.ed-right label span i { font-style: normal; color: var(--faint); }

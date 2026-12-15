@@ -452,3 +452,11 @@ cut into clips by `fps/arms.json`); textures from Poly Haven and ambientCG and p
   everything built puts you back where play began. In the editor things now move by half metres and turn by
   fifteen degrees unless Ctrl is held (it was the other way round). The minimap no longer points a million
   metres away where there is no way out (The Yard had this too).
+- 0.54.0: things that do something, in the editor (Shay's list of 15 December). A start (one to a map), checkpoints
+  (named; reached, one is where a fall or R puts you back), a finish gate, portals (each comes with an exit to
+  place: through the portal you come out there, facing its way, as fast as you went in; a colour), boosters (a
+  speed set from 8 to 45 m/s; with a lift, a speed jump) and bounce pads (a height set from 1 to 60 m). "Play"
+  runs the map from its start against a clock that starts when you move and stops at the finish (shown, never
+  kept); "Play from here" is as before. R held starts again. A map can allow a longer fall than the game's 24
+  metres (up to 500). Played from the editor, a fall always goes back to the checkpoint held. The game's own
+  boost and launch do the work (`Mover.boost` takes a speed; `Mover.fallMost`); on the run nothing is changed.

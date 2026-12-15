@@ -65,6 +65,7 @@ import { Stats } from './game/stats'
 import { Editor, type EditHost } from './ui/editor'
 import { solidsOf, type Edit, type Own } from './game/edit'
 import { BLANK as BLANK_RULES, buildBlank } from './world/blank'
+import { PLAY as EDIT_PLAY, boostOf, colourOf, doingOf, finishAt, onPad, portalAt, reached, through, upFor, type Doing } from './game/edit-play'
 import { pieceGeometry, solidsGeometry } from './world/edit-solids'
 import { RACER_COLOURS, Race, type RaceRules } from './game/race'
 import { RacePage, racerName } from './ui/racePage'
@@ -670,6 +671,12 @@ function courseStage(): Stage {
     return m
   }
   let editSolids = '', editLamps = ''
+  /**
+   * What the open edit has that does something (game/edit-play.ts), and how the play from the editor stands:
+   * against the clock or not (from its start, or from where the camera was), the checkpoint held, when a portal
+   * last took the player.
+   */
+  let editDoes: Doing | null = null, editTimed = false, editHeld: string | null = null, portalLast = -9, editDrop = 24, editStood = 0
   /** The blank base takes the name and the look of the map of one's own that is open. */
   const wear = (own: Own) => {
     const from = own.look === 'yard' ? YARD_PLACE : RUN_PLACES.find(p => p.key === own.look) ?? RUN_PLACES[0]
@@ -705,8 +712,9 @@ function courseStage(): Stage {
     },
     changed(edit: Edit) {
       const p = here()
+      editDoes = doingOf(edit); editDrop = edit.drop ?? 24
       // (A map of one's own: its name and its sky may have changed; and how low it now goes.)
-      if (edit.own && index === BLANK) { wear(edit.own); blankLow = Math.min(0, ...edit.added.map(a => a.at[1] - (a.size ? Math.max(...a.size) : 0))) }
+      if (edit.own && index === BLANK) { wear(edit.own); blankLow = Math.min(0, ...edit.added.map(a => a.at[1] - (a.size && a.tilt ? Math.max(...a.size) : 0))) }
       // (Its lamps are only lit again when one of them has changed: lighting them all again shows.)
       const lamps = edit.added.filter(a => a.kind === 'lamp'), lit = `${index}${JSON.stringify(lamps)}`
       if (lit !== editLamps) { editLamps = lit; look.setLamps([...p.course.lights, ...lamps.map(a => ({ at: new THREE.Vector3(...a.at), colour: a.colour ?? 0xffe0b0, power: a.power ?? 14 }))]) }
@@ -722,7 +730,9 @@ function courseStage(): Stage {
       p.world = extra ? new CollisionWorld(joined(base.geometry, extra)) : base
       mover.world = p.world
     },
-    play(at, yaw, edit) {
+    play(at, yaw, edit, timed) {
+      // (Falls are the editor's own to judge while a map is played from it: see the step, below.)
+      editTimed = timed; editHeld = null; portalLast = -9; mover.fallMost = 1e6; editStood = at.y
       racing = null; recorder.reset(); ghost.hide(); downs = 0; meter = 1; marks = {}; gap = null; charge = 0; started = false; practice = true; asJooka = false; finished = false; time = 0; got = 0; bonusGot = 0; splits.length = 0
       editStart = { at: at.clone(), yaw, name: 'Editor', quiet: true }; checkpoint = editStart
       editGems = edit.added.filter(a => a.kind === 'diamond').map(a => ({ at: new THREE.Vector3(a.at[0], a.at[1] + 0.9, a.at[2]), rare: !!a.rare }))
@@ -730,7 +740,7 @@ function courseStage(): Stage {
     },
     stop() {
       const was = { at: mover.feet.clone(), yaw: view.yaw }
-      editGems = []; placeGems(); mover.vel.set(0, 0, 0); mover.flow = 0
+      editGems = []; placeGems(); mover.vel.set(0, 0, 0); mover.flow = 0; mover.fallMost = 24; started = false; finished = false; time = 0
       return was
     },
   }
@@ -783,7 +793,7 @@ function courseStage(): Stage {
     update: () => {},
     metres: () => 0,
     respawn() { toCheckpoint(checkpoint); legFalls++; return true },
-    restart() { if (EDIT) { if (editStart) { checkpoint = editStart; toCheckpoint(editStart); mover.vel.set(0, 0, 0); mover.flow = 0 } return } if (racing) { enter(whereOf(racing.rules)); mover.vel.set(0, 0, 0); return } recorder.reset(); ghost.hide(); downs = 0; meter = 1; marks = {}; gap = null; charge = 0; started = false; practice = false; asJooka = false; pointsAt = Earned.standing.points; runFeats = 0; finished = false; time = 0; got = 0; bonusGot = 0; splits.length = 0; mover.vel.set(0, 0, 0); mover.flow = 0; enter(pick) },
+    restart() { if (EDIT) { if (editStart) { checkpoint = editStart; editHeld = null; toCheckpoint(editStart); mover.vel.set(0, 0, 0); mover.flow = 0; started = false; finished = false; time = 0 } return } if (racing) { enter(whereOf(racing.rules)); mover.vel.set(0, 0, 0); return } recorder.reset(); ghost.hide(); downs = 0; meter = 1; marks = {}; gap = null; charge = 0; started = false; practice = false; asJooka = false; pointsAt = Earned.standing.points; runFeats = 0; finished = false; time = 0; got = 0; bonusGot = 0; splits.length = 0; mover.vel.set(0, 0, 0); mover.flow = 0; enter(pick) },
     running: () => started && !finished,
     edit: EDIT ? editHost : undefined,
     legs: () => best.legs ?? [], bestRun: () => best.time, inRace: () => !!racing, feats: () => [...feats], surf: () => best, picked: () => PLACES[pick].name,
@@ -832,7 +842,7 @@ function courseStage(): Stage {
     replayer: replay,
     canReplay: which => !racing && (!started || finished) && !!(which === 'best' ? tape : lastTape),
     replay(which) { const t = which === 'best' ? tape : lastTape; if (!t || racing || (started && !finished)) return false; ghost.hide(); return replay.start(t, prefs.runner) },
-    hud: () => EDIT ? { sub: `Editor · ${meta(index).name.replace(/[&<>"]/g, '')}`, top: 'Testing', gap: null, progress: 0, right: `<em>◆</em> ${got}<span>Esc: back to the editor</span>` } : ({
+    hud: () => EDIT ? { sub: `Editor · ${meta(index).name.replace(/[&<>"]/g, '')}`, top: editTimed && (started || finished) ? formatTime(time, true) : editTimed ? 'Ready' : 'Testing', gap: null, progress: 0, right: `<em>◆</em> ${got}<span>Esc: back to the editor</span>` } : ({
       sub: racing?.rules.tag || index === YARD ? `Tag · ${meta(index).name}` : `${asJooka ? 'Jooka · ' : practice ? 'Practice · ' : ''}${String(index + 1).padStart(2, '0')} · ${PLACES[index].name}`,
       top: racing?.rules.tag ? formatTime(Math.max(0, (race.tag?.round ?? TAG.round) - Math.max(0, time)), true) : started || finished ? formatTime(time, true) : (SURF ? best.legs?.[index] : best.time) ? `Best ${formatTime((SURF ? best.legs![index] : best.time)!, true)}` : 'Ready',
       gap: started ? gap : null,
@@ -960,6 +970,41 @@ function courseStage(): Stage {
       const wind = look.look.wind
       if (mover.state === 'air') { mover.vel.x += wind[0] * 0.1 * dt; mover.vel.z += wind[1] * 0.1 * dt }
       for (const v of p.vents) if (onVent(v, feet)) mover.launch(v.up)
+      // Played from the editor: what the edit has that does something (game/edit-play.ts says what; the mover does it).
+      if (EDIT && editDoes && editStart) {
+        const at: [number, number, number] = [feet.x, feet.y, feet.z], mid: [number, number, number] = [body.x, body.y, body.z]
+        // A fall: further below where you last stood (or were held: a wall, a cable) than the map allows. Back to the
+        // checkpoint held, or where play began. (The mover's own rule, which puts you back where you last stood,
+        // is set aside while a map is played from the editor: a checkpoint is where a fall puts you back.)
+        if (mover.state !== 'air') editStood = feet.y
+        else if (mover.vel.y < 0 && feet.y < editStood - editDrop) { toCheckpoint(checkpoint); mover.flow = 0; editStood = checkpoint.at.y }
+        // (Against the clock, the clock starts when you first move off the start.)
+        if (editTimed && !started && !finished && feet.distanceTo(editStart.at) > 0.6) started = true
+        for (const pad of editDoes.bounces) if (onPad(pad, at)) mover.launch(upFor(pad.lift ?? 6))
+        for (const pad of editDoes.boosts) if (onPad(pad, at)) {
+          const b = boostOf(pad)
+          mover.boost(heading.set(b.dir[0], 0, b.dir[2]), b.speed)
+          if (b.up > 0) mover.launch(b.up)
+        }
+        const gate = clock - portalLast > EDIT_PLAY.again ? portalAt(editDoes, mid) : null
+        if (gate) {
+          const out = through(gate.out, [mover.vel.x, mover.vel.y, mover.vel.z])
+          mover.teleport(heading.set(out.at[0], out.at[1], out.at[2])); mover.vel.set(out.vel[0], out.vel[1], out.vel[2])
+          view.yaw = out.yaw; portalLast = clock; editStood = out.at[1]
+          flashThrough(colourOf(gate.way)); sound.rift()
+        }
+        const cp = reached(editDoes, editHeld, at)
+        if (cp) {
+          editHeld = cp.id; editStood = feet.y; checkpoint = { at: new THREE.Vector3(cp.at[0], cp.at[1] + 0.05, cp.at[2]), yaw: cp.turn, name: cp.label ?? 'Checkpoint' }
+          sound.checkpoint()
+          say('Checkpoint', (cp.label ?? 'Checkpoint').replace(/[&<>"]/g, ''), editTimed && started ? formatTime(time, true) : '', 1800)
+        }
+        if (!finished && finishAt(editDoes, mid)) {
+          const timed = editTimed && started
+          finished = true; sound.finish(false); flashThrough(0xffffff)
+          say('Finish', timed ? formatTime(time, true) : 'Through', timed ? 'Hold R to run it again. Esc: back to the editor' : 'Play from the start to run it against the clock', 6000)
+        }
+      }
       for (const b of p.boosts) if (onVent(b, feet)) mover.boost(heading.set(-Math.sin(b.yaw), 0, -Math.cos(b.yaw)))
       if (boostPad?.map) boostPad.map.offset.y = -(clock * 1.6) % 1
       if (mover.state === 'air') { const z = nearZip(p.zips, feet); if (z && mover.zip(z.zip.a, z.zip.b, z.t, z.zip.express, z.zip.grind ? 0 : undefined) && z.zip.express) { say('Secret line', 'Express', '', 1400); sound.secret() } }

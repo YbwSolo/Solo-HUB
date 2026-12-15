@@ -1,13 +1,14 @@
 // The editor's data: an edit of a map is cleaned from anywhere, names things by ids that stay the same, is applied
 // to what a map came with, and can be undone. Run: tsx scripts/edit-checks.ts
 import assert from 'node:assert/strict'
-import { BLANK_MAP, BLOCK, EDIT_MAPS, EDIT_MOST, History, KINDS, LOOKS, MATERIALS, NAME_MOST, PIECES, PROP_NAMES, SIZES, cleanName, isOwnId, isSolid, newOwn, ownKey, relook, rename, add, changed, cleanEdit, editKey, emptyEdit, givenId, isMap, itemsOf, place, readEdit, remove, restore, solidsOf, tune, writeEdit, type Edit, type Given } from '../src/game/edit'
+import { LIMITS, PORTAL_COLOUR, addPortal, isDoer, isSized, pairOf, setDrop, BLANK_MAP, BLOCK, DOERS, EDIT_MAPS, EDIT_MOST, History, KINDS, LOOKS, MATERIALS, NAME_MOST, PIECES, PROP_NAMES, SIZES, cleanName, isOwnId, isSolid, newOwn, ownKey, relook, rename, add, changed, cleanEdit, editKey, emptyEdit, givenId, isMap, itemsOf, place, readEdit, remove, restore, solidsOf, tune, writeEdit, type Edit, type Given } from '../src/game/edit'
 import { PLACES } from '../src/look/worlds'
 import * as THREE from 'three'
 import { readFileSync } from 'node:fs'
 import { KIT, pieceGeometry, solidsGeometry } from '../src/world/edit-solids'
 import { CollisionWorld } from '../src/world/collision'
 import { BLANK, BLANK_START, buildBlank } from '../src/world/blank'
+import { PLAY, boostOf, colourOf, doesAnything, doingOf, facing, finishAt, inRing, onPad, portalAt, reached, ringOf, through, upFor } from '../src/game/edit-play'
 import { buildYard } from '../src/world/arena/yard'
 
 let passed = 0
@@ -16,7 +17,7 @@ const check = (ok: unknown, what: string) => { assert(ok, what); passed++ }
 // The maps: the run's nine by their keys, and the yard.
 check(EDIT_MAPS.length === PLACES.length + 1 && PLACES.every(p => isMap(p.key)) && isMap('yard'), 'the nine places and The Yard can be edited')
 check(!isMap('slipstream') && !isMap('') && !isMap(3) && !isMap(undefined), 'and nothing else (not the surf maps, yet)')
-check(PROP_NAMES.length === 18 && new Set(PROP_NAMES).size === 18 && KINDS.length === 9 && PIECES.length === 6 && PIECES.every(p => (KINDS as readonly string[]).includes(p)), 'eighteen models and nine kinds of thing to add, six of them the kit\'s pieces')
+check(PROP_NAMES.length === 18 && new Set(PROP_NAMES).size === 18 && KINDS.length === 16 && PIECES.length === 6 && DOERS.length === 7 && [...PIECES, ...DOERS].every(p => (KINDS as readonly string[]).includes(p)), 'eighteen models and sixteen kinds of thing to add: six are the kit\'s pieces, seven do something')
 check(editKey('yard') === 'runaway-edit-yard', 'an edit is kept under its map')
 
 // What the yard came with, for something real to edit.
@@ -156,6 +157,55 @@ const under = deck.raycast(BLANK_START.at.clone().setY(5), down, 50)
 check(!!under && Math.abs(under.point.y) < 1e-6 && Math.abs(BLANK_START.at.y - 0.05) < 1e-6 && base.checkpoints[0] === BLANK_START, 'the blank base: the start stands on the deck')
 check(deck.raycast(new THREE.Vector3(BLANK.half - 0.5, 5, BLANK.half - 0.5), down, 50) !== null && deck.raycast(new THREE.Vector3(BLANK.half + 0.5, 5, 0), down, 50) === null, `the deck is ${BLANK.half * 2} metres square, and beyond it there is nothing`)
 check(base.props.length === 0 && base.diamonds.length === 0 && base.finish.z < -1e5 && base.lights.length >= 1 && [...base.decor.keys()].join() === 'laneMark', 'no models, no diamonds, no way out: only its ruled lines and a lamp')
+
+// A map of one's own written by 0.53.0 reads back to the letter.
+const OWNED = '{"map":"blank","version":1,"next":3,"added":[{"id":"a1","kind":"floor","at":[0,0,2.5],"turn":0,"scale":1,"size":[6,0.25,6]},{"id":"a2","kind":"lamp","at":[0,3.2,0],"turn":0,"scale":1,"colour":16769200,"power":14}],"moved":[],"hidden":[],"own":{"id":"abc12345","name":"The Works","look":"neon"}}'
+check(writeEdit(readEdit(OWNED)!) === OWNED && readEdit(OWNED)!.drop === undefined, 'a map of one\'s own from 0.53.0 reads back to the letter')
+
+// The things that do something (0.54.0): what each is, and what is kept of it.
+let d: Edit = newOwn('abc12345', 'Doers', 'yard')
+const st = add(d, { kind: 'start', at: [0, 0, 8], turn: 0.5, scale: 3 })!
+check(st.edit.added[0].kind === 'start' && st.edit.added[0].scale === 1 && add(st.edit, { kind: 'start', at: [1, 1, 1], turn: 0, scale: 1 }) === null, 'a start: one to a map, and it has no size')
+d = st.edit
+d = add(d, { kind: 'checkpoint', at: [0, 0, -35], turn: 0, scale: 1 })!.edit
+check(d.added[1].label === undefined && tune(d, 'a2', { label: '  <b>Half</b> way ' }).added[1].label === 'b Half /b way' && tune(tune(d, 'a2', { label: 'x' }), 'a2', { label: 'Checkpoint' }).added[1].label === undefined, 'a checkpoint has a name: plain words, and "Checkpoint" is not written down')
+d = add(d, { kind: 'boost', at: [0, 0, 3], turn: 0, scale: 1 })!.edit
+check(d.added[2].speed === LIMITS.speed[2] && d.added[2].lift === undefined && tune(d, 'a3', { speed: 999 }).added[2].speed === LIMITS.speed[1] && tune(d, 'a3', { speed: -5 }).added[2].speed === LIMITS.speed[0] && tune(d, 'a3', { speed: NaN }).added[2].speed === LIMITS.speed[2], `a booster's speed is ${LIMITS.speed[0]} to ${LIMITS.speed[1]} metres a second`)
+check(tune(d, 'a3', { lift: 6 }).added[2].lift === 6 && tune(d, 'a3', { lift: 999 }).added[2].lift === LIMITS.lift[1] && tune(tune(d, 'a3', { lift: 6 }), 'a3', { lift: 0 }).added[2].lift === undefined, 'with a lift it is a speed jump; with none, nothing of a lift is kept')
+d = add(d, { kind: 'bounce', at: [0, 0, -20], turn: 0, scale: 1 })!.edit
+check(d.added[3].lift === LIMITS.bounce[2] && tune(d, 'a4', { lift: 0 }).added[3].lift === LIMITS.bounce[0] && tune(d, 'a4', { lift: 1e9 }).added[3].lift === LIMITS.bounce[1], `a bounce pad throws ${LIMITS.bounce[0]} to ${LIMITS.bounce[1]} metres`)
+check(add(d, { kind: 'portal', at: [0, 0, 0], turn: 0, scale: 1 }) === null && add(d, { kind: 'exit', at: [0, 0, 0], turn: 0, scale: 1, of: 'a1' }) === null, 'a portal and an exit are not added one at a time')
+const pp = addPortal(d, { at: [0, 0, -45], turn: 0, scale: 1 }, { at: [30, 10, -44], turn: 1 })!
+check(pp.id === 'a5' && pp.exit === 'a6' && pp.edit.next === 7 && pp.edit.added[5].of === 'a5' && pairOf(pp.edit, 'a5') === 'a6' && pairOf(pp.edit, 'a6') === 'a5' && pairOf(pp.edit, 'a1') === null, 'a portal comes with its exit, and each knows the other')
+d = pp.edit
+check(remove(d, 'a5').added.length === 4 && remove(d, 'a6').added.length === 4 && remove(d, 'a4').added.length === 5, 'taking either away takes both')
+check(d.added[4].colour === undefined && colourOf(d.added[4]) === PORTAL_COLOUR && tune(d, 'a5', { colour: 0xff5ad0 }).added[4].colour === 0xff5ad0, 'a portal has a colour (its own, unless it is given one)')
+d = add(d, { kind: 'finish', at: [30, 10, -62], turn: 0, scale: 9 })!.edit
+check(d.added[6].scale === LIMITS.size[1] && place(d, 'a7', { at: [30, 10, -62], turn: 0, scale: 0.01 }).added[6].scale === LIMITS.size[0] && place(d, 'a2', { at: [0, 0, -35], turn: 0, scale: 4 }).added[1].scale === 1, 'a gate, a ring and a pad have a size, within bounds; a post has none')
+check(DOERS.every(k => isDoer(k)) && !isDoer('box') && ['finish', 'portal', 'boost', 'bounce'].every(isSized) && !isSized('start') && !isSized('exit') && !isSized('checkpoint'), 'which things do something, and which of them are sized')
+check(writeEdit(readEdit(writeEdit(d))!) === writeEdit(d), 'written and read back the same')
+const broken = readEdit('{"map":"yard","version":1,"added":[{"id":"a1","kind":"start","at":[0,0,0]},{"id":"a2","kind":"start","at":[5,0,0]},{"id":"a3","kind":"portal","at":[0,0,0]},{"id":"a4","kind":"exit","at":[0,0,0],"of":"a9"},{"id":"a5","kind":"exit","at":[0,0,0]},{"id":"a6","kind":"portal","at":[1,0,0]},{"id":"a7","kind":"exit","at":[2,0,0],"of":"a6"},{"id":"a8","kind":"exit","at":[3,0,0],"of":"a6"},{"id":"a10","kind":"boost","at":[0,0,0],"speed":"fast","lift":-3},{"id":"a11","kind":"checkpoint","at":[0,0,0],"label":7}]}')!
+check(broken.added.map(a => a.id).join() === 'a1,a6,a7,a10,a11', 'from a file: one start, no portal without its exit, no exit without its portal, one exit to a portal')
+check(broken.added[3].speed === LIMITS.speed[2] && broken.added[3].lift === undefined && broken.added[4].label === undefined, 'and settings that are no settings are the plain ones')
+check(setDrop(d, 120).drop === 120 && setDrop(d, 5).drop === undefined && setDrop(d, 1e9).drop === LIMITS.drop[1] && setDrop(setDrop(d, 120), 24).drop === undefined && readEdit(writeEdit(setDrop(d, 120)))!.drop === 120 && d.drop === undefined, `the longest fall a map allows: ${LIMITS.drop[0]} (the game's own, not written down) to ${LIMITS.drop[1]} metres`)
+
+// What they do when a map is played (game/edit-play.ts).
+const does = doingOf(d)
+check(does.start!.id === 'a1' && does.checkpoints.length === 1 && does.boosts.length === 1 && does.bounces.length === 1 && does.portals.length === 1 && does.portals[0].way.id === 'a5' && does.portals[0].out.id === 'a6' && does.finishes.length === 1 && doesAnything(does) && !doesAnything(doingOf(readEdit(OWNED)!)), 'everything that does something, sorted out')
+check(Math.abs(upFor(10) - Math.sqrt(380)) < 1e-9 && upFor(0) === 0 && upFor(-4) === 0 && Math.abs(upFor(10) ** 2 / (2 * PLAY.pull) - 10) < 1e-9, 'a height is the speed upward that reaches it')
+check(facing(0).join() === '0,0,-1' && Math.abs(facing(Math.PI / 2)[0] + 1) < 1e-9 && Math.abs(facing(Math.PI / 2)[2]) < 1e-9, 'a thing turned by nothing faces -z; a quarter turn, -x')
+const pad = { ...d.added[2], at: [10, 2, 10] as [number, number, number], turn: Math.PI / 2, scale: 2 }
+check(onPad(pad, [10, 2, 10]) && onPad(pad, [10 - 3.9, 2.3, 10 + 2.9]) && !onPad(pad, [10 - 4.1, 2, 10]) && !onPad(pad, [10, 2, 10 + 3.1]) && !onPad(pad, [10, 2.7, 10]) && !onPad(pad, [10, 1.3, 10]), 'on a booster: longer than wide along the way it faces, twice the size at size 2, and only at its own height')
+check(onPad(d.added[3], [1.4, 0, -21.4]) && !onPad(d.added[3], [1.6, 0, -20]) && !onPad(d.added[3], [0, 0, -18.4]), 'a bounce pad is as long as it is wide')
+const bo = boostOf({ ...d.added[2], turn: Math.PI, speed: 30, lift: 6 })
+check(Math.abs(bo.dir[2] - 1) < 1e-9 && Math.abs(bo.dir[0]) < 1e-9 && bo.speed === 30 && Math.abs(bo.up - upFor(6)) < 1e-9 && boostOf(d.added[2]).up === 0, 'a booster sends you the way it faces at its speed; with a lift, up as well')
+const ring = ringOf(d.added[4])
+check(ring.r === PLAY.ring && ring.mid.join() === `0,${PLAY.ring},-45` && inRing(d.added[4], [0, 0.9, -45]) && inRing(d.added[4], [1, 1.5, -45.5]) && !inRing(d.added[4], [0, 0.9, -47]) && !inRing(d.added[4], [0, 3.2, -45]) && ringOf(d.added[6]).r === PLAY.gate * LIMITS.size[1], 'a ring stands on its foot; a body is in it or not')
+check(portalAt(does, [0, 0.9, -45])!.out.id === 'a6' && portalAt(does, [30, 10.9, -44]) === null, 'a portal takes you; its exit does not')
+const out = through(d.added[5], [3, -2, -4])
+check(out.at.join() === '30,10.05,-44' && out.yaw === 1 && Math.abs(Math.hypot(out.vel[0], out.vel[2]) - 5) < 1e-9 && out.vel[1] === -2 && Math.abs(out.vel[0] - -Math.sin(1) * 5) < 1e-9 && Math.abs(out.vel[2] - -Math.cos(1) * 5) < 1e-9, 'through a portal: out at its exit, facing its way, as fast along the ground as you went in, falling as you were')
+check(reached(does, null, [1, 0, -34])!.id === 'a2' && reached(does, 'a2', [1, 0, -34]) === null && reached(does, null, [0, 0, -30]) === null && reached(does, null, [0, 3, -35]) === null, 'a checkpoint is reached within a few steps of it, once')
+check(finishAt(does, [30, 10.9, -62])!.id === 'a7' && finishAt(does, [30, 10.9, -30]) === null, 'through the finish')
 
 // Undo and redo.
 const h = new History(emptyEdit('yard'))

@@ -3917,3 +3917,33 @@ drop of more than 24 metres in one fall cannot be made part of a map yet: that w
 **Not done:** a way out, checkpoints and spawns on one's own map (next round); playing an own map from the
 menu rather than from the editor; sharing.
 
+## Things that do something: 0.54.0 (15 December 2026)
+
+Shay (08:20 to 08:24): "place spawn points, portals etc, then they should be able to place something that is
+where the players go when they go through the portal", "speed jumps, be able to change how fast the speed
+boosters make u go, be able to control how high the bounce pads bring u".
+
+- **What there is** (`DOERS` in `game/edit.ts`): start, checkpoint, finish, portal and its exit, booster,
+  bounce pad. A start is one to a map (asked for again, it is moved). A portal is added with its exit
+  (`addPortal`), each knows the other (`pairOf`), and taking either away takes both; from a file, a portal
+  without its exit or an exit without its portal is left out.
+- **Settings**, all cleaned and bounded (`LIMITS`): a booster's speed 8 to 45 m/s and lift 0 to 40 m (with a
+  lift it is the "speed jump"), a bounce pad's height 1 to 60 m, a checkpoint's name, a portal's colour, a size
+  for gates, rings and pads (0.5 to 5), and for the map the longest fall (24 to 500 m).
+- **What each does** is `game/edit-play.ts`: rules alone, checked without a page. `main.ts` asks it each step
+  while a map is played from the editor and does what it says with the mover's own `launch`, `boost` (which now
+  takes a speed) and `teleport`. Nothing of it runs on the run, in a race or in tag.
+- **How they look** is `look/edit-things.ts`: plain shapes made in code (a ring and an arrow, a post and a
+  flag, a gate with a squared sheet, a ring, pads with arrows).
+- **Play** runs from the start (the maker's, or the map's own) against a clock that starts when you move off
+  it and stops at a finish; the time is shown and not kept. **Play from here** is untimed, as before.
+- **Falls** while a map is played from the editor are the editor's to judge: further below where you last
+  stood than the map allows, and you are back at the checkpoint held (or where play began). The mover's own
+  rule (back where you last stood) is set aside for that time (`Mover.fallMost`), and put back on leaving.
+
+**Found on the way.** A dashed line (`LineDashedMaterial`) is not drawn at all in this game's scenes; a plain
+line is. The line from a portal to its exit is plain. (Not looked into further.)
+
+**Not done:** times kept for one's own maps and a page to play them from (after the things to look at);
+moving platforms; a way to say which checkpoint comes after which (any reached is held).
+
