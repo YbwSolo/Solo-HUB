@@ -380,3 +380,12 @@ cut into clips by `fps/arms.json`); textures from Poly Haven and ambientCG and p
   page is refused its graphics when it opens, it now says so and offers to try again instead of staying black.
   In tag the host can make the round two, three or five minutes (two as before unless they pick); `go` and
   the roster carry the length.
+- 0.47.0: finish emotes. Four short moves the runner you made does where it stands: Arms up, Point, Shrug and
+  Bow. They are made in code (`mods/parkour/src/look/emotes.ts`): turns of a few of the body's bones laid over
+  its standing pose, about two seconds, eased in and out; no clip, no file, nothing brought in from anywhere.
+  Chosen on the Runner page under Moves, where picking one plays it on the stage. Arms up is everybody's; Point
+  is level 4, Shrug 9, Bow 15 (`game/earn.ts`; never bought). Seen: on the other runners in a race as each
+  crosses the line, on the winner of a round of tag, and on your own runner at the end of a replay. A figure of
+  light has no bones and does none. **Between players:** the emote is one more key in the runner's look, and
+  `cleanLook` lets through only a key on the list, so nothing new is sent and an older game simply ignores it
+  (racers must be on the same version anyway). Jooka does them too.

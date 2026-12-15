@@ -3,6 +3,7 @@
  * about how it looks under your hand. What you make here is what the others see when you race, the shape of
  * your ghost, and who stands in your photographs.
  */
+import { EMOTES } from '../look/emotes'
 import * as THREE from 'three'
 import { RunnerFigure, SKIN_TONES, cleanLook, type RunnerLook } from '../look/runner'
 import { BARE, CLOTHES, DEFAULT_DYE, SLOTS, SLOT_NAMES, WORN, piece, type Slot } from '../look/clothes'
@@ -49,8 +50,12 @@ export class RunnerStage {
     this.figure.pivot.rotation.y = yaw
     // The ground goes by behind it: the way it faces is (-sin, 0, -cos), so the trail drifts the other way.
     this.drift.set(Math.sin(yaw), 0, Math.cos(yaw)).multiplyScalar(6.5)
-    this.figure.run(dt, 11, this.drift)
+    // (An emote is shown standing, turned to face you; then it runs again.)
+    if (this.figure.cheering) { this.figure.pivot.rotation.y = Math.PI + this.turn; this.figure.run(dt, 0, this.drift.set(0, 0, 0)) }
+    else this.figure.run(dt, 11, this.drift)
   }
+  /** Show an emote (look/emotes.ts) on the figure. */
+  emote(key: string) { this.figure.cheer(key) }
 }
 
 export class RunnerPage {
@@ -116,6 +121,15 @@ export class RunnerPage {
       }
       const pl = t.closest<HTMLElement>('[data-plain]')
       if (pl) { const slot = pl.dataset.plain as Slot; clearDesign(slot, this.look.wear[slot]); this.set({}); return }
+      const em = t.closest<HTMLElement>('[data-emote]')
+      if (em) {
+        const key = em.dataset.emote ?? ''
+        // Not yet earned: it is shown once, and what it takes is said; nothing is kept.
+        if (key && !Earned.has('emote', key)) { this.note = `${em.textContent}: ${Earned.wants('emote', key)} to have it`; this.draw() }
+        else { this.note = ''; this.set({ emote: key }) }
+        this.stage().emote(key)
+        return
+      }
       const mv = t.closest<HTMLElement>('[data-move]')
       if (mv) { this.stage().figure.show(mv.dataset.move!); return }
       const b = t.closest<HTMLElement>('[data-set]')
@@ -187,7 +201,7 @@ export class RunnerPage {
     const swatches = (key: 'body' | 'trim' | 'trailColour') => `<div class="swatches">${SWATCHES.map(c => `<button data-set="${key}:${c}" class="${l[key] === c ? 'on' : ''}" style="--c: ${hex(c)}" aria-label="${hex(c)}"></button>`).join('')}<input type="range" class="hue" data-hue="${key}" min="0" max="360" value="${Math.round(new THREE.Color(l[key]).getHSL({ h: 0, s: 0, l: 0 }).h * 360)}"></div>`
     const ped = l.figure === 'ped', jooka = ped && l.who === 'jooka'
     // A thing not yet earned: marked, with what it takes.
-    const lock = (kind: 'wear' | 'style' | 'trail' | 'runner', key: string) => { const w = Earned.wants(kind, key); return w ? ` locked" data-need="${w}` : '' }
+    const lock = (kind: 'wear' | 'style' | 'trail' | 'runner' | 'emote', key: string) => { const w = Earned.wants(kind, key); return w ? ` locked" data-need="${w}` : '' }
     const pick = (key: 'figure' | 'style' | 'head' | 'trail', options: [string, string][]) => `<div class="picks">${options.map(([v, name]) => `<button data-set="${key}:${v}" class="${l[key] === v ? 'on' : ''}${key === 'style' || key === 'trail' ? lock(key, v) : ''}">${name}</button>`).join('')}</div>`
     const DYES = [0xffffff, 0xc9ccd1, 0x6c7078, 0x17181b, 0xb01030, 0xff7a2a, 0xffd36a, 0x2f8f4e, 0x1f6fff, 0x16207a, 0x7a3cff, 0xff5cc0, 0x6b4a2f]
     const wear = (slot: Slot) => {
@@ -220,7 +234,7 @@ export class RunnerPage {
         ${jooka ? '' : `<h3>Made of</h3>${pick('style', [['light', ped ? 'Itself' : 'Light'], ['glass', 'Glass'], ['chrome', 'Chrome'], ['wire', 'Wire']])}`}
         <h3>Trail at speed</h3>${pick('trail', [['off', 'None'], ['ribbon', 'Ribbon'], ['sparks', 'Sparks'], ['echo', 'Echoes']])}${l.trail === 'off' ? '' : swatches('trailColour')}
         <h3>Glow</h3><div class="sliders"><label><b>Aura</b><input id="runner-aura" type="range" min="0" max="100" value="${Math.round(l.aura * 100)}"><span></span></label></div>`,
-      moves: `<h3>See a move</h3><div class="picks">${MOVES.map(([m, name]) => `<button data-move="${m}">${name}</button>`).join('')}</div><p class="how">These are what the others see you do: you slide, wall-run and flip in their game, in your replays and as your ghost, where you did it.</p>`,
+      moves: `<h3>Finish emote</h3><div class="picks emotes"><button data-emote="" class="${l.emote ? '' : 'on'}">None</button>${EMOTES.map(e => `<button data-emote="${e.key}" class="${l.emote === e.key ? 'on' : ''}${lock('emote', e.key)}">${e.name}</button>`).join('')}</div><p class="how">What your runner does when you cross the line in a race, when you win a round of tag, and at the end of a replay. Pick one to see it.</p><h3>See a move</h3><div class="picks">${MOVES.map(([m, name]) => `<button data-move="${m}">${name}</button>`).join('')}</div><p class="how">These are what the others see you do: you slide, wall-run and flip in their game, in your replays and as your ghost, where you did it.</p>`,
     }
     const scroll = this.root.querySelector('.runner-part')?.scrollTop ?? 0
     this.root.innerHTML = `

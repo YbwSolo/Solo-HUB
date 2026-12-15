@@ -30,6 +30,7 @@ export class Replay {
   open = false
   readonly camera = new THREE.PerspectiveCamera(55, 1, 0.1, 4000)
   readonly figure: RunnerFigure
+  private emote = ''
   private tape: Tape | null = null
   private t = 0
   private place = 0
@@ -92,7 +93,7 @@ export class Replay {
     this.tape = tape
     const from = this.after(-1)
     if (from < 0) { this.tape = null; return false }
-    this.figure.apply(look)
+    this.figure.apply(look); this.emote = look.emote
     this.open = true; this.speed = 1; this.paused = false; this.pick = 0; this.place = -1
     document.body.classList.add('replay')
     this.seek(0)
@@ -158,13 +159,15 @@ export class Replay {
     this.t += step
     if (this.t > this.last(this.place)) {
       const n = this.after(this.place)
-      if (n < 0) { this.t = this.last(this.place); if (!this.ended) { this.ended = true; this.draw() } }
+      if (n < 0) { this.t = this.last(this.place); if (!this.ended) { this.ended = true; this.figure.cheer(this.emote); this.draw() } }
       else { this.t = Math.max(this.t, this.first(n)); this.into(n) }
     }
     if (sample(tape, this.place, Math.max(this.t, this.first(this.place)), this.at, this.next)) {
       // A fall put back at a checkpoint is a cut, not a glide.
       if (!this.snap && this.at.distanceTo(this.was) > 14) { this.figure.hide(); this.cut(this.pick === 0 ? 0 : this.pick - 1) }
       if (step > 0 || this.snap) this.figure.set(this.at, this.next, Math.max(step, 1e-3), null, sampled.act)
+      // At the end it stands where it stopped, and does its emote.
+      else if (this.ended && !this.paused && this.figure.cheering) this.figure.set(this.at, this.at, dt, null, 0)
       const flat = this.next.clone().sub(this.at).setY(0)
       if (flat.lengthSq() > 0.01) { flat.normalize(); if (this.snap) this.dir.copy(flat); else this.dir.lerp(flat, Math.min(1, step * 5)).normalize() }
       this.was.copy(this.at)

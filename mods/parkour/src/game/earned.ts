@@ -7,6 +7,7 @@ import { earned, need, standing, wants, NOTHING, type Kind, type Progress } from
 import { CLOTHES, SLOT_NAMES, type Slot } from '../look/clothes'
 import { FINISHES } from './prefs'
 import { TATTOOS } from '../look/tattoos'
+import { EMOTES } from '../look/emotes'
 
 const KEY = 'runaway-owned'
 let source: () => Progress = () => NOTHING
@@ -40,6 +41,7 @@ export const Earned = {
     for (const slot of Object.keys(CLOTHES) as Slot[]) for (const p of CLOTHES[slot]) if (need('wear', `${slot}-${p.key}`)?.level === level) out.push(`${p.name} (${SLOT_NAMES[slot].toLowerCase()})`)
     for (const [key, name] of [['glass', 'a runner of glass'], ['wire', 'a runner of wire'], ['chrome', 'a runner of chrome']]) if (need('style', key)?.level === level) out.push(name)
     for (const [key, name] of [['sparks', 'the sparks trail'], ['echo', 'the echoes trail']]) if (need('trail', key)?.level === level) out.push(name)
+    for (const e of EMOTES) if (need('emote', e.key)?.level === level) out.push(`the ${e.name} emote`)
     for (const f of FINISHES) if (need('finish', f.key)?.level === level) out.push(`${f.name} finish`)
     TATTOOS.forEach((t, i) => { if (need('tattoo', t.key, i)?.level === level) out.push(`${t.name} sleeve`) })
     const skins = camos.filter((c, i) => need('camo', c.key, i)?.level === level)

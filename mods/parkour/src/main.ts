@@ -24,6 +24,7 @@ import { SURF_BUILDERS } from './world/surf/maps'
 import { SURF_TOP, type SurfMap } from './world/surf/line'
 import { CHALLENGE_KEY, board as challengeBoard, dayEnds, readBook, settle, tell, turn, weekEnds, type Event as Happening, type Stat } from './game/challenges'
 import { TITLES, holds, titleName, worn } from './game/titles'
+import { EMOTES } from './look/emotes'
 import { TAG, TAG_KEY, TAG_POINTS, tagKept, tagPlayed } from './game/tag'
 import { RIDE_POINTS, SURF_KEY, SURF_LAYOUT, SURF_MAPS, SURF_PAR, dayOf, rode, surfKept, surfProgress, type SurfKept } from './game/surf'
 import { floorNear, nearSwing, nearZip, onVent, type Boost, type Hoop, type Swing, type Vent, type Zip } from './world/course/path'
@@ -371,7 +372,7 @@ function courseStage(): Stage {
   let mapAt = 0, primeGhost = 0.25
   // A race: the run in hand belongs to it from the count to the line; the others are runners of light.
   let racing: { rules: RaceRules; goAt: number; counted: number } | null = null
-  const others = new Map<number, { fig: RunnerFigure; tag: THREE.Sprite; at: THREE.Vector3; to: THREE.Vector3; seen: boolean; look: string }>()
+  const others = new Map<number, { fig: RunnerFigure; tag: THREE.Sprite; at: THREE.Vector3; to: THREE.Vector3; seen: boolean; look: string; cheered?: boolean }>()
   const raceHud = document.querySelector<HTMLElement>('#race-hud')!
   let raceHudAt = 0
   /** A name over a runner's head, and under it the title they wear (game/titles.ts), if any. */
@@ -601,7 +602,7 @@ function courseStage(): Stage {
     return false
   }
   const progressOf = (feet: THREE.Vector3) => { const p = here(); return THREE.MathUtils.clamp((p.z0 - feet.z) / (p.z0 - p.course.finish.z), 0, 1) }
-  ;(window as unknown as { __course: unknown }).__course = { places, enter, toCheckpoint, warm, guards, ghost, replay, watch: (t: Tape) => replay.start(t, prefs.runner), strike: () => stage.strike?.(), focus: (held: boolean, dt: number) => stage.focus?.(held, dt), get index() { return index }, get course() { return here().course } }
+  ;(window as unknown as { __course: unknown }).__course = { places, enter, toCheckpoint, warm, guards, ghost, replay, others, watch: (t: Tape) => replay.start(t, prefs.runner), strike: () => stage.strike?.(), focus: (held: boolean, dt: number) => stage.focus?.(held, dt), get index() { return index }, get course() { return here().course } }
   race.onGo = (rules, goAt) => {
     if (SURF !== (rules.surf === true)) return
     // Everybody to the start of what is raced; nothing of it counts for bests, the ghost or the boards.
@@ -766,6 +767,9 @@ function courseStage(): Stage {
         race.me = { place: index, x: feet.x, y: feet.y, z: feet.z, g: finished ? 99 : index + near / route.length, a: doing() }
         const now = performance.now()
         let marked = false
+        // (Tag is won by the one who was it least, and only outright.)
+        const board = race.tag && race.phase === 'done' ? race.standings() : null
+        const tagWinner = board && board.length > 1 && (board[1].time ?? 0) > (board[0].time ?? 0) ? board[0].id : -1
         for (const r of race.racers.values()) {
           if (r.id === race.id) continue
           let o = others.get(r.id)
@@ -777,6 +781,10 @@ function courseStage(): Stage {
           o.to.set(r.x, r.y, r.z)
           if (!o.seen || o.at.distanceTo(o.to) > 20) o.at.copy(o.to); else o.at.lerp(o.to, Math.min(1, dt * 12))
           o.seen = true
+          // Over the line (or, in tag, the round won): their emote, once.
+          const theirs = race.tag ? race.phase === 'done' && tagWinner === r.id : r.time !== null
+          if (!theirs) o.cheered = false
+          else if (!o.cheered) { o.cheered = true; o.fig.cheer(r.look.emote) }
           o.fig.set(o.at, o.to, dt, view.camera.position, r.a)
           o.tag.visible = true; o.tag.position.set(o.at.x, o.at.y + 2.25, o.at.z)
           if (race.tag?.it === r.id && race.live) { marked = true; itMark.position.set(o.at.x, o.at.y + 2.85 + Math.sin(clock * 5) * 0.08, o.at.z) }
@@ -1022,7 +1030,7 @@ let levelKnown = Infinity, levelTick = 0
 /** Is the player running as Jooka just now (who is far faster)? Never in a race: there everyone runs alike. */
 const asJookaNow = () => !SURF && prefs.runner.figure === 'ped' && prefs.runner.who === 'jooka' && Earned.has('runner', 'jooka') && !stage.inRace?.()
 // A race with friends through the hub (off until the Race page starts or joins one).
-const race = new Race(racerName, __VERSION__, () => ({ ...prefs.runner, level: Earned.standing.level, title: worn(prefs.title, Earned.progress) }), SURF)
+const race = new Race(racerName, __VERSION__, () => ({ ...prefs.runner, level: Earned.standing.level, title: worn(prefs.title, Earned.progress), emote: Earned.has('emote', prefs.runner.emote) ? prefs.runner.emote : '' }), SURF)
 // A room that is the other way of playing's: the page is opened that way, into the same room.
 race.onWrongWay = (surf, code) => { location.search = `${surf ? '?mode=surf&' : '?'}join=${encodeURIComponent(code)}` }
 // What you have made goes to the room with you: each designed piece you are wearing, and your body if it is inked.
@@ -1200,7 +1208,7 @@ function advance(drive: (m: Mover) => Partial<ReturnType<Controls['state']>> | n
   drawFrame()
   return { state: mover.state, speed: mover.speed, feet: mover.feet.toArray() }
 }
-const probe = { earned: Earned, renderer, arms, body: ownBody, shadow: shadowMan, mover, view, spots: SPOTS, goTo, advance, goMetres: (m: number) => city?.goMetres(m), endless: city?.endless, setInput: (input: typeof scripted) => { scripted = input } }
+const probe = { emotes: EMOTES, earned: Earned, renderer, arms, body: ownBody, shadow: shadowMan, mover, view, spots: SPOTS, goTo, advance, goMetres: (m: number) => city?.goMetres(m), endless: city?.endless, setInput: (input: typeof scripted) => { scripted = input } }
 ;(window as unknown as { __parkour: typeof probe }).__parkour = probe
 ;(window as unknown as { __sound: unknown }).__sound = { sound, Sound }
 ;(window as unknown as { __race: unknown }).__race = race

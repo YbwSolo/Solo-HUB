@@ -99,6 +99,9 @@ try {
   await gb.waitForFunction(() => window.__race.racers.get(window.__race.id).time !== null, null, { timeout: 90000, polling: 250 });
   await ga.waitForFunction(() => [...window.__race.racers.values()].some((r) => r.id !== 0 && r.time !== null), null, { timeout: 90000, polling: 250 });
   check((await state(ga)).phase === "racing", "the guest is through and the host is told; the race goes on until everyone is");
+  // Over the line, the guest's runner does its emote where the host can see it (the key came in its look).
+  await ga.waitForFunction(() => [...window.__course.others.values()].some((o) => o.cheered && o.fig.cheering), null, { timeout: 60000, polling: 100 });
+  check((await ga.evaluate(() => [...window.__race.racers.values()].find((r) => r.id !== 0).look.emote)) === "armsup", "the guest's runner does its emote over the line, in the host's game");
   await wait(1200);
   await cross(ga);
   for (const g of [ga, gb]) await g.waitForFunction(() => window.__race.phase === "done", null, { timeout: 90000, polling: 250 });

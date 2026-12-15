@@ -410,7 +410,7 @@ export function held(hex: number) {
 }
 
 type Driven = { bone: THREE.Bone; rest: THREE.Quaternion; at: THREE.Vector3; world: THREE.Quaternion; inv: THREE.Quaternion; up: THREE.Quaternion }
-const X = new THREE.Vector3(1, 0, 0), Y = new THREE.Vector3(0, 1, 0), Z = new THREE.Vector3(0, 0, 1)
+const X = new THREE.Vector3(1, 0, 0), Y = new THREE.Vector3(0, 1, 0), Z = new THREE.Vector3(0, 0, 1), e = new THREE.Euler()
 const q = new THREE.Quaternion(), q2 = new THREE.Quaternion(), t = new THREE.Quaternion(), v = new THREE.Vector3()
 const r1 = new THREE.Vector3(), r2 = new THREE.Vector3(), r3 = new THREE.Vector3(), r4 = new THREE.Vector3(), r5 = new THREE.Vector3(), r6 = new THREE.Vector3(), r7 = new THREE.Vector3(), r8 = new THREE.Vector3()
 const m1 = new THREE.Matrix4(), m2 = new THREE.Matrix4(), qh = new THREE.Quaternion()
@@ -695,6 +695,11 @@ export class PedRig {
     hand.updateWorldMatrix(false, true)
   }
 
+  /** Turn a bone on from the pose it is in: radians about x, y and z, axes that lie along the body's at rest and go with the bone (look/emotes.ts). */
+  nudge(name: string, x: number, y: number, z: number) {
+    const b = this.bones.get(name)
+    if (b) b.bone.quaternion.multiply(t.copy(b.inv).multiply(q.setFromEuler(e.set(x, y, z))).multiply(b.world))
+  }
   private breath = 0
   /** Standing: the chest rises and falls a little, on top of the pose it is in. */
   breathe(dt: number) {

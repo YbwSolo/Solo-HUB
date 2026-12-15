@@ -1705,3 +1705,44 @@ Shay: a friend gets lag spikes, mostly on diamonds; make it as smooth as it can 
 - `test/runaway-surf.mjs` had said there is no race door on the surf page; there is now, and it says so.
 - Not looked at in pictures; not played by people. Next from the list: finish emotes made in code; an arena
   built for tag; a friend's ghost from the board; a challenge or two for playing with friends.
+
+## Emotes: 0.47.0 (15 December 2026, before dawn)
+
+Shay, 00:04: "packed with features, and cool stuff come up with ideas and just work through them". From the
+kept list: finish emotes, made in code.
+
+- `look/emotes.ts`: four emotes, each a function of time giving turns for a handful of bones (`Turn = [bone,
+  x, y, z]`), laid over the standing pose (`start-walk` held, as the stand always is) by `PedRig.nudge`. The
+  axes lie along the body's at rest and go with the bone: for a hanging arm, x swings it ahead or back, z
+  lifts it to the side (positive for the left, negative for the right), y twists it. `RunnerFigure.cheer(key)`
+  starts one: it waits up to four seconds for the runner to come to a stand, runs for the emote's two seconds
+  or so, and stops if the runner moves off.
+- How the poses were got: each was held at its fullest on the Runner page's stage and looked at from four
+  sides (`/tmp/tools/pk-emotes.mjs`, which can try new turns without a build). First tries were wrong in ways
+  worth knowing: lifting the left arm with a negative z takes it down through the body and up the far side
+  (arms crossed over the head); a turn about y on a hanging forearm is only a twist along it, so a shrug's
+  hands are sent outwards by twisting the upper arm (0.8 rad) with the elbow bent; raised arms want about
+  -0.6 on x or they reach forward. Kept as looked at: Arms up (a V, upright from the side), Point (right arm
+  straight ahead, the left hand at the small of the back), Shrug (shoulders up, forearms out, head to one
+  side), Bow (0.9 rad through the spine, the right forearm across the stomach, the left arm out). None was
+  dropped. Looked at as well on Jooka and in the zip-up and the puffer (the tops whose armpits tear when
+  hanging): at the size of the stage nothing came apart; not looked at closer than that.
+- Earning: `Kind` has `'emote'`; Arms up is free, Point level 4, Shrug 9, Bow 15. `Earned.opens` names them, so
+  the Unlocks page and the level-up line say "the Bow emote". One not yet earned can be seen on the stage and
+  is not kept. What is sent as your look is your emote only if you have it.
+- Where: `RunnerLook.emote` (kept with the runner; a look from before has the first one; `''` is none).
+  In a race, each of the others does theirs once when their time is in (`r.time !== null`); in tag, the one
+  who won outright does at the end of the round; a replay's runner does at its end, standing where it stopped
+  (the replay used to freeze it there). Your ghost does not: it is put away when its tape ends, and it is
+  half a ghost anyway.
+- Checks: `scripts/emote-checks.ts` (40: keys, bones the runner really has (read from `clips.bin`), each
+  starts and ends in the standing pose, no bone turned right round, legs left alone, what each takes,
+  `cleanEmote`, `cleanLook`). `test/runaway.mjs`: the picker, one free and three locked for a new player, one
+  not earned shown and not kept. `test/runaway-race.mjs`: the guest's runner does its emote in the host's
+  game when the guest is over the line.
+- Not done, and not known: seen only on the stage and at the end of one replay in pictures, never over the
+  line in a real race by a person; the emote in the two-hub test is asserted, not looked at. No sound goes
+  with one. The hands stay as the standing pose leaves them (no pointing finger, no open palms).
+- Next from the list: an arena built for tag; a friend's ghost from the board; a challenge or two for playing
+  with friends. Shay could also drop Mixamo emote clips in `RunAway Animations` and they would go in beside
+  these (a clip by name, as the moves are).

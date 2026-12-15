@@ -129,6 +129,20 @@ try {
   // Titles on the Unlocks page: every one is listed, a new player holds none of them and wears none.
   const titles = await win.evaluate(() => { window.__menu.menu.show("unlocks"); const b = [...document.querySelectorAll("#titles button")]; return { all: b.length, locked: b.filter((x) => x.disabled).length, on: b.filter((x) => x.classList.contains("on")).map((x) => x.dataset.title), worn: !!document.querySelector("#level .ttl") }; });
   assert.deepEqual(titles, { all: 18, locked: 17, on: [""], worn: false }, "seventeen titles and none, all still to earn for a new player");
+  // Emotes on the Runner page's Moves part: the first is everybody's and is on, the other three take a level;
+  // one not yet earned is shown on the stage and not kept, and "None" is kept.
+  const emotes = await win.evaluate(() => {
+    window.__menu.menu.show("runner"); document.querySelector('#runner-page [data-part="moves"]').click();
+    const all = () => [...document.querySelectorAll("#runner-page [data-emote]")], kept = () => JSON.parse(localStorage.getItem(Object.keys(localStorage).find((k) => /prefs/.test(k)))).runner.emote;
+    const first = { all: all().length, locked: all().filter((x) => x.classList.contains("locked")).map((x) => x.dataset.emote), on: all().filter((x) => x.classList.contains("on")).map((x) => x.dataset.emote) };
+    document.querySelector('#runner-page [data-emote="bow"]').click();
+    const tried = { shown: window.__runner().figure.cheering, kept: kept() ?? "armsup", said: /Level \d+/.test(document.querySelector("#runner-page .lock-note")?.textContent ?? "") };
+    document.querySelector('#runner-page [data-emote=""]').click();
+    const none = kept();
+    document.querySelector('#runner-page [data-emote="armsup"]').click();
+    return { ...first, tried, none, back: kept(), playing: window.__runner().figure.cheering };
+  });
+  assert.deepEqual(emotes, { all: 5, locked: ["point", "shrug", "bow"], on: ["armsup"], tried: { shown: true, kept: "armsup", said: true }, none: "", back: "armsup", playing: true }, "four emotes and none: one is everybody's, three take a level, and one not earned is only shown");
   // The challenges on the front page: three for today, one for the week, none done by a new player, and the
   // book that counts them is kept.
   const chal = await win.evaluate(() => { window.__menu.menu.show("home"); const q = (sel) => [...document.querySelectorAll("#challenges " + sel)]; const book = JSON.parse(localStorage.getItem("runaway-challenges") || "null"); return { day: q(".day").length, week: q(".week").length, done: q(".done").length, kinds: new Set(q(".day b").map((b) => b.textContent)).size, worth: q("em").every((e) => /^\+\d+$/.test(e.textContent)), book: !!book && Number.isInteger(book.day?.id) && Number.isInteger(book.week?.id) && book.points === 0 }; });

@@ -3,6 +3,7 @@
  * photographs. Its look is yours to make in the Runner studio: two colours, what it is made of, what it wears
  * on its head, the trail it leaves at speed, how much it glows. It is only ever drawn: nobody collides with it.
  */
+import { FIRST_EMOTE, cleanEmote, emoteEase, emoteOf } from './emotes'
 import { cleanTitle } from '../game/titles'
 import * as THREE from 'three'
 import { PedRig, held, jookaHandsMaterial, jookaMaterial, loadPed, pedReady, pedTemplate, type Who } from './ped'
@@ -35,12 +36,14 @@ export type RunnerLook = {
   level: number
   /** The title the player wears (game/titles.ts: a key, or '' for none), for the others to see under the name. Not kept here: set as the look is sent. */
   title: string
+  /** What it does when a race or a round is over (look/emotes.ts: a key, or '' for nothing). */
+  emote: string
 }
 // A slide is held at its lowest for as long as the slide lasts; a wall run and a swing go round softly.
 // (Times are into Shay's clips: the slide is down from 0.3 s to 0.7 s; the wall run strides from 0.2 s to 0.72 s.)
 const SLIDE = { from: 0.12, hold: 0.5 }, SLIDE_UNDER = { from: 0.4, hold: 0.5 }, WALL = { soft: true, from: 0.2, to: 0.72 }, SWING = { from: 0.1, hold: 0.7 }, STAND = { hold: 0.25 }, CROUCH = { from: 0.15, hold: 0.15 }, JUMP = { from: 0.05, hold: 0.52 }
 export const SKIN_TONES = [0xf1c9a5, 0xe0ac86, 0xc68e6f, 0x9c6a4c, 0x6f4630, 0x4a2e20]
-export const DEFAULT_LOOK: RunnerLook = { figure: 'light', who: '', skin: 0xc68e6f, wear: { ...DEFAULT_WEAR }, dye: { ...DEFAULT_DYE }, body: 0x8fe6ff, trim: 0xffffff, style: 'light', head: 'bare', trail: 'ribbon', trailColour: 0x8fe6ff, aura: 0.6, level: 0, title: '' }
+export const DEFAULT_LOOK: RunnerLook = { figure: 'light', who: '', skin: 0xc68e6f, wear: { ...DEFAULT_WEAR }, dye: { ...DEFAULT_DYE }, body: 0x8fe6ff, trim: 0xffffff, style: 'light', head: 'bare', trail: 'ribbon', trailColour: 0x8fe6ff, aura: 0.6, level: 0, title: '', emote: FIRST_EMOTE }
 const STYLES = ['light', 'glass', 'wire', 'chrome'], HEADS = ['bare', 'hood', 'cap'], TRAILS = ['off', 'ribbon', 'sparks', 'echo']
 const colour = (v: unknown, or: number) => { const n = Number(v); return Number.isFinite(n) ? Math.max(0, Math.min(0xffffff, Math.round(n))) : or }
 /** A look from anywhere (kept settings, another racer's message): only what is allowed gets through. */
@@ -54,6 +57,8 @@ export function cleanLook(x: unknown): RunnerLook {
     style: (STYLES.includes(o.style as string) ? o.style : d.style) as RunnerLook['style'], head: (HEADS.includes(o.head as string) ? o.head : d.head) as RunnerLook['head'],
     trail: (TRAILS.includes(o.trail as string) ? o.trail : d.trail) as RunnerLook['trail'], aura: Math.max(0, Math.min(1, Number(o.aura ?? d.aura) || 0)),
     level: Math.max(0, Math.min(99, Math.round(Number(o.level) || 0))), title: cleanTitle(o.title),
+    // (A look kept before there were emotes has the one everybody has.)
+    emote: o.emote === undefined ? d.emote : cleanEmote(o.emote),
   }
 }
 
@@ -289,6 +294,14 @@ export class RunnerFigure {
   private act = ''
   private fresh = false
   private was_ = ''
+  /** An emote being done (look/emotes.ts), and how far into it. */
+  private emoting: { key: string; t: number; wait: number } | null = null
+  /**
+   * Do an emote where it stands (a figure of light has no bones for one, and does nothing). It begins when the
+   * runner has come to a stand (it waits a few seconds for that), and stops when done or when the runner moves off.
+   */
+  cheer(key: string) { this.emoting = emoteOf(key) && this.look.figure === 'ped' ? { key, t: 0, wait: 4 } : null }
+  get cheering() { return !!this.emoting }
   /** Play a move once, whatever it is doing (a flip, a slide...); it goes back to running when the clip ends. */
   show(move: string) { this.act = move; this.fresh = true }
   /**
@@ -300,6 +313,14 @@ export class RunnerFigure {
     this.phase += moved * 2.1
     if (this.ped && this.look.figure === 'ped' && !this.ped.broken) {
       const ped = this.ped, doing = act >= 0 ? ACTS[act] ?? 'ground' : air ? 'air' : 'ground'
+      // An emote: standing, with its turns laid over the standing pose. Moving off ends it.
+      if (this.emoting) {
+        const em = emoteOf(this.emoting.key)!
+        const moving = speed > 2.5 || doing !== 'ground'
+        if (moving && this.emoting.t === 0 && (this.emoting.wait -= dt) > 0) { /* not standing yet */ }
+        else if (moving || (this.emoting.t += dt) >= em.seconds) this.emoting = null
+        else if (ped.move('start-walk', dt, 1, 0.25, STAND)) { const u = emoteEase(this.emoting.t, em.seconds); for (const [bone, x, y, z] of em.pose(u, this.emoting.t)) ped.nudge(bone, x, y, z); return }
+      }
       // A long fall ends in a roll if it is moving, a heavy landing if not.
       if (doing === 'air') this.airTime += dt
       else { if (this.airTime > 0.9 && !this.act && !this.under && (doing === 'ground' || doing === 'slide')) this.act = speed > 4 ? 'land-roll' : 'land'; this.airTime = 0 }
