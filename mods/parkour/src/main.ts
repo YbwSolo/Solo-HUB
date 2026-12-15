@@ -23,7 +23,7 @@ import type { Checkpoint, Course } from './world/course/monolith'
 import { BUILDERS } from './world/course/places'
 import { SURF_BUILDERS } from './world/surf/maps'
 import { SURF_TOP, type SurfMap } from './world/surf/line'
-import { CHALLENGE_KEY, board as challengeBoard, dayEnds, readBook, settle, tell, turn, weekEnds, type Event as Happening, type Stat } from './game/challenges'
+import { CHALLENGE_KEY, board as challengeBoard, dayEnds, readBook, settle, tell, tellFriends, turn, weekEnds, type Event as Happening, type FriendEvent, type Stat } from './game/challenges'
 import { TITLES, holds, titleName, worn } from './game/titles'
 import { EMOTES } from './look/emotes'
 import { TAG, TAG_KEY, TAG_POINTS, tagKept, tagPlayed } from './game/tag'
@@ -770,6 +770,8 @@ function courseStage(): Stage {
           if (won) stats.add('wins')
           const counted = race.tagEnded && tagPlayed(tagBook, dayOf(new Date()), order.length)
           if (counted) try { localStorage.setItem(TAG_KEY, JSON.stringify(tagBook)) } catch { /* not kept */ }
+          // (A whole round with someone, not one the host ended early: done together.)
+          if (race.tagEnded && order.length > 1) together('tagged', ...(racing.rules.arena === 'yard' ? ['yard' as const] : []), ...(won ? ['won' as const] : []))
           sound.finish(won); flashThrough(0xffffff)
           say('Tag', won ? 'You win' : `${order[0]?.name ?? 'Nobody'} wins`, `You were it for ${(mine?.time ?? 0).toFixed(1)} s${counted ? ` · round of the day +${TAG_POINTS}` : ''} · Esc for the standings`, 8000)
           document.body.classList.remove('it'); itMark.visible = false
@@ -901,7 +903,10 @@ function courseStage(): Stage {
           finished = true
           const t = race.finish() || time
           // First over the line with someone to beat: a race won.
-          const order = race.standings(); if (order.length > 1 && order[0].id === race.id) stats.add('wins')
+          const order = race.standings(), first = order.length > 1 && order[0].id === race.id
+          if (first) stats.add('wins')
+          // (With a friend in the room, it is something done together: today's optional challenge may be counting it.)
+          if (order.length > 1) together('raced', ...(SURF ? ['surfraced' as const] : []), ...(first ? ['won' as const] : []))
           sound.finish(false); flashThrough(0xffffff)
           say('Race', formatTime(t, true), 'You are through. Esc for the standings.', 8000)
           racing = null
@@ -1033,6 +1038,8 @@ function challenges() {
 }
 /** Something a challenge may be counting has happened. */
 function happened(what: Happening, by = 1) { turn(book, Date.now(), totalsNow()); tell(book, what, by); challenges(); keepBook() }
+/** Something was done with friends, in a room of two or more (today's optional one may be counting it). */
+function together(...what: FriendEvent[]) { turn(book, Date.now(), totalsNow()); for (const w of what) tellFriends(book, w); challenges(); keepBook() }
 // The first time earning is met: what a player who was here before it has on is theirs for good (their runner's
 // clothes and hair, their saved outfits, their knife's camo and finish, their sleeve, what they are made of,
 // their trail). A new player starts with the starter set and nothing owned.
@@ -1597,8 +1604,8 @@ addEventListener('resize', () => {
       const b = challengeBoard(book, totalsNow()), now = Date.now()
       const span = (ms: number) => { const h = Math.floor(ms / 3600000), m = Math.floor(ms / 60000) % 60; return h >= 48 ? `${Math.floor(h / 24)} days` : h >= 1 ? `${h} h ${m} min` : `${Math.max(1, m)} min` }
       const amount = (c: { kind: string; goal: number; at: number }) => c.kind === 'metres' ? `${(c.at / 1000).toFixed(1)} / ${c.goal / 1000} km` : `${Math.floor(c.at)} / ${c.goal}${c.kind === 'wallMetres' ? ' m' : c.kind === 'speed' ? ' m/s' : ''}`
-      const row = (c: NonNullable<typeof b.week>, cls: string) => `<div class="${cls}${c.done ? ' done' : ''}"><b>${c.text}</b><em>+${c.points}</em><i><u style="width: ${Math.round(c.at / c.goal * 100)}%"></u></i><span>${c.done ? 'Done' : amount(c)}</span></div>`
-      chalBox.innerHTML = `<p class="kicker">Today<small>new in ${span(dayEnds(now) - now)}</small></p>${b.day.map(c => row(c, 'day')).join('')}<p class="kicker">This week<small>${span(weekEnds(now) - now)} left</small></p>${b.week ? row(b.week, 'week') : ''}`
+      const row = (c: { kind: string; goal: number; points: number; text: string; at: number; done: boolean }, cls: string) => `<div class="${cls}${c.done ? ' done' : ''}"><b>${c.text}</b><em>+${c.points}</em><i><u style="width: ${Math.round(c.at / c.goal * 100)}%"></u></i><span>${c.done ? 'Done' : amount(c)}</span></div>`
+      chalBox.innerHTML = `<p class="kicker">Today<small>new in ${span(dayEnds(now) - now)}</small></p>${b.day.map(c => row(c, 'day')).join('')}<p class="kicker">This week<small>${span(weekEnds(now) - now)} left</small></p>${b.week ? row(b.week, 'week') : ''}${b.friend ? `<p class="kicker friends">With friends<small>optional</small></p>${row(b.friend, 'friend')}` : ''}`
     }
     // Titles (game/titles.ts), on the Unlocks page: those held can be worn, one at a time; the rest say what they take.
     const titleBox = document.querySelector<HTMLElement>('#titles')

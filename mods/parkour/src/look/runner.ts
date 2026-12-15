@@ -300,7 +300,9 @@ export class RunnerFigure {
    * Do an emote where it stands (a figure of light has no bones for one, and does nothing). It begins when the
    * runner has come to a stand (it waits a few seconds for that), and stops when done or when the runner moves off.
    */
-  cheer(key: string) { this.emoting = emoteOf(key) && this.look.figure === 'ped' ? { key, t: 0, wait: 4 } : null }
+  cheer(key: string) { this.emoting = emoteOf(key) && this.look.figure === 'ped' ? { key, t: 0, wait: 8 } : null }
+  /** How many emotes it has begun (stood and started the move), ever. */
+  cheers = 0
   get cheering() { return !!this.emoting }
   /** Play a move once, whatever it is doing (a flip, a slide...); it goes back to running when the clip ends. */
   show(move: string) { this.act = move; this.fresh = true }
@@ -316,10 +318,16 @@ export class RunnerFigure {
       // An emote: standing, with its turns laid over the standing pose. Moving off ends it.
       if (this.emoting) {
         const em = emoteOf(this.emoting.key)!
-        const moving = speed > 2.5 || doing !== 'ground'
-        if (moving && this.emoting.t === 0 && (this.emoting.wait -= dt) > 0) { /* not standing yet */ }
-        else if (moving || (this.emoting.t += dt) >= em.seconds) this.emoting = null
-        else if (ped.move('start-walk', dt, 1, 0.25, STAND)) { const u = emoteEase(this.emoting.t, em.seconds); for (const [bone, x, y, z] of em.pose(u, this.emoting.t)) ped.nudge(bone, x, y, z); return }
+        // (Its clock goes on by a tenth of a second a frame at most: a long frame, such as the one a racer's
+        // finish can bring, must not swallow the whole move, or the wait for it.)
+        const moving = speed > 2.5 || doing !== 'ground', step = Math.min(dt, 0.1)
+        if (moving && this.emoting.t === 0 && (this.emoting.wait -= step) > 0) { /* not standing yet */ }
+        else if (moving) this.emoting = null
+        else {
+          if (this.emoting.t === 0) this.cheers++
+          if ((this.emoting.t += step) >= em.seconds) this.emoting = null
+          else if (ped.move('start-walk', dt, 1, 0.25, STAND)) { const u = emoteEase(this.emoting.t, em.seconds); for (const [bone, x, y, z] of em.pose(u, this.emoting.t)) ped.nudge(bone, x, y, z); return }
+        }
       }
       // A long fall ends in a roll if it is moving, a heavy landing if not.
       if (doing === 'air') this.airTime += dt

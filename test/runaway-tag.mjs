@@ -115,7 +115,8 @@ try {
   const t1 = await who(ga), t1b = await who(gb);
   // (SHOT=<folder>: what each of them sees just after the tag, drawn larger. It costs seconds of the round.)
   if (process.env.SHOT) for (const [n, g] of [["it", gr], ["tagger", gi]]) { await g.setViewportSize({ width: 960, height: 600 }).catch(() => {}); await wait(2500); await g.screenshot({ path: path.join(process.env.SHOT, `tag-${n}.png`) }).catch(() => {}); await g.setViewportSize({ width: 320, height: 200 }).catch(() => {}); }
-  check(t1.tags === 1 && t1b.tags === 1 && t1.held[first] > 0.5 && t1.held[first] < t1.clock, `a touch passes it, and the first one's time as it is kept (${t1.held[first].toFixed(1)} s of ${t1.clock.toFixed(1)})`);
+  // (Read after both have answered: on a quick run the grace is over by then and it has already gone back once.)
+  check(t1.tags >= 1 && t1.tags <= 2 && t1b.tags >= 1 && t1b.tags <= 2 && t1.held[first] > 0.5 && t1.held[first] < t1.clock, `a touch passes it, and the first one's time as it is kept (${t1.held[first].toFixed(1)} s of ${t1.clock.toFixed(1)}; ${t1.tags} tagged by the time it is read)`);
   check(seen[0].mine && !seen[1].mine, "the red edge moves to the one who is it now");
   // Still together: not straight back (the grace), and then back.
   const soon = await who(ga);
@@ -145,6 +146,9 @@ try {
   await ga.evaluate(() => window.__menu.menu.show("race"));
   check(/s as it/.test(await ga.textContent(".race-list")) && /least time as it wins/.test(await ga.textContent("#race-page")), "and the page shows it");
   check((await ga.evaluate(() => localStorage.getItem("parkour-run"))) === bestBefore && (await ga.evaluate(() => localStorage.getItem("runaway-tag"))) === null, "tag did not touch the best time, and a round ended early is not the round of the day");
+  const told = [];
+  for (const g of [ga, gb]) told.push(await g.evaluate(() => { const b = JSON.parse(localStorage.getItem("runaway-challenges") || "{}"); return Object.keys(b.friend?.ev ?? {}).length; }));
+  check(told.every((n) => n === 0), `and a round the host ended early is nothing done with friends either (${JSON.stringify(told)})`);
   check(!(await ga.evaluate(() => document.body.classList.contains("it"))) && !(await gb.evaluate(() => document.body.classList.contains("it"))), "nobody is it when it is over");
   // Again: back in the room, and the host can go back to a race.
   await ga.evaluate(() => { window.__parkour.setInput(null); document.querySelector('[data-race="again"]').click(); });

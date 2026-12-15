@@ -168,6 +168,8 @@ body:not(.course) #overlay.cover #cover { opacity: 0.35; }
 .chal div.done b { color: var(--dim); text-decoration: line-through; }
 .chal div.done i u { background: var(--gold); }
 .chal div.done span { color: var(--gold); }
+.chal .kicker.friends { color: var(--cyan); }
+.chal div.friend em { color: var(--cyan); }
 #chal-toast { position: fixed; right: 26px; top: 96px; z-index: 3; display: grid; gap: 2px; padding: 10px 16px 11px; text-align: right; background: var(--glass); border-right: 2px solid var(--gold); pointer-events: none; opacity: 0; transform: translateX(14px); transition: opacity 0.25s, transform 0.25s; }
 #chal-toast.on { opacity: 1; transform: none; }
 #chal-toast small { font: 600 10.5px/1 var(--display); letter-spacing: 0.24em; text-transform: uppercase; color: var(--gold); }

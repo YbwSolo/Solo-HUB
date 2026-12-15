@@ -401,3 +401,12 @@ cut into clips by `fps/arms.json`); textures from Poly Haven and ambientCG and p
   **Between players:** the room's rules have one more word, `arena` (`yard` or nothing), in the `roster` and
   `go` messages; `cleanArena` (`game/tag.ts`) lets through only a key on its list. Everyone in a room must be
   on this version: an older game would not know of the yard and would stand in a place instead.
+- 0.49.0: a challenge with friends. Beside the three of the day and the one of the week, one more a day,
+  optional and shown apart on the card: finish a race with a friend, play a whole round of tag, win a race or
+  a round, finish a race on a surf map, or play a whole round of tag in The Yard (`FRIENDS` and `withFriends`
+  in `mods/parkour/src/game/challenges.ts`). The same for everyone on a day, worth 40 or 50 points once, never
+  more than a solo one. It is drawn by itself, so the three of the day are the same three as before on every
+  day (the checks hold sixty days and ten weeks to what 0.48.0 gave). Nothing counts that was done alone in a
+  room, or in a round the host ended early. It is kept under a key of its own (`friend`) in the same book, so
+  a book from before reads as it was. Nothing new goes between players: each game tells its own book what it
+  already knows (how many are in the room, that the round ran its length, who was first).

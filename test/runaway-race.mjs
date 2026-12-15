@@ -100,7 +100,10 @@ try {
   await ga.waitForFunction(() => [...window.__race.racers.values()].some((r) => r.id !== 0 && r.time !== null), null, { timeout: 90000, polling: 250 });
   check((await state(ga)).phase === "racing", "the guest is through and the host is told; the race goes on until everyone is");
   // Over the line, the guest's runner does its emote where the host can see it (the key came in its look).
-  await ga.waitForFunction(() => [...window.__course.others.values()].some((o) => o.cheered && o.fig.cheering), null, { timeout: 60000, polling: 100 });
+  await ga.waitForFunction(() => [...window.__course.others.values()].some((o) => o.cheered && (o.fig.cheering || o.fig.cheers > 0)), null, { timeout: 60000, polling: 100 }).catch(async (e) => {
+    console.log("     (no emote seen:", JSON.stringify(await ga.evaluate(() => ({ index: window.__course.index, phase: window.__race.phase, live: window.__race.live, others: [...window.__course.others.values()].map((o) => ({ cheered: o.cheered ?? null, seen: o.seen, cheering: o.fig.cheering, cheers: o.fig.cheers })), racers: [...window.__race.racers.values()].map((r) => ({ id: r.id, place: r.place, time: r.time, ago: Math.round(performance.now() - r.heard), emote: r.look.emote, figure: r.look.figure })) }))), ")");
+    throw e;
+  });
   check((await ga.evaluate(() => [...window.__race.racers.values()].find((r) => r.id !== 0).look.emote)) === "armsup", "the guest's runner does its emote over the line, in the host's game");
   await wait(1200);
   await cross(ga);
@@ -108,6 +111,11 @@ try {
   const ra = await ga.evaluate(() => window.__race.standings().map((r) => [r.name, r.time])), rb = await gb.evaluate(() => window.__race.standings().map((r) => [r.name, r.time]));
   check(JSON.stringify(ra) === JSON.stringify(rb) && ra[0][0] === "Jooka" && ra[1][0] === "Shay" && ra[0][1] < ra[1][1], `both have the same result, the guest first (${JSON.stringify(ra)})`);
   check((await ga.evaluate(() => localStorage.getItem("parkour-run"))) === bestBefore, "the race did not touch the best time");
+  // Done together: each one's book of challenges is told that a race was finished with a friend, and only the
+  // one who was first that a race was won (today's optional challenge with friends counts one of these, some days).
+  const told = [];
+  for (const g of [ga, gb]) told.push(await g.evaluate(() => { const b = JSON.parse(localStorage.getItem("runaway-challenges") || "{}"); return { raced: b.friend?.ev?.raced ?? 0, won: b.friend?.ev?.won ?? 0, surf: b.friend?.ev?.surfraced ?? 0, day: b.friend?.id === b.day?.id }; }));
+  check(told.every((t) => t.raced === 1 && t.surf === 0 && t.day) && told[0].won === 0 && told[1].won === 1, `both finished a race with a friend, and the guest, who was first, won one (${JSON.stringify(told)})`);
   // Again, then the host leaves: the guest is told.
   await ga.evaluate(() => { window.__parkour.setInput(null); window.__menu.menu.show("race"); document.querySelector('[data-race="again"]').click(); });
   await gb.waitForFunction(() => window.__race.phase === "room" && [...window.__race.racers.values()].every((r) => r.time === null), null, { timeout: 90000, polling: 250 });

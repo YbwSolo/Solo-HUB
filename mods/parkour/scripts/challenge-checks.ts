@@ -1,7 +1,8 @@
 // The challenges' rules: the same three a day and one a week for everyone, counted from the day's and the week's
 // beginning, done once, and points that never shrink. Run: tsx scripts/challenge-checks.ts
 import assert from 'node:assert/strict'
-import { EVENTS, STATS, board, daily, dayAt, dayEnds, progress, readBook, settle, tell, turn, weekEnds, weekOf, weekly, type Book, type Stat } from '../src/game/challenges'
+import { createHash } from 'node:crypto'
+import { EVENTS, FRIEND_EVENTS, STATS, tellFriends, withFriends, board, daily, dayAt, dayEnds, progress, readBook, settle, tell, turn, weekEnds, weekOf, weekly, type Book, type Stat } from '../src/game/challenges'
 import { NOTHING, ledger, points } from '../src/game/earn'
 
 let passed = 0
@@ -82,6 +83,54 @@ check(JSON.stringify(weekly(3000)) === JSON.stringify(weekly(3000)), 'the same w
   if ((STATS as readonly string[]).includes(w.kind)) totals[w.kind as Stat] += w.goal; else tell(book, w.kind as (typeof EVENTS)[number], w.goal)
   const got = settle(book, totals)
   check(got.some(c => c.points === 250) && book.week!.done.includes(0) && settle(book, totals).length === 0, 'the weekly is done once')
+}
+// ---- With friends: one more a day, optional, apart from the three.
+// The three (and the week's) are what they were before it came (0.48.0), day for day: sixty days and ten weeks.
+{
+  const days: unknown[] = [], wks: unknown[] = []
+  for (let d = 20800; d < 20860; d++) days.push(daily(d))
+  for (let w = 2971; w < 2981; w++) wks.push(weekly(w))
+  const sum = (x: unknown) => createHash('sha256').update(JSON.stringify(x)).digest('hex').slice(0, 16)
+  check(sum(days) === 'a929a5d637650af2' && sum(wks) === '0de49a59f95255c8', 'the three of the day and the one of the week are as they were, for sixty days and ten weeks')
+}
+{
+  const kinds = new Set<string>()
+  let most = 0, turns = 0
+  for (let d = 20800; d < 21165; d++) {
+    const f = withFriends(d)
+    if (JSON.stringify(f) !== JSON.stringify(withFriends(d))) assert.fail('the same day must give the same one with friends')
+    if (!(FRIEND_EVENTS as readonly string[]).includes(f.kind) || f.goal !== 1 || !f.text || /[<>&]/.test(f.text)) assert.fail(`day ${d}: one thing done with friends, once`)
+    kinds.add(f.kind); most = Math.max(most, f.points)
+    if (f.kind !== withFriends(d + 1).kind) turns++
+  }
+  passed += 2
+  check(kinds.size === FRIEND_EVENTS.length, `every kind with friends comes up in a year (${kinds.size})`)
+  check(most <= 50 && most <= Math.max(...Array.from({ length: 60 }, (_x, i) => Math.max(...daily(20800 + i).map(c => c.points)))), `it is never worth more than a solo one of the day (${most} at most)`)
+  check(turns > 200, `and it changes from day to day (${turns} of 365)`)
+  // The book: nothing done alone counts (nothing is told); told, it is done once; a missed day costs nothing.
+  const book: Book = { points: 0 }, totals = { ...ZERO }, t0 = at('2026-12-15T09:00:00Z')
+  turn(book, t0, totals)
+  const f = withFriends(book.friend!.id), b0 = board(book, totals)
+  check(b0.friend && b0.friend.kind === f.kind && b0.friend.at === 0 && !b0.friend.done && b0.day.length === 3, 'the card has the three, and the one with friends apart, not done')
+  const other = FRIEND_EVENTS.find(k => k !== f.kind)!
+  tellFriends(book, other)
+  check(settle(book, totals).length === 0 && !board(book, totals).friend!.done && book.points === 0, 'something else done with friends is not today\'s')
+  tellFriends(book, f.kind); tellFriends(book, f.kind)
+  const got = settle(book, totals)
+  check(got.length === 1 && got[0].kind === f.kind && book.points === f.points && book.friend!.done && board(book, totals).friend!.at === 1, 'today\'s, done with friends, is done and its points are yours')
+  tellFriends(book, f.kind)
+  check(settle(book, totals).length === 0 && book.points === f.points, 'once')
+  check(book.day!.done.length === 0 && board(book, totals).day.every(c => c.at === 0 && !c.done), 'and the three solo ones are untouched by it')
+  // Kept and read back; the next day a new one, the points kept; a day missed takes nothing.
+  const back = readBook(JSON.stringify(book))
+  check(back.friend!.id === book.friend!.id && back.friend!.done && back.friend!.ev[f.kind] === 3 && back.points === f.points, 'it reads back')
+  check(turn(book, t0 + 86400000, totals) && !book.friend!.done && Object.keys(book.friend!.ev).length === 0 && book.points === f.points, 'the next day there is a new one, and the points are kept')
+  check(turn(book, t0 + 3 * 86400000, totals) && book.points === f.points && settle(book, totals).length === 0, 'a day missed costs nothing')
+  // A book from before it came (no friend key) reads cleanly and gets today's on the first turn; rubbish under the key is dropped.
+  const old = readBook('{"day":{"id":20802,"base":{},"ev":{},"done":[1]},"week":{"id":2972,"base":{},"ev":{},"done":[]},"points":120}')
+  check(old.friend === undefined && old.points === 120 && old.day!.done.length === 1, 'a book from before reads as it was')
+  check(turn(old, at('2026-12-15T09:00:00Z'), totals) && old.friend!.id === 20802 && old.day!.done.length === 1 && old.points === 120, 'and gets today\'s one with friends without losing the day')
+  check(readBook('{"friend":7,"points":5}').friend === undefined && readBook('{"friend":{"id":"x"},"points":5}').friend === undefined && readBook('{"friend":{"id":3,"done":"yes"}}').friend!.done === false, 'rubbish under its key is no friend period')
 }
 // Points: one line in the ledger, from the book's count.
 check(points({ ...NOTHING, challenges: 390 }) === 390 && Math.floor(ledger({ ...NOTHING, challenges: 390 }).reduce((sum, row) => sum + row[2], 0)) === 390 && ledger(NOTHING).every(row => row[2] === 0), 'challenge points are points, and the ledger adds up')

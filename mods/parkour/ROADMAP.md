@@ -1797,3 +1797,39 @@ the end: a chase there is a race with a loop in it.
   above as it is.
 - Next from the list: the optional with-friends challenge of the day; more emotes if Shay drops clips; a
   fifth surf map; a second arena if the first is liked.
+
+## A challenge with friends: 0.49.0 (15 December 2026, early morning)
+
+From the kept list. The game has a good deal to do with friends now (races, surf races, tag, The Yard) and
+nothing on the front page that says so.
+
+- `game/challenges.ts`: `FRIEND_EVENTS` (`raced`, `tagged`, `won`, `surfraced`, `yard`), a table `FRIENDS` of one
+  challenge for each (40 points, 50 for a win), `withFriends(day)`: one a day from a die of its own
+  (`dice(day * 13 + 500009)`), so `daily(day)` is not touched. The book has a `friend` period (the day, what
+  was told, done or not) beside `day` and `week`; `tellFriends`, and `board` and `settle` know it.
+- Told from `main.ts`, `together(...)`: at the line of a race when there are two or more in the standings
+  (`raced`, on a surf map `surfraced` too, and `won` if first); at the end of a round of tag only if it ran
+  its length (`race.tagEnded`) with two or more (`tagged`, `yard` if it was there, `won` if won outright).
+- The card: a "With friends" line marked optional, under the week's, in the other colour.
+- Checks: `challenge-checks.ts` is 43 now. It holds `daily` for sixty days and `weekly` for ten weeks to a
+  hash of what 0.48.0 gave (worked out from the file at that commit before this change, and the same after).
+  Every kind with friends comes up in a year; never worth more than a solo one; something else done with
+  friends is not today's; done once; the three untouched by it; reads back; a new one next day; a day missed
+  costs nothing; a book from before reads as it was and gets today's on its first turn; rubbish under the
+  key is dropped. `test/runaway.mjs`: the fourth is on the card, apart and optional, not done, and kept.
+  `test/runaway-race.mjs`: after a race between two hubs each book has been told `raced`, and only the one
+  who was first `won`. `test/runaway-tag.mjs`: a round the host ended early told neither book anything.
+- Found on the way: in this round's first full run `test/runaway-race.mjs` timed out at last round's check
+  (the guest's runner does its emote in the host's game), having passed it twice before and passing again
+  alone. Not reproduced, so the cause is a reading of the code, not a thing seen: an emote's clock went on by
+  the whole of a frame's time, so one long frame (two games drawing in software; a finish is just when a
+  frame is long) could carry it from begun to over, or run out its four second wait for the runner to stand,
+  between two looks of the test. Now its clock goes on by a tenth of a second a frame at most, the wait is
+  eight seconds, the figure counts the emotes it has begun (`cheers`), the test accepts one begun and over,
+  and if it fails again it prints what the host knew. `test/runaway-tag.mjs` also failed once there, at a
+  check of its own that read the count of tags after both games had answered: on a quick run it had already
+  gone back once by then. It allows that now.
+- Not done, and not known: a whole round of tag (two minutes at least, to its end) is not played by any test,
+  so `tagged` and `yard` being told at its end is read from the code, not seen. Whether "win" as a challenge
+  is a good thing to ask of friends (it is one day in five, optional, and 10 points more).
+- Next from the list: a fifth surf map; a second arena if the first is liked; more emotes if Shay drops clips.
