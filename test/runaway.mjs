@@ -112,8 +112,8 @@ try {
     document.querySelector('#menu .rail [data-tab="runner"]').click();
     return { rows, cells, next, feats: feats.slice(0, 2) };
   });
-  // (Twelve lines in the ledger: two from surfing since 0.41.0, one from tag since 0.42.0.)
-  assert.deepEqual(pages, { rows: 31, cells: 12, next: 1, feats: ["Clean", "Every diamond"] }, "the Unlocks page and a place's feats are there");
+  // (Thirteen lines in the ledger: two from surfing since 0.41.0, one from tag since 0.42.0, one from challenges since 0.43.0.)
+  assert.deepEqual(pages, { rows: 31, cells: 13, next: 1, feats: ["Clean", "Every diamond"] }, "the Unlocks page and a place's feats are there");
   // Once he is the player's, Jooka can be chosen, and he is far faster on the same ground; then back to the runner.
   const fast = await win.evaluate(() => {
     const q = (sel) => document.querySelector("#runner-page " + sel), look = () => JSON.parse(localStorage.getItem(Object.keys(localStorage).find((k) => /prefs/.test(k)))).runner, p = window.__parkour;
@@ -126,6 +126,10 @@ try {
   });
   assert.deepEqual({ who: fast.who, quicker: fast.quicker, back: fast.back, again: fast.again }, { who: "jooka", quicker: true, back: "", again: true }, `Jooka is far faster than the runner (${fast.plain} m/s) and only he is`);
   // The tattoo studio opens on the arms, and a finish goes onto the knife.
+  // The challenges on the front page: three for today, one for the week, none done by a new player, and the
+  // book that counts them is kept.
+  const chal = await win.evaluate(() => { window.__menu.menu.show("home"); const q = (sel) => [...document.querySelectorAll("#challenges " + sel)]; const book = JSON.parse(localStorage.getItem("runaway-challenges") || "null"); return { day: q(".day").length, week: q(".week").length, done: q(".done").length, kinds: new Set(q(".day b").map((b) => b.textContent)).size, worth: q("em").every((e) => /^\+\d+$/.test(e.textContent)), book: !!book && Number.isInteger(book.day?.id) && Number.isInteger(book.week?.id) && book.points === 0 }; });
+  assert.deepEqual(chal, { day: 3, week: 1, done: 0, kinds: 3, worth: true, book: true }, "three challenges for today and one for the week, and their book is kept");
   assert.equal(await win.evaluate(() => window.__menu.open()), true, "the studio opens");
   assert.equal(await win.evaluate(() => { const s = window.__menu.studio; const open = s.open; s.close(); return open && !s.open; }), true, "and closes");
   await win.evaluate(() => window.__parkour.arms.setFinish({ metal: 1, polish: 1, tint: 0xffffff, coat: 0, pearl: 1, glow: 0x2ad8ff, glowPower: 2, glowOn: "inlay", pulse: true }));

@@ -1600,3 +1600,26 @@ Shay: a friend gets lag spikes, mostly on diamonds; make it as smooth as it can 
   and whether a place as a circuit is a good tag ground are guesses to be tried.
 - Next: daily and weekly challenges; then more to wear and show. Ideas kept for after: an arena built for tag,
   surf maps raced in a room, a friend's ghost from the board, a fourth surf map.
+
+## Challenges: 0.43.0 (15 December 2026, small hours)
+
+- The third of the four. `game/challenges.ts` is all of the rules (`scripts/challenge-checks.ts`, 26, in
+  `npm test`): `daily(day)` gives three of eleven kinds and `weekly(week)` one of six, from a seeded draw on the
+  UTC day number and the Monday week, so every player has the same; over a year every kind comes up and the
+  three change nearly every day. A challenge counts the growth of one of the game's totals since its period
+  began (`STATS`: the book keeps what the totals were then) or something that happens and is told to the book
+  (`EVENTS`: `clean`, `medal`, `surf`, `rings`, and `speed`, which is the most and not a sum). `settle()` marks
+  what is finished and adds its points to the book once; the book's points never shrink and are one ledger
+  line.
+- In the game: the book (`runaway-challenges`) is read once, turned and settled about once a second while
+  playing and whenever something is told; a finished one is said on a line of its own at the right
+  (`#chal-toast`), not across the top, where it would wipe out a result. Told at: a place's end on the run
+  (never as Jooka, never in a race, as the feats), a surf map's end, a ring on a surf map.
+- Not counted yet: anything played with friends (a race, a round of tag), since a challenge nobody online can
+  do alone is one that cannot be done; challenges that are for one mode only come up whichever mode you are
+  in (today's first is two surf maps), which is meant: it sends people to the other mode.
+- `test/runaway.mjs`: three for today and one for the week on a new player's front page, none done, their
+  book kept; the ledger has thirteen lines. Looked at: the card with one done and the weekly part-way, and the
+  line at the side in the game after a third rift.
+- Next: more to wear and show (finish emotes, titles). Ideas kept: an arena built for tag, surf maps raced in
+  a room, a friend's ghost from the board, a fourth surf map, a challenge or two for playing with friends.

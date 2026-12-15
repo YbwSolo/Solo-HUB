@@ -5,8 +5,8 @@
   <meta name="viewport" content="width=device-width, initial-scale=1" />
   <title>Runaway</title>
   <meta name="claude:search" content="Runaway: first-person wall-running and parkour through nine places joined by rifts: run the walls, kick from wall to wall across chasms, jump hurdles, slide under ducts, surf steep ramps and climb terraces in one endless run that starts easy and slowly gets harder. Collect diamonds, build flow and speed, light a beacon in every district. Also a movement gym for tuning." />
-  <script type="module" crossorigin src="./assets/index-BUZKrClx.js"></script>
-  <link rel="stylesheet" crossorigin href="./assets/index-DMZXVO7A.css">
+  <script type="module" crossorigin src="./assets/index-2QS_ik3V.js"></script>
+  <link rel="stylesheet" crossorigin href="./assets/index-CGxXYpIn.css">
 </head>
 <body>
   <div id="game"></div>
@@ -22,6 +22,7 @@
   <div id="hint" class="course-only"></div>
   <div id="race-hud" class="course-only" hidden></div>
   <div id="tag-edge"></div>
+  <div id="chal-toast" class="course-only"></div>
   <div id="photo-bar"></div>
   <div id="replay-bar"></div>
   <div id="banner"></div>
@@ -64,12 +65,13 @@
                 <p class="kicker">New in <span id="news-ver"></span></p>
                 <ul>
                   <li><b>Surf</b><span>A new way to play, under Modes: three maps that are nothing but ramps. Hold into a ramp and ride it, look down its face to dive for speed, fly the gaps. A clock, a medal and a leaderboard for each</span></li>
-                  <li><b>Something to run for</b><span>Clothes, camos, finishes and trails are earned now: play raises your level, and what you already had on is yours</span></li>
+                  <li><b>Challenges</b><span>Three new ones every day and one a week, the same for everyone, each worth points once. Miss a day and nothing is lost</span></li>
                   <li><b>Tag</b><span>With friends, under Race and tag: one of you is it, a touch passes it, the place goes round through its rift, and whoever was it least after two minutes wins</span></li>
                   <li><b>One skin, six new finishes</b><span>Your knife hand and your own hands are the same skin in the same light now. Voltage, Magma, Phantom, Royal, Solar flare and Void are earned by level</span></li>
                   <li><b>Smoother</b><span>No more stutter on a diamond, half as much to draw each frame, nothing left to load when you press Play. Settings has Low-spec graphics for older PCs and MacBooks, and a frame rate readout</span></li>
                 </ul>
               </div>
+              <div id="challenges" class="chal"></div>
               <button id="resume" class="next" hidden></button>
             </div>
             <h1 class="endless-only">Endless<br><em>city.</em></h1>
@@ -150,6 +152,7 @@
           <p class="how endless-only">Jump over the low stuff, slide under the high stuff, and run the walls. Wall-runs, wall jumps, clean jumps over obstacles, slide-hops and surfing all build <b>flow</b> (the bar under your speed), and flow raises your top speed. On a surf ramp, hold towards the ramp to keep your line; let go to slip down it. Big walls: run at them and jump.</p>
           <p class="how gym-only">Run at a wall beside you with W held and you run along it. Jump into a wall you are facing and you run up it. Sprint for the long gaps and the wall-runs. Hold slide as you land to dive into a slide. Jump at a ledge to climb it, or catch it if it is high. Low things you jump over; high ones you slide under.</p>
           <p class="how course-only"><b>Earning.</b> Diamonds, places crossed, runs finished, ground covered, takedowns, races won and medals are all worth points, and points are levels (your level is at the top of the menu). Levels open clothes, hair, camos, finishes, sleeves, trails and what your runner is made of; anything locked says what it takes, and on the Runner page you can try a locked thing on for a moment. What you had on before earning came in is yours for good. The rarest thing is <b>Jooka</b>: level 20 and gold or better on all nine places.</p>
+          <p class="how course-only"><b>Challenges.</b> On the front page: three for today and one for this week, the same for every player. Each is worth points once, and they count whichever way you are playing. Today's change at midnight UTC, the week's on Monday. There is no streak to keep: a day missed costs nothing.</p>
           <p class="how course-only"><b>Tag.</b> Under Race and tag, with two to four in a room: the host picks Tag and a place. One of you is <b>it</b>, marked in red, and stands still for four seconds while the rest run. Get within arm's reach of someone and they are it; they cannot tag you straight back. The place goes round: through the rift you are at its start again with your speed. After two minutes, whoever was it for the least time wins. Everyone must be on the same version of the game.</p>
           <p class="how course-only"><b>Surf.</b> Under Modes. A surf map is only ramps, too steep to stand on. Come down onto a face and <b>steer into it</b> (<kbd>A</kbd> or <kbd>D</kbd>, towards the ramp) and you ride it; steeper ramps are faster. <b>Look up</b> and you climb the face, which costs speed; <b>look down</b> and you drop, which gives it. Leave a ramp from as high as you can: you have to come over the start of the next one, not into the end of it. <kbd>Space</kbd> jumps off a face, and once more in the air. Rings in the air give a kick. A fall puts you back on the last ramp you held, moving; <kbd>R</kbd> does the same, and held, starts the map again.</p>
           <h3>Credits</h3>

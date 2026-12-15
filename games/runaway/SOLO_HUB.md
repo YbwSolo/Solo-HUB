@@ -345,3 +345,13 @@ cut into clips by `fps/arms.json`); textures from Poly Haven and ambientCG and p
   insists (a guest on another version is turned away with a line saying so). Nothing in the relay changed, and
   no message of type `lobby` is sent. Points: the first whole round of a (UTC) day is worth 30, and a win
   counts as a race won does. Nothing of the run, of Surf or of a race changes.
+- 0.43.0: Challenges. Three a day and one a week, the same for every player (drawn from the UTC day and the
+  Monday week, not from the player), on a card on the front page with how far each has got and when they
+  change. A daily is worth 40 to 80 points, the weekly 250, each once; there is no streak and a day missed
+  costs nothing. They count what the game already keeps since the day or week began (diamonds, rifts, metres on
+  walls, takedowns, ground covered, double jumps, whole runs) or things as they happen (a place without a
+  fall, a place at silver or better, a surf map ridden, rings on the surf maps, a top speed), whichever way
+  the game is being played. One done is said in a line at the side, in the game. The book is kept on the
+  player's computer (`runaway-challenges`); its points are a thirteenth line in the ledger. Nothing sent
+  between players changes. The menu's rail is drawn a little closer on a window under 850 high, so that its
+  new Modes door does not cover the foot of the page.

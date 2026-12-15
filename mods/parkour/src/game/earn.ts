@@ -18,7 +18,7 @@ import { TAG_POINTS } from './tag'
 
 export type Kind = 'wear' | 'camo' | 'finish' | 'style' | 'trail' | 'tattoo' | 'runner'
 /** What a player has done, as the game keeps it. `legs`: the best time on each place (undefined: never finished it). */
-export type Progress = { diamonds: number; finished: number; metres: number; rifts: number; takedowns: number; wins: number; legs: (number | null | undefined)[]; run?: number; /** Feats done (`featId`). */ feats?: string[]; /** Surfing (game/surf.ts): the best time on each map, and the rides that counted (the first of a day on a map). */ surf?: { legs: (number | null | undefined)[]; rides: number }; /** Tag (game/tag.ts): the whole rounds that counted (the first of a day). */ tag?: { rounds: number } }
+export type Progress = { diamonds: number; finished: number; metres: number; rifts: number; takedowns: number; wins: number; legs: (number | null | undefined)[]; run?: number; /** Feats done (`featId`). */ feats?: string[]; /** Surfing (game/surf.ts): the best time on each map, and the rides that counted (the first of a day on a map). */ surf?: { legs: (number | null | undefined)[]; rides: number }; /** Tag (game/tag.ts): the whole rounds that counted (the first of a day). */ tag?: { rounds: number }; /** Every point earned from challenges (game/challenges.ts). */ challenges?: number }
 export const NOTHING: Progress = { diamonds: 0, finished: 0, metres: 0, rifts: 0, takedowns: 0, wins: 0, legs: [] }
 
 const MEDAL_POINTS: Record<Medal['key'], number> = { bronze: 60, silver: 150, gold: 320, diamond: 600 }
@@ -62,6 +62,7 @@ export function ledger(p: Progress): [string, string, number][] {
     ['Feats', `${new Set(p.feats ?? []).size} done`, featPoints(p)],
     ['Surf maps ridden', `${rides} (one a day on each)`, rides * RIDE_POINTS], ['Medals on surf maps', `${surfed.filter(m => m).length} of ${surfed.length}`, surfed.reduce((sum, m) => sum + (m ? MEDAL_POINTS[m.key] : 0), 0)],
     ['Tag rounds played', `${tagRounds} (one a day)`, tagRounds * TAG_POINTS],
+    ['Challenges done', 'daily and weekly', Math.max(0, Math.floor(p.challenges ?? 0))],
   ]
 }
 export function points(p: Progress) { return Math.floor(ledger(p).reduce((sum, row) => sum + row[2], 0)) }

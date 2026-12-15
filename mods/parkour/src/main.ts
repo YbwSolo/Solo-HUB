@@ -22,6 +22,7 @@ import type { Checkpoint, Course } from './world/course/monolith'
 import { BUILDERS } from './world/course/places'
 import { SURF_BUILDERS } from './world/surf/maps'
 import { SURF_TOP, type SurfMap } from './world/surf/line'
+import { CHALLENGE_KEY, board as challengeBoard, dayEnds, readBook, settle, tell, turn, weekEnds, type Event as Happening, type Stat } from './game/challenges'
 import { TAG, TAG_KEY, TAG_POINTS, tagKept, tagPlayed } from './game/tag'
 import { RIDE_POINTS, SURF_KEY, SURF_LAYOUT, SURF_MAPS, SURF_PAR, dayOf, rode, surfKept, surfProgress, type SurfKept } from './game/surf'
 import { floorNear, nearSwing, nearZip, onVent, type Boost, type Hoop, type Swing, type Vent, type Zip } from './world/course/path'
@@ -381,7 +382,7 @@ function courseStage(): Stage {
     return sp
   })()
   scene.add(itMark)
-  let touchWait = 0
+  let touchWait = 0, chalWait = 0
   const nameOf = (id: number) => race.racers.get(id)?.name.replace(/[&<>]/g, '') ?? 'Someone'
   race.onTag = (it, was) => {
     document.body.classList.toggle('it', it === race.id && race.live)
@@ -686,6 +687,8 @@ function courseStage(): Stage {
     }),
     tick(dt) {
       clock += dt
+      // (Challenges: looked at about once a second; the fastest you have been today is one of the things counted.)
+      if ((chalWait -= dt) <= 0) { chalWait = 1; if (mover.speed < 80 && mover.speed > (book.day?.ev.speed ?? 0)) tell(book, 'speed', Math.floor(mover.speed * 10) / 10); challenges() }
       // The guards: a shove if you run into one; the blow landing when a dash reaches its man.
       for (const _g of guards.update(dt, mover)) { say('Shoved', 'Strike first', 'Click when he is in front of you, or hold Q to lock on', 1700); flashThrough(0xff3a2a) }
       if (guards.clock >= hitAt) {
@@ -795,7 +798,7 @@ function courseStage(): Stage {
       if (mover.state === 'air') { const z = nearZip(p.zips, feet); if (z && mover.zip(z.zip.a, z.zip.b, z.t, z.zip.express, z.zip.grind ? 0 : undefined) && z.zip.express) { say('Secret line', 'Express', '', 1400); sound.secret() } }
       if (mover.state === 'air') { const s = nearSwing(p.swings, feet, SWING.reach); if (s) mover.swing(s.at) }
       ropes.update(dt, mover.rope?.pivot ?? null, mover.hands)
-      for (const h of p.hoops) if (clock - h.last > 1.5 && h.at.distanceTo(body) < h.r) { h.last = clock; mover.hoop(); popRight(); rings++; if (SURF) sound.checkpoint() }
+      for (const h of p.hoops) if (clock - h.last > 1.5 && h.at.distanceTo(body) < h.r) { h.last = clock; mover.hoop(); popRight(); rings++; if (SURF) { sound.checkpoint(); happened('rings') } }
       for (let i = gems.length - 1; i >= 0; i--) {
         const g = gems[i]
         diamonds.animate(g, clock, dt)
@@ -824,6 +827,7 @@ function courseStage(): Stage {
           finished = true
           const map = PLACES[index], par = PAR[index], gemsHere = p.course.diamonds.length
           const { record, counts, was } = rode(best, index, time, dayOf(new Date()))
+          happened('surf')
           best.gems ??= []; best.gems[index] = Math.max(best.gems[index] ?? 0, got)
           keep_(); giveSurf(LAYOUT, index, time, __VERSION__)
           sound.finish(record); flashThrough(map.rift)
@@ -859,6 +863,8 @@ function courseStage(): Stage {
         }
         // This place's own time: a medal for it, and your best ever kept.
         const legTime = time - (splits.length > 1 ? splits[splits.length - 2] : 0), legMedal = practice ? null : medalFor(legTime, PAR[index])
+        // (For the challenges, as for the feats: never as Jooka, never in a race.)
+        if (!asJooka && !racing) { if (legFalls === 0) happened('clean'); const m = medalFor(legTime, PAR[index]); if (m && m.key !== 'bronze') happened('medal') }
         if (!practice) { best.legs ??= []; const was = best.legs[index]; if (was == null || legTime < was) { best.legs[index] = legTime; keep_() }; giveTime(LAYOUT, index, legTime, __VERSION__) }
         // (As Jooka, in a whole run from the start: the place's time goes on his board for it.)
         else if (asJooka && fromStart) giveTime(LAYOUT, index, legTime, __VERSION__, true)
@@ -960,6 +966,27 @@ const prefs = loadPrefs()
 /** Set once the menu is up: a run has ended. */
 let onResults: (r: Results) => void = () => {}
 const stats = new Stats()
+// Challenges (game/challenges.ts): today's three and this week's one. The book is kept on this computer, and is
+// the same book whichever way the game is being played.
+const book = readBook((() => { try { return localStorage.getItem(CHALLENGE_KEY) } catch { return null } })())
+const totalsNow = () => stats.t as unknown as Record<Stat, number>
+const keepBook = () => { try { localStorage.setItem(CHALLENGE_KEY, JSON.stringify(book)) } catch { /* not kept */ } }
+const toast = document.querySelector<HTMLElement>('#chal-toast')!
+let toastUntil = 0
+/** The day turns, and whatever has just been finished is said (a line of its own, off to the side) and kept. */
+function challenges() {
+  let changed = turn(book, Date.now(), totalsNow())
+  for (const c of settle(book, totalsNow())) {
+    changed = true
+    toast.innerHTML = `<small>Challenge done</small><b>${c.text}</b><span>+${c.points} points</span>`
+    toast.classList.remove('on'); void toast.offsetWidth; toast.classList.add('on'); toastUntil = performance.now() + 4200
+    sound.checkpoint()
+  }
+  if (toastUntil && performance.now() > toastUntil) { toast.classList.remove('on'); toastUntil = 0 }
+  if (changed) keepBook()
+}
+/** Something a challenge may be counting has happened. */
+function happened(what: Happening, by = 1) { turn(book, Date.now(), totalsNow()); tell(book, what, by); challenges(); keepBook() }
 // The first time earning is met: what a player who was here before it has on is theirs for good (their runner's
 // clothes and hair, their saved outfits, their knife's camo and finish, their sleeve, what they are made of,
 // their trail). A new player starts with the starter set and nothing owned.
@@ -1015,7 +1042,7 @@ setTimeout(() => { levelKnown = Earned.standing.level }, 0)
 // (What the other way to play has kept counts all the same: the run's bests while surfing, the surf maps' on the run.)
 const keptRun = (() => { try { const b = JSON.parse(localStorage.getItem(RUN_KEY) ?? '{}') as { layout?: number; legs?: (number | null)[]; time?: number }, ok = b.layout === RUN_LAYOUT; return { legs: ok ? b.legs ?? [] : [], time: ok ? b.time : undefined } } catch { return { legs: [] as (number | null)[], time: undefined } } })()
 const keptSurf = surfKept(localStorage.getItem(SURF_KEY))
-Earned.from(() => ({ diamonds: stats.t.diamonds, finished: stats.t.finished, metres: stats.t.metres, rifts: stats.t.rifts, takedowns: stats.t.takedowns, wins: stats.t.wins, legs: SURF ? keptRun.legs : stage.legs?.() ?? [], run: SURF ? keptRun.time : stage.bestRun?.(), feats: stage.feats?.() ?? [], surf: surfProgress(SURF ? stage.surf?.() ?? keptSurf : keptSurf), tag: { rounds: tagBook.rounds ?? 0 } }))
+Earned.from(() => ({ diamonds: stats.t.diamonds, finished: stats.t.finished, metres: stats.t.metres, rifts: stats.t.rifts, takedowns: stats.t.takedowns, wins: stats.t.wins, legs: SURF ? keptRun.legs : stage.legs?.() ?? [], run: SURF ? keptRun.time : stage.bestRun?.(), feats: stage.feats?.() ?? [], surf: surfProgress(SURF ? stage.surf?.() ?? keptSurf : keptSurf), tag: { rounds: tagBook.rounds ?? 0 }, challenges: book.points }))
 
 // ---- Play.
 const mover = new Mover(stage.space, stage.start.clone())
@@ -1389,8 +1416,9 @@ requestAnimationFrame(frame)
 function fitUi() {
   const s = Math.max(1, Math.min(1.6, innerWidth / 1440, innerHeight / 860))
   document.documentElement.style.setProperty('--ui', s.toFixed(3))
-  document.body.classList.toggle('short', innerHeight / s < 790)
-  document.body.classList.toggle('tiny', innerHeight / s < 680)
+  // (The rail has one more door than it had, Modes: it is drawn closer a little sooner.)
+  document.body.classList.toggle('short', innerHeight / s < 850)
+  document.body.classList.toggle('tiny', innerHeight / s < 720)
 }
 fitUi()
 addEventListener('resize', fitUi)
@@ -1514,7 +1542,18 @@ addEventListener('resize', () => {
       runnerPage.create(() => { making = false; prefs.made = true; savePrefs(prefs); document.body.classList.remove('making'); m.show(joining ? 'race' : 'home') })
     }
     const level = document.querySelector<HTMLElement>('#level')
+    const chalBox = document.querySelector<HTMLElement>('#challenges')
+    const drawChallenges = () => {
+      if (!chalBox) return
+      challenges()
+      const b = challengeBoard(book, totalsNow()), now = Date.now()
+      const span = (ms: number) => { const h = Math.floor(ms / 3600000), m = Math.floor(ms / 60000) % 60; return h >= 48 ? `${Math.floor(h / 24)} days` : h >= 1 ? `${h} h ${m} min` : `${Math.max(1, m)} min` }
+      const amount = (c: { kind: string; goal: number; at: number }) => c.kind === 'metres' ? `${(c.at / 1000).toFixed(1)} / ${c.goal / 1000} km` : `${Math.floor(c.at)} / ${c.goal}${c.kind === 'wallMetres' ? ' m' : c.kind === 'speed' ? ' m/s' : ''}`
+      const row = (c: NonNullable<typeof b.week>, cls: string) => `<div class="${cls}${c.done ? ' done' : ''}"><b>${c.text}</b><em>+${c.points}</em><i><u style="width: ${Math.round(c.at / c.goal * 100)}%"></u></i><span>${c.done ? 'Done' : amount(c)}</span></div>`
+      chalBox.innerHTML = `<p class="kicker">Today<small>new in ${span(dayEnds(now) - now)}</small></p>${b.day.map(c => row(c, 'day')).join('')}<p class="kicker">This week<small>${span(weekEnds(now) - now)} left</small></p>${b.week ? row(b.week, 'week') : ''}`
+    }
     const refresh = () => {
+      drawChallenges()
       const st = Earned.standing
       // Your level, how far to the next, and what the next one opens.
       const opens = st.next ? Earned.opens(st.level + 1) : []

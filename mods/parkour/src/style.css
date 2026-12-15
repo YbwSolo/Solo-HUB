@@ -154,6 +154,26 @@ body:not(.course) #overlay.cover #cover { opacity: 0.35; }
 .news li::before { content: ""; position: absolute; left: 0; top: 7px; width: 7px; height: 7px; background: var(--cyan); transform: rotate(45deg); }
 .news li b { color: #fff; }
 .home-row .next { flex: 0 1 420px; }
+/* Challenges: today's three and this week's one, each with how far it has got. */
+.chal { flex: 1 1 300px; max-width: 400px; padding: 14px 18px 12px; background: var(--panel); border: 1px solid var(--line); border-left: 2px solid var(--gold); clip-path: var(--cut); backdrop-filter: blur(10px); }
+.chal .kicker { display: flex; justify-content: space-between; align-items: baseline; margin: 0 0 6px; color: var(--gold); }
+.chal .kicker + div ~ .kicker { margin-top: 10px; }
+.chal .kicker small { font: 600 10.5px/1 var(--display); letter-spacing: 0.18em; color: var(--faint); }
+.chal div { display: grid; grid-template-columns: 1fr auto; gap: 3px 10px; padding: 5px 0; font-size: 13px; color: #cfc9da; }
+.chal div b { font-weight: 500; color: #fff; }
+.chal div em { font: italic 700 13px/1.4 var(--display); color: var(--gold); }
+.chal div i { height: 3px; align-self: center; background: rgba(255, 255, 255, 0.1); }
+.chal div i u { display: block; height: 100%; background: var(--cyan); }
+.chal div span { font: 600 11px/1 var(--display); letter-spacing: 0.1em; font-variant-numeric: tabular-nums; color: var(--dim); }
+.chal div.done b { color: var(--dim); text-decoration: line-through; }
+.chal div.done i u { background: var(--gold); }
+.chal div.done span { color: var(--gold); }
+#chal-toast { position: fixed; right: 26px; top: 96px; z-index: 3; display: grid; gap: 2px; padding: 10px 16px 11px; text-align: right; background: var(--glass); border-right: 2px solid var(--gold); pointer-events: none; opacity: 0; transform: translateX(14px); transition: opacity 0.25s, transform 0.25s; }
+#chal-toast.on { opacity: 1; transform: none; }
+#chal-toast small { font: 600 10.5px/1 var(--display); letter-spacing: 0.24em; text-transform: uppercase; color: var(--gold); }
+#chal-toast b { font: italic 700 17px/1.15 var(--display); letter-spacing: 0.02em; }
+#chal-toast span { font: 600 12px/1 var(--display); letter-spacing: 0.12em; color: var(--dim); }
+body.menu-open #chal-toast { display: none; }
 .tab { display: none; }
 .tab.on { display: block; animation: rise 0.22s ease-out; }
 @keyframes rise { from { opacity: 0; transform: translateY(10px); } }
