@@ -25,7 +25,13 @@ export const EDIT_MAPS = ['monolith', 'neon', 'whiteout', 'eye', 'harbour', 'dee
 export const BLANK_MAP = 'blank'
 export const LOOKS = EDIT_MAPS
 export type LookKey = typeof LOOKS[number]
-export type Own = { id: string; name: string; look: LookKey }
+/**
+ * `from` (from 0.57.0): the map came from Community maps, by its id there; `by` is the name its maker went by.
+ * Neither is written down for a map made here, and a map from the community is never posted again as one's own.
+ */
+export type Own = { id: string; name: string; look: LookKey; from?: string; by?: string }
+/** A Community maps id. */
+export const COMMUNITY_ID = /^[a-z0-9]{6,16}$/
 /** How many maps of one's own are kept, and how long a name may be (in letters). */
 export const OWN_MOST = 40, NAME_MOST = 32
 const OWN_ID = /^[a-z0-9]{6,12}$/
@@ -224,6 +230,7 @@ export function cleanEdit(x: unknown, map?: string): Edit | null {
   const w = (blank && o.own && typeof o.own === 'object' ? o.own : null) as Record<string, unknown> | null
   if (blank && !(w && isOwnId(w.id))) return null
   const own = w ? newOwn(w.id as string, w.name, w.look).own! : null
+  if (own && w && typeof w.from === 'string' && COMMUNITY_ID.test(w.from)) { own.from = w.from; own.by = cleanName(w.by, 'Someone').slice(0, 24) }
   const seen = new Set<string>(), added: Added[] = []
   let all: Added[] = []
   for (const raw of Array.isArray(o.added) ? o.added.slice(0, EDIT_MOST) : []) { const a = cleanAdded(raw); if (a && !seen.has(a.id)) { seen.add(a.id); all.push(a) } }

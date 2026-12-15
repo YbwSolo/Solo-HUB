@@ -4008,3 +4008,54 @@ other players will see and that we did not make. Before Community maps go live:
 **Not done:** a map's own picture on its row (Community maps will need one taken from inside the map: that is
 next); sorting by most recently played.
 
+
+## Community maps, built but not open: 0.57.0 (15 December 2026, evening)
+
+Shay (08:06 and 08:08): a Community maps section where players post their own maps with a name and a picture
+taken from inside the map, a download queue and an Installed list. His yes of 08:11 covers changing `relay/` for
+posting and downloading maps and nothing else. **It is built and tested, and off for everyone** until he says how
+posted maps are to be looked after.
+
+- **The relay** (`relay/maps.mjs`, at `/maps` beside `/coop`): post, list (newest first, twelve at a time), get,
+  report, and take off (by its maker only). It is **off unless the relay is started with `RUNAWAY_MAPS=1`**: until
+  then it answers `{ t: "off" }` and keeps nothing. It cleans every posted map with the game's own code
+  (`relay/maps-clean.mjs`, bundled from `src/game/community.ts` and `game/edit.ts` by `scripts/relay-clean.mjs`;
+  `scripts/community-checks.ts` fails if the bundle is not what the sources make). Limits: a map's JSON 320 000
+  characters (a websocket frame is 400 KB: so a map with many pictures cannot be posted, and says so), its picture
+  a PNG of 192 by 120 at most, twenty maps a maker, ten posts a day from one address. Nobody's key, address or
+  maker id is ever sent. On disk in `relay/data/maps/` (not in git): `index.json`, one file per map,
+  `reports.json` (what players reported, with the maker's short id), and **`takedown.txt`, which Shay edits**: a
+  map's id on a line takes it down, `maker <id>` takes down everything that maker posted; it is read on every
+  request, so it works at once.
+- **Who is who**: there is no hub account in a game (the hub's account is in `main/`, which is not to be changed),
+  so a maker is a key made once on their computer (`runaway-edit-maker`) and sent with what they post; only that
+  computer can take its maps off. A maker's name is their Runaway name.
+- **The game**: a Community maps page in the menu after My maps (`ui/community.ts`), hidden unless this computer
+  has `runaway-community` set to 1: the list with each map's picture, name, maker, size and downloads; Download
+  (a queue, one at a time); Installed; Posted by you (with Take it off); Report (four reasons). A download is
+  cleaned again on this computer and becomes a map of one's own marked `from` the community and `by` its maker
+  (`Own.from`, `Own.by`, written only when there): played from My maps, and never posted again as one's own. The
+  editor's Your map panel has Post to Community maps; its picture is the editor's view as it is, without the
+  editing lines.
+- **Checks**: `scripts/community-checks.ts` (in `npm test`), `test/relay-maps.test.mjs` (off by default; posted,
+  cleaned, listed, downloaded, reported once, taken off by its maker only, taken down by `takedown.txt`, the
+  limits), `test/runaway-community.mjs` (two hubs: hidden while off; posted from the editor; listed, downloaded,
+  played from My maps, reported, not posted again; taken off by its maker).
+- **The relay updates itself** from `main` (`server.mjs` checks every half hour when nobody is in a game). Its
+  list of files now has `maps.mjs` and `maps-clean.mjs`, and a file it does not have yet counts as newer, so
+  Shay's relay picks them up by itself, with maps off. A relay that has not picked them up yet says nothing of
+  maps and runs as before.
+
+**Waiting on Shay: how posted maps are looked after.** What each choice would change:
+1. *Live at once, players report, Shay takes down*: start the relay with `RUNAWAY_MAPS=1`, ship the game with the
+   page shown to everyone. Shay reads `relay/data/maps/reports.json` and adds lines to `takedown.txt`. (Could add:
+   a map hidden by itself after three reports from different addresses until Shay looks.)
+2. *As 1, but pictures in others' maps hidden until a player chooses to see them*: a "Show pictures" switch on a
+   downloaded map, off by default; words still shown.
+3. *Nothing live until Shay approves it*: posts wait in a queue; Shay approves by a line in an `approve.txt` beside
+   `takedown.txt` (or a page in the game only his computer's key can use).
+4. *No pictures in posted maps*: the relay strips pictures (graffiti and files) from a posted map, or refuses it;
+   words and everything else stay.
+
+**Not done:** maps in rooms (the host picks a map and the others get a download prompt): after Community maps is
+on. Searching and sorting the list; a page of a map's own before downloading.

@@ -476,4 +476,10 @@ cut into clips by `fps/arms.json`); textures from Poly Haven and ambientCG and p
   each is kept on this computer with a fingerprint of the map, so changing the map starts its times fresh. A finish
   now says "Your first time on it", "New best" or the best to beat. Nothing from it counts for points, boards or
   challenges.
+- 0.57.0: Community maps, built and tested but off for everyone until Shay decides how posted maps are looked after.
+  The relay keeps posted maps at /maps (relay/maps.mjs; off unless RUNAWAY_MAPS=1), cleaned with the game's own
+  rules (relay/maps-clean.mjs, bundled from the game's source); a takedown.txt Shay edits takes a map or a maker's
+  maps down at once; reports are kept for him. In the game: a Community maps page (hidden), downloads that become
+  maps of one's own marked as from the community, Post to Community maps in the editor (hidden). A map of one's own
+  can now say it came from the community (written only when it did). Nothing else changes for players.
 

@@ -4,6 +4,7 @@ import { FLAT_SIZES, FONTS, PICTURES_MOST, isFlat, type FontKey, BLANK_MAP, EDIT
 import { makeDoer } from '../look/edit-things'
 import { FONT_FACE, makeFlat, pictureFrom, printOf } from '../look/edit-flats'
 import { GraffitiPad } from './graffiti'
+import { communityOn, post } from './community'
 
 /**
  * The map editor (the page opened with ?edit): fly about a map, pick a thing, move it, turn it, size it; build
@@ -29,6 +30,8 @@ export type EditHost = {
   ground(from: THREE.Vector3, dir: THREE.Vector3, far: number): THREE.Vector3 | null
   /** Each frame the editor is open: the light, the sky and the weather as they are where the camera is. */
   frame(camera: THREE.Camera, dt: number): void
+  /** The view from `camera` as it is now, drawn once, as a small picture for Community maps (null if it could not be taken). */
+  snap(camera: THREE.Camera): string | null
   /** A model by itself, now or when it has loaded. */
   model(name: string, then: (model: THREE.Object3D) => void): void
   /** One of the kit's pieces to draw: its mesh, in its material (or that of the place `skin` names) and its tint. */
@@ -535,6 +538,16 @@ export class Editor {
     if (what === 'new') { this.newMap(); return }
     if (what === 'dupmap' && this.edit.own) { this.newMap(this.edit, rename(this.edit, `${this.edit.own.name} copy`).own!.name); return }
     if (what === 'delmap') { this.deleteMap(); return }
+    if (what === 'post' && this.edit.own && !this.edit.own.from) {
+      // (The picture is the map alone: nothing picked, no edge lines, no portal lines.)
+      this.pick(null); this.links.visible = false
+      for (const o of this.things.values()) for (const c of o.children) if (c.userData.outline) c.visible = false
+      const own = this.edit.own, text = writeEdit(this.edit), pic = this.host.snap(this.camera)
+      this.show(true)
+      this.said = 'Posting…'; this.draw()
+      void post(text, own.name, pic).then(r => { this.said = r.said; this.draw() })
+      return
+    }
     if (what === 'add') this.addThing(arg as Kind, b.dataset.name)
     if (what === 'picture' || what === 'repic') { this.picFor = what === 'repic' ? this.picked : null; this.root.querySelector<HTMLInputElement>('#ed-pic')?.click() }
     if (what === 'graffiti' || what === 'drawpic') {
@@ -666,6 +679,7 @@ export class Editor {
         <label>Name <input id="ed-name" type="text" maxlength="32" value="${esc(own.name)}" spellcheck="false"></label>
         <label>Sky <select id="ed-look">${this.host.looks.map(l => `<option value="${l.key}" ${l.key === own.look ? 'selected' : ''}>${esc(l.name)}</option>`).join('')}</select></label>
         <label title="How far a player may fall before being put back where they last stood. The game's own is ${LIMITS.drop[0]} metres.">Longest fall <span><input id="ed-drop" type="number" min="${LIMITS.drop[0]}" max="${LIMITS.drop[1]}" step="1" value="${e.drop ?? LIMITS.drop[2]}"><i>m</i></span></label>
+        ${own.from ? `<p class="does">From Community maps, by ${esc(own.by ?? 'someone')}.</p>` : communityOn() ? '<button data-ed="post" title="Everyone with Runaway can then download and play it. The picture is taken from the view as it is now.">Post to Community maps</button>' : ''}
         <div class="ed-acts"><button data-ed="dupmap">Duplicate</button><button data-ed="delmap" class="${this.sure ? 'warn' : ''}">${this.sure ? 'Really delete it?' : 'Delete map'}</button></div>
         <p>Click a thing to pick it. The sky also decides what a piece with no material of its own is made of.</p>` : `
         <h4>Nothing picked</h4><p>Click a thing to pick it. For a map that is all your own, press New map.</p>`}

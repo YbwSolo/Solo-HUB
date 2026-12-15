@@ -5,8 +5,8 @@
   <meta name="viewport" content="width=device-width, initial-scale=1" />
   <title>Runaway</title>
   <meta name="claude:search" content="Runaway: first-person wall-running and parkour through nine places joined by rifts: run the walls, kick from wall to wall across chasms, jump hurdles, slide under ducts, surf steep ramps and climb terraces in one endless run that starts easy and slowly gets harder. Collect diamonds, build flow and speed, light a beacon in every district. Also a movement gym for tuning." />
-  <script type="module" crossorigin src="./assets/index-D6Sttd39.js"></script>
-  <link rel="stylesheet" crossorigin href="./assets/index-Blrwr_Tl.css">
+  <script type="module" crossorigin src="./assets/index-CYYUc3e-.js"></script>
+  <link rel="stylesheet" crossorigin href="./assets/index-AczE8eeh.css">
 </head>
 <body>
   <div id="game"></div>
@@ -56,6 +56,7 @@
         <button data-act="clothes" class="course-only"><b>Clothes studio</b><small>Draw on what you wear</small></button>
         <button data-act="editor" class="course-only"><b>Map editor</b><small>Build on the maps</small></button>
         <button data-tab="mymaps" class="course-only"><b>My maps</b><small>Play what you built</small></button>
+        <button data-tab="community" class="course-only" hidden><b>Community maps</b><small>Maps others built</small></button>
         <span class="group">Game</span>
         <button data-tab="settings"><b>Settings</b><small>Camera, sound, screen</small></button>
         <button data-tab="how"><b>How to play</b><small>Keys and moves</small></button>
@@ -99,6 +100,8 @@
           </div></section>
         <section id="tab-mymaps" class="tab panel"><header><h2>My maps</h2><p>The maps you built in the Map editor, kept on this computer. Play one from its start against the clock: your best time on each is kept here, until you change the map. Nothing here counts for points, boards or challenges.</p></header>
           <div id="mymaps"></div></section>
+        <section id="tab-community" class="tab panel"><header><h2>Community maps</h2><p>Maps other players built and posted. Download one and it is yours to play, from here or from My maps. If a map has something in it that should not be there, report it.</p></header>
+          <div id="community"></div></section>
         <section id="tab-race" class="tab panel"><header><h2><span class="run-only">Race and tag</span><span class="surf-only">Race</span></h2><p class="surf-only">With your friends: up to four in a room, everyone started together on a map's deck, on one clock, each of you the runner you made, to the others. First to the way out wins. A friend who joins from the run is brought round to the surf maps by the game.</p><p class="run-only">With your friends: up to four in a room, each of you the runner you made, to the others. Race a place or the whole run on one clock, or play tag, in The Yard (an arena made for it) or in a place: one of you is it, a touch passes it, and whoever was it least when the round is over wins.</p></header>
           <div id="race-page"></div></section>
         <section id="tab-board" class="tab panel"><header><h2>Leaderboard</h2><p class="run-only">The best time of every Solo Hub account, for the whole run and for each place. Your times go up by themselves when you finish.</p><p class="surf-only">The best time of every Solo Hub account on each surf map. Your times go up by themselves when you finish.</p></header>

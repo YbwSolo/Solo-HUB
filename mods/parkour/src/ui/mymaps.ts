@@ -9,7 +9,7 @@ import { formatTime } from '../game/run'
  *
  * A map's name is somebody's words: it only ever goes onto the page as text.
  */
-export type MyMap = { id: string; name: string; look: string; things: number; countable: boolean; best: number | null }
+export type MyMap = { id: string; name: string; look: string; things: number; countable: boolean; best: number | null; from?: string; by?: string }
 /** The maps of one's own on this computer, by name. */
 export function myMaps(store: Storage = localStorage): MyMap[] {
   const out: MyMap[] = []
@@ -20,7 +20,7 @@ export function myMaps(store: Storage = localStorage): MyMap[] {
       const key = store.key(i) ?? '', id = key.startsWith('runaway-edit-own-') ? key.slice(17) : ''
       const e: Edit | null = isOwnId(id) ? readEdit(store.getItem(key), BLANK_MAP) : null
       if (!e?.own || e.own.id !== id) continue
-      out.push({ id, name: e.own.name, look: e.own.look, things: e.added.length, countable: countable(e), best: bestOn(times, id, printOf(e)) })
+      out.push({ id, name: e.own.name, look: e.own.look, things: e.added.length, countable: countable(e), best: bestOn(times, id, printOf(e)), from: e.own.from, by: e.own.by })
     }
   } catch { /* none */ }
   return out.sort((a, b) => a.name.localeCompare(b.name) || a.id.localeCompare(b.id))
@@ -43,7 +43,7 @@ export function drawMyMaps(box: HTMLElement, skies: Record<string, string>, play
   for (const m of maps) {
     const row = el('div', 'mm-row'); row.dataset.map = m.id
     const about = el('div', 'mm-about')
-    about.append(el('b', '', m.name), el('small', '', `${skies[m.look] ?? m.look} · ${m.things} ${m.things === 1 ? 'thing' : 'things'}`))
+    about.append(el('b', '', m.name), el('small', '', `${m.from ? `From Community maps, by ${m.by ?? 'someone'} · ` : ''}${skies[m.look] ?? m.look} · ${m.things} ${m.things === 1 ? 'thing' : 'things'}`))
     const best = el('em', m.best !== null ? 'mm-best' : 'mm-best none', m.best !== null ? `Best ${clock(m.best)}` : m.countable ? 'No time yet' : 'No start and finish yet')
     if (!m.countable) best.title = 'A time is kept once the map has a Start and a Finish (Makes things happen, in the editor).'
     const p = el('button', 'go', 'Play'); p.dataset.mm = 'play'; p.addEventListener('click', () => play(m.id))

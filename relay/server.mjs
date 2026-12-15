@@ -16,6 +16,15 @@ try {
   console.log("Zombies relay files not found. Run: node ../scripts/fetch-zombies.mjs relay");
 }
 
+// Runaway's Community maps (maps.mjs, with the game's own rules in maps-clean.mjs): off unless RUNAWAY_MAPS=1.
+let maps = null;
+try {
+  const [{ createMaps }, rules] = await Promise.all([import("./maps.mjs"), import("./maps-clean.mjs")]);
+  maps = createMaps(process.env.MAPS_DIR || fileURLToPath(new URL("./data/maps", import.meta.url)), rules);
+} catch {
+  console.log("Community maps files not found: they arrive with the next update.");
+}
+
 const social = createSocial(process.env.SOCIAL_FILE || fileURLToPath(new URL("./data/social.json", import.meta.url)));
 const soloRooms = new Map();
 function soloRoom(code) {
@@ -272,6 +281,7 @@ const wss = new WebSocketServer({ server, maxPayload: MAX_FRAME + 1024 });
 wss.on("connection", (socket, req) => {
   socket.on("error", () => {});
   const url = new URL(req.url, "http://relay");
+  if (url.pathname === "/maps") return maps ? maps.connect(socket, Object.fromEntries(url.searchParams), req.socket.remoteAddress ?? "") : socket.close(4003, "bad_request");
   if (url.pathname === "/coop") return joinInk(socket, url.searchParams.get("room"), url.searchParams.has("list"));
   if (url.pathname === "/hub/social") socket.social = true;
   if (url.pathname === "/hub/social") return social.connect(socket, Object.fromEntries(url.searchParams));
@@ -300,11 +310,15 @@ if (process.env.RELAY_AUTO_UPDATE !== "0") {
   const check = async () => {
     try {
       if ([...wss.clients].some((socket) => !socket.social)) return;
-      for (const file of ["server.mjs", "social.mjs", "src/room-core.js"]) {
+      for (const file of ["server.mjs", "social.mjs", "src/room-core.js", "maps.mjs", "maps-clean.mjs"]) {
         const res = await fetch(`${RAW}${file}?t=${Date.now()}`, { signal: AbortSignal.timeout(10000) });
         if (!res.ok) return;
         const local = await fs.promises.readFile(new URL(`./${file}`, import.meta.url), "utf8").catch(() => null);
-        if (local === null) return;
+        // (A file this copy does not have yet is a newer copy too: the start script fetches it.)
+        if (local === null) {
+          console.log(`${file} is new. Restarting to pick it up.`);
+          process.exit(0);
+        }
         if ((await res.text()).replace(/\r\n/g, "\n") !== local.replace(/\r\n/g, "\n")) {
           if ([...wss.clients].some((socket) => !socket.social)) return;
           console.log(`A newer ${file} is available. Restarting to pick it up.`);

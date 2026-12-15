@@ -1,0 +1,39 @@
+// Community maps' rules (src/game/community.ts), which the game and the relay both keep: what may be posted,
+// what a list may show, what a download becomes. Run: tsx scripts/community-checks.ts
+import assert from 'node:assert/strict'
+import { execFileSync } from 'node:child_process'
+import { deflateSync } from 'node:zlib'
+import { MAP_MOST, MAKER_KEY, THUMB_W, THUMB_H, cleanListing, cleanPost, cleanReason, cleanThumb, installed } from '../src/game/community'
+import { BLANK_MAP, add, newOwn, readEdit, rename, writeEdit } from '../src/game/edit'
+
+let passed = 0
+const check = (ok: unknown, what: string) => { assert(ok, what); passed++ }
+const crcTable = Array.from({ length: 256 }, (_x, n) => { let c = n; for (let k = 0; k < 8; k++) c = c & 1 ? 0xedb88320 ^ (c >>> 1) : c >>> 1; return c >>> 0 })
+const crc = (b: Buffer) => { let c = 0xffffffff; for (const x of b) c = crcTable[(c ^ x) & 255] ^ (c >>> 8); return (c ^ 0xffffffff) >>> 0 }
+const chunk = (type: string, data: Buffer) => { const t = Buffer.from(type), len = Buffer.alloc(4), sum = Buffer.alloc(4); len.writeUInt32BE(data.length); sum.writeUInt32BE(crc(Buffer.concat([t, data]))); return Buffer.concat([len, t, data, sum]) }
+const png = (w: number, h: number) => { const head = Buffer.alloc(13); head.writeUInt32BE(w, 0); head.writeUInt32BE(h, 4); head[8] = 8; head[9] = 6; return 'data:image/png;base64,' + Buffer.concat([Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]), chunk('IHDR', head), chunk('IDAT', deflateSync(Buffer.alloc((w * 4 + 1) * h))), chunk('IEND', Buffer.alloc(0))]).toString('base64') }
+
+// The relay runs this very code.
+execFileSync('node', ['scripts/relay-clean.mjs', '--check'], { stdio: 'pipe' })
+check(true, 'relay/maps-clean.mjs is what the game\'s rules make')
+
+const pic = png(THUMB_W, THUMB_H)
+check(cleanThumb(pic) === pic && cleanThumb(png(THUMB_W + 1, 10)) === null && cleanThumb(png(10, THUMB_H + 1)) === null && cleanThumb('data:image/jpeg;base64,AAAA') === null, `a map's picture: a PNG of ${THUMB_W} by ${THUMB_H} at most`)
+let mine = newOwn('abc12345', 'Rooftop <b>Dash</b>', 'neon')
+mine = add(mine, { kind: 'start', at: [0, 0.05, 6], turn: 0, scale: 1 })!.edit
+const got = cleanPost({ edit: writeEdit(mine), name: 'Up <and> over', pic }, 'q2w3e4r5t6')
+check(typeof got === 'object' && got.edit.own!.id === 'q2w3e4r5t6' && got.name === 'Up and over' && got.edit.own!.name === 'Up and over' && got.edit.added.length === 1 && got.pic === pic, 'posted: cleaned, under the id it is given there, named as posted')
+check(typeof got === 'object' && !writeEdit(got.edit).includes('abc12345'), 'and nothing of the maker\'s own id goes with it')
+check(cleanPost({ edit: writeEdit(mine), pic: null }, 'q2w3e4r5t6') === 'no_picture' && cleanPost({ edit: '{', pic }, 'q2w3e4r5t6') === 'not_a_map' && cleanPost({ edit: writeEdit({ map: 'neon', version: 1, next: 1, added: [], moved: [], hidden: [] }), pic }, 'q2w3e4r5t6') === 'not_a_map', 'no picture, or not a map of one\'s own: refused')
+check(cleanPost({ edit: 'x'.repeat(MAP_MOST + 1), pic }, 'q2w3e4r5t6') === 'too_big', `more than ${MAP_MOST} characters: too big`)
+if (typeof got !== 'object') throw new Error(String(got))
+const theirs = installed(writeEdit(got.edit), 'q2w3e4r5t6', 'Shay <img>', 'zz112233')!
+check(theirs.own!.id === 'zz112233' && theirs.own!.from === 'q2w3e4r5t6' && theirs.own!.by === 'Shay img' && theirs.added.length === 1, 'downloaded: a map of one\'s own on this computer, marked as from the community, by whom')
+check(cleanPost({ edit: writeEdit(theirs), pic }, 'q2w3e4r5t6') === 'from_community', 'and it cannot be posted again')
+check(rename(theirs, 'Mine now').own!.from === 'q2w3e4r5t6' && writeEdit(readEdit(writeEdit(theirs), BLANK_MAP)!) === writeEdit(theirs), 'renamed, it is still from the community; it is kept as it is')
+check(readEdit(writeEdit(mine), BLANK_MAP)!.own!.from === undefined && !writeEdit(mine).includes('"from"'), 'a map made here says nothing of it')
+check(installed('not json', 'q2w3e4r5t6', 'x', 'zz112233') === null && installed(writeEdit(mine), '../x', 'x', 'zz112233') === null && installed(writeEdit(mine), 'q2w3e4r5t6', 'x', 'BAD') === null && installed('{"map":"neon","version":1,"added":[]}', 'q2w3e4r5t6', 'x', 'zz112233') === null, 'nothing else is installed')
+const listed = cleanListing([{ id: 'q2w3e4r5t6', name: '<b>Hi</b>', by: 'Shay"', pic, size: 1234.6, at: 5, downloads: -3, mine: 'yes', maker: 'secret' }, { id: 'BAD ID' }, 'x', null, { id: 'a1b2c3d4e5', pic: 'javascript:alert(1)' }])
+check(listed.length === 2 && listed[0].name === 'b Hi /b' && listed[0].by === 'Shay' && listed[0].size === 1235 && listed[0].downloads === 0 && listed[0].mine === false && !('maker' in listed[0]) && listed[1].pic === null, 'a list from the relay is cleaned: names, numbers, and only a picture that is one')
+check(cleanReason('rude <script>words</script>') === 'rude script words /script' && MAKER_KEY.test('a'.repeat(32)) && !MAKER_KEY.test('short'), 'a report\'s reason, and a maker\'s key')
+console.log(`community checks: ok (${passed})`)

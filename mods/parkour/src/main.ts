@@ -66,6 +66,7 @@ import { Editor, type EditHost } from './ui/editor'
 import { isOwnId, solidsOf, type Edit, type Own } from './game/edit'
 import { TIMES_KEY, countable, printOf as courseOf, readTimes, record } from './game/mytimes'
 import { drawMyMaps, myMaps } from './ui/mymaps'
+import { CommunityPage, communityOn, thumbFrom } from './ui/community'
 import { BLANK as BLANK_RULES, buildBlank } from './world/blank'
 import { PLAY as EDIT_PLAY, boostOf, colourOf, doingOf, finishAt, onPad, portalAt, reached, through, upFor, type Doing } from './game/edit-play'
 import { pieceGeometry, solidsGeometry } from './world/edit-solids'
@@ -708,6 +709,7 @@ function courseStage(): Stage {
       weather.update(look.look, camera.position, clock, dt)
       diamonds.update(dt); here().rift.update(clock)
     },
+    snap(camera) { renderer.setRenderTarget(null); renderer.render(scene, camera); return thumbFrom(renderer.domElement) },
     ground(from, dir, far) { return here().world.raycast(from, dir.clone().normalize(), far)?.point ?? null },
     model: (name, then) => props.one(name, then),
     piece(piece, skin) {
@@ -1848,6 +1850,14 @@ addEventListener('resize', () => {
     document.querySelector('#menu .rail [data-tab="mymaps"]')?.addEventListener('click', myMapsPage)
     myMapsPage()
     if (PARAMS.has('mymaps') && !EDIT) m.show('mymaps')
+    // Community maps: only where it has been turned on (see ui/community.ts).
+    const communityBox = document.querySelector<HTMLElement>('#community'), communityTab = document.querySelector<HTMLElement>('#menu .rail [data-tab="community"]')
+    if (communityOn() && communityBox && communityTab && !EDIT) {
+      communityTab.hidden = false
+      const cp = new CommunityPage(communityBox, id => { location.search = `?edit&play=${id}` })
+      communityTab.addEventListener('click', () => void cp.open())
+      ;(window as unknown as { __community: CommunityPage }).__community = cp
+    }
     runnerPage.onInk = () => { openStudio('body'); const was = afterStudio; afterStudio = () => { was?.(); runnerPage.again() } }
     const racePage = new RacePage(race, (SURF ? SURF_MAPS : RUN_PLACES).map(p => p.name), sec => formatTime(sec, true), () => lock(), SURF)
     const joining = racePage.joinFromLink()

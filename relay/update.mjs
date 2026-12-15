@@ -1,7 +1,7 @@
 import fs from "node:fs";
 
 const BASE = "https://raw.githubusercontent.com/YbwSolo/Solo-HUB/main/relay/";
-const FILES = ["server.mjs", "social.mjs", "src/room-core.js", "update.mjs", "always-on.ps1", "relay-service.bat"];
+const FILES = ["server.mjs", "social.mjs", "src/room-core.js", "maps.mjs", "maps-clean.mjs", "update.mjs", "always-on.ps1", "relay-service.bat"];
 try {
   const fresh = [];
   for (const file of FILES) {
