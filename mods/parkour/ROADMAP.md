@@ -4295,3 +4295,17 @@ and a download is one's own); search and sort.
   it. It is "a medal on five surf maps" now (as it was when there were five), and every surf title is a count, so a
   new map never takes one away again.
 - `scripts/title-checks.ts` checks each at its count and one short of it.
+
+## A page for every Community map: 0.72.0 (16 December 2026, afternoon)
+
+- In Community maps, a map's picture or name opens its own page: the picture large, its name and maker, when it
+  was posted, its size and downloads, and what is on it (pieces, and how many move, spin or are deadly; a start and
+  a finish or not; checkpoints, diamonds and whether all are needed; portals, boosters, bounce pads; signs and
+  pictures). Download or Play from there; Back to the list.
+- The relay answers `info` (relay/maps.mjs; the yes of 15 December covers maps) with the map's listing and
+  `mapStats` of the map as it keeps it; looking is not a download. `mapStats` and `cleanStats` are in
+  `game/community.ts` (rules alone; bundled into relay/maps-clean.mjs). Everything shown is text.
+- `scripts/community-checks.ts`, `test/relay-maps.test.mjs` (a page, not a download, none for a map there is not),
+  `test/runaway-community.mjs` (the page opened on the second hub before downloading).
+
+**Next:** maps in rooms from Community maps; dragging several with the arrows in the editor.

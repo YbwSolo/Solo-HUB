@@ -1,6 +1,6 @@
 import { ghostKey } from '../game/ownghost'
 import { ownKey, writeEdit, isOwnId } from '../game/edit'
-import { QUERY_MOST, THUMB_H, THUMB_W, cleanListing, cleanQuery, installed, type Listed, type Sort } from '../game/community'
+import { QUERY_MOST, THUMB_H, THUMB_W, cleanListing, cleanQuery, cleanStats, installed, type Listed, type Sort, type Stats } from '../game/community'
 import { myMaps } from './mymaps'
 
 /**
@@ -90,6 +90,8 @@ export class CommunityPage {
   private q = ''
   private sort: Sort = 'new'
   private bar: HTMLElement
+  /** A map's own page (from 0.72.0): the map, and what is on it once the relay has said. */
+  private showing: { m: Listed; stats: Stats | null | 'none' } | null = null
   private typing = 0
   constructor(private box: HTMLElement, private play: (id: string) => void) {
     this.bar = el('div', 'cm-bar')
@@ -109,6 +111,7 @@ export class CommunityPage {
   }
   /** Open the page: the newest maps, and one's own. */
   async open() {
+    this.showing = null
     this.note = 'Looking…'; this.draw()
     const [r, mine] = await Promise.all([ask({ t: 'list', page: 0, q: this.q, sort: this.sort, key: makerKey() }, ['maps']), ask({ t: 'list', page: 0, mine: true, key: makerKey() }, ['maps'])])
     this.page = 0
@@ -122,6 +125,42 @@ export class CommunityPage {
     const r = await ask({ t: 'list', page: this.page + 1, q: this.q, sort: this.sort, key: makerKey() }, ['maps'])
     if (r?.t !== 'maps') { this.note = say(r); this.draw(); return }
     this.page++; this.list.push(...cleanListing(r.maps)); this.more = r.more === true; this.draw()
+  }
+  /** A map's own page: what is on it, before downloading it (asking does not count as a download). */
+  async show(m: Listed) {
+    this.showing = { m, stats: null }; this.draw()
+    const r = await ask({ t: 'info', id: m.id }, ['info'])
+    if (this.showing?.m.id !== m.id) return
+    const stats = r?.t === 'info' ? cleanStats(r.stats) : null
+    this.showing = { m, stats: stats ?? 'none' }; this.draw()
+  }
+  private drawPage(box: HTMLElement, m: Listed, stats: Stats | null | 'none') {
+    const page = el('div', 'cm-page'); page.dataset.page = m.id
+    const back = el('button', 'quiet', '‹ Back to the list'); back.dataset.cm = 'back'; back.addEventListener('click', () => { this.showing = null; this.draw() })
+    page.append(back)
+    if (m.pic) { const img = el('img'); img.alt = ''; img.src = m.pic; img.className = 'cm-big'; page.append(img) }
+    page.append(el('h3', '', m.name), el('p', 'cm-by', `by ${m.by} · posted ${new Date(m.at).toLocaleDateString()} · ${Math.max(1, Math.round(m.size / 1024))} KB · ${m.downloads} ${m.downloads === 1 ? 'download' : 'downloads'}`))
+    const list = el('ul', 'cm-stats')
+    if (stats === null) list.append(el('li', '', 'Looking at what is on it…'))
+    else if (stats === 'none') list.append(el('li', '', 'What is on it could not be read just now.'))
+    else {
+      const of = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`
+      const lines = [
+        `${of(stats.pieces, 'piece', 'pieces')} built${stats.moving || stats.spinning || stats.deadly ? `: ${[stats.moving ? `${stats.moving} moving` : '', stats.spinning ? `${stats.spinning} spinning` : '', stats.deadly ? `${stats.deadly} deadly` : ''].filter(Boolean).join(', ')}` : ''}`,
+        stats.start && stats.finish ? 'A start and a finish: a run against the clock' : stats.start ? 'A start and no finish: for exploring, or for tag' : 'No start: played from where you stand',
+        `${of(stats.checkpoints, 'checkpoint', 'checkpoints')} · ${of(stats.diamonds, 'diamond', 'diamonds')}${stats.all ? ' (every one needed for the finish)' : ''}`,
+        [stats.portals ? of(stats.portals, 'portal', 'portals') : '', stats.boosts ? of(stats.boosts, 'booster', 'boosters') : '', stats.bounces ? of(stats.bounces, 'bounce pad', 'bounce pads') : ''].filter(Boolean).join(' · '),
+        [stats.words ? of(stats.words, 'sign', 'signs') : '', stats.pictures ? of(stats.pictures, 'picture', 'pictures') : ''].filter(Boolean).join(' · '),
+      ].filter(Boolean)
+      for (const t of lines) list.append(el('li', '', t))
+    }
+    page.append(list)
+    const have = this.installedOf(m.id), waiting = this.queue.findIndex(q => q.id === m.id)
+    const get = el('button', have ? '' : 'go', have ? 'Play' : waiting === 0 ? 'Downloading…' : waiting > 0 ? 'Waiting' : 'Download')
+    get.dataset.cm = have ? 'play' : 'download'; get.disabled = waiting >= 0
+    get.addEventListener('click', () => have ? this.play(have.id) : this.want(m))
+    page.append(get)
+    box.append(page)
   }
   /** Put a map in the queue; the queue downloads one at a time. */
   want(m: Listed) {
@@ -159,11 +198,12 @@ export class CommunityPage {
     const box = this.box
     box.replaceChildren(this.bar)
     if (this.note) box.append(el('p', 'cm-note', this.note))
+    if (this.showing) { this.drawPage(box, this.showing.m, this.showing.stats); return }
     const rows = el('div', 'cm-list')
     for (const m of this.list) {
       const row = el('div', 'cm-row'); row.dataset.map = m.id
-      if (m.pic) { const img = el('img'); img.alt = ''; img.src = m.pic; row.append(img) } else row.append(el('i', 'cm-nopic'))
-      const about = el('div', 'cm-about')
+      if (m.pic) { const img = el('img'); img.alt = ''; img.src = m.pic; img.title = 'What is on it'; img.addEventListener('click', () => void this.show(m)); row.append(img) } else row.append(el('i', 'cm-nopic'))
+      const about = el('div', 'cm-about'); about.dataset.cm = 'open'; about.title = 'What is on it'; about.addEventListener('click', () => void this.show(m))
       about.append(el('b', '', m.name), el('small', '', `by ${m.by} · ${Math.max(1, Math.round(m.size / 1024))} KB · ${m.downloads} ${m.downloads === 1 ? 'download' : 'downloads'}`))
       row.append(about)
       const have = this.installedOf(m.id), waiting = this.queue.findIndex(q => q.id === m.id)

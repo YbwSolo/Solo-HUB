@@ -58,6 +58,14 @@ try {
   assert.deepEqual([edit.own, edit.sneaky, edit.added[1].text, edit.added[1].evil], [{ id: first.id, name: "Rooftop b Dash /b", look: "neon" }, undefined, "Hi script", undefined], "cleaned on the way in: " + got.edit);
   b.send({ t: "list" }); await wait();
   assert.equal(b.last("maps").maps.find((x) => x.id === first.id).downloads, 1, "a download is counted");
+  // A map's own page (0.72.0): what is on it, counted, and asking is not a download.
+  b.send({ t: "info", id: first.id }); await wait();
+  const info = b.last("info");
+  assert.ok(info && info.id === first.id && info.stats.things === 2 && info.stats.start === true && info.stats.words === 1 && info.stats.finish === false && info.downloads === 1 && !JSON.stringify(info).includes(KEY_A), "a map's page: " + JSON.stringify(info));
+  b.send({ t: "list" }); await wait();
+  assert.equal(b.last("maps").maps.find((x) => x.id === first.id).downloads, 1, "and looking at it is not a download");
+  b.send({ t: "info", id: "nosuchmap1" }); await wait();
+  assert.equal(b.last("error").code, "not_found", "a map there is not has no page");
   // Searched and sorted (0.67.0): every word in the name or the maker; most downloaded first.
   b.send({ t: "list", q: "ROOFTOP <b>" }); await wait();
   assert.deepEqual([b.last("maps").q, b.last("maps").maps.map((x) => x.id)], ["rooftop b", [first.id]], "found by its name, what was typed cleaned");

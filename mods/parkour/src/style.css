@@ -802,6 +802,12 @@ body.editing > div:not(#game):not(#editor):not(#ed-pad):not(#myplay) { display: 
 .cm-about small { color: var(--dim); }
 .cm-row select { max-width: 120px; font: 600 12px/1 var(--body); color: var(--ink); background: var(--plate); border: 1px solid var(--line); padding: 6px; }
 .cm-note { color: var(--gold); margin: 0; }
+.cm-row img, .cm-about { cursor: pointer; }
+.cm-page { display: grid; gap: 8px; justify-items: start; }
+.cm-page .cm-big { width: min(100%, 384px); aspect-ratio: 192 / 120; object-fit: cover; border: 1px solid var(--line); }
+.cm-page h3 { margin: 4px 0 0; font: italic 800 26px/1.05 var(--display); text-transform: uppercase; }
+.cm-by { margin: 0; color: var(--dim); }
+.cm-stats { margin: 0; padding-left: 18px; color: #cfc9da; display: grid; gap: 4px; }
 .cm-queue { margin: 0; color: var(--dim); }
 #menu .rail [hidden] { display: none !important; }
 /* A room on one's own map (0.58.0), on the play card. */

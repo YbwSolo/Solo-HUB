@@ -8,7 +8,7 @@ import { BLANK_MAP, COMMUNITY_ID, IMAGE_MOST, cleanEdit, cleanImage, cleanName, 
  * Nothing posted is trusted: a map is cleaned by `cleanEdit` on the way in to the relay and again on the way
  * in to a player's game; its picture by `cleanThumb`; its name and its maker's by `cleanName`.
  *
- * It is off for players until Shay says how posted maps are to be looked after (the ROADMAP's "Community maps").
+ * On for everyone from 0.65.0 (Shay's choice: live, players report, he takes down).
  */
 /** How big a map may be to post (characters of its JSON), how many one maker may have up, how many are listed at once. */
 export const MAP_MOST = 320_000, MAKER_MOST = 20, PAGE = 12
@@ -85,6 +85,31 @@ export function installed(x: unknown, from: string, by: unknown, localId: string
   const e = cleanEdit(raw, BLANK_MAP)
   if (!e?.own) return null
   return cleanEdit(JSON.parse(writeEdit({ ...e, own: { id: localId, name: e.own.name, look: e.own.look, from, by: cleanName(by, 'Someone').slice(0, 24) } })), BLANK_MAP)
+}
+/**
+ * A map's own page (from 0.72.0): what is on it, counted, so a player can see before downloading what
+ * kind of map it is. Counted from the map as the relay keeps it (already cleaned), and cleaned again by the game.
+ */
+export type Stats = { things: number; pieces: number; moving: number; spinning: number; deadly: number; checkpoints: number; diamonds: number; portals: number; boosts: number; bounces: number; words: number; pictures: number; finish: boolean; start: boolean; all: boolean; look: string }
+export const STAT_KEYS = ['things', 'pieces', 'moving', 'spinning', 'deadly', 'checkpoints', 'diamonds', 'portals', 'boosts', 'bounces', 'words', 'pictures'] as const
+export function mapStats(e: Edit): Stats {
+  const a = e.added, n = (f: (x: Edit['added'][number]) => boolean) => a.filter(f).length
+  const piece = (k: string) => ['box', 'ramp', 'floor', 'wall', 'pillar', 'plane'].includes(k)
+  return {
+    things: a.length, pieces: n(x => piece(x.kind)), moving: n(x => !!x.go), spinning: n(x => !!x.spin), deadly: n(x => !!x.deadly),
+    checkpoints: n(x => x.kind === 'checkpoint'), diamonds: n(x => x.kind === 'diamond'), portals: n(x => x.kind === 'portal'), boosts: n(x => x.kind === 'boost'),
+    bounces: n(x => x.kind === 'bounce'), words: n(x => x.kind === 'words'), pictures: n(x => x.kind === 'picture'),
+    finish: a.some(x => x.kind === 'finish'), start: a.some(x => x.kind === 'start'), all: e.all === true, look: e.own?.look ?? '',
+  }
+}
+/** What came back from the relay, cleaned: numbers as numbers (0 to 2000), yes and no as such, a look only as a known name's letters. */
+export function cleanStats(x: unknown): Stats | null {
+  if (!x || typeof x !== 'object') return null
+  const o = x as Record<string, unknown>, out = {} as Stats
+  for (const k of STAT_KEYS) { const v = Number(o[k]); out[k] = Number.isFinite(v) ? Math.max(0, Math.min(2000, Math.round(v))) : 0 }
+  out.finish = o.finish === true; out.start = o.start === true; out.all = o.all === true
+  out.look = typeof o.look === 'string' && /^[a-z]{2,16}$/.test(o.look) ? o.look : ''
+  return out
 }
 /** (The relay cleans a maker's name as the game cleans a map's.) */
 export { cleanName }

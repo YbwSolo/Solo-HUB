@@ -88,6 +88,13 @@ try {
   await typeFind("shay");
   await gb.waitForFunction(() => document.querySelectorAll("#community .cm-list .cm-row").length === 1 && document.querySelector("#cm-find").value === "shay", null, { timeout: 30000, polling: 300 });
   check(true, "searched: nothing for a word that is nowhere, the map by its maker's name, and the box keeps what was typed");
+  // Its own page (0.72.0): opened from the list, it says what is on the map, and nothing is downloaded by looking.
+  await gb.evaluate(() => document.querySelector('#community .cm-list [data-cm="open"]').click());
+  await gb.waitForFunction(() => document.querySelectorAll("#community .cm-page .cm-stats li").length >= 3, null, { timeout: 30000, polling: 300 });
+  const page = await gb.evaluate(() => ({ name: document.querySelector("#community .cm-page h3").textContent, lines: [...document.querySelectorAll("#community .cm-page .cm-stats li")].map((l) => l.textContent), big: !!document.querySelector("#community .cm-page .cm-big"), html: document.querySelector("#community .cm-page").innerHTML.includes("<b>Lane"), installed: Object.keys(localStorage).filter((k) => k.startsWith("runaway-edit-own-")).length }));
+  check(page.name === "Sky b Lane /b" && page.big && !page.html && page.installed === 0 && page.lines.some((l) => /1 piece built/.test(l)) && page.lines.some((l) => /A start and a finish/.test(l)) && page.lines.some((l) => /1 sign/.test(l)), "its own page: the picture, the name as plain words, what is on it, and nothing downloaded: " + JSON.stringify(page));
+  await gb.evaluate(() => document.querySelector('#community .cm-page [data-cm="back"]').click());
+  await gb.waitForFunction(() => document.querySelectorAll("#community .cm-list .cm-row").length === 1, null, { timeout: 10000, polling: 300 });
   await gb.evaluate(() => document.querySelector('#community .cm-list [data-cm="download"]').click());
   await gb.waitForFunction(() => document.querySelectorAll('#community [data-installed]').length === 1, null, { timeout: 60000, polling: 300 });
   const got = await gb.evaluate(() => { const key = Object.keys(localStorage).find((k) => k.startsWith("runaway-edit-own-")); const e = JSON.parse(localStorage.getItem(key)); return { own: e.own, added: e.added.length, button: document.querySelector('#community .cm-list button').textContent }; });

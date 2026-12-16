@@ -303,6 +303,42 @@ function installed(x, from, by, localId) {
   if (!e?.own) return null;
   return cleanEdit(JSON.parse(writeEdit({ ...e, own: { id: localId, name: e.own.name, look: e.own.look, from, by: cleanName(by, "Someone").slice(0, 24) } })), BLANK_MAP);
 }
+var STAT_KEYS = ["things", "pieces", "moving", "spinning", "deadly", "checkpoints", "diamonds", "portals", "boosts", "bounces", "words", "pictures"];
+function mapStats(e) {
+  const a = e.added, n = (f) => a.filter(f).length;
+  const piece = (k) => ["box", "ramp", "floor", "wall", "pillar", "plane"].includes(k);
+  return {
+    things: a.length,
+    pieces: n((x) => piece(x.kind)),
+    moving: n((x) => !!x.go),
+    spinning: n((x) => !!x.spin),
+    deadly: n((x) => !!x.deadly),
+    checkpoints: n((x) => x.kind === "checkpoint"),
+    diamonds: n((x) => x.kind === "diamond"),
+    portals: n((x) => x.kind === "portal"),
+    boosts: n((x) => x.kind === "boost"),
+    bounces: n((x) => x.kind === "bounce"),
+    words: n((x) => x.kind === "words"),
+    pictures: n((x) => x.kind === "picture"),
+    finish: a.some((x) => x.kind === "finish"),
+    start: a.some((x) => x.kind === "start"),
+    all: e.all === true,
+    look: e.own?.look ?? ""
+  };
+}
+function cleanStats(x) {
+  if (!x || typeof x !== "object") return null;
+  const o = x, out = {};
+  for (const k of STAT_KEYS) {
+    const v = Number(o[k]);
+    out[k] = Number.isFinite(v) ? Math.max(0, Math.min(2e3, Math.round(v))) : 0;
+  }
+  out.finish = o.finish === true;
+  out.start = o.start === true;
+  out.all = o.all === true;
+  out.look = typeof o.look === "string" && /^[a-z]{2,16}$/.test(o.look) ? o.look : "";
+  return out;
+}
 export {
   MAKER_KEY,
   MAKER_MOST,
@@ -311,6 +347,7 @@ export {
   QUERY_MOST,
   REASON_MOST,
   SORTS,
+  STAT_KEYS,
   THUMB_H,
   THUMB_MOST,
   THUMB_W,
@@ -320,8 +357,10 @@ export {
   cleanQuery,
   cleanReason,
   cleanSort,
+  cleanStats,
   cleanThumb,
   installed,
+  mapStats,
   matches,
   sortMaps
 };

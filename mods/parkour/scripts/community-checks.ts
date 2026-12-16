@@ -1,9 +1,10 @@
 // Community maps' rules (src/game/community.ts), which the game and the relay both keep: what may be posted,
 // what a list may show, what a download becomes. Run: tsx scripts/community-checks.ts
+import { cleanEdit } from '../src/game/edit'
 import assert from 'node:assert/strict'
 import { execFileSync } from 'node:child_process'
 import { deflateSync } from 'node:zlib'
-import { MAP_MOST, MAKER_KEY, THUMB_W, THUMB_H, cleanListing, cleanPost, cleanReason, cleanThumb, installed, cleanQuery, cleanSort, matches, sortMaps, QUERY_MOST } from '../src/game/community'
+import { MAP_MOST, MAKER_KEY, THUMB_W, THUMB_H, cleanListing, cleanPost, cleanReason, cleanThumb, installed, cleanQuery, cleanSort, matches, sortMaps, QUERY_MOST, mapStats, cleanStats } from '../src/game/community'
 import { BLANK_MAP, add, newOwn, readEdit, rename, writeEdit } from '../src/game/edit'
 
 let passed = 0
@@ -42,4 +43,16 @@ check(cleanSort('top') === 'top' && cleanSort('evil') === 'new' && cleanSort(und
 check(matches({ name: 'Sky Lane', by: 'Shay' }, 'sky') && matches({ name: 'Sky Lane', by: 'Shay' }, 'lane shay') && !matches({ name: 'Sky Lane', by: 'Shay' }, 'sky jooka') && matches({ name: 'x', by: 'y' }, ''), 'every word, in the name or the maker')
 const rows = [{ id: 'a', at: 1, downloads: 5 }, { id: 'b', at: 3, downloads: 1 }, { id: 'c', at: 2, downloads: 5 }]
 check(sortMaps(rows, 'new').map(r => r.id).join() === 'b,c,a' && sortMaps(rows, 'top').map(r => r.id).join() === 'c,a,b' && rows[0].id === 'a', 'newest first; most downloaded, then newest; the list itself left as it was')
+// A map's own page (0.72.0): what is on it, counted; and what comes back from the relay cleaned.
+{
+  const e = cleanEdit({ map: 'blank', version: 1, next: 9, all: true, own: { id: 'stat1234', name: 'Stats', look: 'neon' }, added: [
+    { id: 'a1', kind: 'start', at: [0, 0, 0], turn: 0, scale: 1 }, { id: 'a2', kind: 'finish', at: [0, 0, -9], turn: 0, scale: 1 },
+    { id: 'a3', kind: 'box', at: [0, 0, -3], turn: 0, scale: 1, size: [2, 1, 2], go: [0, 0, 4] }, { id: 'a4', kind: 'floor', at: [0, 0, -5], turn: 0, scale: 1, size: [4, 0.2, 4], spin: 30, deadly: true },
+    { id: 'a5', kind: 'diamond', at: [0, 1, -2], turn: 0, scale: 1 }, { id: 'a6', kind: 'diamond', at: [0, 1, -4], turn: 0, scale: 1 }, { id: 'a7', kind: 'checkpoint', at: [0, 0, -6], turn: 0, scale: 1 }, { id: 'a8', kind: 'bounce', at: [2, 0, -6], turn: 0, scale: 1 },
+  ], moved: [], hidden: [] }, 'blank')!
+  const st = mapStats(e)
+  check(st.things === 8 && st.pieces === 2 && st.moving === 1 && st.spinning === 1 && st.deadly === 1 && st.diamonds === 2 && st.checkpoints === 1 && st.bounces === 1 && st.portals === 0 && st.start && st.finish && st.all && st.look === 'neon', 'what is on a map, counted: ' + JSON.stringify(st))
+  const back = cleanStats({ ...st, pieces: -4, moving: 1e9, deadly: 'many', look: '<b>', finish: 'yes', evil: 1 })!
+  check(back.pieces === 0 && back.moving === 2000 && back.deadly === 0 && back.look === '' && back.finish === false && !('evil' in back) && back.diamonds === 2 && cleanStats(null) === null && cleanStats('x') === null, 'what comes back is cleaned: numbers in bounds, yes only as true, a look only as letters')
+}
 console.log(`community checks: ok (${passed})`)

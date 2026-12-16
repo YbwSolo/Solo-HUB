@@ -104,6 +104,16 @@ export function createMaps(dir, rules, { on = () => process.env.RUNAWAY_MAPS !==
         x.downloads = (x.downloads ?? 0) + 1;
         keep();
         say({ t: "map", id: x.id, name: x.name, by: x.by, edit });
+      } else if (m.t === "info") {
+        // (From 0.72.0: a map's own page. What is on it, counted; not a download.)
+        const x = live.find((q) => q.id === m.id);
+        if (!x || !rules.mapStats) return say({ t: "error", code: "not_found", id: String(m.id ?? "").replace(/[^a-z0-9]/g, "").slice(0, 16) });
+        let stats = null;
+        try {
+          stats = rules.mapStats(JSON.parse(fs.readFileSync(path.join(dir, `${x.id}.json`), "utf8")));
+        } catch {}
+        if (!stats) return say({ t: "error", code: "not_found", id: x.id });
+        say({ t: "info", id: x.id, name: x.name, by: x.by, pic: x.pic, size: x.size, at: x.at, downloads: x.downloads ?? 0, stats });
       } else if (m.t === "post") {
         if (!maker) return say({ t: "error", code: "no_key" });
         const id = newId();
