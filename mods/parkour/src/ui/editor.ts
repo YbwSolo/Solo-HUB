@@ -423,14 +423,15 @@ export class Editor {
       if (pair) { this.did(pair.edit); this.pick(it.kind === 'portal' ? pair.id : pair.exit) }
       return
     }
-    const got = add(this.edit, { kind: it.kind, label: it.label, speed: it.speed, lift: it.lift, name: it.name, at: [it.at[0] + 1, it.at[1], it.at[2] + 1], turn: it.turn, tilt: it.tilt, scale: it.scale, size: it.size, colour: it.colour, power: it.power, rare: it.rare, mat: it.mat, tint: it.tint, solid: it.given ? undefined : it.solid, text: it.text, font: it.font, image: it.image, glow: it.glow, go: it.go, rate: it.rate, wait: it.wait })
+    const got = add(this.edit, { kind: it.kind, label: it.label, speed: it.speed, lift: it.lift, name: it.name, at: [it.at[0] + 1, it.at[1], it.at[2] + 1], turn: it.turn, tilt: it.tilt, scale: it.scale, size: it.size, colour: it.colour, power: it.power, rare: it.rare, mat: it.mat, tint: it.tint, solid: it.given ? undefined : it.solid, text: it.text, font: it.font, image: it.image, glow: it.glow, go: it.go, rate: it.rate, wait: it.wait, deadly: it.deadly, spin: it.spin })
     if (got) { this.did(got.edit); this.pick(got.id) }
   }
   undo() { if (this.history.undo()) { const p = this.picked; this.after(); this.pick(p && this.things.has(p) ? p : null) } }
   redo() { if (this.history.redo()) { const p = this.picked; this.after(); this.pick(p && this.things.has(p) ? p : null) } }
 
   /** A piece that moves, while the map is played: drawn where it is now. */
-  moveThing(id: string, at: THREE.Vector3) { this.things.get(id)?.position.copy(at) }
+  /** A piece that moves, where it is while a map is played (and, one that spins, how far round it has gone). */
+  moveThing(id: string, at: THREE.Vector3, spun = 0) { const o = this.things.get(id); if (!o) return; o.position.copy(at); if (spun) o.rotation.y = (this.item(id)?.turn ?? 0) + spun }
   /** Run the map from its start against the clock (My maps). */
   run() { this.play(true) }
   /** Play: from where the camera is, or (`timed`) from the map's start, against the clock. */
@@ -621,7 +622,7 @@ export class Editor {
         // (A booster's speed and lift, a bounce pad's height: its settings, not where it is.)
         const go: Vec = [...(it.go ?? [0, 0, 0])]
         if (f === 'gx') go[0] = v; if (f === 'gy') go[1] = v; if (f === 'gz') go[2] = v
-        const next = f === 'gx' || f === 'gy' || f === 'gz' ? tune(this.edit, this.picked, { go }) : f === 'rate' ? tune(this.edit, this.picked, { rate: v }) : f === 'wait' ? tune(this.edit, this.picked, { wait: v }) : f === 'speed' ? tune(this.edit, this.picked, { speed: v }) : f === 'lift' ? tune(this.edit, this.picked, { lift: v }) : place(this.edit, this.picked, { at, turn, scale, size, tilt: isPiece(it.kind) || isFlat(it.kind) ? tilt : undefined })
+        const next = f === 'gx' || f === 'gy' || f === 'gz' ? tune(this.edit, this.picked, { go }) : f === 'spin' ? tune(this.edit, this.picked, { spin: v }) : f === 'rate' ? tune(this.edit, this.picked, { rate: v }) : f === 'wait' ? tune(this.edit, this.picked, { wait: v }) : f === 'speed' ? tune(this.edit, this.picked, { speed: v }) : f === 'lift' ? tune(this.edit, this.picked, { lift: v }) : place(this.edit, this.picked, { at, turn, scale, size, tilt: isPiece(it.kind) || isFlat(it.kind) ? tilt : undefined })
         // (A number that changes nothing is not a step to undo.)
         if (writeEdit(next) !== writeEdit(this.edit)) this.did(next); else this.draw()
       } else this.draw()
@@ -634,6 +635,7 @@ export class Editor {
     if (t.id === 'ed-mat') this.did(tune(this.edit, this.picked, { mat: (MATERIALS as readonly string[]).includes(t.value) ? t.value as MatName : null }))
     if (t.id === 'ed-tint') this.did(tune(this.edit, this.picked, { tint: parseInt(t.value.slice(1), 16) }))
     if (t.id === 'ed-solid') this.did(tune(this.edit, this.picked, { solid: t.checked }))
+    if (t.id === 'ed-spins') this.did(tune(this.edit, this.picked, { spin: t.checked ? LIMITS.spin[2] : null }), t.checked ? 'It spins about its foot, carrying whoever stands on it round. Make a long thin one deadly for a sweeping bar.' : '')
     if (t.id === 'ed-deadly') { const it = this.edit.added.find(a => a.id === this.picked); this.did(tune(this.edit, this.picked, t.checked ? (it?.mat ? { deadly: true } : { deadly: true, mat: 'glow-pink', tint: LAVA }) : { deadly: false }), t.checked ? 'Deadly: touch it and you are back at the last checkpoint. Lava, a laser, a crusher: make it move to make it harder.' : '') }
     if (t.id === 'ed-glow') this.did(tune(this.edit, this.picked, { glow: t.checked }))
     if (t.id === 'ed-moves') this.did(tune(this.edit, this.picked, { go: t.checked ? [0, 0, -6] : null }), t.checked ? 'It moves: six metres the way it faces and back. Set where it goes, how fast, and how long it waits at each end.' : '')
@@ -696,6 +698,8 @@ export class Editor {
           <label>Tint <span><input id="ed-tint" type="color" value="${hex(it.tint ?? 0xffffff)}">${it.tint !== undefined ? '<button data-ed="untint" class="quiet small">None</button>' : ''}</span></label>` : ''}
         ${(piece || flat || it.kind === 'prop') && !it.given ? `<label class="check"><input id="ed-solid" type="checkbox" ${isSolid(it) ? 'checked' : ''}> Solid: stood on and stopped by</label>` : ''}
         ${piece ? `<label class="check"><input id="ed-moves" type="checkbox" ${it.go ? 'checked' : ''}> Moves: there and back, carrying whoever stands on it</label>` : ''}
+        ${piece ? `<label class="check"><input id="ed-spins" type="checkbox" ${it.spin ? 'checked' : ''}> Spins: round and round, turning whoever stands on it</label>` : ''}
+        ${piece && it.spin ? `<dl><dt>Spins</dt><dd>${num('spin', it.spin, 5, `Degrees a second, ${LIMITS.spin[0]} to ${LIMITS.spin[1]}; less than nothing turns it the other way`)}<i>°/s</i></dd></dl>` : ''}
         ${piece ? `<label class="check"><input id="ed-deadly" type="checkbox" ${it.deadly ? 'checked' : ''}> Deadly: touching it sends a player back to the last checkpoint</label>` : ''}
         ${piece && it.go ? `<dl><dt>Goes</dt><dd>${num('gx', it.go[0], 0.5, 'Across, in metres')}${num('gy', it.go[1], 0.5, 'Up, in metres')}${num('gz', it.go[2], 0.5, 'Along, in metres')}<i>m</i></dd><dt>Speed</dt><dd>${num('rate', it.rate ?? LIMITS.rate[2], 0.5, `Metres a second, ${LIMITS.rate[0]} to ${LIMITS.rate[1]}`)}<i>m/s</i></dd><dt>Waits</dt><dd>${num('wait', it.wait ?? LIMITS.wait[2], 0.5, `Seconds at each end, up to ${LIMITS.wait[1]}`)}<i>s</i></dd></dl>` : ''}
         ${it.kind === 'lamp' ? `<label>Colour <input id="ed-colour" type="color" value="${hex(it.colour ?? 0xffe0b0)}"></label><label>Power <input id="ed-power" type="range" min="2" max="40" step="1" value="${it.power ?? 14}"></label>` : ''}

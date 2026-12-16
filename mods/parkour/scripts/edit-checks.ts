@@ -13,7 +13,8 @@ import { BLANK, BLANK_START, buildBlank } from '../src/world/blank'
 import { PLAY, boostOf, colourOf, doesAnything, doingOf, facing, finishAt, inRing, onPad, portalAt, reached, ringOf, through, upFor } from '../src/game/edit-play'
 import { buildYard } from '../src/world/arena/yard'
 import { moversOf } from '../src/game/edit'
-import { moverAt, touches } from '../src/game/edit-play'
+import { moverAt, spinAt, touches } from '../src/game/edit-play'
+import { intoPart, outOfPart } from '../src/world/worlds'
 import { frameOf } from '../src/world/edit-solids'
 import { Worlds } from '../src/world/worlds'
 import { Mover } from '../src/movement/mover'
@@ -293,6 +294,41 @@ check(Object.keys(lots).length === TIMES_MOST && !!lots[`m${String(TIMES_MOST + 
     if (runner.state === 'ground' && part.world.raycast(runner.feet.clone().sub(was).setY(runner.feet.y - was.y + 0.3), new THREE.Vector3(0, -1, 0), 0.45)) { runner.feet.add(part.at.clone().sub(was)); onIt++ }
   }
   check(onIt > 500 && Math.abs(runner.feet.x - 8) < 0.3 && Math.abs(runner.feet.y - 4.25) < 0.1, `stood on it, a runner is carried to its far end (${runner.feet.x.toFixed(2)}, ${runner.feet.y.toFixed(2)})`)
+}
+
+// Pieces that spin (0.63.0): kept within bounds; stood on as movers; the world turned with them; a runner turned round.
+{
+  let m = newOwn('spin1234', 'Spinning', 'neon')
+  m = add(m, { kind: 'floor', at: [0, 0, 0], turn: 0, scale: 1, size: [6, 0.25, 6] })!.edit
+  m = add(m, { kind: 'floor', at: [0, 4, -12], turn: 0, scale: 1, size: [8, 0.25, 2], spin: 90 })!.edit
+  const p = m.added[1]
+  check(p.spin === 90 && moversOf(m).map(a => a.id).join() === 'a2' && solidsOf(m).map(a => a.id).join() === 'a1', 'a floor that spins is stood on as a mover, not as part of the map')
+  check(tune(m, 'a2', { spin: 999 }).added[1].spin === LIMITS.spin[1] && tune(m, 'a2', { spin: 0.4 }).added[1].spin === undefined && tune(m, 'a2', { spin: null }).added[1].spin === undefined && tune(m, 'a2', { spin: -30.04 }).added[1].spin === -30, 'within bounds; barely turning is not spinning; turned off; the other way')
+  check(readEdit('{"map":"neon","version":1,"added":[{"id":"a1","kind":"box","at":[0,0,0],"spin":"fast"},{"id":"a2","kind":"lamp","at":[0,0,0],"spin":40}]}')!.added.every(a => a.spin === undefined), 'from a file: only a piece spins, and only by a number')
+  check(Math.abs(spinAt(p, 1) - Math.PI / 2) < 1e-12 && spinAt({}, 5) === 0, 'how far round it is: its pace by the time')
+  const g = pieceGeometry({ kind: 'floor', size: p.size, mat: p.mat }, 'neon'); g.applyMatrix4(frameOf({ at: [0, 0, 0], turn: p.turn }))
+  const part = { world: new CollisionWorld(g), at: new THREE.Vector3(...p.at), yaw: 0 }
+  const w = new Worlds(new CollisionWorld(solidsGeometry(solidsOf(m), 'neon')!), [part]), down = new THREE.Vector3(0, -1, 0)
+  const hitAt = (x: number, z: number) => !!w.raycast(new THREE.Vector3(x, 5, z), down, 2)
+  check(hitAt(3, -12) && !hitAt(0, -15), 'at rest: along x')
+  part.yaw = Math.PI / 2
+  check(!hitAt(3, -12) && hitAt(0, -15) && hitAt(0, -8.5), 'a quarter round: along z (three\'s own turning)')
+  const v = new THREE.Vector3(1, 2, 3); check(outOfPart(part, intoPart(part, v.clone())).distanceTo(v) < 1e-12, 'into its frame and out again is where it was')
+  // A runner standing near its end is turned round with it.
+  part.yaw = 0
+  const runner = new Mover(w, new THREE.Vector3(3, 4.26, -12)), STEP = 1 / 120, local = new THREE.Vector3()
+  let onIt = 0
+  for (let t = 0; t < 1; t += STEP) {
+    runner.step(STEP, { forward: 0, right: 0, jump: false, slide: false, sprint: false, yaw: 0, pitch: 0 })
+    const on = runner.state === 'ground' && !!part.world.raycast(intoPart(part, local.copy(runner.feet)).setY(local.y + 0.3), down, 0.45)
+    if (on) intoPart(part, local.copy(runner.feet))
+    part.yaw = spinAt(p, t + STEP)
+    if (on) { runner.feet.copy(outOfPart(part, local)); onIt++ }
+  }
+  check(onIt > 100 && Math.abs(runner.feet.x) < 0.3 && Math.abs(runner.feet.z + 15) < 0.3 && Math.abs(runner.feet.y - 4.25) < 0.1, `stood on it, a runner goes round with it (${runner.feet.x.toFixed(2)}, ${runner.feet.y.toFixed(2)}, ${runner.feet.z.toFixed(2)})`)
+  // A spinning deadly bar is touched where it has turned to.
+  const bar = { ...p, deadly: true }
+  check(touches(bar, [0, 0, 0], [3, 4.25, -12]) && !touches(bar, [0, 0, 0], [3, 4.25, -12], Math.PI / 2) && touches(bar, [0, 0, 0], [0, 4.25, -15], Math.PI / 2), 'deadly and spinning: touched where it has turned to, not where it was')
 }
 
 // Undo and redo.

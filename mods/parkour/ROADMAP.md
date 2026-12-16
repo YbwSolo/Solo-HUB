@@ -4169,3 +4169,20 @@ kept from them); it showed only on a day whose dice had a speed challenge (`test
 - `test/runaway-edit.mjs` makes a floor deadly and plays: beside it nothing happens, on it you are back at the start.
 
 **Next:** pieces that spin; things to collect that a map counts; a ghost of your best run on your own maps.
+
+## Spinning pieces: 0.63.0 (16 December 2026, small hours)
+
+- A kit piece can spin (`Added.spin`, degrees a second, -360 to 360, less than one is none; kept only when set):
+  about the upright through its foot, at the same angle for everyone at the same time (`spinAt` in
+  `game/edit-play.ts`, the race's clock in a room, as `moverAt`). It can move as well, and be deadly as well.
+- A spinning piece is a mover (`moversOf`), never part of `solidsOf`. `world/worlds.ts` turns a part by its `yaw`
+  about `at` (`intoPart`, `outOfPart`): rays, pushes and fits are put into its frame and their answers back out.
+  Stood on, you are carried round with it and turned as it turns (`main.ts`: where your feet were on it, then
+  where that is now). A deadly piece that spins is touched where it has turned to (`touches(..., spun)`); one that
+  is not solid is shown turning by the deadly step (it is not among the movers).
+- Found on the way: Copy (Ctrl D) did not copy a piece's deadly; it copies deadly and spin now. And a deadly piece
+  that moves but is not solid (a laser) was deadly where it went but drawn where it was put; it is drawn moving now.
+- `scripts/edit-checks.ts`: the world turned a quarter (three's own sense), a runner carried round a quarter in a
+  second, a spinning deadly bar touched where it has turned. `test/runaway-edit.mjs` spins a floor and rides it.
+
+**Next:** things to collect that a map counts; a ghost of your best run on your own maps.

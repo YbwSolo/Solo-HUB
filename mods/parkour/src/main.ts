@@ -63,14 +63,14 @@ import { Photo } from './ui/photo'
 import { Replay } from './ui/replay'
 import { Stats } from './game/stats'
 import { Editor, type EditHost } from './ui/editor'
-import { isOwnId, moversOf, solidsOf, type Added, type Edit, type Own, type PieceKind, type Vec } from './game/edit'
-import { Worlds, type Part } from './world/worlds'
+import { isOwnId, isSolid, moversOf, solidsOf, type Added, type Edit, type Own, type PieceKind, type Vec } from './game/edit'
+import { Worlds, intoPart, outOfPart, type Part } from './world/worlds'
 import { TIMES_KEY, countable, printOf as courseOf, readTimes, record } from './game/mytimes'
 import { drawMyMaps } from './ui/mymaps'
 import { PlayCard } from './ui/ownroom'
 import { CommunityPage, communityOn, thumbFrom } from './ui/community'
 import { BLANK as BLANK_RULES, buildBlank } from './world/blank'
-import { PLAY as EDIT_PLAY, boostOf, colourOf, doingOf, finishAt, moverAt, onPad, portalAt, reached, through, touches, upFor, type Doing } from './game/edit-play'
+import { PLAY as EDIT_PLAY, boostOf, colourOf, doingOf, finishAt, moverAt, onPad, portalAt, reached, spinAt, through, touches, upFor, type Doing } from './game/edit-play'
 import { frameOf, pieceGeometry, solidsGeometry } from './world/edit-solids'
 const DOWNV = new THREE.Vector3(0, -1, 0), v3a = new THREE.Vector3(), v3b = new THREE.Vector3()
 import { RACER_COLOURS, Race, type RaceRules } from './game/race'
@@ -692,7 +692,7 @@ function courseStage(): Stage {
   // The edit's pieces that move (from 0.60.0): each a small collision world of its own, set where it is now each
   // step (world/worlds.ts); `editClock` is how long the map has been played (a race's own clock in a race).
   let editMovers: { a: Added; part: Part }[] = [], editMoverSig = '', editClock = 0
-  const moverNow: Vec = [0, 0, 0], moverWas = new THREE.Vector3()
+  const moverNow: Vec = [0, 0, 0]
   const standOn = () => { mover.world = editMovers.length ? new Worlds(here().world, editMovers.map(m => m.part)) : here().world }
   let editDoes: Doing | null = null, editTimed = false, editHeld: string | null = null, portalLast = -9, editDrop = 24, editStood = 0
   /** The blank base takes the name and the look of the map of one's own that is open. */
@@ -1022,11 +1022,15 @@ function courseStage(): Stage {
       if (EDIT && editor?.playing && editMovers.length) {
         const t = racing?.rules.own ? Math.max(0, race.clock) : editClock
         for (const m of editMovers) {
-          moverWas.copy(m.part.at)
+          // (Where your feet are on it, in its frame as it was; then where that is now. A piece that spins turns you with it.)
+          const on = mover.state === 'ground' && !!m.part.world.raycast(intoPart(m.part, v3a.copy(feet)).setY(v3a.y + 0.3), DOWNV, 0.45)
+          const yawWas = m.part.yaw ?? 0
+          if (on) intoPart(m.part, v3b.copy(feet))
           moverAt(m.a, t, moverNow)
           m.part.at.set(m.a.at[0] + moverNow[0], m.a.at[1] + moverNow[1], m.a.at[2] + moverNow[2])
-          if (mover.state === 'ground' && m.part.world.raycast(v3a.copy(feet).sub(moverWas).setY(feet.y - moverWas.y + 0.3), DOWNV, 0.45)) { feet.add(v3b.copy(m.part.at).sub(moverWas)) }
-          editor.moveThing(m.a.id, m.part.at)
+          if (m.a.spin) m.part.yaw = spinAt(m.a, t)
+          if (on) { feet.copy(outOfPart(m.part, v3b)); view.yaw += (m.part.yaw ?? 0) - yawWas }
+          editor.moveThing(m.a.id, m.part.at, (m.part.yaw ?? 0))
         }
       }
       if (EDIT && editDoes && editStart) {
@@ -1041,7 +1045,9 @@ function courseStage(): Stage {
           const t = racing?.rules.own ? Math.max(0, race.clock) : editClock
           for (const a of editDoes.deadly) {
             if (a.go) moverAt(a, t, moverNow); else moverNow[0] = moverNow[1] = moverNow[2] = 0
-            if (touches(a, moverNow, at)) { toCheckpoint(checkpoint); mover.vel.set(0, 0, 0); mover.flow = 0; editStood = checkpoint.at.y; flashThrough(0xff3a1a); sound.hit(); break }
+            // (One that is not stood on is not among the movers above: it is shown where it is here.)
+            if ((a.go || a.spin) && !isSolid(a)) editor?.moveThing(a.id, v3b.set(a.at[0] + moverNow[0], a.at[1] + moverNow[1], a.at[2] + moverNow[2]), spinAt(a, t))
+            if (touches(a, moverNow, at, spinAt(a, t))) { toCheckpoint(checkpoint); mover.vel.set(0, 0, 0); mover.flow = 0; editStood = checkpoint.at.y; flashThrough(0xff3a1a); sound.hit(); break }
           }
         }
         // (Against the clock, the clock starts when you first move off the start.)

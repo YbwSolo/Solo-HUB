@@ -401,6 +401,32 @@ try {
   assert.ok(burnt.beside > 2 && burnt.back < 1, "played: beside it you are where you are; on it you are back at the start: " + JSON.stringify(burnt));
   await win.evaluate(() => { window.__editor.back(); window.__parkour.advance(() => null); });
 
+  // A piece that spins (0.63.0): a long floor turning at 90 degrees a second; stood on near its end, you go round with it.
+  await win.evaluate(() => { const e = window.__editor; e.pick(null); e.camera.position.set(0, 3, 12); e.yaw = 0; e.pitch = -0.15; }); await draw();
+  await click('[data-ed="add:floor"]');
+  const sid = await win.evaluate(() => window.__editor.edit.added.at(-1).id);
+  for (const [f, v] of [["x", "-6"], ["y", "3"], ["z", "-14"], ["turn", "0"], ["w", "8"], ["h", "0.25"], ["d", "2"]]) await type(`.ed-right [data-f="${f}"]`, v);
+  await click("#ed-spins");
+  await type('.ed-right [data-f="spin"]', "90");
+  assert.equal(await win.evaluate((id) => window.__editor.edit.added.find((a) => a.id === id).spin, sid), 90, "a floor set to spin at 90 degrees a second");
+  const round = await win.evaluate((id) => {
+    document.querySelector('[data-ed="play"]').click();
+    const p = window.__parkour, ang = () => Math.atan2(-(p.mover.feet.z + 14), p.mover.feet.x + 6);
+    p.advance(() => ({}), 0.1);
+    p.mover.teleport(p.mover.feet.clone().set(-6 + 3 * Math.cos(0), 3.26, -14)); p.mover.vel.set(0, 0, 0);
+    // (Stood where the bar is now: put on it at its turn at this moment.)
+    const o = window.__editor.things.get(id).rotation.y, r = 3;
+    p.mover.teleport(p.mover.feet.clone().set(-6 + r * Math.cos(o), 3.26, -14 - r * Math.sin(o))); p.mover.vel.set(0, 0, 0);
+    p.advance(() => ({}), 0.2);
+    const a0 = ang(), y0 = p.mover.feet.y;
+    p.advance(() => ({}), 1);
+    const a1 = ang(), d = Math.hypot(p.mover.feet.x + 6, p.mover.feet.z + 14);
+    let turned = (a1 - a0) * 180 / Math.PI; while (turned < -180) turned += 360; while (turned > 180) turned -= 360;
+    return { turned, d, y0, y: p.mover.feet.y, state: p.mover.state, shown: window.__editor.things.get(id).rotation.y !== o };
+  }, sid);
+  assert.ok(Math.abs(round.turned - 90) < 15 && Math.abs(round.d - 3) < 0.5 && Math.abs(round.y - 3.25) < 0.15 && round.state === "ground" && round.shown, "played: standing near its end, you go round with it: " + JSON.stringify(round));
+  await win.evaluate(() => { window.__editor.back(); window.__parkour.advance(() => null); });
+
   // The yard again: its edit as it was left.
   await type("#ed-map", "yard");
   await win.waitForFunction(() => window.__editor.map === "yard" && window.__course.index === 9, null, { timeout: 30000 });

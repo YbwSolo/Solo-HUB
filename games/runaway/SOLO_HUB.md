@@ -502,3 +502,6 @@ cut into clips by `fps/arms.json`); textures from Poly Haven and ambientCG and p
 - 0.62.0: Lava and lasers. In the Map editor any piece can be made Deadly: touching it puts a player back at the
   last checkpoint (in a room on a map of one's own too). Ticked, it glows orange like lava unless it has a material of its own.
   A deadly piece can also move, for a crusher or a sweeping laser. Racers must be on the same version.
+- 0.63.0: Spinning pieces. In the Map editor any piece can spin (degrees a second, either way); standing on one turns
+  you round with it, and a deadly one is a sweeping bar. Copy now keeps a piece's deadly and spin, and a moving
+  laser that is not solid is drawn where it is. Racers must be on the same version.

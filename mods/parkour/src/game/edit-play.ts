@@ -104,9 +104,9 @@ export function moverAt(a: { go?: Vec; rate?: number; wait?: number }, t: number
  * turned and tipped as it is drawn (Y, then X, then Z). A block, a floor and a wall are their box; a pillar is
  * round; a ramp is the wedge it is (rising to its far edge, -z); a plane is a sheet. Standing on one counts.
  */
-export function touches(a: Added, off: Vec, feet: Vec): boolean {
+export function touches(a: Added, off: Vec, feet: Vec, spun = 0): boolean {
   const [w, h, d] = a.size ?? [1, 1, 1], side = PLAY.wide, up = 0.12
-  const cy = Math.cos(-a.turn), sy = Math.sin(-a.turn), cx = Math.cos(-(a.tilt?.[0] ?? 0)), sx = Math.sin(-(a.tilt?.[0] ?? 0)), cz = Math.cos(-(a.tilt?.[1] ?? 0)), sz = Math.sin(-(a.tilt?.[1] ?? 0))
+  const cy = Math.cos(-(a.turn + spun)), sy = Math.sin(-(a.turn + spun)), cx = Math.cos(-(a.tilt?.[0] ?? 0)), sx = Math.sin(-(a.tilt?.[0] ?? 0)), cz = Math.cos(-(a.tilt?.[1] ?? 0)), sz = Math.sin(-(a.tilt?.[1] ?? 0))
   for (const lift of PLAY.body) {
     const px = feet[0] - a.at[0] - off[0], py = feet[1] + lift - a.at[1] - off[1], pz = feet[2] - a.at[2] - off[2]
     // Into the piece's own frame: undo its turn, then its tilt.
@@ -122,3 +122,6 @@ export function touches(a: Added, off: Vec, feet: Vec): boolean {
   }
   return false
 }
+
+/** How far a spinning piece has turned at time `t` (radians, not wrapped: a step's change is the new less the old). */
+export const spinAt = (a: { spin?: number }, t: number) => (a.spin ?? 0) * Math.PI / 180 * t
