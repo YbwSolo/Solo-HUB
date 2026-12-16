@@ -355,6 +355,29 @@ try {
   assert.match(await win.evaluate(() => document.querySelector(".ed-note").textContent), /not a PNG or JPG/);
   assert.equal(await kept(), before, "and still nothing the game keeps has changed");
 
+  // A piece that moves (0.60.0): a floor set to move, played: whoever stands on it is carried.
+  await win.evaluate(() => { const e = window.__editor; e.pick(null); e.camera.position.set(0, 3, 12); e.yaw = 0; e.pitch = -0.15; }); await draw();
+  await click('[data-ed="add:floor"]');
+  const fid = await win.evaluate(() => window.__editor.edit.added.at(-1).id);
+  for (const [f, v] of [["x", "6"], ["y", "1"], ["z", "-4"], ["turn", "0"], ["w", "3"], ["h", "0.25"], ["d", "3"]]) await type(`.ed-right [data-f="${f}"]`, v);
+  await click("#ed-moves");
+  for (const [f, v] of [["gx", "0"], ["gy", "0"], ["gz", "-6"], ["rate", "2"], ["wait", "0"]]) await type(`.ed-right [data-f="${f}"]`, v);
+  const moving = await win.evaluate((id) => { const e = window.__editor, it = e.edit.added.find((a) => a.id === id); let far = false; e.things.get(id).traverse((o) => { if (o.userData.far && o.visible) far = true; }); return { go: it.go, rate: it.rate, wait: it.wait, far }; }, fid);
+  assert.ok(moving.go.join() === "0,0,-6" && moving.rate === 2 && moving.wait === 0 && moving.far, "a floor set to move: where it goes, its speed, its wait, and its far end shown while editing: " + JSON.stringify(moving));
+  const ride = await win.evaluate(() => {
+    document.querySelector('[data-ed="play"]').click();
+    const p = window.__parkour;
+    p.advance(() => ({}), 0.1);
+    p.mover.teleport(p.mover.feet.clone().set(6, 1.3, -4)); p.mover.vel.set(0, 0, 0);
+    p.advance(() => ({}), 0.6);
+    const from = p.mover.feet.z;
+    p.advance(() => ({}), 2);
+    return { from, to: p.mover.feet.z, y: p.mover.feet.y, state: p.mover.state };
+  });
+  assert.ok(ride.state === "ground" && ride.from - ride.to > 3 && Math.abs(ride.y - 1.25) < 0.15, "played: standing on it, you are carried along with it: " + JSON.stringify(ride));
+  await win.evaluate(() => { window.__editor.back(); window.__parkour.advance(() => null); });
+  assert.ok(await win.evaluate((id) => Math.abs(window.__editor.things.get(id).position.z + 4) < 0.01, fid), "and back in the editor, it is where it was put");
+
   // The yard again: its edit as it was left.
   await type("#ed-map", "yard");
   await win.waitForFunction(() => window.__editor.map === "yard" && window.__course.index === 9, null, { timeout: 30000 });

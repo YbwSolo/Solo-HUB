@@ -36,7 +36,7 @@ var KINDS = ["prop", "box", "ramp", "lamp", "diamond", "floor", "wall", "pillar"
 var PIECES = ["box", "ramp", "floor", "wall", "pillar", "plane"];
 var isPiece = (kind) => PIECES.includes(kind);
 var isSized = (kind) => kind === "finish" || kind === "portal" || kind === "boost" || kind === "bounce";
-var LIMITS = { speed: [8, 45, 20], lift: [0, 40, 0], bounce: [1, 60, 6], drop: [24, 500, 24], size: [0.5, 5, 1] };
+var LIMITS = { speed: [8, 45, 20], lift: [0, 40, 0], bounce: [1, 60, 6], drop: [24, 500, 24], size: [0.5, 5, 1], rate: [0.5, 20, 3], wait: [0, 10, 1], travel: 200 };
 var PORTAL_COLOUR = 9430783;
 var FLATS = ["words", "picture"];
 var isFlat = (kind) => FLATS.includes(kind);
@@ -131,6 +131,16 @@ function cleanAdded(x) {
     if (MATERIALS.includes(o.mat)) a.mat = o.mat;
     if (typeof o.tint === "number" && Number.isFinite(o.tint) && Math.round(o.tint) >= 0 && Math.round(o.tint) < 16777215) a.tint = Math.round(o.tint);
     if (typeof o.solid === "boolean" && o.solid !== (kind !== "plane")) a.solid = o.solid;
+    if (Array.isArray(o.go) && o.go.length === 3) {
+      const go = vec(o.go, -LIMITS.travel, LIMITS.travel, [0, 0, 0]).map((v) => Math.round(v * 100) / 100);
+      if (Math.hypot(...go) >= 0.25) {
+        a.go = go;
+        const rate = Math.round(num(o.rate, LIMITS.rate[0], LIMITS.rate[1], LIMITS.rate[2]) * 100) / 100;
+        if (rate !== LIMITS.rate[2]) a.rate = rate;
+        const wait = Math.round(num(o.wait, LIMITS.wait[0], LIMITS.wait[1], LIMITS.wait[2]) * 100) / 100;
+        if (wait !== LIMITS.wait[2]) a.wait = wait;
+      }
+    }
   }
   if (kind === "lamp") {
     a.colour = Math.round(num(o.colour, 0, 16777215, 16769200));

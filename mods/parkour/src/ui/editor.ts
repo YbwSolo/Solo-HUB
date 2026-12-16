@@ -54,6 +54,8 @@ const UP = new THREE.Vector3(0, 1, 0)
 const DEG = Math.PI / 180
 /** The edge lines of every piece added, so that one can be told from what it stands on while editing. */
 const OUTLINE = new THREE.LineBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.4, depthWrite: false })
+/** Where a piece that moves goes: its outline there, and the line to it. */
+const FAR = new THREE.LineBasicMaterial({ color: 0x7fe6ff, transparent: true, opacity: 0.75, depthWrite: false, depthTest: false, toneMapped: false })
 
 export class Editor {
   /** Is the editor what is on the screen (not the game being played from it, not the menu)? */
@@ -171,7 +173,7 @@ export class Editor {
     for (const [id, o] of this.things) {
       const kind = this.item(id)?.kind
       if (kind === 'diamond' || kind === 'lamp') o.visible = on
-      for (const c of o.children) if (c.userData.outline) c.visible = on
+      for (const c of o.children) if (c.userData.outline) c.visible = on && (!(c.userData.far || c.userData.path) || !!this.item(id)?.go)
     }
     if (on) this.draw()
   }
@@ -227,6 +229,14 @@ export class Editor {
       if (!o) { o = this.make(it); o.userData.made = made; this.things.set(it.id, o); this.layer.add(o); if (this.picked === it.id) { this.gizmo.attach(o); this.box.setFromObject(o) } }
       o.position.set(it.at[0], it.at[1], it.at[2]); o.rotation.set(it.tilt?.[0] ?? 0, it.turn, it.tilt?.[1] ?? 0)
       o.scale.setScalar(it.kind === 'prop' || isSized(it.kind) ? it.scale : 1)
+      if (isPiece(it.kind)) {
+        // (A far end is given in the world's frame: in the piece's own, it is turned back by the piece's turn.)
+        const go = new THREE.Vector3(...(it.go ?? [0, 0, 0])).applyQuaternion(o.quaternion.clone().invert())
+        for (const c of o.children) {
+          if (c.userData.far) { c.position.copy(go); c.visible = this.open && !!it.go }
+          if (c.userData.path) { const pos = (c as THREE.Line).geometry.getAttribute('position') as THREE.BufferAttribute; pos.setXYZ(1, go.x, go.y, go.z); pos.needsUpdate = true; c.visible = this.open && !!it.go }
+        }
+      }
       if (it.kind === 'lamp') ((o.children[0] as THREE.Mesh).material as THREE.MeshBasicMaterial).color.setHex(it.colour ?? 0xffe0b0)
       if (it.kind === 'diamond') ((o.children[0] as THREE.Mesh).material as THREE.MeshBasicMaterial).color.setHex(it.rare ? 0xff7ab8 : 0x7fe6ff)
     }
@@ -244,7 +254,11 @@ export class Editor {
       const mesh = this.host.piece({ kind: it.kind, size: it.size, mat: it.mat, tint: it.tint }, this.skin)
       const lines = new THREE.LineSegments(new THREE.EdgesGeometry(mesh.geometry, 30), OUTLINE)
       lines.userData.outline = true; lines.visible = this.open; lines.raycast = () => {}
-      o.add(mesh, lines)
+      // (Where it goes, if it moves: its outline there, and a line to it. Only while editing.)
+      const far = new THREE.LineSegments(lines.geometry, FAR), path = new THREE.Line(new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(), new THREE.Vector3(0, 0, 1)]), FAR)
+      far.userData.outline = true; far.userData.far = true; far.raycast = () => {}
+      path.userData.outline = true; path.userData.path = true; path.raycast = () => {}
+      o.add(mesh, lines, far, path)
     } else if (isDoer(it.kind)) {
       o.add(makeDoer(it.kind, this.colourOf(it)))
     } else if (isFlat(it.kind)) {
@@ -407,12 +421,14 @@ export class Editor {
       if (pair) { this.did(pair.edit); this.pick(it.kind === 'portal' ? pair.id : pair.exit) }
       return
     }
-    const got = add(this.edit, { kind: it.kind, label: it.label, speed: it.speed, lift: it.lift, name: it.name, at: [it.at[0] + 1, it.at[1], it.at[2] + 1], turn: it.turn, tilt: it.tilt, scale: it.scale, size: it.size, colour: it.colour, power: it.power, rare: it.rare, mat: it.mat, tint: it.tint, solid: it.given ? undefined : it.solid, text: it.text, font: it.font, image: it.image, glow: it.glow })
+    const got = add(this.edit, { kind: it.kind, label: it.label, speed: it.speed, lift: it.lift, name: it.name, at: [it.at[0] + 1, it.at[1], it.at[2] + 1], turn: it.turn, tilt: it.tilt, scale: it.scale, size: it.size, colour: it.colour, power: it.power, rare: it.rare, mat: it.mat, tint: it.tint, solid: it.given ? undefined : it.solid, text: it.text, font: it.font, image: it.image, glow: it.glow, go: it.go, rate: it.rate, wait: it.wait })
     if (got) { this.did(got.edit); this.pick(got.id) }
   }
   undo() { if (this.history.undo()) { const p = this.picked; this.after(); this.pick(p && this.things.has(p) ? p : null) } }
   redo() { if (this.history.redo()) { const p = this.picked; this.after(); this.pick(p && this.things.has(p) ? p : null) } }
 
+  /** A piece that moves, while the map is played: drawn where it is now. */
+  moveThing(id: string, at: THREE.Vector3) { this.things.get(id)?.position.copy(at) }
   /** Run the map from its start against the clock (My maps). */
   run() { this.play(true) }
   /** Play: from where the camera is, or (`timed`) from the map's start, against the clock. */
@@ -430,6 +446,7 @@ export class Editor {
     this.playing = false
     if (document.pointerLockElement) document.exitPointerLock()
     const was = this.host.stop()
+    this.build()
     if (this.only) { this.onAway(); return }
     this.camera.position.copy(was.at).setY(was.at.y + 2.2).addScaledVector(new THREE.Vector3(Math.sin(was.yaw), 0, Math.cos(was.yaw)), 3)
     this.yaw = was.yaw; this.pitch = -0.2
@@ -600,7 +617,9 @@ export class Editor {
         if (f === 'scale') scale = v
         if (size) { if (f === 'w') size[0] = v; if (f === 'h') size[1] = v; if (f === 'd') size[2] = v }
         // (A booster's speed and lift, a bounce pad's height: its settings, not where it is.)
-        const next = f === 'speed' ? tune(this.edit, this.picked, { speed: v }) : f === 'lift' ? tune(this.edit, this.picked, { lift: v }) : place(this.edit, this.picked, { at, turn, scale, size, tilt: isPiece(it.kind) || isFlat(it.kind) ? tilt : undefined })
+        const go: Vec = [...(it.go ?? [0, 0, 0])]
+        if (f === 'gx') go[0] = v; if (f === 'gy') go[1] = v; if (f === 'gz') go[2] = v
+        const next = f === 'gx' || f === 'gy' || f === 'gz' ? tune(this.edit, this.picked, { go }) : f === 'rate' ? tune(this.edit, this.picked, { rate: v }) : f === 'wait' ? tune(this.edit, this.picked, { wait: v }) : f === 'speed' ? tune(this.edit, this.picked, { speed: v }) : f === 'lift' ? tune(this.edit, this.picked, { lift: v }) : place(this.edit, this.picked, { at, turn, scale, size, tilt: isPiece(it.kind) || isFlat(it.kind) ? tilt : undefined })
         // (A number that changes nothing is not a step to undo.)
         if (writeEdit(next) !== writeEdit(this.edit)) this.did(next); else this.draw()
       } else this.draw()
@@ -614,6 +633,7 @@ export class Editor {
     if (t.id === 'ed-tint') this.did(tune(this.edit, this.picked, { tint: parseInt(t.value.slice(1), 16) }))
     if (t.id === 'ed-solid') this.did(tune(this.edit, this.picked, { solid: t.checked }))
     if (t.id === 'ed-glow') this.did(tune(this.edit, this.picked, { glow: t.checked }))
+    if (t.id === 'ed-moves') this.did(tune(this.edit, this.picked, { go: t.checked ? [0, 0, -6] : null }), t.checked ? 'It moves: six metres the way it faces and back. Set where it goes, how fast, and how long it waits at each end.' : '')
     if (t.id === 'ed-font') this.did(tune(this.edit, this.picked, { font: t.value as FontKey }))
     if (t.id === 'ed-text') { const next = tune(this.edit, this.picked, { text: t.value }); if (writeEdit(next) !== writeEdit(this.edit)) this.did(next); else this.draw() }
   }
@@ -672,6 +692,8 @@ export class Editor {
         ${piece ? `<label>Made of <select id="ed-mat"><option value="">This place's own</option>${MATERIALS.map(m => `<option value="${m}" ${it.mat === m ? 'selected' : ''}>${MAT_NAME[m]}</option>`).join('')}</select></label>
           <label>Tint <span><input id="ed-tint" type="color" value="${hex(it.tint ?? 0xffffff)}">${it.tint !== undefined ? '<button data-ed="untint" class="quiet small">None</button>' : ''}</span></label>` : ''}
         ${(piece || flat || it.kind === 'prop') && !it.given ? `<label class="check"><input id="ed-solid" type="checkbox" ${isSolid(it) ? 'checked' : ''}> Solid: stood on and stopped by</label>` : ''}
+        ${piece ? `<label class="check"><input id="ed-moves" type="checkbox" ${it.go ? 'checked' : ''}> Moves: there and back, carrying whoever stands on it</label>` : ''}
+        ${piece && it.go ? `<dl><dt>Goes</dt><dd>${num('gx', it.go[0], 0.5, 'Across, in metres')}${num('gy', it.go[1], 0.5, 'Up, in metres')}${num('gz', it.go[2], 0.5, 'Along, in metres')}<i>m</i></dd><dt>Speed</dt><dd>${num('rate', it.rate ?? LIMITS.rate[2], 0.5, `Metres a second, ${LIMITS.rate[0]} to ${LIMITS.rate[1]}`)}<i>m/s</i></dd><dt>Waits</dt><dd>${num('wait', it.wait ?? LIMITS.wait[2], 0.5, `Seconds at each end, up to ${LIMITS.wait[1]}`)}<i>s</i></dd></dl>` : ''}
         ${it.kind === 'lamp' ? `<label>Colour <input id="ed-colour" type="color" value="${hex(it.colour ?? 0xffe0b0)}"></label><label>Power <input id="ed-power" type="range" min="2" max="40" step="1" value="${it.power ?? 14}"></label>` : ''}
         ${it.kind === 'diamond' ? `<button data-ed="rare">${it.rare ? 'A rose one: make it plain' : 'Make it a rose one'}</button>` : ''}
         <div class="ed-acts">${it.kind === 'start' ? '' : '<button data-ed="copy">Copy<kbd>Ctrl D</kbd></button>'}<button data-ed="delete">${it.given ? 'Hide' : 'Delete'}<kbd>Del</kbd></button>${(piece || flat) && it.tilt ? `<button data-ed="flat">${flat ? 'Stand it up' : 'Stand it straight'}</button>` : ''}${flat && !it.tilt ? '<button data-ed="layflat">Lay it flat</button>' : ''}${it.given && it.moved ? '<button data-ed="restore">Put it back</button>' : ''}</div>` : own ? `

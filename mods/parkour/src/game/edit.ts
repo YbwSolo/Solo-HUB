@@ -72,7 +72,7 @@ export const isDoer = (kind: unknown): kind is DoerKind => (DOERS as readonly un
 /** Those of them that can be made bigger and smaller (a gate, a ring, a pad). */
 export const isSized = (kind: unknown) => kind === 'finish' || kind === 'portal' || kind === 'boost' || kind === 'bounce'
 /** What each setting may be, and what it is to begin with: a booster's speed (m/s) and lift (m), a bounce pad's height (m), the longest fall a map allows (m). */
-export const LIMITS = { speed: [8, 45, 20], lift: [0, 40, 0], bounce: [1, 60, 6], drop: [24, 500, 24], size: [0.5, 5, 1] } as const
+export const LIMITS = { speed: [8, 45, 20], lift: [0, 40, 0], bounce: [1, 60, 6], drop: [24, 500, 24], size: [0.5, 5, 1], rate: [0.5, 20, 3], wait: [0, 10, 1], travel: 200 } as const
 export const PORTAL_COLOUR = 0x8fe6ff
 
 /**
@@ -150,6 +150,8 @@ export type Added = {
   id: string; kind: Kind; name?: string; at: Vec; turn: number; scale: number; size?: Vec; colour?: number; power?: number; rare?: boolean; tilt?: [number, number]; mat?: MatName; tint?: number; solid?: boolean
   /** A checkpoint's name; the portal an exit is the way out of (its id); a booster's speed; a booster's or a bounce pad's lift. */
   label?: string; of?: string; speed?: number; lift?: number
+  /** A piece that moves (from 0.60.0): to `go` away and back, at `rate` metres a second, waiting `wait` seconds at each end. */
+  go?: Vec; rate?: number; wait?: number
   /** Words and their font; a picture (a small PNG as a data string); whether either shines by itself (it is lit by the place otherwise). */
   text?: string; font?: FontKey; image?: string; glow?: boolean
 }
@@ -189,6 +191,15 @@ function cleanAdded(x: unknown): Added | null {
     if ((MATERIALS as readonly unknown[]).includes(o.mat)) a.mat = o.mat as MatName
     if (typeof o.tint === 'number' && Number.isFinite(o.tint) && Math.round(o.tint) >= 0 && Math.round(o.tint) < 0xffffff) a.tint = Math.round(o.tint)
     if (typeof o.solid === 'boolean' && o.solid !== (kind !== 'plane')) a.solid = o.solid
+    // (A piece that moves: only when it goes somewhere; its pace and its wait only when not the plain ones.)
+    if (Array.isArray(o.go) && o.go.length === 3) {
+      const go = vec(o.go, -LIMITS.travel, LIMITS.travel, [0, 0, 0]).map(v => Math.round(v * 100) / 100) as Vec
+      if (Math.hypot(...go) >= 0.25) {
+        a.go = go
+        const rate = Math.round(num(o.rate, LIMITS.rate[0], LIMITS.rate[1], LIMITS.rate[2]) * 100) / 100; if (rate !== LIMITS.rate[2]) a.rate = rate
+        const wait = Math.round(num(o.wait, LIMITS.wait[0], LIMITS.wait[1], LIMITS.wait[2]) * 100) / 100; if (wait !== LIMITS.wait[2]) a.wait = wait
+      }
+    }
   }
   if (kind === 'lamp') { a.colour = Math.round(num(o.colour, 0, 0xffffff, 0xffe0b0)); a.power = num(o.power, 0, 60, 14) }
   if (kind === 'diamond') a.rare = o.rare === true
@@ -271,10 +282,12 @@ export function itemsOf(given: Given[], edit: Edit): Item[] {
   return out
 }
 /** What an edit adds for a player to stand on and be stopped by: its solid pieces, and any model made solid. */
-export const solidsOf = (edit: Edit) => edit.added.filter(a => (isPiece(a.kind) || isFlat(a.kind) || a.kind === 'prop') && isSolid(a))
+export const solidsOf = (edit: Edit) => edit.added.filter(a => (isPiece(a.kind) || isFlat(a.kind) || a.kind === 'prop') && isSolid(a) && !a.go)
+/** The pieces that move and are stood on (from 0.60.0): each is stood on where it is at the moment (game/edit-play.ts `moverAt`). */
+export const moversOf = (edit: Edit) => edit.added.filter(a => isPiece(a.kind) && !!a.go && isSolid(a))
 
 // ---- Changing an edit. Each gives a new edit and leaves the old one as it was (so that undoing is keeping the old one).
-const copy = (e: Edit): Edit => ({ ...e, added: e.added.map(a => { const c: Added = { ...a, at: [...a.at] as Vec }; if (a.size) c.size = [...a.size] as Vec; if (a.tilt) c.tilt = [...a.tilt] as [number, number]; return c }), moved: e.moved.map(m => ({ ...m, at: [...m.at] as Vec })), hidden: [...e.hidden] })
+const copy = (e: Edit): Edit => ({ ...e, added: e.added.map(a => { const c: Added = { ...a, at: [...a.at] as Vec }; if (a.size) c.size = [...a.size] as Vec; if (a.tilt) c.tilt = [...a.tilt] as [number, number]; if (a.go) c.go = [...a.go] as Vec; return c }), moved: e.moved.map(m => ({ ...m, at: [...m.at] as Vec })), hidden: [...e.hidden] })
 /**
  * Add a thing: returns the edit and the thing's id. Null if there is no room or it is not a thing that can be
  * added (a second start; an exit by itself: `addPortal` adds a portal and its exit together).
@@ -323,7 +336,7 @@ export function place(edit: Edit, id: string, to: { at: Vec; turn: number; scale
  * Change what an added thing is like: a lamp's colour and power, a diamond's kind, what a piece is made of
  * (`mat: null` is the place's own again), its tint (`tint: null` is none), whether it is solid.
  */
-export function tune(edit: Edit, id: string, to: { colour?: number; power?: number; rare?: boolean; mat?: MatName | null; tint?: number | null; solid?: boolean; label?: string; speed?: number; lift?: number; text?: string; font?: FontKey; image?: string; glow?: boolean }): Edit {
+export function tune(edit: Edit, id: string, to: { colour?: number; power?: number; rare?: boolean; mat?: MatName | null; tint?: number | null; solid?: boolean; label?: string; speed?: number; lift?: number; text?: string; font?: FontKey; image?: string; glow?: boolean; go?: Vec | null; rate?: number; wait?: number }): Edit {
   const e = copy(edit), a = e.added.find(q => q.id === id)
   if (a) { const next = cleanAdded({ ...a, ...to }); if (next) e.added[e.added.indexOf(a)] = next }
   return e

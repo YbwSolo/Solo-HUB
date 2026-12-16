@@ -4110,3 +4110,25 @@ the rope".
   it (it was right in front of your eyes). Only with a made runner (the body): the light figure has no hands.
 - The hints and How to play say how Space works on a line now.
 - Also: a guest in a room on someone's own map saw "Editor" on the HUD; it says My maps now.
+
+## Moving platforms: 0.60.0 (15 December 2026, night)
+
+- **What**: any of the kit's pieces can move (`Added.go`, `rate`, `wait` in `game/edit.ts`; written only when it
+  moves, and its pace and wait only when not the plain 3 m/s and 1 s). It goes from where it is put to `go` away
+  (up to 200 m any way: across, up and down, or both) and back, waiting at each end. Where it is is a plain function
+  of time (`moverAt` in `game/edit-play.ts`): from when play began, or from a race's GO in a room, so everyone sees
+  it in the same place.
+- **Standing on it**: the player's collision is the map plus each moving piece's own small collision world, built
+  once with the piece at its own origin and set where the piece is before each step (`world/worlds.ts`, `Worlds`:
+  queries shifted into the piece's frame and back; nothing is rebuilt while playing). Standing on one carries you
+  by as far as it moved that step. A piece that moves is not part of the map's still collision (`solidsOf`) but
+  of `moversOf`.
+- **The editor**: "Moves" on a piece's panel; where it goes (across, up, along), its speed and its wait; its far end
+  is outlined, with a line to it, while editing; it is drawn where it is while playing and put back after.
+- **Checks**: `scripts/edit-checks.ts` (cleaning, bounds, older edits to the letter, positions over time, and a
+  runner standing on a moving floor carried to its far end by the game's own movement code); `test/runaway-edit.mjs`
+  sets a floor moving from the panel and rides it.
+- **Cost**: one more small collision world per moving piece, asked only within its box (the BVH's bounds), so a
+  map with a few is a few more box tests a step; counted, not timed (the test machine draws in software).
+
+**Not done:** a platform that turns; a ghost of it moving while editing; tag on an own map (next).

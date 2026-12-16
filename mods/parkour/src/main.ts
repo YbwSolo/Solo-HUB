@@ -63,14 +63,16 @@ import { Photo } from './ui/photo'
 import { Replay } from './ui/replay'
 import { Stats } from './game/stats'
 import { Editor, type EditHost } from './ui/editor'
-import { isOwnId, solidsOf, type Edit, type Own } from './game/edit'
+import { isOwnId, moversOf, solidsOf, type Added, type Edit, type Own, type PieceKind, type Vec } from './game/edit'
+import { Worlds, type Part } from './world/worlds'
 import { TIMES_KEY, countable, printOf as courseOf, readTimes, record } from './game/mytimes'
 import { drawMyMaps } from './ui/mymaps'
 import { PlayCard } from './ui/ownroom'
 import { CommunityPage, communityOn, thumbFrom } from './ui/community'
 import { BLANK as BLANK_RULES, buildBlank } from './world/blank'
-import { PLAY as EDIT_PLAY, boostOf, colourOf, doingOf, finishAt, onPad, portalAt, reached, through, upFor, type Doing } from './game/edit-play'
-import { pieceGeometry, solidsGeometry } from './world/edit-solids'
+import { PLAY as EDIT_PLAY, boostOf, colourOf, doingOf, finishAt, moverAt, onPad, portalAt, reached, through, upFor, type Doing } from './game/edit-play'
+import { frameOf, pieceGeometry, solidsGeometry } from './world/edit-solids'
+const DOWNV = new THREE.Vector3(0, -1, 0), v3a = new THREE.Vector3(), v3b = new THREE.Vector3()
 import { RACER_COLOURS, Race, type RaceRules } from './game/race'
 import { RacePage, racerName } from './ui/racePage'
 import { boardsHere, giveSurf, giveTime, readBoard, readSurf } from './game/board'
@@ -687,6 +689,11 @@ function courseStage(): Stage {
    * last took the player.
    */
   let editRun: { id: string; print: string } | null = null
+  // The edit's pieces that move (from 0.60.0): each a small collision world of its own, set where it is now each
+  // step (world/worlds.ts); `editClock` is how long the map has been played (a race's own clock in a race).
+  let editMovers: { a: Added; part: Part }[] = [], editMoverSig = '', editClock = 0
+  const moverNow: Vec = [0, 0, 0], moverWas = new THREE.Vector3()
+  const standOn = () => { mover.world = editMovers.length ? new Worlds(here().world, editMovers.map(m => m.part)) : here().world }
   let editDoes: Doing | null = null, editTimed = false, editHeld: string | null = null, portalLast = -9, editDrop = 24, editStood = 0
   /** The blank base takes the name and the look of the map of one's own that is open. */
   const wear = (own: Own) => {
@@ -735,16 +742,26 @@ function courseStage(): Stage {
       // (A model made solid is a box its own size; one that has not come yet is left out until it has.)
       const waiting = new Set<string>()
       const solids = solidsOf(edit), sig = JSON.stringify(solids.map(s => [s.kind, s.at, s.turn, s.tilt, s.size, s.mat, s.name, s.scale, s.name ? !!props.bounds(s.name) : 0])) + (edit.own?.look ?? '')
-      if (sig === editSolids) return
+      // (The pieces that move: made again only when one of them has changed.)
+      const movers = moversOf(edit), msig = JSON.stringify(movers) + (edit.own?.look ?? '')
+      if (msig !== editMoverSig) {
+        editMoverSig = msig
+        editMovers = movers.map(a => {
+          const g = pieceGeometry({ kind: a.kind as PieceKind, size: a.size, mat: a.mat }, edit.own?.look ?? edit.map)
+          g.applyMatrix4(frameOf({ at: [0, 0, 0], turn: a.turn, tilt: a.tilt }))
+          return { a, part: { world: new CollisionWorld(g), at: new THREE.Vector3(...a.at) } }
+        })
+      }
+      if (sig === editSolids) { standOn(); return }
       editSolids = sig
       const base = baseWorld.get(p) ?? p.world, extra = solidsGeometry(solids, edit.own?.look ?? edit.map, name => props.bounds(name), name => waiting.add(name))
       for (const name of waiting) props.one(name, () => { if (editor && editor.edit === edit) editHost.changed(edit) })
       p.world = extra ? new CollisionWorld(joined(base.geometry, extra)) : base
-      mover.world = p.world
+      standOn()
     },
     play(at, yaw, edit, timed) {
       // (Falls are the editor's own to judge while a map is played from it: see the step, below.)
-      editTimed = timed; editHeld = null; portalLast = -9; mover.fallMost = 1e6; editStood = at.y
+      editTimed = timed; editHeld = null; portalLast = -9; mover.fallMost = 1e6; editStood = at.y; editClock = 0
       // (A time is kept for a map of one's own run from its start, as the map is now.)
       editRun = timed && edit.own && countable(edit) ? { id: edit.own.id, print: courseOf(edit) } : null
       racing = null; recorder.reset(); ghost.hide(); downs = 0; meter = 1; marks = {}; gap = null; charge = 0; started = false; practice = true; asJooka = false; finished = false; time = 0; got = 0; bonusGot = 0; splits.length = 0
@@ -755,6 +772,8 @@ function courseStage(): Stage {
     stop() {
       const was = { at: mover.feet.clone(), yaw: view.yaw }
       editGems = []; placeGems(); mover.vel.set(0, 0, 0); mover.flow = 0; mover.fallMost = 24; started = false; finished = false; time = 0
+      // (The pieces that move go back to where they were put.)
+      for (const m of editMovers) m.part.at.set(...m.a.at)
       return was
     },
   }
@@ -995,6 +1014,19 @@ function courseStage(): Stage {
       if (mover.state === 'air') { mover.vel.x += wind[0] * 0.1 * dt; mover.vel.z += wind[1] * 0.1 * dt }
       for (const v of p.vents) if (onVent(v, feet)) mover.launch(v.up)
       // Played from the editor: what the edit has that does something (game/edit-play.ts says what; the mover does it).
+      // Pieces that move: where they are now (from the race's clock in a race, else from when play began), and
+      // whoever stands on one is carried with it.
+      if (EDIT && editor?.playing && editMovers.length) {
+        editClock += dt
+        const t = racing?.rules.own ? Math.max(0, race.clock) : editClock
+        for (const m of editMovers) {
+          moverWas.copy(m.part.at)
+          moverAt(m.a, t, moverNow)
+          m.part.at.set(m.a.at[0] + moverNow[0], m.a.at[1] + moverNow[1], m.a.at[2] + moverNow[2])
+          if (mover.state === 'ground' && m.part.world.raycast(v3a.copy(feet).sub(moverWas).setY(feet.y - moverWas.y + 0.3), DOWNV, 0.45)) { feet.add(v3b.copy(m.part.at).sub(moverWas)) }
+          editor.moveThing(m.a.id, m.part.at)
+        }
+      }
       if (EDIT && editDoes && editStart) {
         const at: [number, number, number] = [feet.x, feet.y, feet.z], mid: [number, number, number] = [body.x, body.y, body.z]
         // A fall: further below where you last stood (or were held: a wall, a cable) than the map allows. Back to the

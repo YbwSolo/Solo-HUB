@@ -491,4 +491,8 @@ cut into clips by `fps/arms.json`); textures from Poly Haven and ambientCG and p
   are past the bottom on the way up; after that it lets go as before. While you swing, your own hands hold the line
   in front of you, and the line runs from your hands up to its hook (its glowing ring is put away while held). A
   guest in a room on someone's own map now sees "My maps" on the HUD, not "Editor".
+- 0.60.0: moving platforms in the map editor. Tick "Moves" on any piece (floor, block, ramp, wall, pillar, plane): it
+  goes there and back between where you put it and a far end you set (across, up, along), at a speed you set,
+  waiting at each end, and carries whoever stands on it. Everyone in a race sees it in the same place (it runs on the
+  race's clock).
 

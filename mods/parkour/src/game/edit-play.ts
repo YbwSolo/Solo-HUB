@@ -1,4 +1,4 @@
-import { PORTAL_COLOUR, type Added, type Edit, type Vec } from './edit'
+import { LIMITS, PORTAL_COLOUR, type Added, type Edit, type Vec } from './edit'
 
 /**
  * What the things that do something (game/edit.ts, `DOERS`) do when a map is played: the rules alone, with no
@@ -76,3 +76,22 @@ export function boostOf(pad: Added): { dir: Vec; speed: number; up: number } {
 }
 /** A portal's colour (its exit's too). */
 export const colourOf = (portal: Added) => portal.colour ?? PORTAL_COLOUR
+
+/**
+ * Where a piece that moves is at time `t` (seconds since play began, or since a race's GO): there and back again
+ * from where it was put to `go` away, at its pace, waiting at each end. A plain function of time, so that
+ * everyone in a room sees it in the same place. `out` gets the offset from where it was put; returns its speed
+ * along the way (metres a second, signed: + going out, - coming back).
+ */
+export function moverAt(a: { go?: Vec; rate?: number; wait?: number }, t: number, out: Vec): number {
+  const go = a.go ?? [0, 0, 0], len = Math.hypot(...go), rate = a.rate ?? LIMITS.rate[2], wait = a.wait ?? LIMITS.wait[2]
+  if (len < 1e-6) { out[0] = out[1] = out[2] = 0; return 0 }
+  const run = len / rate, period = 2 * (run + wait), u = ((t % period) + period) % period
+  let f: number, v = 0
+  if (u < wait) f = 0
+  else if (u < wait + run) { f = (u - wait) / run; v = rate }
+  else if (u < 2 * wait + run) f = 1
+  else { f = 1 - (u - 2 * wait - run) / run; v = -rate }
+  out[0] = go[0] * f; out[1] = go[1] * f; out[2] = go[2] * f
+  return v
+}

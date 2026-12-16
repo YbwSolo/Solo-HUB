@@ -12,6 +12,11 @@ import { CollisionWorld } from '../src/world/collision'
 import { BLANK, BLANK_START, buildBlank } from '../src/world/blank'
 import { PLAY, boostOf, colourOf, doesAnything, doingOf, facing, finishAt, inRing, onPad, portalAt, reached, ringOf, through, upFor } from '../src/game/edit-play'
 import { buildYard } from '../src/world/arena/yard'
+import { moversOf } from '../src/game/edit'
+import { moverAt } from '../src/game/edit-play'
+import { frameOf } from '../src/world/edit-solids'
+import { Worlds } from '../src/world/worlds'
+import { Mover } from '../src/movement/mover'
 
 let passed = 0
 const check = (ok: unknown, what: string) => { assert(ok, what); passed++ }
@@ -262,6 +267,33 @@ check(JSON.stringify(dirtyTimes) === JSON.stringify({ abc12345: { t: 12, f: runP
 let lots = {} as ReturnType<typeof cleanTimes>
 for (let i = 0; i < TIMES_MOST + 10; i++) lots = record(lots, `m${String(i).padStart(7, '0')}`, runPrint, 20, 1000 + i).times
 check(Object.keys(lots).length === TIMES_MOST && !!lots[`m${String(TIMES_MOST + 9).padStart(7, '0')}`] && !lots['m0000000'], `at most ${TIMES_MOST} maps' times; the oldest goes`)
+
+// Pieces that move (0.60.0): there and back, a plain function of time; stood on, they carry you.
+{
+  let m = newOwn('mov12345', 'Moving', 'neon')
+  m = add(m, { kind: 'floor', at: [0, 0, 0], turn: 0, scale: 1, size: [6, 0.25, 6] })!.edit
+  const plat = add(m, { kind: 'floor', at: [0, 4, -12], turn: 0, scale: 1, size: [4, 0.25, 4], go: [8, 0, 0], rate: 2, wait: 1 })!
+  m = plat.edit
+  const p = m.added[1]
+  check(p.go!.join() === '8,0,0' && p.rate === 2 && p.wait === undefined && moversOf(m).map(a => a.id).join() === 'a2' && solidsOf(m).map(a => a.id).join() === 'a1', 'a floor that moves: where it goes and its pace kept (its wait is the plain one), stood on as a mover, not as part of the map')
+  check(writeEdit(readEdit(writeEdit(m), BLANK_MAP)!) === writeEdit(m) && tune(m, 'a2', { go: null }).added[1].go === undefined && tune(m, 'a2', { go: [0.1, 0, 0] }).added[1].go === undefined && tune(m, 'a2', { go: [999, 0, 0], rate: 99, wait: -3 }).added[1].go!.join() === `${LIMITS.travel},0,0` && tune(m, 'a2', { rate: 99 }).added[1].rate === LIMITS.rate[1] && tune(m, 'a2', { wait: -3 }).added[1].wait === 0, 'kept as it is; going nowhere is not moving; within bounds')
+  check(readEdit('{"map":"neon","version":1,"added":[{"id":"a1","kind":"box","at":[0,0,0],"go":"far","rate":"fast"},{"id":"a2","kind":"lamp","at":[0,0,0],"go":[5,0,0]}]}')!.added.every(a => a.go === undefined && a.rate === undefined), 'from a file: only a piece moves, and only to somewhere')
+  const at = (t: number) => { const o: [number, number, number] = [0, 0, 0]; moverAt(p, t, o); return o[0] }
+  check(at(0) === 0 && at(0.9) === 0 && Math.abs(at(3) - 4) < 1e-9 && at(5) === 8 && at(5.9) === 8 && Math.abs(at(8) - 4) < 1e-9 && Math.abs(at(10) - 0) < 1e-9 && Math.abs(at(13) - 4) < 1e-9 && Math.abs(at(-7) - at(3)) < 1e-9, 'it waits, goes out at its pace, waits, comes back, and again: the same at the same time for everyone')
+  // Stood on: a runner standing on it is carried along, and is still on it at the far end.
+  const base = new CollisionWorld(solidsGeometry(solidsOf(m), 'neon')!)
+  const g = pieceGeometry({ kind: 'floor', size: p.size, mat: p.mat }, 'neon'); g.applyMatrix4(frameOf({ at: [0, 0, 0], turn: p.turn }))
+  const part = { world: new CollisionWorld(g), at: new THREE.Vector3(...p.at) }
+  const runner = new Mover(new Worlds(base, [part]), new THREE.Vector3(0, 4.4, -12))
+  const was = new THREE.Vector3(), now: [number, number, number] = [0, 0, 0], STEP = 1 / 120
+  let onIt = 0
+  for (let t = 0; t < 6; t += STEP) {
+    runner.step(STEP, { forward: 0, right: 0, jump: false, slide: false, sprint: false, yaw: 0, pitch: 0 })
+    was.copy(part.at); moverAt(p, t, now); part.at.set(p.at[0] + now[0], p.at[1] + now[1], p.at[2] + now[2])
+    if (runner.state === 'ground' && part.world.raycast(runner.feet.clone().sub(was).setY(runner.feet.y - was.y + 0.3), new THREE.Vector3(0, -1, 0), 0.45)) { runner.feet.add(part.at.clone().sub(was)); onIt++ }
+  }
+  check(onIt > 500 && Math.abs(runner.feet.x - 8) < 0.3 && Math.abs(runner.feet.y - 4.25) < 0.1, `stood on it, a runner is carried to its far end (${runner.feet.x.toFixed(2)}, ${runner.feet.y.toFixed(2)})`)
+}
 
 // Undo and redo.
 const h = new History(emptyEdit('yard'))
