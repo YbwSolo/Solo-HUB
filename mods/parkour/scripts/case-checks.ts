@@ -1,5 +1,6 @@
 /** Checks for game/cases.ts: how many are earned, what a case may give, and how often each rarity comes. */
-import { casesEarned, casesLeft, cleanBook, pick, rarityOf, RARITY, type Prize } from '../src/game/cases'
+import { casesEarned, casesLeft, cleanBook, open, pick, rarityOf, RARITY, type Prize } from '../src/game/cases'
+import { BOOSTS, BOOST_SHARE, cleanBoosts, nextBoost } from '../src/game/boosts'
 
 let fails = 0
 const check = (ok: boolean, what: string) => { if (!ok) { fails++; console.log('FAIL', what) } }
@@ -17,5 +18,12 @@ for (const r of RARITY) { const share = (seen[r.key] ?? 0) / 20000; check(Math.a
 check(pick(pool.filter(p => p.level >= 24), 0.01, 0.5)?.level === 29, 'what is left is given, whatever its rarity')
 check(cleanBook({ opened: -4, won: ['camo:x', 5] }).opened === 0 && cleanBook({ opened: 3, won: ['camo:x', 5] }).won.length === 1 && cleanBook('junk').opened === 0, 'the book is cleaned')
 
+// Boosts: about BOOST_SHARE of cases, and every case once nothing else is left.
+const boosts: Prize[] = BOOSTS.map(b => ({ kind: 'boost', key: b.key, name: b.name, level: b.level }))
+let nb = 0; for (let i = 0; i < 20000; i++) if (open(pool, boosts, BOOST_SHARE, rnd(), rnd(), rnd())!.kind === 'boost') nb++
+check(Math.abs(nb / 20000 - BOOST_SHARE) < 0.02, `a boost about ${BOOST_SHARE * 100}% of the time (${(nb / 200).toFixed(1)}%)`)
+check(open([], boosts, BOOST_SHARE, 0.9, 0.5, 0.5)?.kind === 'boost', 'nothing left to earn: a boost')
+check(JSON.stringify(cleanBoosts({ rush: 2, perfect: '1', nope: 4, magnet: -3 })) === '{"rush":2,"perfect":1}', 'the boosts book is cleaned')
+check(nextBoost({ rush: 1, reaper: 2 }, 'rush') === 'reaper' && nextBoost({ rush: 1, reaper: 2 }, 'reaper') === 'rush' && nextBoost({}, 'rush') === '', 'B goes round the boosts held')
 console.log(fails ? `case checks: ${fails} failed` : 'case checks: ok')
 if (fails) process.exit(1)

@@ -4360,3 +4360,21 @@ for it, and `?party=1&game=<game>` takes one back. Not yet: building a map toget
 Cases (Shay, 18:48): earned only, one to start and one a level (`game/cases.ts`, `ui/cases.ts`); a case gives a
 thing not yet earned, owned for good through `Earned.own`. The lobby's backdrop is Shay's skyline
 (`public/menu/lobby.jpg`, his own picture), moving: drift, fog, searchlight, camera sway.
+
+## Knives and boosts: 0.78.0 (16 December 2026)
+
+Shay's three knives (his makers' permission) are `game/knives.ts`, held on the arms' `Navaja` bone by
+`Viewmodel.setKnife`; their moves are made in code (`moveKnife`). Camo and finish are still the butterfly's only.
+Boosts are `game/boosts.ts`, won from cases (`BOOST_SHARE`), injected with BURNER's syringe arms (`Viewmodel.inject`)
+and done in `main.ts` (search "Boosts"). Next: camos on the new knives; the others seeing your knife.
+
+## Shay's list for the night (16 December 2026, 19:33): work through in rounds, one at a time
+
+1. The new knives with everything: perfect moves, the right size (the kukri is a machete: bigger), a true fit in
+   the hand; camos and finishes on them too.
+2. More boosts (cool power-ups), each one doing something you feel.
+3. Knife skins that really look different (not only recoloured): new finishes/patterns.
+4. The main menu modern and amazing: the pads should not look like they float in the sky (a stage under them).
+5. Fixed in 0.78.0: the menu jittered when the mouse went over the Runner tab's pages (hover widened the buttons).
+6. The Deep: a building stands on a ramp and you run through it; it should not be there.
+7. A tenth place, very different: huge, three ways to the end, turns, climbing, big jumps, wall runs; a crazy ride.

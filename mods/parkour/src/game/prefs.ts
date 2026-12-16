@@ -6,6 +6,8 @@ import { DEFAULT_LOOK, SKIN_TONES, cleanLook, type RunnerLook } from '../look/ru
 export type Prefs = {
   /** The title worn (game/titles.ts: a key), or none. */
   title?: string
+  /** The knife held (game/knives.ts: a key; from 0.78.0), or the butterfly. */
+  knife?: string
   /** A camo's key (public/camos/camos.json), 'steel' for bare metal handles, or '' for the knife as it comes. */
   camo: string
   /** Where the camo goes: the handles only, or the blade too. */

@@ -539,3 +539,8 @@ cut into clips by `fps/arms.json`); textures from Poly Haven and ambientCG and p
   rolling fog and a searchlight. No scroll bars anywhere; the wheel still scrolls.
 - 0.77.0: The lobby is Shay's skyline from edge to edge (no roof), and each pad is a portal: light rising off it in
   its runner's colour, a glowing floor and sparks going up; empty pads glow purple.
+- 0.78.0: Three new knives (Tactical, Karambit, Kukri; levels 6, 12, 18, or from cases), held on the butterfly's
+  bone with moves made in code (thrown and caught, spun in the ring, turned over; F to look). Boosts from cases,
+  injected with G (B picks): Adrenaline, Magnet, Featherweight, Second Wind, Reaper, Shoulder Charge (a new `knock`
+  message in rooms: racers must be on 0.78.0) and Perfect Run; a boosted run counts for nothing but itself.
+  The syringe and its arms are BURNER's (Sketchfab, credited in fps/CREDITS.txt).

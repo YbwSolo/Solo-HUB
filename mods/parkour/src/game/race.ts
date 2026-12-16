@@ -53,6 +53,14 @@ export class Race {
   tag: Tag | null = null
   /** Who is it changed (`was`: who it was; -1 at the start). */
   onTag: (it: number, was: number) => void = () => {}
+  /** Someone's Shoulder Charge (game/boosts.ts) hit you: the way you are thrown (a flat unit vector). */
+  onKnock: (x: number, z: number) => void = () => {}
+  /** Your Shoulder Charge hit racer `id`, thrown the way (`x`, `z`). The host passes it on. */
+  knock(id: number, x: number, z: number) {
+    if (!this.live || id === this.id) return
+    const m = { x: Math.round(x * 100) / 100, z: Math.round(z * 100) / 100 }
+    if (this.host) this.send({ t: 'knock', to: id, ...m }); else this.send({ t: 'knock', id, ...m })
+  }
   /** Seconds since GO. */
   get clock() { return (performance.now() - this.goAt) / 1000 }
   private ws: WebSocket | null = null
@@ -275,6 +283,11 @@ export class Race {
     } else if (m.t === 'end' && !this.host) {
       this.tagEnded = m.whole === true
       this.phase = 'done'; this.onChange()
+    } else if (m.t === 'knock' && this.live) {
+      // A charge: thrown, if it is for you; the host passes on one that is for another guest.
+      const x = Math.max(-1, Math.min(1, Number(m.x) || 0)), z = Math.max(-1, Math.min(1, Number(m.z) || 0))
+      if (!this.host) this.onKnock(x, z)
+      else if (from > 0) { const to = Number(m.id); if (to === this.id) this.onKnock(x, z); else if (this.racers.has(to) && to !== from) this.send({ t: 'knock', to, x, z }) }
     } else if (m.t === 'ready' && this.host && from > 0 && this.racers.has(from)) {
       // A guest in the lobby says they are ready (or not now).
       this.racer(from).ready = m.on === true; this.roster()

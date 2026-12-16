@@ -1,3 +1,4 @@
+import { KNIVES } from '../game/knives'
 import { FINISHES, SKINS, nearestSkin, savePrefs, type Prefs } from '../game/prefs'
 import { SKIN_TONES } from '../look/runner'
 import type { Finish } from '../look/viewmodel'
@@ -234,6 +235,17 @@ export class Menu {
       syncRanges()
     }))
 
+    // Knives (from 0.78.0): the butterfly, and the fixed blades, earned.
+    const knives = $('#knives')
+    const markKnife = () => knives.querySelectorAll('button').forEach(b => b.classList.toggle('on', b.dataset.key === (prefs.knife ?? 'butterfly')))
+    for (const k of KNIVES) {
+      const b = document.createElement('button')
+      b.dataset.key = k.key; b.dataset.earn = `knife:${k.key}`
+      b.innerHTML = `<b>${k.name}</b><small>${k.line}</small>`
+      b.addEventListener('click', () => { if (this.kept(b, `${k.name} knife`)) return; prefs.knife = k.key; savePrefs(prefs); host.onPrefs(); markKnife() })
+      knives.append(b)
+    }
+    markKnife()
     // Camos.
     const camos = $('#camos')
     const markCamo = () => camos.querySelectorAll('button').forEach(b => b.classList.toggle('on', b.dataset.key === prefs.camo))

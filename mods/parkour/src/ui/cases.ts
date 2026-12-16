@@ -3,12 +3,13 @@
  * which is yours for good the moment the case is opened (a page closed in the middle of the reel loses nothing).
  * The rules are game/cases.ts; what can be won is everything not yet earned (game/earned.ts `prizes`).
  */
-import { CASE_KEY, casesLeft, cleanBook, pick, rarityOf, type Book, type Prize } from '../game/cases'
+import { CASE_KEY, casesLeft, cleanBook, open as openCase, pick, rarityOf, type Book, type Prize } from '../game/cases'
+import { BOOSTS, BOOST_KEY, BOOST_SHARE, cleanBoosts } from '../game/boosts'
 import { Earned } from '../game/earned'
 
 const esc = (text: string) => text.replace(/[&<>"']/g, ch => `&#${ch.charCodeAt(0)};`)
 const hex = (c: number) => `#${c.toString(16).padStart(6, '0')}`
-const KINDS: Record<string, string> = { wear: 'Clothes', camo: 'Camo', finish: 'Finish', style: 'Runner', trail: 'Trail', tattoo: 'Sleeve', emote: 'Emote', runner: 'Runner' }
+const KINDS: Record<string, string> = { boost: 'Boost', knife: 'Knife', wear: 'Clothes', camo: 'Camo', finish: 'Finish', style: 'Runner', trail: 'Trail', tattoo: 'Sleeve', emote: 'Emote', runner: 'Runner' }
 const CARD = 158
 
 export class CasesPage {
@@ -36,7 +37,7 @@ export class CasesPage {
 
   private card(p: Prize, win = false) {
     const r = rarityOf(p.level)
-    const pic = p.kind === 'camo' ? `<i style="background-image: url(${this.base}camos/${esc(p.key)}.jpg)"></i>` : `<i class="kind">${esc(KINDS[p.kind] ?? '')}</i>`
+    const pic = p.kind === 'boost' ? '<i class="kind boost">+</i>' : p.kind === 'camo' ? `<i style="background-image: url(${this.base}camos/${esc(p.key)}.jpg)"></i>` : `<i class="kind">${esc(KINDS[p.kind] ?? '')}</i>`
     return `<div class="case-card ${win ? 'win' : ''}" style="--r: ${hex(r.colour)}">${pic}<b>${esc(p.name)}</b><small>${r.name} · ${esc(KINDS[p.kind] ?? '')}</small></div>`
   }
 
@@ -45,10 +46,10 @@ export class CasesPage {
     const recent = this.book.won.slice(-8).reverse().map(w => { const [, name = w] = w.split('|'); return `<li>${esc(name)}</li>` }).join('')
     this.root.innerHTML = `
       <div class="case-top"><div><b>${n}</b><span>${n === 1 ? 'case' : 'cases'} to open</span></div>
-        <button class="go" data-case="open" ${n && pool.length && !this.spinning ? '' : 'disabled'}>${this.spinning ? 'Opening…' : 'Open a case'}</button></div>
+        <button class="go" data-case="open" ${n && !this.spinning ? '' : 'disabled'}>${this.spinning ? 'Opening…' : 'Open a case'}</button></div>
       ${result ? '' : `<div class="case-reel"><div class="case-strip">${pool.slice(0, 7).map(p => this.card(p)).join('')}</div><u></u></div>`}
-      <div class="case-result">${result ? `<p class="kicker">Yours for good</p>${this.card(result, true)}<p class="how">Wear or use it from the ${result.kind === 'camo' || result.kind === 'finish' || result.kind === 'tattoo' ? 'Loadout' : 'Runner'} page.</p>` : ''}</div>
-      <p class="how">${pool.length ? `You earn one case for every level. Each gives something you have not earned yet, from ${pool.length} things still to come: the higher the level it would take, the rarer it is. Never sold.` : 'You have everything a case can give. Well run.'}</p>
+      <div class="case-result">${result ? `<p class="kicker">Yours for good</p>${this.card(result, true)}<p class="how">${result.kind === 'boost' ? 'Use it in a run: G puts it in (B picks which).' : `Wear or use it from the ${result.kind === 'camo' || result.kind === 'finish' || result.kind === 'tattoo' || result.kind === 'knife' ? 'Loadout' : 'Runner'} page.`}</p>` : ''}</div>
+      <p class="how">You earn one case for every level. Each gives something you have not earned yet (${pool.length} things still to come), or a boost to use in a run: the higher the level a thing would take, the rarer it is. Never sold.</p>
       ${recent ? `<h3>Last opened</h3><ul class="case-won">${recent}</ul>` : ''}`
     this.badge()
   }
@@ -56,9 +57,15 @@ export class CasesPage {
   /** Open one: the prize is decided and kept first, then the reel is run to it. */
   private spin() {
     if (this.spinning || !this.left) return
-    const pool = Earned.prizes(), win = pick(pool, Math.random(), Math.random())
+    const things = Earned.prizes(), boosts: Prize[] = BOOSTS.map(b => ({ kind: 'boost', key: b.key, name: b.name, level: b.level }))
+    const pool = [...things, ...boosts], win = openCase(things, boosts, BOOST_SHARE, Math.random(), Math.random(), Math.random())
     if (!win) return
-    Earned.own([`${win.kind}:${win.key}`])
+    if (win.kind === 'boost') {
+      // (A boost is kept as a count, used up in a run.)
+      let book = {}; try { book = cleanBoosts(JSON.parse(localStorage.getItem(BOOST_KEY) ?? 'null')) } catch { /* a fresh one */ }
+      const b = book as Record<string, number>; b[win.key] = Math.min(99, (b[win.key] ?? 0) + 1)
+      try { localStorage.setItem(BOOST_KEY, JSON.stringify(b)) } catch { /* not kept */ }
+    } else Earned.own([`${win.kind}:${win.key}`])
     this.book = { opened: this.book.opened + 1, won: [...this.book.won, `${win.kind}:${win.key}|${win.name}`].slice(-200) }
     try { localStorage.setItem(CASE_KEY, JSON.stringify(this.book)) } catch { /* not kept */ }
     this.spinning = true

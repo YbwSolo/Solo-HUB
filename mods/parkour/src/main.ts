@@ -82,6 +82,10 @@ import { boardsHere, giveSurf, giveTime, readBoard, readSurf } from './game/boar
 import { Earned } from './game/earned'
 import { FEATS, LEVELS, featId, featsOf, ledger, pointsFor } from './game/earn'
 import { JOOKA_GIFT } from './movement/tuning'
+import { BOOST_KEY, boostOf as boostNamed, cleanBoosts, held as heldBoosts, nextBoost, type Boost as Upgrade } from './game/boosts'
+/** A boost's gift of speed (game/boosts.ts; Perfect Run, Adrenaline), set by the stage each frame; and its higher jump. */
+let boostGift: typeof JOOKA_GIFT | null = null, boostJump = 0
+const PERFECT_GIFT = { sprint: 4.6, flowMax: 7, flowGain: 2.5, flowDrain: 0.2, accel: 2.4, drag: 0.4 }, RUSH_GIFT = { sprint: 2.2, flowMax: 3, flowGain: 1.4, flowDrain: 0.6, accel: 1.5, drag: 0.7 }
 import { outfits } from './look/outfits'
 import { PAR as RUN_PARS, medalFor, nextMedal } from './game/medals'
 import './style.css'
@@ -194,7 +198,7 @@ applyQuality()
 let qualityChosen = (() => { try { return localStorage.getItem(QUALITY_KEY) !== null } catch { return true } })()
 
 /** One world or the other: what the body runs in, what is drawn, where the sharks are, where the light goes. */
-type Stage = { course?: boolean; feats?: () => string[]; legs?: () => (number | null | undefined)[]; bestRun?: () => number | undefined; inRace?: () => boolean; surf?: () => SurfKept; picked?: () => string; begin?: () => void; warm?: () => boolean; startAt?: (index: number) => void; places?: () => PlaceCard[]; bests?: () => [string, string][]; respawn?: () => boolean; restart?: () => void; running?: () => boolean; focus?: (held: boolean, realDt: number) => number; strike?: () => boolean; rush?: () => { charge: number; left: number }; boards?: () => string[]; board?: (i: number, jooka?: boolean) => Promise<import('./ui/menu').BoardView | string>; giveBests?: () => void; relook?: () => void; replayer?: Replay; canReplay?: (which: 'last' | 'best') => boolean; replay?: (which: 'last' | 'best') => boolean; edit?: EditHost; air?: () => { rain: number; snow: number; wind: number; embers: number; works: number }; fire?: () => void; over?: () => boolean; runs?: () => { when: string; time: string; diamonds: string }[]; hud?: () => { top: string; sub?: string; progress?: number; gap?: { text: string; better: boolean } | null; right: string }; space: Space; start: THREE.Vector3; startYaw: number; sharks: () => Sharks[]; follow(at: THREE.Vector3): void; update(at: THREE.Vector3): void; metres(at: THREE.Vector3): number; tick(dt: number): RunEvent[] }
+type Stage = { course?: boolean; feats?: () => string[]; legs?: () => (number | null | undefined)[]; bestRun?: () => number | undefined; inRace?: () => boolean; surf?: () => SurfKept; picked?: () => string; begin?: () => void; warm?: () => boolean; startAt?: (index: number) => void; places?: () => PlaceCard[]; bests?: () => [string, string][]; respawn?: () => boolean; restart?: () => void; running?: () => boolean; focus?: (held: boolean, realDt: number) => number; strike?: () => boolean; rush?: () => { charge: number; left: number }; boards?: () => string[]; board?: (i: number, jooka?: boolean) => Promise<import('./ui/menu').BoardView | string>; giveBests?: () => void; relook?: () => void; replayer?: Replay; canReplay?: (which: 'last' | 'best') => boolean; replay?: (which: 'last' | 'best') => boolean; edit?: EditHost; air?: () => { rain: number; snow: number; wind: number; embers: number; works: number }; fire?: () => void; boost?: () => void; nextBoost?: () => void; over?: () => boolean; runs?: () => { when: string; time: string; diamonds: string }[]; hud?: () => { top: string; sub?: string; progress?: number; gap?: { text: string; better: boolean } | null; right: string }; space: Space; start: THREE.Vector3; startYaw: number; sharks: () => Sharks[]; follow(at: THREE.Vector3): void; update(at: THREE.Vector3): void; metres(at: THREE.Vector3): number; tick(dt: number): RunEvent[] }
 
 function cityStage(): Stage & { endless: Endless; goMetres(m: number): void } {
   const materials = makeMaterials(renderer)
@@ -399,6 +403,23 @@ function courseStage(): Stage {
   const heading = new THREE.Vector3(), boostPad = materials.get('boostPad') as THREE.MeshBasicMaterial | undefined
   /** A run started from a later place is practice: it does not count for the best time. */
   let practice = false
+  // ---- Boosts (from 0.78.0; game/boosts.ts): the book, the one picked, the one going in and the one working.
+  let boostBook = (() => { try { return cleanBoosts(JSON.parse(localStorage.getItem(BOOST_KEY) ?? 'null')) } catch { return cleanBoosts(null) } })()
+  let boostPick = '', boostIn: { b: Upgrade; wait: number } | null = null, boostOn: { b: Upgrade; left: number } | null = null, reaperWait = 0
+  const stood = new THREE.Vector3(), knocked = new Map<number, number>(), hudBoost = document.querySelector<HTMLElement>('#hud-boost')
+  const boostHud = () => {
+    if (!hudBoost) return
+    // (Read again: a case opened in the menu may have given one.)
+    try { boostBook = cleanBoosts(JSON.parse(localStorage.getItem(BOOST_KEY) ?? 'null')) } catch { /* as it was */ }
+    const have = heldBoosts(boostBook)
+    if (!have.some(b => b.key === boostPick)) boostPick = have[0]?.key ?? ''
+    const on = boostOn ?? (boostIn ? { b: boostIn.b, left: boostIn.b.seconds } : null)
+    hudBoost.hidden = !on && !have.length
+    const pick = boostNamed(boostPick)
+    hudBoost.innerHTML = on ? `<b>${on.b.name}</b><i><u style="width: ${(on.left / on.b.seconds * 100).toFixed(1)}%"></u></i>` : pick ? `<b><kbd>G</kbd> ${pick.name} ×${boostBook[pick.key]}</b><small>${have.length > 1 ? '<kbd>B</kbd> next · ' : ''}${pick.line}</small>` : ''
+  }
+  /** Back where you last stood (a boost's way of not falling). */
+  const toStood = () => { mover.teleport(stood.clone().setY(stood.y + 0.3)); mover.vel.set(0, 0, 0); flashThrough(0x3dff8a) }
   /**
    * A run made (any of it) as Jooka, who is far faster: it is his own kind of run. Nothing of it counts for
    * your best, your medals or the usual boards (it is treated as practice); a whole run from the start goes
@@ -472,6 +493,8 @@ function courseStage(): Stage {
   scene.add(itMark)
   let touchWait = 0, chalWait = 0
   const nameOf = (id: number) => race.racers.get(id)?.name.replace(/[&<>]/g, '') ?? 'Someone'
+  // Someone's Shoulder Charge (game/boosts.ts): thrown the way they hit you, and up.
+  race.onKnock = (x, z) => { mover.shove(new THREE.Vector3(x * 15, 0, z * 15), 0.15); mover.launch(6); flashThrough(0xff3a2a); sound.hit(); say('Knocked', 'Shoulder Charge', 'Someone slid into you', 1400) }
   race.onTag = (it, was) => {
     document.body.classList.toggle('it', it === race.id && race.live)
     if (!racing?.rules.tag) return
@@ -888,6 +911,18 @@ function courseStage(): Stage {
     /** Your runner's look changed: your ghost wears it (without the trail). */
     relook: () => ghost.apply({ ...prefs.runner, trail: 'off' }),
     air: () => ({ rain: look.look.rain, snow: look.look.snow, wind: Math.hypot(look.look.wind[0], look.look.wind[1]), embers: meta(index).key === 'ember' ? 1 : 0, works: meta(index).key === 'deep' ? 1 : 0 }),
+    boost() {
+      const b = boostNamed(boostPick)
+      if (!b || !(boostBook[b.key] > 0) || boostIn || boostOn || EDIT || arms.busyInjecting) return
+      const wait = arms.inject()
+      boostBook[b.key]--; if (!boostBook[b.key]) delete boostBook[b.key]
+      try { localStorage.setItem(BOOST_KEY, JSON.stringify(boostBook)) } catch { /* not kept */ }
+      boostIn = { b, wait: wait || 0.3 }
+      // (A boosted run is only itself: no best, no board, as a run as Jooka.)
+      if (started && !finished && !racing) { practice = true; ghost.hide() }
+      boostHud()
+    },
+    nextBoost() { boostPick = nextBoost(boostBook, boostPick); boostHud() },
     fire() { if (charge >= 1 && mover.rush <= 0) { charge = 0; mover.rushNow(); say('Rush', 'Go', '', 900) } },
     over: () => finished,
     replayer: replay,
@@ -1001,7 +1036,7 @@ function courseStage(): Stage {
         }
       } else if (others.size || !raceHud.hidden) dropOthers()
       // What you are doing goes on the tape and to the others: a double jump is a flip for a moment.
-      if (started && !finished && !asJooka && mover.gift) { asJooka = true; fromStart = !practice; practice = true; ghost.hide() }
+      if (started && !finished && !asJooka && mover.gift === JOOKA_GIFT) { asJooka = true; fromStart = !practice; practice = true; ghost.hide() }
       // (On a map of one's own run against the clock, the run is written down too, and its best's ghost runs beside you.)
       const ownRun = EDIT && !!editRun && !racing, raceTape = EDIT ? (ownRun ? editTape : null) : practice ? null : tape
       if (started && !finished && (!practice || ownRun)) recorder.add(index, time, feet, doing())
@@ -1117,9 +1152,28 @@ function courseStage(): Stage {
       // (The line is drawn into your hands, where you are seen to hold it: `Mover.ropeHold`, where the body's hands go.)
       ropes.update(dt, mover.rope?.pivot ?? null, mover.rope ? mover.ropeHold : mover.hands)
       for (const h of p.hoops) if (clock - h.last > 1.5 && h.at.distanceTo(body) < h.r) { h.last = clock; mover.hoop(); popRight(); rings++; if (SURF) { sound.checkpoint(); if (!racing) happened('rings') } }
+      // Boosts: the needle goes in, then the boost works for its time.
+      if (boostIn && (boostIn.wait -= dt) <= 0) { boostOn = { b: boostIn.b, left: boostIn.b.seconds }; boostIn = null; sound.checkpoint(); flashThrough(0x3dff8a); say('Boost', boostOn.b.name, boostOn.b.line, 1800) }
+      if (boostOn && (boostOn.left -= dt) <= 0) boostOn = null
+      const bk = boostOn?.b.key ?? ''
+      boostGift = bk === 'perfect' ? PERFECT_GIFT : bk === 'rush' ? RUSH_GIFT : null
+      boostJump = bk === 'feather' ? 3.2 : 0
+      if (mover.state === 'ground' || mover.state === 'surf') stood.copy(feet)
+      if (bk === 'reaper' && (reaperWait -= dt) <= 0) for (const g of guards.list) if (g.state === 'stand' && g.at.distanceTo(feet) < 3.4) {
+        // (Reaper: he drops as you pass, without a blow; it counts as a takedown.)
+        g.state = 'down'; g.fell = guards.clock + 0.05; g.thrown.set(g.at.x - feet.x, 0, g.at.z - feet.z).normalize(); hitAt = Math.min(hitAt, g.fell); reaperWait = 0.2; break
+      }
+      if (bk === 'charge' && race.live && mover.state === 'slide') for (const [id, o] of others) {
+        if (!o.seen || o.at.distanceTo(feet) > 1.8 || performance.now() - (knocked.get(id) ?? 0) < 1200) continue
+        knocked.set(id, performance.now()); const d = new THREE.Vector3(o.at.x - feet.x, 0, o.at.z - feet.z).normalize()
+        race.knock(id, d.x, d.z); sound.hit(); flashThrough(0xffffff); say('Shoulder Charge', 'Knocked', nameOf(id), 1200)
+      }
+      if ((clock * 4 | 0) !== (((clock - dt) * 4) | 0)) boostHud()
       for (let i = gems.length - 1; i >= 0; i--) {
         const g = gems[i]
         diamonds.animate(g, clock, dt)
+        // (Magnet: from much further off.)
+        if (bk === 'magnet' && g.root.position.distanceTo(body) < 9) g.root.position.lerp(body, Math.min(1, dt * 6))
         if (g.root.position.distanceTo(body) < 1.5) { diamonds.burst(g); scene.remove(g.root); gems.splice(i, 1); got++; if (!g.bonus) legGot++; fill(g.bonus ? 0.34 : g.rare ? 0.2 : 0.1); sound.diamond(g.bonus ? 'bonus' : g.rare ? 'rare' : 'plain'); stats.add('diamonds'); if (g.bonus) { bonusGot++; say('Bonus', `${bonusGot} / ${bonusTotal}`, '', 1400) } mover.flow = Math.min(1, mover.flow + 0.05); popRight() }
       }
       const cps = p.course.checkpoints
@@ -1136,7 +1190,11 @@ function courseStage(): Stage {
       }
       // A fall: well below the course hereabouts and still going down.
       // (On the blank base: below everything that has been built on it.)
-      if (mover.vel.y < 0 && mover.state === 'air' && feet.y < (index === BLANK ? blankLow - BLANK_RULES.drop : floorNear(p.course.route, feet) - 10)) { toCheckpoint(checkpoint); mover.flow = 0; stats.add('falls'); legFalls++ }
+      if (mover.vel.y < 0 && mover.state === 'air' && feet.y < (index === BLANK ? blankLow - BLANK_RULES.drop : floorNear(p.course.route, feet) - 10)) {
+        // (Perfect Run, Second Wind: back where you last stood, and it is not a fall.)
+        if (bk === 'perfect' || bk === 'secondwind') { toStood(); if (bk === 'secondwind') boostOn = null }
+        else { toCheckpoint(checkpoint); mover.flow = 0; stats.add('falls'); legFalls++ }
+      }
       const f = p.course.finish
       // (Played from the editor, the way out only puts you back where you began.)
       if (EDIT && index !== YARD && index !== BLANK && feet.z < f.z && feet.x > f.x0 && feet.x < f.x1 && feet.y > f.y - 1) { checkpoint = editStart ?? checkpoint; toCheckpoint(checkpoint); mover.vel.set(0, 0, 0); mover.flow = 0; say('Editor', 'The way out', 'From the editor it puts you back where you began', 2200) }
@@ -1353,6 +1411,7 @@ sound.bindUi()
 function applyPrefs() {
   sound.setVolumes(prefs.volumes)
   arms.setSkin(prefs.runner.skin)
+  arms.setKnife(prefs.knife ?? 'butterfly')
   arms.setCamo(prefs.camo === 'steel' ? 'steel' : prefs.camo ? `${import.meta.env.BASE_URL}camos/${prefs.camo}.jpg` : null, prefs.wrap === 'full')
   arms.setFinish(prefs.finish)
   arms.shown = prefs.arms
@@ -1415,6 +1474,8 @@ controls.onKey = code => {
   // The right button: a flip. The jump is the input's; the view goes over, and the others see the flip.
   if (code === 'MouseRight' && (mover.state === 'ground' || mover.state === 'air' || mover.state === 'wallrun')) { flipUntil = performance.now() + 750; view.flip() }
   if (code === 'KeyF') arms.inspect()
+  if (code === 'KeyG') stage.boost?.()
+  if (code === 'KeyB') stage.nextBoost?.()
   if (code === 'KeyE') stage.fire?.()
   if (code === 'PadStrike' && !stage.strike?.()) arms.attack()
   // A photograph of where you are (only out on a run, never over the menu's pages).
@@ -1501,7 +1562,7 @@ function advance(drive: (m: Mover) => Partial<ReturnType<Controls['state']>> | n
     const want = drive(mover)
     if (!want) break
     previous.copy(mover.feet)
-    mover.gift = asJookaNow() ? JOOKA_GIFT : null
+    mover.gift = asJookaNow() ? JOOKA_GIFT : boostGift
     mover.step(STEP, { forward: 0, right: 0, jump: false, slide: false, ...want, yaw: view.yaw, pitch: view.pitch })
     hazards()
     stage.update(mover.feet)
@@ -1734,10 +1795,13 @@ function frame(now: number) {
   const keys = controls.state(), input = { ...keys, ...(scripted ?? {}), yaw: view.yaw, pitch: view.pitch }
   while (accumulator >= STEP) {
     previous.copy(mover.feet)
-    mover.gift = asJookaNow() ? JOOKA_GIFT : null
+    mover.gift = asJookaNow() ? JOOKA_GIFT : boostGift
     mover.step(STEP, input)
     hazards()
-    carried.push(...mover.drain())
+    const fresh = mover.drain()
+    // (Featherweight: a higher jump.)
+    if (boostJump) for (const e of fresh) if (e.type === 'jump' || e.type === 'doublejump' || e.type === 'walljump') mover.vel.y += boostJump
+    carried.push(...fresh)
     accumulator -= STEP
   }
   stage.update(mover.feet)

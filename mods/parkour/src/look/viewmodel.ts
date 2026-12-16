@@ -5,6 +5,7 @@ import type { Tattoo } from './tattoos'
 import { SkinPaint } from './skinpaint'
 import { gltfLoader } from './gltf'
 import { held } from './ped'
+import { knifeOf, type Knife } from '../game/knives'
 
 const toEye = new THREE.Quaternion()
 
@@ -98,6 +99,7 @@ export class Viewmodel {
         this.adopt(gltf.scene)
         this.loaded = true
         this.draw()
+        this.loadSyringe()
         this.onReady()
       })
     }, undefined, () => { /* no arms: fine */ }))
@@ -141,9 +143,10 @@ export class Viewmodel {
   /** A slash: the attacks take turns (`attack`, `attack2`, …). Not over another move, unless `now`. */
   attack(now = false) { if (this.busy && !now) return; const all = this.named('attack'); if (all.length) this.play(all[this.swing++ % all.length], now ? 0.04 : 0.08) }
   /** Show the knife off: the long flips, then closing it, putting it away and drawing it again, in turn. */
-  inspect() { if (this.busy) return; const all = this.named('inspect'); if (all.length) this.play(all[this.looks++ % all.length], 0.2) }
+  inspect() { if (this.busy || this.move) return; if (this.holding) { this.move = { kind: 'look', t: 0, dur: 2.6 }; this.onPlay?.('inspect', 2.6); return } const all = this.named('inspect'); if (all.length) this.play(all[this.looks++ % all.length], 0.2) }
   /** One of the tricks (`trick1`, `trick2`, …), at random. */
   trick() {
+    if (this.holding) { if (!this.busy && !this.move) { const k = this.holding.k, dur = k.move === 'ring' ? 0.85 : k.move === 'twirl' ? 1.15 : 0.95; this.move = { kind: k.move, t: 0, dur }; this.onPlay?.('trick', dur) } return }
     const tricks = [...this.clips.keys()].filter(k => k.startsWith('trick'))
     if (!this.busy && tricks.length) this.play(tricks[Math.floor(Math.random() * tricks.length)], 0.25)
   }
@@ -183,6 +186,7 @@ export class Viewmodel {
     this.wantSkin = colour
     if (!this.skin) return
     // (`held`: the body's skin is drawn held down from the colour chosen, so that it does not burn out in the sun; so is this.)
+    for (const x of this.syr?.skin ?? []) x.color.copy(held(colour))
     const c = this.skin.color.copy(held(colour)), own = this.ownSkin
     if (own) c.setRGB(Math.min(2, c.r / own.r), Math.min(2, c.g / own.g), Math.min(2, c.b / own.b))
   }
@@ -295,6 +299,106 @@ export class Viewmodel {
     this.paint?.setSleeve(tattoo)
   }
 
+  // ---- The knives (from 0.78.0; game/knives.ts): a fixed blade held on the butterfly's own bone, which it hides.
+  private knifeBone: THREE.Object3D | null = null
+  private butterfly: THREE.Object3D[] = []
+  private armsRoot: THREE.Object3D | null = null
+  private wantKnife = 'butterfly'
+  private holding: { k: Knife; holder: THREE.Group; spin: THREE.Group } | null = null
+  private models = new Map<string, Promise<THREE.Object3D | null>>()
+  /** A move of a fixed blade, made in code: how far into it, and how long it is. */
+  private move: { kind: string; t: number; dur: number } | null = null
+  /** Hold knife `key` (game/knives.ts). The butterfly is the arms' own; any other is fetched the first time. */
+  setKnife(key: string) {
+    this.wantKnife = key
+    const bone = this.knifeBone, k = knifeOf(key)
+    if (!bone || !this.armsRoot) return
+    if (this.holding) { this.holding.holder.removeFromParent(); this.holding = null }
+    this.move = null
+    for (const m of this.butterfly) m.visible = !k.file
+    if (!k.file) return
+    let got = this.models.get(k.key)
+    if (!got) { got = assetUrl(k.file).then(where => new Promise<THREE.Object3D | null>(res => gltfLoader().load(where, g => res(g.scene), undefined, () => res(null)))); this.models.set(k.key, got) }
+    void got.then(model => {
+      if (!model || this.wantKnife !== key || this.holding) { if (!model && this.wantKnife === key) for (const m of this.butterfly) m.visible = true; return }
+      // The bone carries the viewmodel's own scale: undone, so that the knife is in metres; laid so that its
+      // blade comes out of the fist where the butterfly's does, flat the same way.
+      this.armsRoot!.updateMatrixWorld(true)
+      const ws = bone.getWorldScale(new THREE.Vector3()).x / this.armsRoot!.getWorldScale(new THREE.Vector3()).x
+      const holder = new THREE.Group(), spin = new THREE.Group()
+      holder.rotation.set(0, Math.PI / 2, -Math.PI / 2); holder.position.set(0, k.grip / ws, 0); holder.scale.setScalar(1 / ws)
+      const copy = model.clone(); copy.traverse(o => { const m = o as THREE.Mesh; if (m.isMesh) { m.frustumCulled = false; m.castShadow = false } })
+      spin.add(copy); holder.add(spin); bone.add(holder)
+      this.holding = { k, holder, spin }
+    })
+  }
+  /** Each frame: a fixed blade's move, in the knife's own space (laid along +x, the handle at +x). */
+  private moveKnife(dt: number) {
+    const h = this.holding, mv = this.move
+    if (!h) return
+    const spin = h.spin
+    spin.position.set(0, 0, 0); spin.rotation.set(0, 0, 0)
+    if (!mv) return
+    mv.t += dt
+    const u = Math.min(1, mv.t / mv.dur), ease = u * u * (3 - 2 * u), [px, py, pz] = h.k.pivot
+    if (mv.kind === 'look') {
+      // Turned over slowly to show its other side, and back, tipped a little towards the eye.
+      spin.rotation.x = Math.sin(u * Math.PI) * Math.PI * 0.95; spin.rotation.z = Math.sin(u * Math.PI) * 0.35
+    } else if (mv.kind === 'toss') {
+      // Out of the top of the fist, once end over end, and caught.
+      spin.position.x = 0.17 * 4 * u * (1 - u); spin.rotation.z = -Math.PI * 2 * ease
+    } else if (mv.kind === 'ring') {
+      // Round the finger in its ring, twice.
+      const a = -Math.PI * 4 * (1 - Math.pow(1 - u, 2)), c = Math.cos(a), sn = Math.sin(a)
+      spin.rotation.z = a; spin.position.set(px - (px * c - py * sn), py - (px * sn + py * c), pz * 0)
+    } else if (mv.kind === 'twirl') {
+      // Lifted, and turned over along its length: the heavy blade on both sides.
+      spin.position.x = 0.06 * Math.sin(u * Math.PI); spin.rotation.x = Math.PI * 2 * ease
+    }
+    if (u >= 1) this.move = null
+  }
+
+  // ---- The syringe (from 0.78.0; game/boosts.ts): its own arms, shown in place of these while it goes in.
+  private syr: { root: THREE.Object3D; holder: THREE.Group; mixer: THREE.AnimationMixer; action: THREE.AnimationAction; skin: THREE.MeshStandardMaterial[] } | null = null
+  private syrWant = false
+  private injecting = 0
+  /** How fast the injection plays, and when (seconds of its own) the needle goes in. */
+  static INJECT = { speed: 1.6, inAt: 2.2 }
+  private loadSyringe() {
+    if (this.syrWant) return
+    this.syrWant = true
+    void assetUrl('fps/syringe.glb').then(where => gltfLoader().load(where, g => {
+      const holder = new THREE.Group()
+      // (Made in centimetres, facing the other way: turned round and brought to the eye as the knife's arms are.)
+      holder.rotation.y = Math.PI; holder.scale.setScalar(0.01); holder.position.set(-0.015, -0.008, 0.06)
+      holder.add(g.scene); holder.visible = false; this.sway.add(holder)
+      const skin: THREE.MeshStandardMaterial[] = []
+      g.scene.traverse(o => { const m = o as THREE.Mesh; if (m.isMesh) { m.frustumCulled = false; for (const x of [].concat(m.material as never) as THREE.MeshStandardMaterial[]) if (x.name === 'Textura') { x.roughness = 0.62; x.envMapIntensity = 0.3; skin.push(x) } } })
+      const mixer = new THREE.AnimationMixer(g.scene), action = mixer.clipAction(g.animations[0])
+      action.setLoop(THREE.LoopOnce, 1); action.clampWhenFinished = true
+      this.syr = { root: g.scene, holder, mixer, action, skin }
+      for (const x of skin) x.color.copy(held(this.wantSkin))
+    }, undefined, () => { /* no syringe: the boost still works */ }))
+  }
+  /** The syringe into the forearm. Seconds until the needle goes in (the boost begins then), or 0 if there are no arms for it. */
+  inject() {
+    this.loadSyringe()
+    const s = this.syr
+    if (!s || this.injecting > 0) return 0
+    s.action.reset(); s.action.timeScale = Viewmodel.INJECT.speed; s.action.play()
+    this.injecting = s.action.getClip().duration / Viewmodel.INJECT.speed
+    s.holder.visible = true; if (this.armsRoot) this.armsRoot.visible = false
+    this.onPlay?.('inject', this.injecting)
+    return Viewmodel.INJECT.inAt / Viewmodel.INJECT.speed
+  }
+  get busyInjecting() { return this.injecting > 0 }
+  private stepSyringe(dt: number) {
+    const s = this.syr
+    if (!s || this.injecting <= 0) return
+    s.mixer.update(dt); this.injecting -= dt
+    if (this.injecting <= 0) { s.holder.visible = false; if (this.armsRoot) this.armsRoot.visible = true; this.draw() }
+  }
+
   /** Find the knife's and the arms' materials once the model is in, and keep the knife's own paint. */
   private adopt(root: THREE.Object3D) {
     root.traverse(o => {
@@ -341,6 +445,10 @@ export class Viewmodel {
         }
       }
     })
+    this.knifeBone = root.getObjectByName('Navaja') ?? null
+    root.traverse(o => { const m = o as THREE.Mesh; if (m.isMesh && [].concat(m.material as never).some((x: THREE.Material) => x.name === 'Balisong_Tex')) this.butterfly.push(m) })
+    this.armsRoot = root
+    this.setKnife(this.wantKnife)
     if (this.wantTattoo) this.setTattoo(this.wantTattoo)
     this.setSkin(this.wantSkin)
     this.setCamo(this.wantCamo?.url ?? null, this.wantCamo?.full)
@@ -364,6 +472,7 @@ export class Viewmodel {
     this.scene.environmentIntensity = 0.6; this.hemi.color.setHex(0xffffff); this.hemi.groundColor.setHex(0x444444); this.hemi.position.set(0, 1, 0); this.hemi.intensity = 0.7; this.key.color.setHex(0xffffff); this.key.position.set(0.6, 1, 0.4); this.key.intensity = 1.3
     if (!this.loaded) return
     this.mixer!.update(dt)
+    this.moveKnife(dt); this.stepSyringe(dt)
     this.clock += dt
     this.pulse()
     const k = Math.min(1, dt * 8)
@@ -406,6 +515,7 @@ export class Viewmodel {
     if (!this.placed) { this.scene.environmentIntensity = 1; this.hemi.color.setHex(0xffffff); this.hemi.groundColor.setHex(0x444444); this.hemi.position.set(0, 1, 0); this.hemi.intensity = 1.6; this.key.color.setHex(0xffffff); this.key.position.set(0.6, 1, 0.4); this.key.intensity = 2.2 }
     if (!this.loaded) return
     this.mixer!.update(dt)
+    this.moveKnife(dt); this.stepSyringe(dt)
     // `leftAway`: your own left hand is out on a wall, so this left arm is folded to nothing (after the clip has
     // posed it, each frame).
     for (const b of this.leftArm) b.scale.setScalar(Math.max(1e-4, 1 - leftAway))

@@ -9,6 +9,7 @@ import { FINISHES } from './prefs'
 import { TATTOOS } from '../look/tattoos'
 import { EMOTES } from '../look/emotes'
 import type { Prize } from './cases'
+import { KNIVES } from './knives'
 
 const KEY = 'runaway-owned'
 let source: () => Progress = () => NOTHING
@@ -44,6 +45,7 @@ export const Earned = {
     for (const [key, name] of [['glass', 'Runner of glass'], ['wire', 'Runner of wire'], ['chrome', 'Runner of chrome']]) add('style', key, name)
     for (const [key, name] of [['sparks', 'Sparks trail'], ['echo', 'Echoes trail']]) add('trail', key, name)
     for (const e of EMOTES) add('emote', e.key, `${e.name} emote`)
+    for (const k of KNIVES) add('knife', k.key, `${k.name} knife`)
     for (const f of FINISHES) add('finish', f.key, `${f.name} finish`)
     TATTOOS.forEach((t, i) => add('tattoo', t.key, `${t.name} sleeve`, i))
     camos.forEach((c, i) => add('camo', c.key, `${c.name} camo`, i))

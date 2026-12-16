@@ -130,7 +130,7 @@ try {
   await ga.evaluate(() => { window.__menu.menu.show("race"); document.querySelector('[data-race="modes"]').click(); document.querySelector('[data-pick="surfrace"]').click(); });
   for (const g of [ga, gb]) await g.waitForURL(/mode=surf/, { timeout: 90000, waitUntil: "commit" });
   for (const g of [ga, gb]) await g.waitForFunction(() => window.__race?.phase === "room", null, { timeout: 120000, polling: 500 });
-  await ga.waitForFunction(() => window.__race.racers.size === 2, null, { timeout: 60000, polling: 500 });
+  for (const g of [ga, gb]) await g.waitForFunction(() => window.__race.racers.size === 2, null, { timeout: 60000, polling: 500 });
   const moved = await Promise.all([ga, gb].map((g) => g.evaluate(() => ({ code: window.__race.code, host: window.__race.host, surf: window.__race.surf, n: window.__race.racers.size }))));
   check(moved[0].code === roomCode && moved[1].code === roomCode && moved[0].host && !moved[1].host && moved.every((m) => m.surf && m.n === 2), "the party moved to Surf together, the same room, the same host: " + JSON.stringify(moved));
   await ga.evaluate(() => document.querySelector('[data-race="leave"]').click());

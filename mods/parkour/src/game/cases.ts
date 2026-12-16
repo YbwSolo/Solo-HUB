@@ -2,14 +2,16 @@
  * Cases (from 0.76.0): earned by playing, never sold. One to start with and one for every level reached. Opening
  * one gives a thing the player has not earned yet (a camo, a finish, clothes, a sleeve, a trail, an emote, what the
  * runner is made of), theirs for good from then on (game/earned.ts `own`). The rarer the thing, the higher the
- * level it would otherwise take. Once everything is theirs, a case has nothing left in it.
+ * level it would otherwise take. From 0.78.0 a case may give a boost instead (game/boosts.ts `BOOST_SHARE`), and always
+ * does once there is nothing else left in it.
  *
  * Rules alone: scripts/case-checks.ts runs them.
  */
 import type { Kind } from './earn'
 
 export const CASE_KEY = 'runaway-cases'
-export type Prize = { kind: Kind; key: string; name: string; level: number }
+/** A thing a case can give: something to earn for good, or a boost (game/boosts.ts), used up when used. */
+export type Prize = { kind: Kind | 'boost'; key: string; name: string; level: number }
 export type Book = { opened: number; won: string[] }
 export const EMPTY_BOOK: Book = { opened: 0, won: [] }
 
@@ -48,4 +50,9 @@ export function cleanBook(raw: unknown): Book {
   const opened = Math.max(0, Math.min(1000, Math.floor(Number(o.opened) || 0)))
   const won = Array.isArray(o.won) ? o.won.filter((x): x is string => typeof x === 'string' && x.length < 80).slice(-200) : []
   return { opened, won }
+}
+
+/** What a case gives: a boost `BOOST_SHARE` of the time (or whenever `things` is empty), else one of `things`. */
+export function open(things: Prize[], boosts: Prize[], share: number, a: number, b: number, c: number): Prize | null {
+  return (things.length && a >= share ? pick(things, b, c) : null) ?? pick(boosts, b, c)
 }
