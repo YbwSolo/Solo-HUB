@@ -15,6 +15,8 @@ import { buildYard } from '../src/world/arena/yard'
 import { moversOf } from '../src/game/edit'
 import { moverAt, spinAt, touches } from '../src/game/edit-play'
 import { intoPart, outOfPart } from '../src/world/worlds'
+import { GHOST_MOST, ghostKey, readGhost, writeGhost } from '../src/game/ownghost'
+import { Recorder } from '../src/look/ghost'
 import { frameOf } from '../src/world/edit-solids'
 import { Worlds } from '../src/world/worlds'
 import { Mover } from '../src/movement/mover'
@@ -329,6 +331,21 @@ check(Object.keys(lots).length === TIMES_MOST && !!lots[`m${String(TIMES_MOST + 
   // A spinning deadly bar is touched where it has turned to.
   const bar = { ...p, deadly: true }
   check(touches(bar, [0, 0, 0], [3, 4.25, -12]) && !touches(bar, [0, 0, 0], [3, 4.25, -12], Math.PI / 2) && touches(bar, [0, 0, 0], [0, 4.25, -15], Math.PI / 2), 'deadly and spinning: touched where it has turned to, not where it was')
+}
+
+// The ghost of your best on a map of your own (0.64.0): kept with the map's fingerprint, read back only as a tape.
+{
+  const r = new Recorder()
+  for (let t = 0; t < 12; t += 0.05) r.add(12, t, new THREE.Vector3(t, 1, -t * 2), 1)
+  const tape = r.tape(1, 12), text = writeGhost(tape, 'print-a')!
+  const back = readGhost(text, 'print-a')!
+  check(!!back && back.time === 12 && back.n === 5 && back.places[12].length === tape.places[12].length && back.places[0].length === 0, 'a ghost is kept and read back as it was')
+  check(readGhost(text, 'print-b') === null, 'a changed map has no ghost')
+  check(ghostKey('abc123').startsWith('runaway-edit-') && !ghostKey('abc123').startsWith('runaway-edit-own-'), 'kept where the editor page may write, and never taken for a map')
+  const bad = (o: unknown) => readGhost(JSON.stringify(o), 'p') === null
+  check(bad({ print: 'p', tape: { time: 3, places: [['x']], n: 5 } }) && bad({ print: 'p', tape: { time: 3, places: [[1, 2, 3]], n: 5 } }) && bad({ print: 'p', tape: { time: -1, places: [], n: 5 } }) && bad({ print: 'p', tape: { time: 3, places: [], n: 9 } }) && bad({ print: 'p', tape: { time: 3, places: '[]', n: 5 } }) && readGhost('not json', 'p') === null && readGhost('x'.repeat(GHOST_MOST + 1), 'p') === null, 'anything else is no ghost')
+  const long = new Recorder(); for (let t = 0; t < 3000; t += 0.1) long.add(0, t, new THREE.Vector3(t, t, t), 1)
+  check(writeGhost(long.tape(1, 3000), 'p') === null, 'a run too long to keep is not kept')
 }
 
 // Undo and redo.

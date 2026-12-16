@@ -4186,3 +4186,18 @@ kept from them); it showed only on a day whose dice had a speed challenge (`test
   second, a spinning deadly bar touched where it has turned. `test/runaway-edit.mjs` spins a floor and rides it.
 
 **Next:** things to collect that a map counts; a ghost of your best run on your own maps.
+
+## Your ghost on your own maps: 0.64.0 (16 December 2026, early morning)
+
+- A run of a map of one's own from its start, against the clock (the editor's Play from the start, or My maps), is
+  written down as a run on the course is (`Recorder`). A new best keeps its tape beside the map
+  (`runaway-edit-ghost-<id>`, under the editor page's own keys) with the map's fingerprint (`printOf`), and the next
+  such run has that ghost running beside you (`look/ghost.ts`'s `sample`, the same ghost as the course's; the
+  Ghost setting turns it off). A changed map has no ghost until a new best is set, as its times start fresh.
+- `game/ownghost.ts` is the rules alone: what is read back must be a tape of numbers and nothing more, no bigger
+  than `GHOST_MOST` (about ten minutes of running); a run longer than that is not kept. Deleting the map (the
+  editor) or uninstalling it (Community maps) takes its ghost too. Not in a room: a race is the room's.
+- `scripts/edit-checks.ts` checks the keeping and the cleaning; `test/runaway-edit.mjs` runs a map from My maps,
+  finds the ghost kept with the same time, and runs again with it.
+
+**Next:** things to collect that a map counts; editor multi-select.

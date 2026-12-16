@@ -1,3 +1,4 @@
+import { ghostKey } from '../game/ownghost'
 import * as THREE from 'three'
 import { TransformControls } from 'three/addons/controls/TransformControls.js'
 import { FLAT_SIZES, FONTS, PICTURES_MOST, isFlat, type FontKey, BLANK_MAP, EDIT_MAPS, History, LIMITS, MATERIALS, OWN_MOST, PORTAL_COLOUR, PROP_NAMES, SIZES, add, addPortal, changed, cleanEdit, editKey, emptyEdit, isDoer, isOwnId, isPiece, isSized, isSolid, itemsOf, newOwn, ownKey, pairOf, place, readEdit, relook, remove, rename, restore, setDrop, tune, writeEdit, type Edit, type Given, type Item, type Kind, type MatName, type Own, type PieceKind, type Vec } from '../game/edit'
@@ -477,7 +478,7 @@ export class Editor {
     const own = this.edit.own
     if (!own) return
     if (!this.sure) { this.sure = true; this.draw(); return }
-    try { localStorage.removeItem(ownKey(own.id)) } catch { /* it stays */ }
+    try { localStorage.removeItem(ownKey(own.id)); localStorage.removeItem(ghostKey(own.id)) } catch { /* it stays */ }
     this.list()
     this.enter(this.mine[0] ? `own:${this.mine[0].id}` : 'yard')
     this.said = `"${own.name}" is deleted.`; this.draw()

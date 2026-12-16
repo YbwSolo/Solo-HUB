@@ -50,6 +50,7 @@ import { inWater, type Sharks } from './world/setpieces'
 import type { Space } from './world/space'
 import { Sound } from './audio/sound'
 import { chunked } from './look/chunks'
+import { OWN_LAYOUT, ghostKey, readGhost, writeGhost } from './game/ownghost'
 import { ACTS, Recorder, actOf, ghostTimeAt, loadTape, sample, sampled, saveTape, type Tape } from './look/ghost'
 import { RunnerFigure } from './look/runner'
 import { RunnerPage, RunnerStage } from './ui/runnerPage'
@@ -689,6 +690,8 @@ function courseStage(): Stage {
    * last took the player.
    */
   let editRun: { id: string; print: string } | null = null
+  /** The ghost of your best run on this map of your own, as it is now (game/ownghost.ts). */
+  let editTape: Tape | null = null
   // The edit's pieces that move (from 0.60.0): each a small collision world of its own, set where it is now each
   // step (world/worlds.ts); `editClock` is how long the map has been played (a race's own clock in a race).
   let editMovers: { a: Added; part: Part }[] = [], editMoverSig = '', editClock = 0
@@ -764,6 +767,7 @@ function courseStage(): Stage {
       editTimed = timed; editHeld = null; portalLast = -9; mover.fallMost = 1e6; editStood = at.y; editClock = 0
       // (A time is kept for a map of one's own run from its start, as the map is now.)
       editRun = timed && edit.own && countable(edit) ? { id: edit.own.id, print: courseOf(edit) } : null
+      editTape = editRun ? readGhost((() => { try { return localStorage.getItem(ghostKey(editRun.id)) } catch { return null } })(), editRun.print) : null
       racing = null; recorder.reset(); ghost.hide(); downs = 0; meter = 1; marks = {}; gap = null; charge = 0; started = false; practice = true; asJooka = false; finished = false; time = 0; got = 0; bonusGot = 0; splits.length = 0
       editStart = { at: at.clone(), yaw, name: 'Editor', quiet: true }; checkpoint = editStart
       editGems = edit.added.filter(a => a.kind === 'diamond').map(a => ({ at: new THREE.Vector3(a.at[0], a.at[1] + 0.9, a.at[2]), rare: !!a.rare }))
@@ -836,7 +840,7 @@ function courseStage(): Stage {
     update: () => {},
     metres: () => 0,
     respawn() { toCheckpoint(checkpoint); legFalls++; return true },
-    restart() { if (EDIT) { if (editStart) { checkpoint = editStart; editHeld = null; toCheckpoint(editStart); mover.vel.set(0, 0, 0); mover.flow = 0; started = false; finished = false; time = 0 } return } if (racing) { enter(whereOf(racing.rules)); mover.vel.set(0, 0, 0); return } recorder.reset(); ghost.hide(); downs = 0; meter = 1; marks = {}; gap = null; charge = 0; started = false; practice = false; asJooka = false; pointsAt = Earned.standing.points; runFeats = 0; finished = false; time = 0; got = 0; bonusGot = 0; splits.length = 0; mover.vel.set(0, 0, 0); mover.flow = 0; enter(pick) },
+    restart() { if (EDIT) { if (editStart) { recorder.reset(); ghost.hide(); checkpoint = editStart; editHeld = null; toCheckpoint(editStart); mover.vel.set(0, 0, 0); mover.flow = 0; started = false; finished = false; time = 0 } return } if (racing) { enter(whereOf(racing.rules)); mover.vel.set(0, 0, 0); return } recorder.reset(); ghost.hide(); downs = 0; meter = 1; marks = {}; gap = null; charge = 0; started = false; practice = false; asJooka = false; pointsAt = Earned.standing.points; runFeats = 0; finished = false; time = 0; got = 0; bonusGot = 0; splits.length = 0; mover.vel.set(0, 0, 0); mover.flow = 0; enter(pick) },
     running: () => started && !finished,
     edit: EDIT ? editHost : undefined,
     legs: () => best.legs ?? [], bestRun: () => best.time, inRace: () => !!racing, feats: () => [...feats], surf: () => best, picked: () => PLACES[pick].name,
@@ -994,8 +998,10 @@ function courseStage(): Stage {
       } else if (others.size || !raceHud.hidden) dropOthers()
       // What you are doing goes on the tape and to the others: a double jump is a flip for a moment.
       if (started && !finished && !asJooka && mover.gift) { asJooka = true; fromStart = !practice; practice = true; ghost.hide() }
-      if (started && !finished && !practice) recorder.add(index, time, feet, doing())
-      if (prefs.ghost && tape && started && !finished && !practice && sample(tape, index, time, ghostAt, ghostNext)) { ghost.set(ghostAt, ghostNext, dt / Math.max(0.05, timeScale), view.camera.position, sampled.act); ghostHere = { x: ghostAt.x, z: ghostAt.z } }
+      // (On a map of one's own run against the clock, the run is written down too, and its best's ghost runs beside you.)
+      const ownRun = EDIT && !!editRun && !racing, raceTape = EDIT ? (ownRun ? editTape : null) : practice ? null : tape
+      if (started && !finished && (!practice || ownRun)) recorder.add(index, time, feet, doing())
+      if (prefs.ghost && raceTape && started && !finished && sample(raceTape, index, time, ghostAt, ghostNext)) { ghost.set(ghostAt, ghostNext, dt / Math.max(0.05, timeScale), view.camera.position, sampled.act); ghostHere = { x: ghostAt.x, z: ghostAt.z } }
       // (In the first moments of the game the ghost is drawn once, far under you, so that what it takes to draw
       // it is made then and not as you cross the start line.)
       else if (primeGhost > 0) { if (ghost.drawn) primeGhost -= dt; ghostAt.copy(feet).setY(feet.y - 60); ghostNext.copy(ghostAt).setZ(ghostAt.z - 1); ghost.set(ghostAt, ghostNext, dt, null); ghostHere = null }
@@ -1085,7 +1091,12 @@ function courseStage(): Stage {
           let best = ''
           if (timed && editRun) {
             const kept = record(readTimes((() => { try { return localStorage.getItem(TIMES_KEY) } catch { return null } })()), editRun.id, editRun.print, time)
-            if (kept.best) { try { localStorage.setItem(TIMES_KEY, JSON.stringify(kept.times)) } catch { /* not kept */ } }
+            if (kept.best) {
+              try { localStorage.setItem(TIMES_KEY, JSON.stringify(kept.times)) } catch { /* not kept */ }
+              // (And its ghost, to run against next time.)
+              const text = writeGhost(recorder.tape(OWN_LAYOUT, time), editRun.print)
+              if (text) { try { localStorage.setItem(ghostKey(editRun.id), text) } catch { /* not kept */ } editTape = readGhost(text, editRun.print) }
+            }
             best = kept.best ? kept.was !== null ? `New best, by ${(kept.was - time).toFixed(1)} s. ` : 'Your first time on it. ' : kept.was !== null ? `Best ${formatTime(kept.was, true)}. ` : ''
           }
           say('Finish', timed ? formatTime(time, true) : 'Through', timed ? `${best}Hold R to run it again. Esc: ${MYPLAY || MYJOIN ? 'stop' : 'back to the editor'}` : 'Play from the start to run it against the clock', 6000)

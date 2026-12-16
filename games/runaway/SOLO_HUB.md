@@ -505,3 +505,5 @@ cut into clips by `fps/arms.json`); textures from Poly Haven and ambientCG and p
 - 0.63.0: Spinning pieces. In the Map editor any piece can spin (degrees a second, either way); standing on one turns
   you round with it, and a deadly one is a sweeping bar. Copy now keeps a piece's deadly and spin, and a moving
   laser that is not solid is drawn where it is. Racers must be on the same version.
+- 0.64.0: Race your own ghost. On a map of your own run from its start, a new best keeps its ghost, and the next run
+  from the start has it running beside you (the Ghost setting turns it off). A changed map starts without one.

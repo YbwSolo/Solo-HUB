@@ -473,6 +473,13 @@ try {
   assert.match(ranMine.banner, /first time on it/i);
   const keptTime = (await timesNow())[ownId];
   assert.ok(keptTime && keptTime.t > 0.5 && keptTime.f !== fromEditor[ownId].f, "the time is kept, for the map as it now is: " + JSON.stringify(keptTime));
+  // Its ghost (0.64.0): the best run is kept beside the map, for the map as it now is.
+  const ghostKept = await win.evaluate((id) => { const g = JSON.parse(localStorage.getItem("runaway-edit-ghost-" + id) ?? "null"); return g && { time: g.tape.time, n: g.tape.places.reduce((a, p) => a + p.length, 0) }; }, ownId);
+  assert.ok(ghostKept && Math.abs(ghostKept.time - keptTime.t) < 0.05 && ghostKept.n > 10, "the best run's ghost is kept with it: " + JSON.stringify(ghostKept));
+  await win.evaluate(() => { window.__editor.back(); });
+  // Run it again: the ghost runs beside you from the start.
+  const withGhost = await win.evaluate(() => { document.querySelector('#myplay [data-mp="play"]').click(); const p = window.__parkour; p.advance(() => ({}), 0.5); p.advance(() => ({ forward: 1 }), 0.3); return { shown: window.__course.ghost.root.visible }; });
+  assert.ok(withGhost.shown, "run again: your best's ghost runs with you: " + JSON.stringify(withGhost));
   await win.evaluate(() => { window.__editor.back(); });
   const backCard = await win.evaluate(() => ({ shown: !document.querySelector("#myplay").hidden, best: document.querySelector("#myplay .mp-best").textContent, editor: document.querySelector("#editor").hidden }));
   assert.ok(backCard.shown && backCard.editor && backCard.best.startsWith("Best "), "Esc: the card again, with the best: " + JSON.stringify(backCard));

@@ -1,3 +1,4 @@
+import { ghostKey } from '../game/ownghost'
 import { ownKey, writeEdit, isOwnId } from '../game/edit'
 import { THUMB_H, THUMB_W, cleanListing, installed, type Listed } from '../game/community'
 import { myMaps } from './mymaps'
@@ -132,7 +133,7 @@ export class CommunityPage {
     if (r?.t === 'removed') { this.yours = this.yours.filter(q => q.id !== m.id); this.list = this.list.filter(q => q.id !== m.id); this.note = `"${m.name}" is taken off Community maps.` } else this.note = say(r)
     this.draw()
   }
-  private uninstall(id: string) { try { localStorage.removeItem(ownKey(id)) } catch { /* stays */ } this.draw() }
+  private uninstall(id: string) { try { localStorage.removeItem(ownKey(id)); localStorage.removeItem(ghostKey(id)) } catch { /* stays */ } this.draw() }
 
   draw() {
     const box = this.box
