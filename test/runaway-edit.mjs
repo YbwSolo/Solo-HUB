@@ -459,6 +459,24 @@ try {
   await win.evaluate(() => window.__editor.undo()); await draw();
   assert.equal(await win.evaluate(() => window.__editor.edit.added.length), repBefore, "one Undo takes all six away");
 
+  // Several at once (0.69.0): three things picked (Shift-click), moved together, copied together, deleted together.
+  const three = await win.evaluate(() => { const e = window.__editor, a = e.edit.added.filter((x) => x.kind !== "start" && x.kind !== "portal" && x.kind !== "exit").slice(-3); e.pick(a[0].id); e.toggle(a[1].id); e.toggle(a[2].id); window.__parkour.advance(() => null); return { ids: a.map((x) => x.id), ys: a.map((x) => x.at[1]), title: document.querySelector(".ed-right h4").textContent, boxes: e.alsoBoxes.children.length }; });
+  assert.ok(three.title === "3 things picked" && three.boxes === 2, "three picked, the two added ones shown by boxes: " + JSON.stringify(three));
+  for (const [k, v] of [["x", "0"], ["y", "2"], ["z", "0"]]) await win.evaluate(([k, v]) => { const el = document.querySelector(`.ed-group [data-g="${k}"]`); el.value = v; }, [k, v]);
+  await click('[data-ed="gmove"]');
+  const moved = await win.evaluate((ids) => ids.map((id) => window.__editor.edit.added.find((x) => x.id === id).at[1]), three.ids);
+  assert.ok(moved.every((y, i) => Math.abs(y - three.ys[i] - 2) < 1e-6), "Move by: all three two metres up: " + JSON.stringify([three.ys, moved]));
+  const n0 = await win.evaluate(() => window.__editor.edit.added.length);
+  await click('[data-ed="gcopy"]');
+  const copied3 = await win.evaluate(() => ({ n: window.__editor.edit.added.length, title: document.querySelector(".ed-right h4").textContent }));
+  assert.ok(copied3.n === n0 + 3 && copied3.title === "3 things picked", "Copy all: three copies, and they are what is picked: " + JSON.stringify(copied3));
+  await click('[data-ed="delete"]');
+  assert.equal(await win.evaluate(() => window.__editor.edit.added.length), n0, "Delete all: the three copies gone in one step");
+  await win.evaluate(() => window.__editor.undo()); await draw();
+  assert.equal(await win.evaluate(() => window.__editor.edit.added.length), n0 + 3, "and one Undo brings them back");
+  await win.evaluate(() => window.__editor.undo()); await draw();
+  await win.evaluate(() => { window.__editor.pick(null); }); await draw();
+
   // The yard again: its edit as it was left.
   await type("#ed-map", "yard");
   await win.waitForFunction(() => window.__editor.map === "yard" && window.__course.index === 9, null, { timeout: 30000 });

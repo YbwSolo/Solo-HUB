@@ -4261,3 +4261,14 @@ and a download is one's own); search and sort.
 - `scripts/edit-checks.ts`; `test/runaway-edit.mjs` makes six steps from a block and undoes them.
 
 **Next:** select several things at once; a page of a Community map's own before downloading.
+
+## Pick several: 0.69.0 (16 December 2026, morning)
+
+- In the editor, Shift-click adds a thing to what is picked (or takes it out). The first keeps the arrows; the rest
+  are shown by their boxes (`Editor.also`, `alsoBoxes`). With more than one picked the panel says how many and has
+  Move by (metres across, up, along: all of them, one step to undo), Copy all (Ctrl D; a metre over, and the copies
+  become what is picked; a start, a portal and an exit stay behind) and Delete all (Del; one step). A plain click
+  is one thing again.
+- `test/runaway-edit.mjs` picks three, moves them two metres up, copies them, deletes the copies and undoes it.
+
+**Next:** dragging several with the arrows; a page of a Community map's own before downloading.

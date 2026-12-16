@@ -132,7 +132,7 @@ export class Editor {
     canvas.addEventListener('pointerup', e => {
       if (!this.open) return
       if (e.button === 2) { this.looking = false; canvas.releasePointerCapture?.(e.pointerId) }
-      if (e.button === 0 && downAt && Math.hypot(e.clientX - downAt[0], e.clientY - downAt[1]) < 4 && !this.dragging && !this.gizmo.axis) this.pickAt(e.clientX, e.clientY)
+      if (e.button === 0 && downAt && Math.hypot(e.clientX - downAt[0], e.clientY - downAt[1]) < 4 && !this.dragging && !this.gizmo.axis) this.pickAt(e.clientX, e.clientY, e.shiftKey)
       downAt = null
     })
     canvas.addEventListener('pointermove', e => { if (this.open && this.looking) { this.yaw -= e.movementX * 0.0032; this.pitch = Math.max(-1.5, Math.min(1.5, this.pitch - e.movementY * 0.0032)) } })
@@ -172,6 +172,7 @@ export class Editor {
     this.gizmoRoot.visible = on && !!this.picked
     this.box.visible = on && !!this.picked
     this.links.visible = on
+    this.alsoBoxes.visible = on
     // (What is only there to edit by is put away while the map is played: the marks of lamps and diamonds, the pieces' edge lines.)
     for (const [id, o] of this.things) {
       const kind = this.item(id)?.kind
@@ -201,7 +202,7 @@ export class Editor {
     // What the map came with is put away (it is drawn many at once) and each is shown by itself, to be picked.
     got.group.traverse(o => { if (o.userData.given) o.visible = false })
     got.group.add(this.layer)
-    if (!this.scene.children.includes(this.box)) { this.links.frustumCulled = false; this.scene.add(this.box, this.gizmoRoot, this.links) }
+    if (!this.scene.children.includes(this.box)) { this.links.frustumCulled = false; this.scene.add(this.box, this.gizmoRoot, this.links, this.alsoBoxes) }
     this.begin = { at: got.start.at.clone(), yaw: got.start.yaw }
     let kept: Edit | null = own
     try { kept ??= readEdit(localStorage.getItem(editKey(map)), map) } catch { /* none */ }
@@ -244,6 +245,7 @@ export class Editor {
       if (it.kind === 'diamond') ((o.children[0] as THREE.Mesh).material as THREE.MeshBasicMaterial).color.setHex(it.rare ? 0xff7ab8 : 0x7fe6ff)
     }
     this.box.update()
+    if (this.also.size) this.showAlso()
   }
   private make(it: Item) {
     const o = new THREE.Group()
@@ -284,15 +286,39 @@ export class Editor {
     const portal = it.kind === 'exit' ? this.edit.added.find(a => a.id === it.of) : it
     return portal?.colour ?? PORTAL_COLOUR
   }
+  /**
+   * Several at once (from 0.69.0): Shift-click adds a thing to what is picked, or takes it out again. The first one
+   * picked keeps the gizmo; the rest are shown by their boxes. Delete, Copy and Move by act on all of them.
+   */
+  private also = new Set<string>()
+  private alsoBoxes = new THREE.Group()
+  private shift = { x: 0, y: 0, z: 0 }
+  /** Everything picked: the one with the gizmo first. */
+  private picks() { return this.picked ? [this.picked, ...[...this.also].filter(id => id !== this.picked && this.item(id))] : [] }
+  private toggle(id: string) {
+    if (!this.picked) { this.pick(id); return }
+    if (id === this.picked) { const rest = [...this.also]; this.also.clear(); this.pick(rest[0] ?? null); for (const r of rest.slice(1)) this.also.add(r); this.showAlso(); if (this.open) this.draw(); return }
+    if (this.also.has(id)) this.also.delete(id); else this.also.add(id)
+    this.showAlso()
+    if (this.open) this.draw()
+  }
+  private showAlso() {
+    for (const c of [...this.alsoBoxes.children]) { this.alsoBoxes.remove(c); (c as THREE.Box3Helper).geometry?.dispose() }
+    for (const id of this.also) { const o = this.things.get(id); if (!o || !this.item(id)) continue; const b = new THREE.Box3Helper(new THREE.Box3().setFromObject(o).expandByScalar(0.06), 0x6fd8ff); const m = b.material as THREE.LineBasicMaterial; m.depthTest = false; m.transparent = true; b.renderOrder = 10; b.userData.also = id; this.alsoBoxes.add(b) }
+    this.alsoBoxes.visible = this.open
+  }
   private pick(id: string | null) {
     this.picked = id
+    // (A plain pick is one thing again; Shift-click and Copy all put the rest back after.)
+    this.also.clear()
+    this.showAlso()
     const o = id ? this.things.get(id) : null
     if (o) { this.gizmo.attach(o); this.box.setFromObject(o); this.was.copy(o.scale) } else this.gizmo.detach()
     this.box.visible = this.open && !!o; this.gizmoRoot.visible = this.open && !!o; this.gizmo.enabled = this.open && !!o
     this.setMode(this.mode)
     if (this.open) this.draw()
   }
-  private pickAt(x: number, y: number) {
+  private pickAt(x: number, y: number, add = false) {
     this.ray.setFromCamera(new THREE.Vector2(x / innerWidth * 2 - 1, -(y / innerHeight) * 2 + 1), this.camera)
     // (Nothing is picked through a wall: the map itself stops the click.)
     const wall = this.host.ground(this.ray.ray.origin, this.ray.ray.direction, 4000), far = wall ? wall.distanceTo(this.ray.ray.origin) + 0.5 : Infinity
@@ -300,9 +326,9 @@ export class Editor {
       if (hit.distance > far) break
       let o: THREE.Object3D | null = hit.object
       while (o && !o.userData.item) o = o.parent
-      if (o) { this.pick(o.userData.item as string); return }
+      if (o) { if (add) this.toggle(o.userData.item as string); else this.pick(o.userData.item as string); return }
     }
-    this.pick(null)
+    if (!add) this.pick(null)
   }
   private setMode(mode: 'translate' | 'rotate' | 'scale') {
     this.mode = mode
@@ -409,6 +435,12 @@ export class Editor {
   }
   private removePicked() {
     if (!this.picked) return
+    // (Several: all of them, as one step to undo.)
+    if (this.also.size) {
+      const ids = this.picks(); let e = this.edit
+      for (const id of ids) e = remove(e, id)
+      this.pick(null); this.did(e, `${ids.length} things taken away. Undo brings them all back.`); return
+    }
     const id = this.picked
     this.pick(null); this.did(remove(this.edit, id), /^a/.test(id) ? '' : 'Hidden. It came with the map, so it can be brought back.')
   }
@@ -426,7 +458,33 @@ export class Editor {
     if (!got) { this.said = 'No copies: there is no more room in this map, or nothing to repeat.'; this.draw(); return }
     this.did(got.edit, `${got.ids.length} ${got.ids.length === 1 ? 'copy' : 'copies'} made. Undo takes them all away.`)
   }
+  /** Move everything picked by so many metres (several at once). */
+  private moveGroup() {
+    const read = (k: string) => Number(this.root.querySelector<HTMLInputElement>(`.ed-group [data-g="${k}"]`)?.value)
+    for (const k of ['x', 'y', 'z'] as const) { const v = read(k); if (Number.isFinite(v)) this.shift[k] = v }
+    let e = this.edit
+    for (const id of this.picks()) {
+      const it = this.item(id); if (!it) continue
+      e = place(e, id, { at: [Math.round((it.at[0] + this.shift.x) * 100) / 100, Math.round((it.at[1] + this.shift.y) * 100) / 100, Math.round((it.at[2] + this.shift.z) * 100) / 100], turn: it.turn, scale: it.scale, size: it.size, tilt: it.tilt })
+    }
+    this.did(e, `${this.picks().length} things moved.`)
+    this.showAlso()
+  }
+  /** Copy everything picked, a metre over: the copies are what is picked after (a start, a portal and an exit stay behind). */
+  private copyGroup() {
+    let e = this.edit; const made: string[] = []
+    for (const id of this.picks()) {
+      const it = this.item(id); if (!it || it.kind === 'start' || it.kind === 'portal' || it.kind === 'exit') continue
+      const got = add(e, { kind: it.kind, label: it.label, speed: it.speed, lift: it.lift, name: it.name, at: [it.at[0] + 1, it.at[1], it.at[2] + 1], turn: it.turn, tilt: it.tilt, scale: it.scale, size: it.size, colour: it.colour, power: it.power, rare: it.rare, mat: it.mat, tint: it.tint, solid: it.given ? undefined : it.solid, text: it.text, font: it.font, image: it.image, glow: it.glow, go: it.go, rate: it.rate, wait: it.wait, deadly: it.deadly, spin: it.spin })
+      if (!got) break
+      e = got.edit; made.push(got.id)
+    }
+    if (!made.length) return
+    this.did(e, `${made.length} copied.`)
+    this.pick(made[0]); for (const id of made.slice(1)) this.also.add(id); this.showAlso(); this.draw()
+  }
   private duplicate() {
+    if (this.also.size) { this.copyGroup(); return }
     const it = this.picked ? this.item(this.picked) : null
     if (!it) return
     // (A portal is copied with its exit; a start is not copied: there is one.)
@@ -597,6 +655,8 @@ export class Editor {
     if (what === 'delete') this.removePicked()
     if (what === 'copy') this.duplicate()
     if (what === 'repeat') this.repeatIt()
+    if (what === 'gmove') this.moveGroup()
+    if (what === 'gcopy') this.copyGroup()
     if (what === 'restore' && this.picked) this.did(restore(this.edit, this.picked))
     if (what === 'unhide') { let e = this.edit; for (const h of this.edit.hidden) e = restore(e, h); this.did(e, 'Everything the map came with is back.') }
     if (what === 'rare' && this.picked) this.did(tune(this.edit, this.picked, { rare: !this.item(this.picked)?.rare }))
@@ -663,6 +723,7 @@ export class Editor {
   private draw() {
     if (!this.open) return
     const e = this.edit, own = e.own, it = this.picked ? this.item(this.picked) : null
+    const many = this.picks().length > 1
     const name = it ? (it.kind === 'prop' ? PRETTY[it.name!] ?? it.name! : KIND_NAME[it.kind]) : ''
     const n = (v: number) => (Math.round(v * 100) / 100).toString()
     const num = (f: string, v: number, step: number, label: string) => `<input type="number" data-f="${f}" value="${n(v)}" step="${step}" title="${label}" aria-label="${label}">`
@@ -693,7 +754,12 @@ export class Editor {
         <div class="ed-add models">${PROP_NAMES.map(p => `<button data-ed="add:prop" data-name="${p}">${PRETTY[p] ?? p}</button>`).join('')}</div>
         <p>Things are put where the middle of your view meets the map. Pieces are solid (a plane is not, until you say so); models, words and pictures are only looked at, unless made solid. Aim at a wall to put words or a picture on it.</p>
       </div>
-      <div class="ed-right">${it ? `
+      <div class="ed-right">${many ? `
+        <h4>${this.picks().length} things picked</h4>
+        <p class="does">Shift-click adds a thing or takes it out. The first has the arrows; Move by moves them all.</p>
+        <div class="ed-group"><dl><dt>Move by</dt><dd><input type="number" data-g="x" value="${this.shift.x}" step="0.5" title="Across, in metres" aria-label="Across, in metres"><input type="number" data-g="y" value="${this.shift.y}" step="0.5" title="Up, in metres" aria-label="Up, in metres"><input type="number" data-g="z" value="${this.shift.z}" step="0.5" title="Along, in metres" aria-label="Along, in metres"><i>m</i></dd></dl>
+        <button data-ed="gmove">Move them</button></div>
+        <div class="ed-acts"><button data-ed="gcopy">Copy all<kbd>Ctrl D</kbd></button><button data-ed="delete">Delete all<kbd>Del</kbd></button></div>` : it ? `
         <h4>${esc(name)}${it.given ? ' <small>came with the map</small>' : ''}</h4>
         ${doer ? `<p class="does">${DOES[it.kind]}</p>` : ''}
         <div class="ed-tools">${tool('translate', 'Move', 'G')}${fixed ? '' : tool('rotate', 'Turn', 'R') + (doer && !sized ? '' : tool('scale', 'Size', 'S'))}</div>

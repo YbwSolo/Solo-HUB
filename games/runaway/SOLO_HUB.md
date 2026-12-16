@@ -517,3 +517,5 @@ cut into clips by `fps/arms.json`); textures from Poly Haven and ambientCG and p
   downloaded first.
 - 0.68.0: Repeat. In the Map editor a piece can be repeated: up to fifty copies at once, each a step on and turned
   as you like (stairs, rows, spirals); one Undo takes them all away.
+- 0.69.0: Pick several. In the Map editor, Shift-click picks more than one thing; move them by so many metres, copy
+  them or delete them together.
