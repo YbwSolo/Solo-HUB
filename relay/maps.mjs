@@ -2,22 +2,25 @@ import fs from "node:fs";
 import path from "node:path";
 import crypto from "node:crypto";
 
-// Runaway's Community maps: maps of one's own posted for everyone, listed and downloaded. Off unless the relay is
-// started with RUNAWAY_MAPS=1: until then it answers { t: "off" } and keeps nothing.
+// Runaway's Community maps: maps of one's own posted for everyone, listed and downloaded. On unless the relay is
+// started with RUNAWAY_MAPS=0 (then it answers { t: "off" } and keeps nothing): Shay chose on 16 December 2026 to
+// have it live, with players reporting and him taking maps down.
 //
 // Everything posted is cleaned with the game's own rules (maps-clean.mjs, made from the game's source), and
 // nothing a player sends is passed on as it came. Nobody's key or address is ever sent to anyone.
 //
 // On disk, in `dir`: index.json (the maps listed), <id>.json (each map), reports.json (what players reported),
 // and takedown.txt, which Shay edits: one map id per line, or "maker <id>" to take down everything that maker
-// posted. It is read again on every request, so a line added there takes effect at once.
+// posted. It is read again on every request, so a line added there takes effect at once. A map reported by
+// HIDE_AT different addresses is hidden by itself until Shay looks: "keep <id>" in takedown.txt brings it back.
 const ALPHABET = "abcdefghijkmnpqrstuvwxyz23456789";
 const hash = (text) => crypto.createHash("sha256").update(`runaway-maps:${text}`).digest("hex").slice(0, 24);
 const DAY = 24 * 60 * 60 * 1000;
 // How many maps one address may post in a day, and how many reports of one map one address may make (one).
 const POSTS_A_DAY = 10;
+const HIDE_AT = 3;
 
-export function createMaps(dir, rules, { on = () => process.env.RUNAWAY_MAPS === "1", now = () => Date.now() } = {}) {
+export function createMaps(dir, rules, { on = () => process.env.RUNAWAY_MAPS !== "0", now = () => Date.now() } = {}) {
   const read = (file, or) => {
     try {
       return JSON.parse(fs.readFileSync(path.join(dir, file), "utf8"));
@@ -41,13 +44,17 @@ export function createMaps(dir, rules, { on = () => process.env.RUNAWAY_MAPS ===
     try {
       text = fs.readFileSync(path.join(dir, "takedown.txt"), "utf8");
     } catch {}
-    const ids = new Set(), makers = new Set();
+    const ids = new Set(), makers = new Set(), kept = new Set();
     for (const line of text.split(/\r?\n/)) {
       const t = line.trim().toLowerCase();
       if (/^maker [a-z0-9]{6,16}$/.test(t)) makers.add(t.slice(6));
+      else if (/^keep [a-z0-9]{6,16}$/.test(t)) kept.add(t.slice(5));
       else if (/^[a-z0-9]{6,16}$/.test(t)) ids.add(t);
     }
-    return (m) => ids.has(m.id) || makers.has(m.makerId);
+    // (How many different addresses reported each map.)
+    const many = new Map();
+    for (const r of reports) many.set(r.id, (many.get(r.id) ?? 0) + 1);
+    return (m) => ids.has(m.id) || makers.has(m.makerId) || ((many.get(m.id) ?? 0) >= HIDE_AT && !kept.has(m.id));
   };
   const newId = () => {
     for (;;) {

@@ -507,7 +507,7 @@ button, a, input, [tabindex] { outline: none; }
 button:focus-visible, a:focus-visible, input:focus-visible, [tabindex]:focus-visible { outline: 2px solid var(--cyan); outline-offset: 2px; }
 
 /* The rail: one sheet of glass, three groups, a line each. What a door is for shows when you are on it. */
-.rail { gap: 2px; padding: 10px 10px 12px; background: linear-gradient(180deg, var(--glass), rgba(10, 10, 16, 0.5)); border: 1px solid var(--line); clip-path: var(--cut); backdrop-filter: blur(12px); align-self: start; }
+.rail { max-height: 100%; overflow: hidden auto; overscroll-behavior: contain; scrollbar-width: thin; scrollbar-color: rgba(255, 45, 70, 0.7) transparent; gap: 2px; padding: 10px 10px 12px; background: linear-gradient(180deg, var(--glass), rgba(10, 10, 16, 0.5)); border: 1px solid var(--line); clip-path: var(--cut); backdrop-filter: blur(12px); align-self: start; }
 #overlay.show .rail { background: none; border-color: transparent; backdrop-filter: none; }
 .rail .group { margin: 12px 0 4px 14px; font: 600 10.5px/1 var(--display); letter-spacing: 0.34em; text-transform: uppercase; color: var(--faint); display: flex; align-items: center; gap: 10px; }
 .rail .group::after { content: ""; flex: 1; height: 1px; margin-right: 6px; background: var(--line); }
@@ -521,6 +521,10 @@ button:focus-visible, a:focus-visible, input:focus-visible, [tabindex]:focus-vis
 .rail button.play { padding: 15px 16px 15px 16px; margin-bottom: 2px; clip-path: var(--cut-s); border-left: 2px solid #fff; box-shadow: none; background: linear-gradient(100deg, #e8112d 0%, var(--pink) 55%, #ff6a4a 120%); }
 .rail button.play small { max-height: 18px; opacity: 1; }
 .rail button.play:hover, .rail button.play:focus-visible { background-image: linear-gradient(100deg, #e8112d 0%, var(--pink) 55%, #ff6a4a 120%); transform: translateX(4px); filter: brightness(1.12); }
+/* (A rail longer than the window scrolls: from 0.65.0, Shay's ask of 16 December.) */
+.rail::-webkit-scrollbar { width: 6px; }
+.rail::-webkit-scrollbar-thumb { background: rgba(255, 45, 70, 0.7); }
+.rail::-webkit-scrollbar-track { background: transparent; }
 body.short .rail { padding: 8px 8px 10px; }
 body.short .rail button { padding: 6px 14px; }
 body.short .rail button b { font-size: 17px; }

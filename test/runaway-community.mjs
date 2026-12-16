@@ -1,4 +1,4 @@
-// Runaway's Community maps between two hubs through a local relay with maps on (RUNAWAY_MAPS=1): off and hidden
+// Runaway's Community maps between two hubs through a local relay (maps on, as from 0.65.0): on for everyone
 // for a player until it is turned on; one hub posts a map of its own from the editor, the other sees it listed,
 // downloads it (a map of its own now, marked as from the community, never posted again), plays it from My maps,
 // and reports it. Run with: xvfb-run -a -s "-screen 0 1400x950x24" node test/runaway-community.mjs
@@ -48,9 +48,12 @@ const step = (g) => g.evaluate(() => { window.__parkour.advance(() => null); });
 try {
   const a = await launch("Shay");
   const ga = await openGame(a);
-  // Off: no page, and the editor offers no posting.
-  check(await ga.evaluate(() => document.querySelector('#menu .rail [data-tab="community"]').hidden && !window.__community), "off for a player: Community maps is not in the menu");
-  await ga.evaluate(() => { localStorage.setItem("runaway-community", "1"); });
+  // On for everyone (0.65.0): in the menu with nothing set; a computer set to 0 has no page.
+  check(await ga.evaluate(() => !document.querySelector('#menu .rail [data-tab="community"]').hidden && localStorage.getItem("runaway-community") === null), "on for everyone: Community maps is in the menu");
+  await ga.evaluate(() => { localStorage.setItem("runaway-community", "0"); });
+  await go(ga, "?");
+  check(await ga.evaluate(() => document.querySelector('#menu .rail [data-tab="community"]').hidden), "set to 0 on a computer: not in its menu");
+  await ga.evaluate(() => { localStorage.removeItem("runaway-community"); });
   await go(ga, "?edit");
   await ga.waitForFunction(() => !!window.__editor?.open, null, { timeout: 90000, polling: 500 });
   await ga.evaluate(() => document.querySelector('[data-ed="new"]').click()); await ga.waitForTimeout(1500); await step(ga);
@@ -73,7 +76,6 @@ try {
 
   const b = await launch("Jooka");
   const gb = await openGame(b);
-  await gb.evaluate(() => { localStorage.setItem("runaway-community", "1"); });
   await go(gb, "?");
   await gb.evaluate(() => { window.__menu.menu.show("community"); document.querySelector('#menu .rail [data-tab="community"]').click(); });
   await gb.waitForFunction(() => document.querySelectorAll("#community .cm-list .cm-row").length === 1, null, { timeout: 60000, polling: 300 });

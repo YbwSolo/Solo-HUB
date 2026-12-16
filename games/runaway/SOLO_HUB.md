@@ -507,3 +507,6 @@ cut into clips by `fps/arms.json`); textures from Poly Haven and ambientCG and p
   laser that is not solid is drawn where it is. Racers must be on the same version.
 - 0.64.0: Race your own ghost. On a map of your own run from its start, a new best keeps its ghost, and the next run
   from the start has it running beside you (the Ghost setting turns it off). A changed map starts without one.
+- 0.65.0: Community maps are open to everyone (Shay's choice): post from the Map editor, download from the menu,
+  report from the list. A map reported by three different players is hidden until Shay looks. The menu's list
+  of pages scrolls when it is longer than the window.

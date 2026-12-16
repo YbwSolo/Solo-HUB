@@ -1,5 +1,6 @@
-// The relay's Community maps (Runaway): off unless RUNAWAY_MAPS=1; on, a map is posted, cleaned with the game's own
-// rules, listed newest first, downloaded, reported, taken off by its maker only, and taken down by takedown.txt.
+// The relay's Community maps (Runaway): on unless RUNAWAY_MAPS=0 (from 0.65.0); on, a map is posted, cleaned with the game's own
+// rules, listed newest first, downloaded, reported, taken off by its maker only, taken down by takedown.txt, and
+// hidden by itself when three addresses report it, until "keep <id>" there.
 import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
 import fs from "node:fs";
@@ -12,7 +13,7 @@ import WebSocket from "ws";
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const dir = fs.mkdtempSync(path.join(os.tmpdir(), "solo-maps-"));
 const start = (port, env) => spawn("node", [path.join(root, "relay/server.mjs")], { env: { ...process.env, PORT: port, SOCIAL_FILE: path.join(dir, "social.json"), MAPS_DIR: path.join(dir, "maps"), RELAY_AUTO_UPDATE: "0", ...env }, stdio: "ignore" });
-const off = start("7798", {}), on = start("7799", { RUNAWAY_MAPS: "1" });
+const off = start("7798", { RUNAWAY_MAPS: "0" }), on = start("7799", {});
 await new Promise((r) => setTimeout(r, 2000));
 const open = (port) => new Promise((resolve, reject) => {
   const ws = new WebSocket(`ws://127.0.0.1:${port}/maps`, { maxPayload: 2e6 });
@@ -33,7 +34,7 @@ const KEY_A = "a".repeat(30), KEY_B = "b".repeat(30);
 try {
   // Off: nothing is kept, nothing is listed.
   const shut = await open("7798"); await wait();
-  assert.deepEqual(shut.got, [{ t: "off" }], "off unless the relay is told otherwise");
+  assert.deepEqual(shut.got, [{ t: "off" }], "off when the relay is told so");
 
   const a = await open("7799"), b = await open("7799");
   a.send({ t: "post", edit: map("Rooftop <b>Dash</b>"), name: "Rooftop <b>Dash</b>", pic, key: KEY_A, by: "Shay<img>" }); await wait();
@@ -82,6 +83,28 @@ try {
   for (let i = 0; i < 22; i++) a.send({ t: "post", edit: map(`M${i}`), name: `M${i}`, pic, key: KEY_A });
   await wait(1200);
   assert.ok(a.got.some((m) => m.code === "slow_down" || m.code === "too_many"), "no more than ten a day from one address, twenty from one maker");
+  // Reported by three different addresses: hidden by itself until Shay keeps it (createMaps directly, for the addresses).
+  {
+    const { createMaps } = await import(path.join(root, "relay/maps.mjs"));
+    const rules = await import(path.join(root, "relay/maps-clean.mjs"));
+    const mdir = fs.mkdtempSync(path.join(os.tmpdir(), "solo-maps-hide-"));
+    const maps = createMaps(mdir, rules, { on: () => true });
+    const { EventEmitter } = await import("node:events");
+    const sock = (address) => { const s = new EventEmitter(), got = []; s.readyState = 1; s.send = (t) => got.push(JSON.parse(t)); s.close = () => {}; maps.connect(s, {}, address); return { got, send: (m) => s.emit("message", Buffer.from(JSON.stringify(m)), false), last: (t) => got.filter((m) => m.t === t).pop() }; };
+    const maker = sock("10.0.0.1");
+    maker.send({ t: "post", edit: map("Reported"), name: "Reported", pic, key: KEY_A, by: "Shay" });
+    const id = maker.last("posted").id, listed = () => { const s = sock("10.0.0.9"); s.send({ t: "list" }); return s.last("maps").maps.map((x) => x.id); };
+    sock("10.0.0.2").send({ t: "report", id, reason: "rude" }); sock("10.0.0.2").send({ t: "report", id, reason: "rude" }); sock("10.0.0.3").send({ t: "report", id, reason: "rude" });
+    assert.deepEqual(listed(), [id], "two addresses (one twice): still listed");
+    sock("10.0.0.4").send({ t: "report", id, reason: "rude" });
+    assert.deepEqual(listed(), [], "a third address: hidden by itself");
+    const getter = sock("10.0.0.9"); getter.send({ t: "get", id });
+    assert.equal(getter.last("error")?.code, "not_found", "and not downloaded");
+    maker.send({ t: "list", mine: true, key: KEY_A });
+    assert.deepEqual(maker.last("maps").maps.map((x) => x.down), [true], "its maker sees it is down");
+    fs.writeFileSync(path.join(mdir, "takedown.txt"), `keep ${id}\n`);
+    assert.deepEqual(listed(), [id], "\"keep\" in takedown.txt brings it back");
+  }
   console.log("relay maps: ok");
 } finally {
   off.kill(); on.kill();

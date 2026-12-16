@@ -4201,3 +4201,21 @@ kept from them); it showed only on a day whose dice had a speed challenge (`test
   finds the ghost kept with the same time, and runs again with it.
 
 **Next:** things to collect that a map counts; editor multi-select.
+
+## Community maps open, and a menu that scrolls: 0.65.0 (16 December 2026, early morning)
+
+- **Shay chose (04:41): "1"**: live at once, players report, he takes down. So: the relay's maps are on unless it
+  is started with `RUNAWAY_MAPS=0` (his relay updates itself from `main` and needs nothing set), and the game's
+  Community maps page is shown to everyone (a computer with `runaway-community` set to 0 has none).
+- The "could add" of choice 1 is in: a map reported by three different addresses is hidden by itself (not listed,
+  not downloaded; its maker sees it as down) until Shay looks. **For Shay**: reports are in
+  `relay/data/maps/reports.json`; in `relay/data/maps/takedown.txt` a map's id on a line takes it down,
+  `maker <id>` takes down everything that maker posted, and `keep <id>` brings back a map hidden by reports.
+- `test/relay-maps.test.mjs`: off only when told; three reports from different addresses hide a map (one address
+  twice counts once), `keep` brings it back. `test/runaway-community.mjs`: in the menu with nothing set; set to 0,
+  not.
+- Shay (05:13), with a picture of the menu cut off below Settings: **the menu's rail scrolls** when it is longer
+  than the window (`.rail` keeps to its row of the menu's grid, `max-height: 100%`, a thin red scrollbar).
+
+**Not done:** maps in rooms from Community maps (the host picks a downloaded map: it already works for one's own,
+and a download is one's own); search and sort.

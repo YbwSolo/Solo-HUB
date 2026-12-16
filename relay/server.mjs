@@ -16,7 +16,7 @@ try {
   console.log("Zombies relay files not found. Run: node ../scripts/fetch-zombies.mjs relay");
 }
 
-// Runaway's Community maps (maps.mjs, with the game's own rules in maps-clean.mjs): off unless RUNAWAY_MAPS=1.
+// Runaway's Community maps (maps.mjs, with the game's own rules in maps-clean.mjs): on unless RUNAWAY_MAPS=0 (Shay's choice, 16 December 2026).
 let maps = null;
 try {
   const [{ createMaps }, rules] = await Promise.all([import("./maps.mjs"), import("./maps-clean.mjs")]);

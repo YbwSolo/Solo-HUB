@@ -5,16 +5,16 @@ import { myMaps } from './mymaps'
 
 /**
  * Community maps (from 0.57.0): the menu's page of maps others posted, to download and play from My maps, and
- * the editor's way to post one's own. Off for players: it is only there when this computer has
- * `runaway-community` set to 1, and the relay answers only when it is started with RUNAWAY_MAPS=1. Until Shay
- * says how posted maps are to be looked after, neither is on anywhere but in the checks.
+ * the editor's way to post one's own. On for everyone from 0.65.0 (Shay chose, 16 December: live, players report,
+ * he takes down): a computer with `runaway-community` set to 0 has no page, and a relay started with
+ * RUNAWAY_MAPS=0 answers only "off".
  *
  * The relay is asked one thing at a time, each on a connection of its own. What comes back is cleaned before it
  * is shown (`cleanListing`) or kept (`installed`, which runs the game's own `cleanEdit`). A name only ever goes
  * onto the page as text, and a picture only as an image's source.
  */
 export const ON_KEY = 'runaway-community'
-export const communityOn = () => { try { return localStorage.getItem(ON_KEY) === '1' } catch { return false } }
+export const communityOn = () => { try { return localStorage.getItem(ON_KEY) !== '0' } catch { return false } }
 /** Where the relay keeps the maps: beside its co-op rooms. */
 export function mapsUrl() {
   const coop = (window as unknown as { __SOLO_COOP_URL?: string }).__SOLO_COOP_URL ?? ''
