@@ -309,6 +309,28 @@ export function add(edit: Edit, what: Omit<Added, 'id'>): { edit: Edit; id: stri
   e.added.push(a); e.next = edit.next + 1
   return { edit: e, id: a.id }
 }
+/** Repeat (from 0.68.0): at most this many copies at once, each step at most this far (metres) and this much of a turn (degrees). */
+export const REPEAT = { most: 50, step: 50, turn: 180 } as const
+/**
+ * A thing added, repeated: `n` copies, each `step` further on than the one before and turned `turnDeg` more (stairs,
+ * a row of platforms, a fan of walls). As many as there is room for (`EDIT_MOST`, `PICTURES_MOST`); not a start, a
+ * portal or an exit, nor a thing the map came with. Returns the edit and the copies' ids, or null if none was made.
+ */
+export function repeat(edit: Edit, id: string, n: unknown, step: unknown, turnDeg: unknown): { edit: Edit; ids: string[] } | null {
+  const it = edit.added.find(a => a.id === id)
+  if (!it || it.kind === 'start' || it.kind === 'portal' || it.kind === 'exit') return null
+  const count = Math.round(num(n, 0, REPEAT.most, 0)), d = vec(step, -REPEAT.step, REPEAT.step, [0, 0, 0]), t = num(turnDeg, -REPEAT.turn, REPEAT.turn, 0) * Math.PI / 180
+  let e = edit
+  const ids: string[] = []
+  for (let i = 1; i <= count; i++) {
+    const r = (v: number) => Math.round(v * 100) / 100
+    const { id: _id, ...rest } = it
+    const got = add(e, { ...rest, at: [r(it.at[0] + d[0] * i), r(it.at[1] + d[1] * i), r(it.at[2] + d[2] * i)], turn: Math.atan2(Math.sin(it.turn + t * i), Math.cos(it.turn + t * i)) })
+    if (!got) break
+    e = got.edit; ids.push(got.id)
+  }
+  return ids.length ? { edit: e, ids } : null
+}
 /** Add a portal and, at `out`, its exit: returns the edit and both ids. */
 export function addPortal(edit: Edit, portal: Omit<Added, 'id' | 'kind'>, out: { at: Vec; turn: number }): { edit: Edit; id: string; exit: string } | null {
   if (edit.added.length + 2 > EDIT_MOST) return null

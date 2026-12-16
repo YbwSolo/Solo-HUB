@@ -446,6 +446,19 @@ try {
   await click("#ed-all");
   assert.equal(await win.evaluate(() => window.__editor.edit.all), undefined, "and unset again");
 
+  // Repeat (0.68.0): a block made into a flight of six steps at once, and one Undo takes them all away.
+  await win.evaluate(() => { const e = window.__editor; e.pick(null); e.camera.position.set(0, 3, 12); e.yaw = 0; e.pitch = -0.15; }); await draw();
+  await click('[data-ed="add:box"]');
+  for (const [f, v] of [["x", "10"], ["y", "0"], ["z", "10"], ["turn", "0"], ["w", "2"], ["h", "0.5"], ["d", "1"]]) await type(`.ed-right [data-f="${f}"]`, v);
+  const repBefore = await win.evaluate(() => window.__editor.edit.added.length);
+  await win.evaluate(() => { document.querySelector(".ed-repeat").open = true; });
+  for (const [k, v] of [["n", "6"], ["x", "0"], ["y", "0.5"], ["z", "-1"], ["t", "0"]]) await win.evaluate(([k, v]) => { const el = document.querySelector(`.ed-repeat [data-r="${k}"]`); el.value = v; el.dispatchEvent(new Event("change", { bubbles: true })); }, [k, v]);
+  await click('[data-ed="repeat"]');
+  const steps = await win.evaluate(() => { const a = window.__editor.edit.added; return { n: a.length, top: a.at(-1).at, note: document.querySelector(".ed-note").textContent, drawn: a.slice(-6).every((x) => window.__editor.things.has(x.id)) }; });
+  assert.ok(steps.n === repBefore + 6 && steps.top.join() === "10,3,4" && /6 copies made/.test(steps.note) && steps.drawn, "six steps up, each half a metre higher and a metre on, all drawn: " + JSON.stringify(steps));
+  await win.evaluate(() => window.__editor.undo()); await draw();
+  assert.equal(await win.evaluate(() => window.__editor.edit.added.length), repBefore, "one Undo takes all six away");
+
   // The yard again: its edit as it was left.
   await type("#ed-map", "yard");
   await win.waitForFunction(() => window.__editor.map === "yard" && window.__course.index === 9, null, { timeout: 30000 });

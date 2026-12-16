@@ -16,7 +16,7 @@ import { moversOf } from '../src/game/edit'
 import { moverAt, spinAt, touches } from '../src/game/edit-play'
 import { intoPart, outOfPart } from '../src/world/worlds'
 import { GHOST_MOST, ghostKey, readGhost, writeGhost } from '../src/game/ownghost'
-import { setAll } from '../src/game/edit'
+import { setAll, repeat, REPEAT } from '../src/game/edit'
 import { Recorder } from '../src/look/ghost'
 import { frameOf } from '../src/world/edit-solids'
 import { Worlds } from '../src/world/worlds'
@@ -358,6 +358,23 @@ check(Object.keys(lots).length === TIMES_MOST && !!lots[`m${String(TIMES_MOST + 
   check(on.all === true && readEdit(writeEdit(on), BLANK_MAP)!.all === true && writeEdit(setAll(on, false)) === plain, 'set, kept, and unset back to the letter')
   check(readEdit(plain.replace('"version":1', '"version":1,"all":"yes"'), BLANK_MAP)!.all === undefined, 'only as true')
   check(courseOf(on) !== print && courseOf(setAll(on, false)) === print, 'a map that wants every diamond is timed apart; without it, as before')
+}
+
+// Repeat (0.68.0): copies, each a step further and turned a little more; within the limits; not a start, a portal or a given thing.
+{
+  let m = newOwn('rep12345', 'Stairs', 'neon')
+  m = add(m, { kind: 'start', at: [0, 0, 0], turn: 0, scale: 1 })!.edit
+  m = add(m, { kind: 'box', at: [0, 0, -2], turn: 0, scale: 1, size: [2, 0.5, 1], mat: 'steel', deadly: true })!.edit
+  const box = m.added[1].id
+  const got = repeat(m, box, 4, [0, 0.5, -1.5], 30)!
+  const made = got.edit.added.filter(a => got.ids.includes(a.id))
+  check(got.ids.length === 4 && made.length === 4 && made[3].at.join() === '0,2,-8' && Math.abs(made[1].turn - Math.PI / 3) < 1e-9 && made.every(a => a.mat === 'steel' && a.deadly && a.size!.join() === '2,0.5,1'), 'four copies, each a step on and turned 30 degrees more, made of what the first is made of')
+  check(repeat(m, box, 0, [1, 0, 0], 0) === null && repeat(m, m.added[0].id, 3, [1, 0, 0], 0) === null && repeat(m, 'a999', 3, [1, 0, 0], 0) === null, 'none asked for, a start, or nothing: no copies')
+  const far = repeat(m, box, 500, [999, 0, 0], 9999)!
+  const last = far.edit.added.find(a => a.id === far.ids[far.ids.length - 1])!
+  check(far.ids.length === REPEAT.most && last.at[0] === REPEAT.step * REPEAT.most && Math.abs(last.turn) <= Math.PI + 1e-9, 'no more than fifty, each no further than fifty metres, and turns kept in one round')
+  const round = repeat(m, box, 12, [0, 0, 0], 180)!
+  check(round.edit.added.every(a => Math.abs(a.turn) <= Math.PI + 1e-9) && writeEdit(readEdit(writeEdit(round.edit), BLANK_MAP)!) === writeEdit(round.edit), 'kept as it is made')
 }
 
 // Undo and redo.

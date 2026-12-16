@@ -515,3 +515,5 @@ cut into clips by `fps/arms.json`); textures from Poly Haven and ambientCG and p
   Racers must be on the same version.
 - 0.67.0: Find maps. Community maps has a search box (a map's name or its maker's) and can list the most
   downloaded first.
+- 0.68.0: Repeat. In the Map editor a piece can be repeated: up to fifty copies at once, each a step on and turned
+  as you like (stairs, rows, spirals); one Undo takes them all away.

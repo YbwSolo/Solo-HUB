@@ -1,7 +1,7 @@
 import { ghostKey } from '../game/ownghost'
 import * as THREE from 'three'
 import { TransformControls } from 'three/addons/controls/TransformControls.js'
-import { FLAT_SIZES, FONTS, PICTURES_MOST, isFlat, type FontKey, BLANK_MAP, EDIT_MAPS, History, LIMITS, MATERIALS, OWN_MOST, PORTAL_COLOUR, PROP_NAMES, SIZES, add, addPortal, changed, cleanEdit, editKey, emptyEdit, isDoer, isOwnId, isPiece, isSized, isSolid, itemsOf, newOwn, ownKey, pairOf, place, readEdit, relook, remove, rename, restore, setAll, setDrop, tune, writeEdit, type Edit, type Given, type Item, type Kind, type MatName, type Own, type PieceKind, type Vec } from '../game/edit'
+import { FLAT_SIZES, FONTS, PICTURES_MOST, isFlat, type FontKey, BLANK_MAP, EDIT_MAPS, History, LIMITS, MATERIALS, OWN_MOST, PORTAL_COLOUR, PROP_NAMES, SIZES, add, addPortal, changed, cleanEdit, editKey, emptyEdit, isDoer, isOwnId, isPiece, isSized, isSolid, itemsOf, newOwn, ownKey, pairOf, place, readEdit, relook, remove, rename, repeat, REPEAT, restore, setAll, setDrop, tune, writeEdit, type Edit, type Given, type Item, type Kind, type MatName, type Own, type PieceKind, type Vec } from '../game/edit'
 import { makeDoer } from '../look/edit-things'
 import { FONT_FACE, makeFlat, pictureFrom, printOf } from '../look/edit-flats'
 import { GraffitiPad } from './graffiti'
@@ -412,6 +412,20 @@ export class Editor {
     const id = this.picked
     this.pick(null); this.did(remove(this.edit, id), /^a/.test(id) ? '' : 'Hidden. It came with the map, so it can be brought back.')
   }
+  /** Repeat (from 0.68.0): what was last asked for, kept while the editor is open, so the next is one click. */
+  private rep = { n: 5, x: 0, y: 0.5, z: -2, t: 0 }
+  private repeatOpen = false
+  private repeatIt() {
+    const it = this.picked ? this.item(this.picked) : null
+    if (!it) return
+    const read = (k: string) => Number(this.root.querySelector<HTMLInputElement>(`.ed-repeat [data-r="${k}"]`)?.value)
+    const r = { n: read('n'), x: read('x'), y: read('y'), z: read('z'), t: read('t') }
+    for (const k of ['n', 'x', 'y', 'z', 't'] as const) if (Number.isFinite(r[k])) this.rep[k] = r[k]
+    this.repeatOpen = true
+    const got = repeat(this.edit, it.id, this.rep.n, [this.rep.x, this.rep.y, this.rep.z], this.rep.t)
+    if (!got) { this.said = 'No copies: there is no more room in this map, or nothing to repeat.'; this.draw(); return }
+    this.did(got.edit, `${got.ids.length} ${got.ids.length === 1 ? 'copy' : 'copies'} made. Undo takes them all away.`)
+  }
   private duplicate() {
     const it = this.picked ? this.item(this.picked) : null
     if (!it) return
@@ -582,6 +596,7 @@ export class Editor {
     if (what === 'redo') this.redo()
     if (what === 'delete') this.removePicked()
     if (what === 'copy') this.duplicate()
+    if (what === 'repeat') this.repeatIt()
     if (what === 'restore' && this.picked) this.did(restore(this.edit, this.picked))
     if (what === 'unhide') { let e = this.edit; for (const h of this.edit.hidden) e = restore(e, h); this.did(e, 'Everything the map came with is back.') }
     if (what === 'rare' && this.picked) this.did(tune(this.edit, this.picked, { rare: !this.item(this.picked)?.rare }))
@@ -706,6 +721,7 @@ export class Editor {
         ${piece && it.go ? `<dl><dt>Goes</dt><dd>${num('gx', it.go[0], 0.5, 'Across, in metres')}${num('gy', it.go[1], 0.5, 'Up, in metres')}${num('gz', it.go[2], 0.5, 'Along, in metres')}<i>m</i></dd><dt>Speed</dt><dd>${num('rate', it.rate ?? LIMITS.rate[2], 0.5, `Metres a second, ${LIMITS.rate[0]} to ${LIMITS.rate[1]}`)}<i>m/s</i></dd><dt>Waits</dt><dd>${num('wait', it.wait ?? LIMITS.wait[2], 0.5, `Seconds at each end, up to ${LIMITS.wait[1]}`)}<i>s</i></dd></dl>` : ''}
         ${it.kind === 'lamp' ? `<label>Colour <input id="ed-colour" type="color" value="${hex(it.colour ?? 0xffe0b0)}"></label><label>Power <input id="ed-power" type="range" min="2" max="40" step="1" value="${it.power ?? 14}"></label>` : ''}
         ${it.kind === 'diamond' ? `<button data-ed="rare">${it.rare ? 'A rose one: make it plain' : 'Make it a rose one'}</button>` : ''}
+        ${!it.given && it.kind !== 'start' && it.kind !== 'portal' && it.kind !== 'exit' ? `<details class="ed-repeat" ${this.repeatOpen ? 'open' : ''}><summary>Repeat</summary><dl><dt>Copies</dt><dd><input type="number" data-r="n" value="${this.rep.n}" min="1" max="${REPEAT.most}" step="1" title="How many copies" aria-label="How many copies"></dd><dt>Each</dt><dd><input type="number" data-r="x" value="${this.rep.x}" step="0.5" title="Across, in metres" aria-label="Across, in metres"><input type="number" data-r="y" value="${this.rep.y}" step="0.5" title="Up, in metres" aria-label="Up, in metres"><input type="number" data-r="z" value="${this.rep.z}" step="0.5" title="Along, in metres" aria-label="Along, in metres"><i>m</i></dd><dt>Turning</dt><dd><input type="number" data-r="t" value="${this.rep.t}" step="5" title="Degrees more for each copy" aria-label="Degrees more for each copy"><i>°</i></dd></dl><button data-ed="repeat">Make the copies</button></details>` : ''}
         <div class="ed-acts">${it.kind === 'start' ? '' : '<button data-ed="copy">Copy<kbd>Ctrl D</kbd></button>'}<button data-ed="delete">${it.given ? 'Hide' : 'Delete'}<kbd>Del</kbd></button>${(piece || flat) && it.tilt ? `<button data-ed="flat">${flat ? 'Stand it up' : 'Stand it straight'}</button>` : ''}${flat && !it.tilt ? '<button data-ed="layflat">Lay it flat</button>' : ''}${it.given && it.moved ? '<button data-ed="restore">Put it back</button>' : ''}</div>` : own ? `
         <h4>Your map</h4>
         <label>Name <input id="ed-name" type="text" maxlength="32" value="${esc(own.name)}" spellcheck="false"></label>

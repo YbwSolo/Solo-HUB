@@ -726,6 +726,10 @@ body.editing #game { cursor: crosshair; }
 @media (max-width: 1250px) { .ed-foot { grid-template-columns: 1fr; } .ed-foot .ed-note { text-align: left; } .ed-top .ed-count { display: none; } .ed-top { flex-wrap: wrap; } }
 .ed-right dd { display: flex; gap: 4px; align-items: center; }
 .ed-right dd i { font-style: normal; color: var(--faint); }
+.ed-repeat { border: 1px solid var(--line); padding: 6px 8px; display: grid; gap: 6px; }
+.ed-repeat summary { cursor: pointer; font: 600 12px/1 var(--display); letter-spacing: 0.16em; text-transform: uppercase; color: var(--dim); }
+.ed-repeat[open] summary { color: #fff; margin-bottom: 6px; }
+.ed-repeat button { margin-top: 6px; width: 100%; }
 .ed-right input[type="number"] { width: 100%; min-width: 0; font: 400 12px/1 var(--body); font-variant-numeric: tabular-nums; color: var(--ink); background: rgba(0, 0, 0, 0.35); border: 1px solid var(--line); padding: 5px 4px; }
 .ed-right input[type="number"]:focus { outline: none; border-color: var(--gold); }
 body.editing > div:not(#game):not(#editor):not(#ed-pad):not(#myplay) { display: none !important; }

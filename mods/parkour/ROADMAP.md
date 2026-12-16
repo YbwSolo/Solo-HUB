@@ -4250,3 +4250,14 @@ and a download is one's own); search and sort.
   the newest four again (and the page shows no more than four, whatever the list holds).
 
 **Next:** editor multi-select; a page of a map's own before downloading.
+
+## Repeat: 0.68.0 (16 December 2026, morning)
+
+- In the editor, a piece (or any thing added but a start, a portal or an exit) has **Repeat**: how many copies (up
+  to 50), how far on each one is (across, up, along; up to 50 metres) and how much more each is turned. A flight of
+  steps, a row of platforms, a fan of walls, a spiral: one click, and one Undo takes them all away. A copy is the
+  thing as it is (material, tint, deadly, moving, spinning). `repeat` in `game/edit.ts` (rules alone; as many as
+  there is room for; turns kept within one round).
+- `scripts/edit-checks.ts`; `test/runaway-edit.mjs` makes six steps from a block and undoes them.
+
+**Next:** select several things at once; a page of a Community map's own before downloading.
