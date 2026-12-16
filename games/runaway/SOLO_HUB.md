@@ -513,3 +513,5 @@ cut into clips by `fps/arms.json`); textures from Poly Haven and ambientCG and p
 - 0.66.0: Collect them all. A map of your own can want every diamond before its finish lets you through (under
   Your map in the Map editor); a timed finish says how many diamonds you got. Hold R now puts a map's diamonds back.
   Racers must be on the same version.
+- 0.67.0: Find maps. Community maps has a search box (a map's name or its maker's) and can list the most
+  downloaded first.

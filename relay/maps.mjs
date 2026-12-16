@@ -87,9 +87,12 @@ export function createMaps(dir, rules, { on = () => process.env.RUNAWAY_MAPS !==
         // Newest first, a page at a time; for each, what the list shows. Never a key, an address or a maker's id.
         const page = Math.max(0, Math.floor(Number(m.page) || 0));
         const mine = m.mine === true && maker;
-        const rows = (mine ? index.filter((x) => x.maker === maker) : live).slice().sort((a, b) => b.at - a.at);
+        // (From 0.67.0: what was typed, and the order asked for; one's own are always all of them, newest first.)
+        const q = !mine && rules.cleanQuery ? rules.cleanQuery(m.q) : "", sort = !mine && rules.cleanSort ? rules.cleanSort(m.sort) : "new";
+        const found = (mine ? index.filter((x) => x.maker === maker) : live).filter((x) => !q || rules.matches(x, q));
+        const rows = rules.sortMaps ? rules.sortMaps(found, sort) : found.slice().sort((a, b) => b.at - a.at);
         const shown = rows.slice(page * rules.PAGE, page * rules.PAGE + rules.PAGE);
-        say({ t: "maps", page, mine: !!mine, total: rows.length, more: rows.length > (page + 1) * rules.PAGE, maps: shown.map((x) => ({ id: x.id, name: x.name, by: x.by, pic: x.pic, size: x.size, at: x.at, downloads: x.downloads, mine: !!maker && x.maker === maker, down: down(x) })) });
+        say({ t: "maps", page, mine: !!mine, q, sort, total: rows.length, more: rows.length > (page + 1) * rules.PAGE, maps: shown.map((x) => ({ id: x.id, name: x.name, by: x.by, pic: x.pic, size: x.size, at: x.at, downloads: x.downloads, mine: !!maker && x.maker === maker, down: down(x) })) });
       } else if (m.t === "get") {
         const x = live.find((q) => q.id === m.id);
         if (!x) return say({ t: "error", code: "not_found", id: String(m.id ?? "").replace(/[^a-z0-9]/g, "").slice(0, 16) });

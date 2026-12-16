@@ -537,6 +537,7 @@ body.tiny .rail button:not(.play) small { display: none; }
 .news { flex: 0 1 400px; max-width: 400px; padding: 14px 18px 14px; background: var(--glass); }
 .news ul { gap: 7px; }
 .news li { padding-left: 16px; font-size: 13px; line-height: 1.25; color: var(--dim); }
+.news li:nth-child(n+5) { display: none; }
 .news li b { display: block; font: 600 16px/1.15 var(--display); letter-spacing: 0.1em; text-transform: uppercase; color: #fff; }
 .news li span { display: block; }
 .news li::before { top: 5px; }
@@ -785,6 +786,10 @@ body.editing > div:not(#game):not(#editor):not(#ed-pad):not(#myplay) { display: 
 /* Community maps (0.57.0; off for players until Shay says). */
 #community { display: grid; gap: 6px; }
 .cm-list { display: grid; gap: 6px; }
+.cm-bar { display: flex; gap: 8px; }
+.cm-bar input { flex: 1; min-width: 0; padding: 8px 10px; font: 500 14px/1 var(--body); color: var(--ink); background: var(--plate); border: 1px solid var(--line); }
+.cm-bar input:focus { outline: none; border-color: var(--pink); }
+.cm-bar select { font: 600 13px/1 var(--body); color: var(--ink); background: var(--plate); border: 1px solid var(--line); padding: 6px 8px; }
 .cm-row { display: grid; grid-template-columns: auto minmax(0, 1fr) auto auto; gap: 10px; align-items: center; padding: 8px 10px; background: var(--plate); border: 1px solid var(--line); }
 .cm-row.small { grid-template-columns: minmax(0, 1fr) auto auto; }
 .cm-row img, .cm-nopic { width: 112px; height: 70px; object-fit: cover; background: #111; display: block; }

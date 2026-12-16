@@ -81,6 +81,13 @@ try {
   await gb.waitForFunction(() => document.querySelectorAll("#community .cm-list .cm-row").length === 1, null, { timeout: 60000, polling: 300 });
   const row = await gb.evaluate(() => { const r = document.querySelector("#community .cm-list .cm-row"); return { name: r.querySelector("b").textContent, by: r.querySelector("small").textContent, img: r.querySelector("img")?.src.slice(0, 22), html: r.innerHTML.includes("<b>Lane") }; });
   check(row.name === "Sky b Lane /b" && /by Shay/.test(row.by) && row.img === "data:image/png;base64," && !row.html, "listed on the other hub, as plain words, with its picture: " + JSON.stringify(row));
+  // Search (0.67.0): a word that is nowhere finds nothing, and says so; its maker's name finds it again.
+  const typeFind = (v) => gb.evaluate((v) => { const f = document.querySelector("#cm-find"); f.value = v; f.dispatchEvent(new Event("change", { bubbles: true })); }, v);
+  await typeFind("zebra");
+  await gb.waitForFunction(() => document.querySelectorAll("#community .cm-list .cm-row").length === 0 && /No map or maker matches "zebra"/.test(document.querySelector("#community .cm-note")?.textContent ?? ""), null, { timeout: 30000, polling: 300 });
+  await typeFind("shay");
+  await gb.waitForFunction(() => document.querySelectorAll("#community .cm-list .cm-row").length === 1 && document.querySelector("#cm-find").value === "shay", null, { timeout: 30000, polling: 300 });
+  check(true, "searched: nothing for a word that is nowhere, the map by its maker's name, and the box keeps what was typed");
   await gb.evaluate(() => document.querySelector('#community .cm-list [data-cm="download"]').click());
   await gb.waitForFunction(() => document.querySelectorAll('#community [data-installed]').length === 1, null, { timeout: 60000, polling: 300 });
   const got = await gb.evaluate(() => { const key = Object.keys(localStorage).find((k) => k.startsWith("runaway-edit-own-")); const e = JSON.parse(localStorage.getItem(key)); return { own: e.own, added: e.added.length, button: document.querySelector('#community .cm-list button').textContent }; });

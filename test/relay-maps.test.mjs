@@ -58,6 +58,17 @@ try {
   assert.deepEqual([edit.own, edit.sneaky, edit.added[1].text, edit.added[1].evil], [{ id: first.id, name: "Rooftop b Dash /b", look: "neon" }, undefined, "Hi script", undefined], "cleaned on the way in: " + got.edit);
   b.send({ t: "list" }); await wait();
   assert.equal(b.last("maps").maps.find((x) => x.id === first.id).downloads, 1, "a download is counted");
+  // Searched and sorted (0.67.0): every word in the name or the maker; most downloaded first.
+  b.send({ t: "list", q: "ROOFTOP <b>" }); await wait();
+  assert.deepEqual([b.last("maps").q, b.last("maps").maps.map((x) => x.id)], ["rooftop b", [first.id]], "found by its name, what was typed cleaned");
+  b.send({ t: "list", q: "second shay" }); await wait();
+  assert.deepEqual(b.last("maps").maps.map((x) => x.name), ["Second"], "by its name and its maker's");
+  b.send({ t: "list", q: "nothing like it" }); await wait();
+  assert.deepEqual(b.last("maps").maps, [], "nothing matches");
+  b.send({ t: "list", sort: "top" }); await wait();
+  assert.deepEqual(b.last("maps").maps.map((x) => x.id)[0], first.id, "most downloaded first");
+  b.send({ t: "list", sort: "nonsense" }); await wait();
+  assert.equal(b.last("maps").sort, "new", "an order there is not is the newest");
   // Reported: kept for Shay, once from an address.
   b.send({ t: "report", id: first.id, reason: "rude <words>" }); b.send({ t: "report", id: first.id, reason: "again" }); await wait();
   const reports = JSON.parse(fs.readFileSync(path.join(dir, "maps/reports.json"), "utf8")).reports;

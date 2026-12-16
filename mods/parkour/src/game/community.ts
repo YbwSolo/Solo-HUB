@@ -25,6 +25,15 @@ export function cleanThumb(x: unknown): string | null {
   return s && size && size[0] <= THUMB_W && size[1] <= THUMB_H && s.length <= Math.min(THUMB_MOST, IMAGE_MOST) ? s : null
 }
 export const cleanReason = (x: unknown) => cleanName(x, '').slice(0, REASON_MOST)
+/** Search and sort (from 0.67.0): what a player types to find a map (letters and numbers, lower case, at most 32), and the orders there are. */
+export const QUERY_MOST = 32, SORTS = ['new', 'top'] as const
+export type Sort = typeof SORTS[number]
+export const cleanQuery = (x: unknown) => (typeof x === 'string' ? x.toLowerCase().replace(/[^\p{L}\p{N} ]+/gu, ' ').replace(/\s+/g, ' ').trim() : '').slice(0, QUERY_MOST).trim()
+export const cleanSort = (x: unknown): Sort => (SORTS as readonly unknown[]).includes(x) ? x as Sort : 'new'
+/** Does a listed map match what was typed (its name or its maker's, every word somewhere)? */
+export const matches = (m: { name: string; by: string }, q: string) => { if (!q) return true; const t = cleanQuery(`${m.name} ${m.by}`); return q.split(' ').every(w => t.includes(w)) }
+/** In the order asked for: newest first, or most downloaded (then newest). */
+export const sortMaps = <T extends { at: number; downloads?: number }>(rows: T[], sort: Sort) => rows.slice().sort((a, b) => sort === 'top' ? (b.downloads ?? 0) - (a.downloads ?? 0) || b.at - a.at : b.at - a.at)
 
 export type Posted = { edit: Edit; name: string; pic: string }
 /**

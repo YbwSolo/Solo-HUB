@@ -243,6 +243,16 @@ function cleanThumb(x) {
   return s && size && size[0] <= THUMB_W && size[1] <= THUMB_H && s.length <= Math.min(THUMB_MOST, IMAGE_MOST) ? s : null;
 }
 var cleanReason = (x) => cleanName(x, "").slice(0, REASON_MOST);
+var QUERY_MOST = 32;
+var SORTS = ["new", "top"];
+var cleanQuery = (x) => (typeof x === "string" ? x.toLowerCase().replace(/[^\p{L}\p{N} ]+/gu, " ").replace(/\s+/g, " ").trim() : "").slice(0, QUERY_MOST).trim();
+var cleanSort = (x) => SORTS.includes(x) ? x : "new";
+var matches = (m, q) => {
+  if (!q) return true;
+  const t = cleanQuery(`${m.name} ${m.by}`);
+  return q.split(" ").every((w) => t.includes(w));
+};
+var sortMaps = (rows, sort) => rows.slice().sort((a, b) => sort === "top" ? (b.downloads ?? 0) - (a.downloads ?? 0) || b.at - a.at : b.at - a.at);
 function cleanPost(x, id) {
   const o = x && typeof x === "object" ? x : {};
   const text = typeof o.edit === "string" ? o.edit : "";
@@ -298,14 +308,20 @@ export {
   MAKER_MOST,
   MAP_MOST,
   PAGE,
+  QUERY_MOST,
   REASON_MOST,
+  SORTS,
   THUMB_H,
   THUMB_MOST,
   THUMB_W,
   cleanListing,
   cleanName,
   cleanPost,
+  cleanQuery,
   cleanReason,
+  cleanSort,
   cleanThumb,
-  installed
+  installed,
+  matches,
+  sortMaps
 };

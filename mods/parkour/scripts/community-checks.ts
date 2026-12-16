@@ -3,7 +3,7 @@
 import assert from 'node:assert/strict'
 import { execFileSync } from 'node:child_process'
 import { deflateSync } from 'node:zlib'
-import { MAP_MOST, MAKER_KEY, THUMB_W, THUMB_H, cleanListing, cleanPost, cleanReason, cleanThumb, installed } from '../src/game/community'
+import { MAP_MOST, MAKER_KEY, THUMB_W, THUMB_H, cleanListing, cleanPost, cleanReason, cleanThumb, installed, cleanQuery, cleanSort, matches, sortMaps, QUERY_MOST } from '../src/game/community'
 import { BLANK_MAP, add, newOwn, readEdit, rename, writeEdit } from '../src/game/edit'
 
 let passed = 0
@@ -36,4 +36,10 @@ check(installed('not json', 'q2w3e4r5t6', 'x', 'zz112233') === null && installed
 const listed = cleanListing([{ id: 'q2w3e4r5t6', name: '<b>Hi</b>', by: 'Shay"', pic, size: 1234.6, at: 5, downloads: -3, mine: 'yes', maker: 'secret' }, { id: 'BAD ID' }, 'x', null, { id: 'a1b2c3d4e5', pic: 'javascript:alert(1)' }])
 check(listed.length === 2 && listed[0].name === 'b Hi /b' && listed[0].by === 'Shay' && listed[0].size === 1235 && listed[0].downloads === 0 && listed[0].mine === false && !('maker' in listed[0]) && listed[1].pic === null, 'a list from the relay is cleaned: names, numbers, and only a picture that is one')
 check(cleanReason('rude <script>words</script>') === 'rude script words /script' && MAKER_KEY.test('a'.repeat(32)) && !MAKER_KEY.test('short'), 'a report\'s reason, and a maker\'s key')
+// Search and sort (0.67.0): what is typed is cleaned; every word must be in the name or the maker's name; two orders.
+check(cleanQuery('  Sky <b>LANE</b>!! ') === 'sky b lane b' && cleanQuery(42) === '' && cleanQuery('x'.repeat(99)).length === QUERY_MOST && cleanQuery('Café 2') === 'café 2', 'what is typed: lower case, letters and numbers, short')
+check(cleanSort('top') === 'top' && cleanSort('evil') === 'new' && cleanSort(undefined) === 'new', 'an order there is, or the newest')
+check(matches({ name: 'Sky Lane', by: 'Shay' }, 'sky') && matches({ name: 'Sky Lane', by: 'Shay' }, 'lane shay') && !matches({ name: 'Sky Lane', by: 'Shay' }, 'sky jooka') && matches({ name: 'x', by: 'y' }, ''), 'every word, in the name or the maker')
+const rows = [{ id: 'a', at: 1, downloads: 5 }, { id: 'b', at: 3, downloads: 1 }, { id: 'c', at: 2, downloads: 5 }]
+check(sortMaps(rows, 'new').map(r => r.id).join() === 'b,c,a' && sortMaps(rows, 'top').map(r => r.id).join() === 'c,a,b' && rows[0].id === 'a', 'newest first; most downloaded, then newest; the list itself left as it was')
 console.log(`community checks: ok (${passed})`)

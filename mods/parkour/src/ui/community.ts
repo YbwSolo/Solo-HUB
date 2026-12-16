@@ -1,6 +1,6 @@
 import { ghostKey } from '../game/ownghost'
 import { ownKey, writeEdit, isOwnId } from '../game/edit'
-import { THUMB_H, THUMB_W, cleanListing, installed, type Listed } from '../game/community'
+import { QUERY_MOST, THUMB_H, THUMB_W, cleanListing, cleanQuery, installed, type Listed, type Sort } from '../game/community'
 import { myMaps } from './mymaps'
 
 /**
@@ -86,20 +86,40 @@ export class CommunityPage {
   private queue: { id: string; name: string; by: string }[] = []
   private busy = false
   private note = ''
-  constructor(private box: HTMLElement, private play: (id: string) => void) {}
+  /** What is searched for and in what order (from 0.67.0), and the bar they are typed in: made once, so that typing keeps its place. */
+  private q = ''
+  private sort: Sort = 'new'
+  private bar: HTMLElement
+  private typing = 0
+  constructor(private box: HTMLElement, private play: (id: string) => void) {
+    this.bar = el('div', 'cm-bar')
+    const find = el('input') as HTMLInputElement
+    find.type = 'search'; find.id = 'cm-find'; find.placeholder = 'Find a map or a maker'; find.maxLength = QUERY_MOST; find.spellcheck = false
+    const look = () => { clearTimeout(this.typing); const q = cleanQuery(find.value); if (q !== this.q) { this.q = q; void this.open() } }
+    find.addEventListener('input', () => { clearTimeout(this.typing); this.typing = window.setTimeout(look, 300) })
+    // (Enter, or leaving the box: at once.)
+    find.addEventListener('change', look)
+    // (Keys typed here are for the box, not the menu's own keys.)
+    find.addEventListener('keydown', e => e.stopPropagation())
+    const order = el('select') as HTMLSelectElement
+    order.id = 'cm-sort'
+    for (const [v, t] of [['new', 'Newest'], ['top', 'Most downloaded']]) { const o = el('option', '', t) as HTMLOptionElement; o.value = v; order.append(o) }
+    order.addEventListener('change', () => { this.sort = order.value === 'top' ? 'top' : 'new'; void this.open() })
+    this.bar.append(find, order)
+  }
   /** Open the page: the newest maps, and one's own. */
   async open() {
     this.note = 'Looking…'; this.draw()
-    const [r, mine] = await Promise.all([ask({ t: 'list', page: 0, key: makerKey() }, ['maps']), ask({ t: 'list', page: 0, mine: true, key: makerKey() }, ['maps'])])
+    const [r, mine] = await Promise.all([ask({ t: 'list', page: 0, q: this.q, sort: this.sort, key: makerKey() }, ['maps']), ask({ t: 'list', page: 0, mine: true, key: makerKey() }, ['maps'])])
     this.page = 0
     this.list = r?.t === 'maps' ? cleanListing(r.maps) : []
     this.more = r?.t === 'maps' && r.more === true
     this.yours = mine?.t === 'maps' ? cleanListing(mine.maps).map((m, i) => ({ ...m, down: Array.isArray(mine.maps) && (mine.maps[i] as { down?: unknown })?.down === true })) : []
-    this.note = r?.t === 'maps' ? this.list.length ? '' : 'Nobody has posted a map yet. Post one of yours from the Map editor.' : say(r)
+    this.note = r?.t === 'maps' ? this.list.length ? '' : this.q ? `No map or maker matches "${this.q}".` : 'Nobody has posted a map yet. Post one of yours from the Map editor.' : say(r)
     this.draw()
   }
   private async next() {
-    const r = await ask({ t: 'list', page: this.page + 1, key: makerKey() }, ['maps'])
+    const r = await ask({ t: 'list', page: this.page + 1, q: this.q, sort: this.sort, key: makerKey() }, ['maps'])
     if (r?.t !== 'maps') { this.note = say(r); this.draw(); return }
     this.page++; this.list.push(...cleanListing(r.maps)); this.more = r.more === true; this.draw()
   }
@@ -137,7 +157,7 @@ export class CommunityPage {
 
   draw() {
     const box = this.box
-    box.replaceChildren()
+    box.replaceChildren(this.bar)
     if (this.note) box.append(el('p', 'cm-note', this.note))
     const rows = el('div', 'cm-list')
     for (const m of this.list) {

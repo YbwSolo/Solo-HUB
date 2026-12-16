@@ -4233,3 +4233,20 @@ and a download is one's own); search and sort.
   finish without it, and goes through with it.
 
 **Next:** editor multi-select; search and sort on Community maps.
+
+## Finding Community maps: 0.67.0 (16 December 2026, morning)
+
+- The Community maps page has a search box and an order: Newest or Most downloaded. What is typed is cleaned
+  (`cleanQuery` in `game/community.ts`: lower case, letters and numbers, 32 at most); a map is found when every
+  word is in its name or its maker's (`matches`); `sortMaps` puts them in order. The relay runs the same rules
+  (bundled into `relay/maps-clean.mjs`), asked with `q` and `sort` on `list`; a relay from before answers with all
+  of them, newest first. One's own posted maps are always all of them.
+- The search waits a moment after typing, and goes at once on Enter. The bar is made once, so typing keeps its place
+  while the list is drawn again.
+- `scripts/community-checks.ts`, `test/relay-maps.test.mjs` (found by name, by maker, nothing, most downloaded),
+  `test/runaway-community.mjs` (searched on the second hub).
+
+- Found on the way: the front page's news had grown to seventeen lines and covered the middle of the menu. It is
+  the newest four again (and the page shows no more than four, whatever the list holds).
+
+**Next:** editor multi-select; a page of a map's own before downloading.
