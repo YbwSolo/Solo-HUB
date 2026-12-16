@@ -152,6 +152,8 @@ export type Added = {
   label?: string; of?: string; speed?: number; lift?: number
   /** A piece that moves (from 0.60.0): to `go` away and back, at `rate` metres a second, waiting `wait` seconds at each end. */
   go?: Vec; rate?: number; wait?: number
+  /** A piece that is deadly (from 0.62.0): lava, a laser, a crusher. Touched while a map is played, it puts you back at the checkpoint held. */
+  deadly?: boolean
   /** Words and their font; a picture (a small PNG as a data string); whether either shines by itself (it is lit by the place otherwise). */
   text?: string; font?: FontKey; image?: string; glow?: boolean
 }
@@ -191,6 +193,7 @@ function cleanAdded(x: unknown): Added | null {
     if ((MATERIALS as readonly unknown[]).includes(o.mat)) a.mat = o.mat as MatName
     if (typeof o.tint === 'number' && Number.isFinite(o.tint) && Math.round(o.tint) >= 0 && Math.round(o.tint) < 0xffffff) a.tint = Math.round(o.tint)
     if (typeof o.solid === 'boolean' && o.solid !== (kind !== 'plane')) a.solid = o.solid
+    if (o.deadly === true) a.deadly = true
     // (A piece that moves: only when it goes somewhere; its pace and its wait only when not the plain ones.)
     if (Array.isArray(o.go) && o.go.length === 3) {
       const go = vec(o.go, -LIMITS.travel, LIMITS.travel, [0, 0, 0]).map(v => Math.round(v * 100) / 100) as Vec
@@ -336,7 +339,7 @@ export function place(edit: Edit, id: string, to: { at: Vec; turn: number; scale
  * Change what an added thing is like: a lamp's colour and power, a diamond's kind, what a piece is made of
  * (`mat: null` is the place's own again), its tint (`tint: null` is none), whether it is solid.
  */
-export function tune(edit: Edit, id: string, to: { colour?: number; power?: number; rare?: boolean; mat?: MatName | null; tint?: number | null; solid?: boolean; label?: string; speed?: number; lift?: number; text?: string; font?: FontKey; image?: string; glow?: boolean; go?: Vec | null; rate?: number; wait?: number }): Edit {
+export function tune(edit: Edit, id: string, to: { colour?: number; power?: number; rare?: boolean; mat?: MatName | null; tint?: number | null; solid?: boolean; label?: string; speed?: number; lift?: number; text?: string; font?: FontKey; image?: string; glow?: boolean; go?: Vec | null; rate?: number; wait?: number; deadly?: boolean }): Edit {
   const e = copy(edit), a = e.added.find(q => q.id === id)
   if (a) { const next = cleanAdded({ ...a, ...to }); if (next) e.added[e.added.indexOf(a)] = next }
   return e

@@ -20,22 +20,24 @@ export const PLAY = {
   again: 0.6,
   /** How hard the game pulls on someone thrown up (the mover's own): what a height comes to as a speed. */
   pull: 19,
+  /** A player, for what touches them: how wide either side of the middle, and the heights (above the feet) tried. */
+  wide: 0.35, body: [0.02, 0.85, 1.65],
 }
 /** The speed upward that carries someone `metres` up. */
 export const upFor = (metres: number) => Math.sqrt(2 * PLAY.pull * Math.max(0, metres))
 /** The way a thing faces. */
 export const facing = (turn: number): Vec => [-Math.sin(turn), 0, -Math.cos(turn)]
 
-export type Doing = { start: Added | null; checkpoints: Added[]; finishes: Added[]; portals: { way: Added; out: Added }[]; boosts: Added[]; bounces: Added[] }
+export type Doing = { start: Added | null; checkpoints: Added[]; finishes: Added[]; portals: { way: Added; out: Added }[]; boosts: Added[]; bounces: Added[]; deadly: Added[] }
 /** Everything in an edit that does something, sorted out once (when the edit changes, not each step). */
 export function doingOf(edit: Edit): Doing {
   const of = (kind: string) => edit.added.filter(a => a.kind === kind)
   const portals: Doing['portals'] = []
   for (const way of of('portal')) { const out = edit.added.find(a => a.kind === 'exit' && a.of === way.id); if (out) portals.push({ way, out }) }
-  return { start: of('start')[0] ?? null, checkpoints: of('checkpoint'), finishes: of('finish'), portals, boosts: of('boost'), bounces: of('bounce') }
+  return { start: of('start')[0] ?? null, checkpoints: of('checkpoint'), finishes: of('finish'), portals, boosts: of('boost'), bounces: of('bounce'), deadly: edit.added.filter(a => a.deadly && !!a.size) }
 }
 /** Has an edit anything that does something? */
-export const doesAnything = (d: Doing) => !!d.start || d.checkpoints.length + d.finishes.length + d.portals.length + d.boosts.length + d.bounces.length > 0
+export const doesAnything = (d: Doing) => !!d.start || d.checkpoints.length + d.finishes.length + d.portals.length + d.boosts.length + d.bounces.length + d.deadly.length > 0
 
 /** Are these feet on this pad? (A booster is longer than it is wide, along the way it faces; a bounce pad is square.) */
 export function onPad(pad: Added, feet: Vec) {
@@ -94,4 +96,29 @@ export function moverAt(a: { go?: Vec; rate?: number; wait?: number }, t: number
   else { f = 1 - (u - 2 * wait - run) / run; v = -rate }
   out[0] = go[0] * f; out[1] = go[1] * f; out[2] = go[2] * f
   return v
+}
+
+/**
+ * Is a player touching a deadly piece (from 0.62.0)? The player is taken as a body standing on `feet`, as wide as
+ * the mover and as tall as it stands; the piece is where it was put, moved by `off` (a piece that moves: `moverAt`),
+ * turned and tipped as it is drawn (Y, then X, then Z). A block, a floor and a wall are their box; a pillar is
+ * round; a ramp is the wedge it is (rising to its far edge, -z); a plane is a sheet. Standing on one counts.
+ */
+export function touches(a: Added, off: Vec, feet: Vec): boolean {
+  const [w, h, d] = a.size ?? [1, 1, 1], side = PLAY.wide, up = 0.12
+  const cy = Math.cos(-a.turn), sy = Math.sin(-a.turn), cx = Math.cos(-(a.tilt?.[0] ?? 0)), sx = Math.sin(-(a.tilt?.[0] ?? 0)), cz = Math.cos(-(a.tilt?.[1] ?? 0)), sz = Math.sin(-(a.tilt?.[1] ?? 0))
+  for (const lift of PLAY.body) {
+    const px = feet[0] - a.at[0] - off[0], py = feet[1] + lift - a.at[1] - off[1], pz = feet[2] - a.at[2] - off[2]
+    // Into the piece's own frame: undo its turn, then its tilt.
+    const x1 = px * cy + pz * sy, z1 = -px * sy + pz * cy
+    const y2 = py * cx - z1 * sx, z = py * sx + z1 * cx
+    const x = x1 * cz - y2 * sz, y = x1 * sz + y2 * cz
+    if (y < -up || y > h + up) continue
+    if (a.kind === 'plane') { if (Math.abs(x) < w / 2 + side && Math.abs(z) < side) return true; continue }
+    if (a.kind === 'pillar') { if ((x / (w / 2 + side)) ** 2 + (z / (d / 2 + side)) ** 2 < 1) return true; continue }
+    if (Math.abs(x) > w / 2 + side || Math.abs(z) > d / 2 + side) continue
+    if (a.kind === 'ramp' && y > h * (0.5 - Math.max(-d / 2, Math.min(d / 2, z)) / d) + up) continue
+    return true
+  }
+  return false
 }

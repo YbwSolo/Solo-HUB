@@ -4153,3 +4153,19 @@ zones, things to collect that a map counts, a ghost of your best run on your own
 
 **Found on the way:** a top speed reached in a race was told to the day's challenges (everything else in a race is
 kept from them); it showed only on a day whose dice had a speed challenge (`test/runaway-surf-race.mjs` on 16 December). Fixed: `!racing`.
+
+## Lava and lasers: 0.62.0 (16 December 2026, small hours)
+
+- A kit piece can be **deadly** (`Added.deadly`, kept only as true and only on a piece: an older edit reads back to
+  the letter). The editor's panel has a "Deadly" box; ticked, a piece with no material of its own is made
+  lava (`glow-pink` tinted orange, `LAVA` in `ui/editor.ts`: plain `glow-red` went white under the bloom) (any material can be chosen after).
+- What touching is: `touches` in `game/edit-play.ts`, rules alone: the player as three points up the body
+  (`PLAY.body`) as wide as the mover (`PLAY.wide`), in the piece's own frame (its turn, then its tilt, as
+  `frameOf` draws it). A block, floor and wall are their box, a pillar is round, a ramp the wedge it is, a plane a
+  sheet. Standing on one counts. A deadly piece that moves is touched where `moverAt` has it (the race's clock in
+  a room, as the movers). `scripts/edit-checks.ts` holds it to three's own turning at 4000 points.
+- Played from the editor (and in a room on one's own map), touching one puts you back at the checkpoint held, as a
+  long fall does, with a red flash. Solid or not as the maker chose: a solid lava floor, a laser one runs into.
+- `test/runaway-edit.mjs` makes a floor deadly and plays: beside it nothing happens, on it you are back at the start.
+
+**Next:** pieces that spin; things to collect that a map counts; a ghost of your best run on your own maps.

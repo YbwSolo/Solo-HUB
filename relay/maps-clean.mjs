@@ -131,6 +131,7 @@ function cleanAdded(x) {
     if (MATERIALS.includes(o.mat)) a.mat = o.mat;
     if (typeof o.tint === "number" && Number.isFinite(o.tint) && Math.round(o.tint) >= 0 && Math.round(o.tint) < 16777215) a.tint = Math.round(o.tint);
     if (typeof o.solid === "boolean" && o.solid !== (kind !== "plane")) a.solid = o.solid;
+    if (o.deadly === true) a.deadly = true;
     if (Array.isArray(o.go) && o.go.length === 3) {
       const go = vec(o.go, -LIMITS.travel, LIMITS.travel, [0, 0, 0]).map((v) => Math.round(v * 100) / 100);
       if (Math.hypot(...go) >= 0.25) {

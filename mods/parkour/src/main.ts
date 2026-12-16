@@ -70,7 +70,7 @@ import { drawMyMaps } from './ui/mymaps'
 import { PlayCard } from './ui/ownroom'
 import { CommunityPage, communityOn, thumbFrom } from './ui/community'
 import { BLANK as BLANK_RULES, buildBlank } from './world/blank'
-import { PLAY as EDIT_PLAY, boostOf, colourOf, doingOf, finishAt, moverAt, onPad, portalAt, reached, through, upFor, type Doing } from './game/edit-play'
+import { PLAY as EDIT_PLAY, boostOf, colourOf, doingOf, finishAt, moverAt, onPad, portalAt, reached, through, touches, upFor, type Doing } from './game/edit-play'
 import { frameOf, pieceGeometry, solidsGeometry } from './world/edit-solids'
 const DOWNV = new THREE.Vector3(0, -1, 0), v3a = new THREE.Vector3(), v3b = new THREE.Vector3()
 import { RACER_COLOURS, Race, type RaceRules } from './game/race'
@@ -1018,8 +1018,8 @@ function courseStage(): Stage {
       // Played from the editor: what the edit has that does something (game/edit-play.ts says what; the mover does it).
       // Pieces that move: where they are now (from the race's clock in a race, else from when play began), and
       // whoever stands on one is carried with it.
+      if (EDIT && editor?.playing) editClock += dt
       if (EDIT && editor?.playing && editMovers.length) {
-        editClock += dt
         const t = racing?.rules.own ? Math.max(0, race.clock) : editClock
         for (const m of editMovers) {
           moverWas.copy(m.part.at)
@@ -1036,6 +1036,14 @@ function courseStage(): Stage {
         // is set aside while a map is played from the editor: a checkpoint is where a fall puts you back.)
         if (mover.state !== 'air') editStood = feet.y
         else if (mover.vel.y < 0 && feet.y < editStood - editDrop) { toCheckpoint(checkpoint); mover.flow = 0; editStood = checkpoint.at.y }
+        // Something deadly touched (lava, a laser, a crusher): back to the checkpoint held, as a fall is.
+        if (editDoes.deadly.length) {
+          const t = racing?.rules.own ? Math.max(0, race.clock) : editClock
+          for (const a of editDoes.deadly) {
+            if (a.go) moverAt(a, t, moverNow); else moverNow[0] = moverNow[1] = moverNow[2] = 0
+            if (touches(a, moverNow, at)) { toCheckpoint(checkpoint); mover.vel.set(0, 0, 0); mover.flow = 0; editStood = checkpoint.at.y; flashThrough(0xff3a1a); sound.hit(); break }
+          }
+        }
         // (Against the clock, the clock starts when you first move off the start.)
         if (editTimed && !racing && !started && !finished && feet.distanceTo(editStart.at) > 0.6) started = true
         for (const pad of editDoes.bounces) if (onPad(pad, at)) mover.launch(upFor(pad.lift ?? 6))

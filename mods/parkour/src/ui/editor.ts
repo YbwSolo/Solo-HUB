@@ -51,6 +51,8 @@ const MAT_NAME: Record<MatName, string> = { concrete: 'Concrete', pale: 'Pale co
 const esc = (s: string) => s.replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]!))
 const hex = (n: number) => `#${n.toString(16).padStart(6, '0')}`
 const UP = new THREE.Vector3(0, 1, 0)
+/** What a deadly piece is made of, if it is made of nothing of its own yet: lava (a glow, tinted). */
+const LAVA = 0xff5010
 const DEG = Math.PI / 180
 /** The edge lines of every piece added, so that one can be told from what it stands on while editing. */
 const OUTLINE = new THREE.LineBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.4, depthWrite: false })
@@ -632,6 +634,7 @@ export class Editor {
     if (t.id === 'ed-mat') this.did(tune(this.edit, this.picked, { mat: (MATERIALS as readonly string[]).includes(t.value) ? t.value as MatName : null }))
     if (t.id === 'ed-tint') this.did(tune(this.edit, this.picked, { tint: parseInt(t.value.slice(1), 16) }))
     if (t.id === 'ed-solid') this.did(tune(this.edit, this.picked, { solid: t.checked }))
+    if (t.id === 'ed-deadly') { const it = this.edit.added.find(a => a.id === this.picked); this.did(tune(this.edit, this.picked, t.checked ? (it?.mat ? { deadly: true } : { deadly: true, mat: 'glow-pink', tint: LAVA }) : { deadly: false }), t.checked ? 'Deadly: touch it and you are back at the last checkpoint. Lava, a laser, a crusher: make it move to make it harder.' : '') }
     if (t.id === 'ed-glow') this.did(tune(this.edit, this.picked, { glow: t.checked }))
     if (t.id === 'ed-moves') this.did(tune(this.edit, this.picked, { go: t.checked ? [0, 0, -6] : null }), t.checked ? 'It moves: six metres the way it faces and back. Set where it goes, how fast, and how long it waits at each end.' : '')
     if (t.id === 'ed-font') this.did(tune(this.edit, this.picked, { font: t.value as FontKey }))
@@ -693,6 +696,7 @@ export class Editor {
           <label>Tint <span><input id="ed-tint" type="color" value="${hex(it.tint ?? 0xffffff)}">${it.tint !== undefined ? '<button data-ed="untint" class="quiet small">None</button>' : ''}</span></label>` : ''}
         ${(piece || flat || it.kind === 'prop') && !it.given ? `<label class="check"><input id="ed-solid" type="checkbox" ${isSolid(it) ? 'checked' : ''}> Solid: stood on and stopped by</label>` : ''}
         ${piece ? `<label class="check"><input id="ed-moves" type="checkbox" ${it.go ? 'checked' : ''}> Moves: there and back, carrying whoever stands on it</label>` : ''}
+        ${piece ? `<label class="check"><input id="ed-deadly" type="checkbox" ${it.deadly ? 'checked' : ''}> Deadly: touching it sends a player back to the last checkpoint</label>` : ''}
         ${piece && it.go ? `<dl><dt>Goes</dt><dd>${num('gx', it.go[0], 0.5, 'Across, in metres')}${num('gy', it.go[1], 0.5, 'Up, in metres')}${num('gz', it.go[2], 0.5, 'Along, in metres')}<i>m</i></dd><dt>Speed</dt><dd>${num('rate', it.rate ?? LIMITS.rate[2], 0.5, `Metres a second, ${LIMITS.rate[0]} to ${LIMITS.rate[1]}`)}<i>m/s</i></dd><dt>Waits</dt><dd>${num('wait', it.wait ?? LIMITS.wait[2], 0.5, `Seconds at each end, up to ${LIMITS.wait[1]}`)}<i>s</i></dd></dl>` : ''}
         ${it.kind === 'lamp' ? `<label>Colour <input id="ed-colour" type="color" value="${hex(it.colour ?? 0xffe0b0)}"></label><label>Power <input id="ed-power" type="range" min="2" max="40" step="1" value="${it.power ?? 14}"></label>` : ''}
         ${it.kind === 'diamond' ? `<button data-ed="rare">${it.rare ? 'A rose one: make it plain' : 'Make it a rose one'}</button>` : ''}

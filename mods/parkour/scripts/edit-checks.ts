@@ -13,7 +13,7 @@ import { BLANK, BLANK_START, buildBlank } from '../src/world/blank'
 import { PLAY, boostOf, colourOf, doesAnything, doingOf, facing, finishAt, inRing, onPad, portalAt, reached, ringOf, through, upFor } from '../src/game/edit-play'
 import { buildYard } from '../src/world/arena/yard'
 import { moversOf } from '../src/game/edit'
-import { moverAt } from '../src/game/edit-play'
+import { moverAt, touches } from '../src/game/edit-play'
 import { frameOf } from '../src/world/edit-solids'
 import { Worlds } from '../src/world/worlds'
 import { Mover } from '../src/movement/mover'
@@ -312,5 +312,40 @@ const small = new History(emptyEdit('yard'), 3); let s = small.now
 for (let i = 0; i < 10; i++) { s = add(s, { kind: 'diamond', at: [i, 0, 0], turn: 0, scale: 1 })!.edit; small.did(s) }
 let undone = 0; while (small.undo()) undone++
 check(undone === 3 && small.now.added.length === 7, 'no more is kept to undo than it is told to keep')
+
+// Deadly pieces (0.62.0): kept only on pieces, as true; touched where they are, turned, tipped and moved.
+{
+  const e0 = cleanEdit({ map: 'yard', version: 1, next: 9, added: [
+    { id: 'a1', kind: 'floor', at: [0, 0, 0], turn: 0, scale: 1, size: [4, 0.25, 4], deadly: true },
+    { id: 'a2', kind: 'diamond', at: [0, 0, 0], turn: 0, scale: 1, deadly: true },
+    { id: 'a3', kind: 'box', at: [0, 0, 0], turn: 0, scale: 1, deadly: 'yes' },
+  ], moved: [], hidden: [] })!
+  check(e0.added[0].deadly === true && e0.added[1].deadly === undefined && e0.added[2].deadly === undefined, 'deadly is kept on a piece, and only as true')
+  check(doingOf(e0).deadly.length === 1 && doesAnything(doingOf(e0)), 'a deadly piece is something a map does')
+  const plain = cleanEdit({ map: 'yard', version: 1, next: 9, added: [{ id: 'a1', kind: 'floor', at: [0, 0, 0], turn: 0, scale: 1, size: [4, 0.25, 4] }], moved: [], hidden: [] })!
+  check(!('deadly' in plain.added[0]) && writeEdit(tune(plain, 'a1', { deadly: false })) === writeEdit(plain), 'a piece that is not deadly says nothing of it (an older edit reads back to the letter)')
+  check(tune(plain, 'a1', { deadly: true }).added[0].deadly === true, 'and is made deadly by tuning it')
+  const zero: [number, number, number] = [0, 0, 0]
+  const lava = e0.added[0]
+  check(touches(lava, zero, [0, 0.25, 0]) && touches(lava, zero, [1.9, 0.25, -1.9]), 'standing on lava touches it')
+  check(!touches(lava, zero, [2.6, 0.25, 0]) && !touches(lava, zero, [0, 0.6, 0]), 'beside it, or a jump above it, does not')
+  check(touches(lava, zero, [2.2, 0, 0]), 'brushing its edge does')
+  check(!touches(lava, [10, 0, 0], [0, 0.25, 0]) && touches(lava, [10, 0, 0], [10, 0.25, 0]), 'a moving one is touched where it has gone, not where it was put')
+  // A laser: a plane, turned and tipped; against three's own turning of the same piece, at many points.
+  const laser = cleanEdit({ map: 'yard', version: 1, next: 9, added: [{ id: 'a1', kind: 'wall', at: [3, 1, -2], turn: 0.7, tilt: [0.4, -0.3], scale: 1, size: [6, 0.3, 0.2], deadly: true }], moved: [], hidden: [] })!.added[0]
+  const inv = frameOf(laser).invert(), q = new THREE.Vector3()
+  let agree = 0, tried = 0, rnd = 7
+  const r = () => (rnd = (rnd * 16807) % 2147483647) / 2147483647
+  for (let i = 0; i < 4000; i++) {
+    const f: [number, number, number] = [3 + (r() - 0.5) * 9, 1 + (r() - 0.5) * 6, -2 + (r() - 0.5) * 9]
+    // Inside it, by three: any of the body's points within the piece grown by the player's width (and a little up and down).
+    let inside = false
+    for (const lift of PLAY.body) { q.set(f[0], f[1] + lift, f[2]).applyMatrix4(inv); if (Math.abs(q.x) < 3 + PLAY.wide && Math.abs(q.z) < 0.1 + PLAY.wide && q.y > -0.12 && q.y < 0.42) inside = true }
+    tried++; if (inside === touches(laser, zero, f)) agree++
+  }
+  check(agree === tried, `a turned and tipped one is touched exactly where three says it stands (${agree} of ${tried})`)
+  const ramp = cleanEdit({ map: 'yard', version: 1, next: 9, added: [{ id: 'a1', kind: 'ramp', at: [0, 0, 0], turn: 0, scale: 1, size: [3, 2, 4], deadly: true }], moved: [], hidden: [] })!.added[0]
+  check(touches(ramp, zero, [0, 1.02, -0.05]) && !touches(ramp, zero, [0, 1.7, 1.6]), 'a ramp is touched on its slope, not in the air over its low end')
+}
 
 console.log(`edit checks: ok (${passed})`)

@@ -378,6 +378,29 @@ try {
   await win.evaluate(() => { window.__editor.back(); window.__parkour.advance(() => null); });
   assert.ok(await win.evaluate((id) => Math.abs(window.__editor.things.get(id).position.z + 4) < 0.01, fid), "and back in the editor, it is where it was put");
 
+  // A deadly piece (0.62.0): lava on the floor; touched, you are back at the start.
+  await win.evaluate(() => { const e = window.__editor; e.pick(null); e.camera.position.set(0, 3, 12); e.yaw = 0; e.pitch = -0.15; }); await draw();
+  await click('[data-ed="add:floor"]');
+  const lid = await win.evaluate(() => window.__editor.edit.added.at(-1).id);
+  for (const [f, v] of [["x", "-6"], ["y", "1"], ["z", "-4"], ["turn", "0"], ["w", "3"], ["h", "0.25"], ["d", "3"]]) await type(`.ed-right [data-f="${f}"]`, v);
+  await click("#ed-deadly");
+  const lava = await win.evaluate((id) => { const it = window.__editor.edit.added.find((a) => a.id === id); return { deadly: it.deadly, mat: it.mat, tint: it.tint }; }, lid);
+  assert.ok(lava.deadly === true && lava.mat === "glow-pink" && lava.tint === 0xff5010, "a floor made deadly, and glowing like lava: " + JSON.stringify(lava));
+  const burnt = await win.evaluate(() => {
+    document.querySelector('[data-ed="play"]').click();
+    const p = window.__parkour;
+    p.advance(() => ({}), 0.2);
+    const start = p.mover.feet.clone();
+    p.mover.teleport(p.mover.feet.clone().set(-9, 1.3, -4)); p.mover.vel.set(0, 0, 0);
+    p.advance(() => ({}), 0.4);
+    const beside = p.mover.feet.distanceTo(start);
+    p.mover.teleport(p.mover.feet.clone().set(-6, 1.3, -4)); p.mover.vel.set(0, 0, 0);
+    p.advance(() => ({}), 0.3);
+    return { beside, back: p.mover.feet.distanceTo(start) };
+  });
+  assert.ok(burnt.beside > 2 && burnt.back < 1, "played: beside it you are where you are; on it you are back at the start: " + JSON.stringify(burnt));
+  await win.evaluate(() => { window.__editor.back(); window.__parkour.advance(() => null); });
+
   // The yard again: its edit as it was left.
   await type("#ed-map", "yard");
   await win.waitForFunction(() => window.__editor.map === "yard" && window.__course.index === 9, null, { timeout: 30000 });

@@ -499,3 +499,6 @@ cut into clips by `fps/arms.json`); textures from Poly Haven and ambientCG and p
   who is it waits on the map's Start for the head start, a touch passes it, and whoever was it least wins. The host
   can end a round early. Racers must be on the same version.
   Also: a top speed reached in a race no longer counts for the day's speed challenge (nothing else in a race does).
+- 0.62.0: Lava and lasers. In the Map editor any piece can be made Deadly: touching it puts a player back at the
+  last checkpoint (in a room on a map of one's own too). Ticked, it glows orange like lava unless it has a material of its own.
+  A deadly piece can also move, for a crusher or a sweeping laser. Racers must be on the same version.
