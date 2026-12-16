@@ -546,3 +546,5 @@ cut into clips by `fps/arms.json`); textures from Poly Haven and ambientCG and p
   The syringe and its arms are BURNER's (Sketchfab, credited in fps/CREDITS.txt).
 - 0.79.0: Scenery keeps clear of the whole way, not only its marked points: no tower stands on a ramp or a launch any
   more (The Deep had one you ran through). Some far scenery in every place moved.
+- 0.80.0: Camos and finishes on the new knives (the camo on the coloured part, or all of it with "on the blade too";
+  every finish, glow and pulse), and the Kukri drawn at machete size, its grip moved to match.

@@ -4370,7 +4370,7 @@ and done in `main.ts` (search "Boosts"). Next: camos on the new knives; the othe
 
 ## Shay's list for the night (16 December 2026, 19:33): work through in rounds, one at a time
 
-1. The new knives with everything: perfect moves, the right size (the kukri is a machete: bigger), a true fit in
+1. Done (0.80.0: machete-sized kukri, camos and finishes on all, fit checked in pictures). The new knives with everything: perfect moves, the right size (the kukri is a machete: bigger), a true fit in
    the hand; camos and finishes on them too.
 2. More boosts (cool power-ups), each one doing something you feel.
 3. Knife skins that really look different (not only recoloured): new finishes/patterns.

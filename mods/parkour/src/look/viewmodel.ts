@@ -7,6 +7,9 @@ import { gltfLoader } from './gltf'
 import { held } from './ped'
 import { knifeOf, type Knife } from '../game/knives'
 
+/** A fixed blade's material as the camo and finish see it: its own picture, and where it is coloured and where steel. */
+type Dress = { mat: THREE.MeshPhysicalMaterial; own: HTMLCanvasElement; paint: Uint8Array; steel: Uint8Array; rough: THREE.Texture | null; metal: THREE.Texture | null }
+
 const toEye = new THREE.Quaternion()
 
 /** How the knife is finished. */
@@ -198,6 +201,7 @@ export class Viewmodel {
    */
   setCamo(url: string | null, full = false) {
     this.wantCamo = url ? { url, full } : null
+    this.dressHeld()
     const mat = this.knife, own = this.knifeOwn, mp = this.maskPaint, ms = this.maskSteel
     if (!mat || !own || !mp || !ms) return
     const put = (c: HTMLCanvasElement) => {
@@ -269,6 +273,7 @@ export class Viewmodel {
   setFinish(finish: Finish) {
     const was = this.finish
     this.finish = { ...finish }
+    if (JSON.stringify(was) !== JSON.stringify(this.finish)) this.dressHeld()
     const mat = this.knife
     if (!mat) return
     mat.metalness = finish.metal
@@ -313,7 +318,7 @@ export class Viewmodel {
     this.wantKnife = key
     const bone = this.knifeBone, k = knifeOf(key)
     if (!bone || !this.armsRoot) return
-    if (this.holding) { this.holding.holder.removeFromParent(); this.holding = null }
+    if (this.holding) { this.holding.holder.removeFromParent(); this.holding = null; this.dress = [] }
     this.move = null
     for (const m of this.butterfly) m.visible = !k.file
     if (!k.file) return
@@ -328,10 +333,99 @@ export class Viewmodel {
       const holder = new THREE.Group(), spin = new THREE.Group()
       holder.rotation.set(0, Math.PI / 2, -Math.PI / 2); holder.position.set(0, k.grip / ws, 0); holder.scale.setScalar(1 / ws)
       const copy = model.clone(); copy.traverse(o => { const m = o as THREE.Mesh; if (m.isMesh) { m.frustumCulled = false; m.castShadow = false } })
+      if (k.size) copy.scale.setScalar(k.size)
       spin.add(copy); holder.add(spin); bone.add(holder)
       this.holding = { k, holder, spin }
+      this.dress = this.dressOf(copy)
+      this.dressHeld()
     })
   }
+  // A fixed blade's camo and finish: each of its materials made physical (a coat and a pearl sheen can go on),
+  // its own picture kept, and where it is coloured (saturated: a handle, a painted blade) or steel (grey).
+  private dress: Dress[] = []
+  private camoImages = new Map<string, Promise<HTMLImageElement | null>>()
+  private dressOf(model: THREE.Object3D): Dress[] {
+    const out: Dress[] = []
+    model.traverse(o => {
+      const mesh = o as THREE.Mesh, src = mesh.material as THREE.MeshStandardMaterial
+      if (!mesh.isMesh || !src?.map) return
+      const img = src.map.image as CanvasImageSource & { width: number; height: number }
+      const c = document.createElement('canvas'); c.width = img.width; c.height = img.height
+      const g = c.getContext('2d', { willReadFrequently: true })!; g.drawImage(img, 0, 0)
+      const d = g.getImageData(0, 0, c.width, c.height).data, n = c.width * c.height
+      const paint = new Uint8Array(n), steel = new Uint8Array(n), whole = /blade/i.test(src.name) ? 0 : /handle/i.test(src.name) ? 1 : -1
+      for (let i = 0, t = 0; t < n; i += 4, t++) {
+        const mx = Math.max(d[i], d[i + 1], d[i + 2]), mn = Math.min(d[i], d[i + 1], d[i + 2]), sat = mx ? (mx - mn) / mx : 0
+        const p = whole >= 0 ? whole : Math.max(0, Math.min(1, (sat - 0.18) / 0.15))
+        paint[t] = p * 255; steel[t] = (1 - p) * 255
+      }
+      const mat = new THREE.MeshPhysicalMaterial({ name: src.name, map: src.map, normalMap: src.normalMap, roughnessMap: src.roughnessMap, metalnessMap: src.metalnessMap, aoMap: src.aoMap, roughness: 1, metalness: 1 })
+      mesh.material = mat
+      out.push({ mat, own: c, paint, steel, rough: src.roughnessMap, metal: src.metalnessMap })
+    })
+    return out
+  }
+  private camoImage(url: string) {
+    let got = this.camoImages.get(url)
+    if (!got) { got = new Promise(res => { const i = new Image(); i.onload = () => res(i); i.onerror = () => res(null); i.src = url }); this.camoImages.set(url, got) }
+    return got
+  }
+  /** Put the camo and finish chosen on the fixed blade held (the butterfly's own are done by setCamo and setFinish). */
+  private dressHeld() {
+    const dress = this.dress, want = this.wantCamo, f = this.finish
+    if (!dress.length) return
+    const paintWith = (fill: CanvasPattern | string | null) => {
+      for (const d of dress) {
+        let c = d.own
+        if (fill) {
+          const W = d.own.width, H = d.own.height
+          c = document.createElement('canvas'); c.width = W; c.height = H
+          const g = c.getContext('2d', { willReadFrequently: true })!
+          g.fillStyle = fill; g.fillRect(0, 0, W, H)
+          const camo = g.getImageData(0, 0, W, H), base = d.own.getContext('2d')!.getImageData(0, 0, W, H), cc = camo.data, b = base.data
+          for (let i = 0, t = 0; i < b.length; i += 4, t++) {
+            const lum = (b[i] + b[i + 1] + b[i + 2]) / 765, k = d.paint[t] / 255 + (want?.full ? d.steel[t] / 255 : 0), shade = 0.4 + lum * 0.9
+            for (let ch = 0; ch < 3; ch++) cc[i + ch] = b[i + ch] + (Math.min(255, cc[i + ch] * shade) - b[i + ch]) * Math.min(1, k)
+            cc[i + 3] = 255
+          }
+          g.putImageData(camo, 0, 0)
+        }
+        const t = new THREE.CanvasTexture(c); t.flipY = false; t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8
+        if (d.mat.map !== d.own as unknown) d.mat.map?.dispose()
+        d.mat.map = t
+        // The finish: the knife as it comes keeps its own metal and roughness; any other is laid over all of it.
+        const plain = f.metal === FACTORY.metal && f.polish === FACTORY.polish && f.tint === FACTORY.tint && f.coat === 0 && f.pearl === 0
+        d.mat.roughnessMap = plain ? d.rough : null; d.mat.metalnessMap = plain ? d.metal : null
+        d.mat.metalness = plain ? 1 : f.metal; d.mat.roughness = plain ? 1 : 0.96 - f.polish * 0.93
+        d.mat.color.setHex(f.tint); d.mat.clearcoat = f.coat; d.mat.clearcoatRoughness = 0.06
+        d.mat.iridescence = f.pearl; d.mat.iridescenceIOR = 1.7; d.mat.iridescenceThicknessRange = [180, 620]
+        d.mat.envMapIntensity = 1 + f.polish * 0.6
+        // The glow: where the finish says (the coloured part, the steel, or all), from the picture's own light and shade.
+        if (f.glowPower > 0) {
+          const W = c.width, H = c.height, gc = document.createElement('canvas'); gc.width = W; gc.height = H
+          const g = gc.getContext('2d')!, src = c.getContext('2d')!.getImageData(0, 0, W, H), out = g.createImageData(W, H)
+          for (let i = 0, t = 0; i < out.data.length; i += 4, t++) {
+            const m = f.glowOn === 'all' ? 1 : f.glowOn === 'blade' ? d.steel[t] / 255 : d.paint[t] / 255, v = (0.35 + (src.data[i] + src.data[i + 1] + src.data[i + 2]) / 765 * 0.65) * m * 255
+            out.data[i] = out.data[i + 1] = out.data[i + 2] = v; out.data[i + 3] = 255
+          }
+          g.putImageData(out, 0, 0)
+          d.mat.emissiveMap?.dispose(); const et = new THREE.CanvasTexture(gc); et.flipY = false; d.mat.emissiveMap = et
+          d.mat.emissive.setHex(f.glow); d.mat.emissiveIntensity = f.glowPower
+        } else { d.mat.emissiveMap?.dispose(); d.mat.emissiveMap = null; d.mat.emissive.setHex(0); d.mat.emissiveIntensity = 0 }
+        d.mat.needsUpdate = true
+      }
+    }
+    if (!want) { paintWith(null); return }
+    if (want.url === 'steel') { paintWith('#b9bcc2'); return }
+    const url = want.url
+    void this.camoImage(url).then(img => {
+      if (!img || this.wantCamo?.url !== url || this.dress !== dress) return
+      const tile = document.createElement('canvas'); tile.width = tile.height = Math.round(dress[0].own.width * 0.42)
+      tile.getContext('2d')!.drawImage(img, 0, 0, tile.width, tile.height)
+      paintWith(tile.getContext('2d')!.createPattern(tile, 'repeat'))
+    })
+  }
+
   /** Each frame: a fixed blade's move, in the knife's own space (laid along +x, the handle at +x). */
   private moveKnife(dt: number) {
     const h = this.holding, mv = this.move
@@ -483,7 +577,7 @@ export class Viewmodel {
 
   private pulse() {
     const mat = this.knife, f = this.finish
-    if (mat && f.glowPower > 0) mat.emissiveIntensity = f.glowPower * (f.pulse ? 0.55 + 0.45 * Math.sin(this.clock * 3.2) : 1)
+    if (f.glowPower > 0) { const k = f.glowPower * (f.pulse ? 0.55 + 0.45 * Math.sin(this.clock * 3.2) : 1); if (mat) mat.emissiveIntensity = k; for (const d of this.dress) d.mat.emissiveIntensity = k }
   }
 
   /** A wider view sets the arms further off, as other games do: their own field of view follows yours. */
