@@ -71,8 +71,9 @@ export class ParkourCamera {
     for (const event of events) {
       if (event.type === 'land') this.dip.kick(-Math.min(1.1, (event.strength ?? 0) * 0.07) * s.landing)
       if (event.type === 'hardland') this.dip.kick(-Math.min(2, (event.strength ?? 0) * 0.11) * s.landing)
-      // A roll out of a long drop: the view goes over with the body, low to the ground, and comes up running.
-      if (event.type === 'roll') { this.dip.kick(-0.5 * s.landing); if (s.landing > 0.05) { this.flipping = -1; this.flip(0.58, 0.85) } }
+      // A roll out of a long drop: the view dips low and comes up running. (From 0.73.0 it no longer goes over with the
+      // body: Shay and his friends lost their sense of direction. The body still rolls; the view stays level.)
+      if (event.type === 'roll') this.dip.kick(-0.7 * s.landing)
       if (event.type === 'dive') this.dip.kick(-0.35 * s.landing)
       if (event.type === 'vault') this.nod.kick(-0.16 * s.landing)
       if (event.type === 'mantle') this.nod.kick(-0.5 * s.landing)

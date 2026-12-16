@@ -171,6 +171,15 @@ export const SURF = {
   push: 1.6,
   /** And the air holds you back, more the faster you go: every ramp has a speed of its own, by how steeply it falls. */
   drag: 0.004,
+  /** Above `knee` (m/s), speed you built yourself (air-strafing) is held back far less (`dragHigh`): it carries from ramp to ramp. Under it, all is as it was, so the maps' times and pars are. */
+  knee: 40, dragHigh: 0.0006,
+  /**
+   * Air-strafing on a surf map (from 0.73.0, Shay: "more like csgo surfing, where u can build up momentum"): in the
+   * air, steering across the way you are going adds speed, as the old surf games' air movement does: speed is added
+   * along the way you steer only while your speed that way is under `airCap` (m/s), at `airAccel`. Strafe and turn
+   * the mouse together and you gain; steer straight on and you gain nothing.
+   */
+  airCap: 1.2, airAccel: 900,
 }
 
 /** Zip lines: the least speed on one, the most, how much of gravity down the line becomes speed, how far under it you hang. */

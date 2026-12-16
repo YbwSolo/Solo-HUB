@@ -16,7 +16,7 @@ import { megastructure, type Structure } from '../course/scenery'
 /** How steep a face is (from flat), how far it falls from ridge to foot, and how far under the ridge the line rides. */
 export const FACE = 1.05, DROP = 10, RIDE = 3.4
 /** The most a ramp is ridden at on a surf map (`Mover.surfing.top`). */
-export const SURF_TOP = 42
+export const SURF_TOP = 56
 const OFF = RIDE / Math.tan(FACE), WIDE = DROP / Math.tan(FACE)
 /** Where everything's foot is: down in the cloud. */
 const FOOT = -90

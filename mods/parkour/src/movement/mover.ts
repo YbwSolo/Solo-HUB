@@ -452,6 +452,11 @@ export class Mover {
       const cap = Math.max(AIR.cap, speed)
       h.addScaledVector(wish, AIR.accel * dt)
       if (h.length() > cap) h.setLength(cap)
+      // (On a surf map: strafing across your way in the air adds speed, as in the old surf games. Never above the map's top.)
+      if (this.surfing && wish.lengthSq() > 0.01) {
+        const w = v3.copy(wish).setY(0).normalize(), add = SURF.airCap - h.dot(w)
+        if (add > 0) { h.addScaledVector(w, Math.min(add, SURF.airAccel * dt)); if (h.length() > this.surfing.top) h.setLength(this.surfing.top) }
+      }
     } else if (wish.lengthSq() < 0.01) {
       h.setLength(Math.max(0, speed - RUN.stop * dt))
     } else {
@@ -680,7 +685,7 @@ export class Mover {
     const free = !!this.surfing
     const target = into > 0.2 ? (free ? THREE.MathUtils.clamp(this.input.pitch * SURF.aim, -SURF.climb, SURF.climb) : -0.35) : into < -0.2 ? -SURF.off : -SURF.slip
     vUp += (target - vUp) * Math.min(1, (free ? SURF.holdFast : SURF.hold) * dt)
-    if (free) vAlong -= (g * vUp * up.y / Math.max(10, vAlong) + SURF.drag * vAlong * Math.abs(vAlong)) * dt
+    if (free) { const a = Math.abs(vAlong), low = Math.min(a, SURF.knee), high = Math.max(0, a - SURF.knee); vAlong -= (g * vUp * up.y / Math.max(10, vAlong) + Math.sign(vAlong) * (SURF.drag * low * low + SURF.dragHigh * high * (high + 2 * SURF.knee))) * dt }
     vAlong = Math.min(this.surfing?.top ?? SURF.max, vAlong)
     this.vel.copy(along).multiplyScalar(vAlong).addScaledVector(up, vUp).addScaledVector(n, -0.4)
     this.move(dt)

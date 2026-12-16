@@ -73,4 +73,24 @@ for (const [n, build] of SURF_BUILDERS.entries()) {
   check(up.dy > level.dy + 1 && down.dy < level.dy - 1, `looking up climbs the face, looking down drops (${up.dy.toFixed(1)}, ${level.dy.toFixed(1)}, ${down.dy.toFixed(1)} m)`)
   check(up.dv < level.dv - 0.5 && down.dv > level.dv + 0.5, `and height is speed (${up.dv.toFixed(1)}, ${level.dv.toFixed(1)}, ${down.dv.toFixed(1)} m/s)`)
 }
+
+// Air-strafing (0.73.0): in the air over a surf map, steering across your way while turning adds speed (as the old
+// surf games do); steering straight on adds none; and it never goes above the map's top.
+{
+  const map = SURF_BUILDERS[0](), world = new CollisionWorld(map.geometry)
+  const fly = (strafe: boolean, seconds: number, from = 20) => {
+    const m = new Mover(world, new THREE.Vector3(0, 900, 0)); m.surfing = { top: SURF_TOP, run: () => null }
+    m.vel.set(0, 0, -from); let yaw = 0
+    for (let t = 0; t < seconds; t += 1 / 120) {
+      // (Turning with the strafe, as a player does with the mouse: looking the way you go, A held.)
+      if (strafe) yaw = Math.atan2(-m.vel.x, -m.vel.z)
+      m.step(1 / 120, { forward: 0, right: strafe ? -1 : 0, jump: false, slide: false, sprint: false, yaw, pitch: 0 })
+      m.vel.y = 0
+    }
+    return Math.hypot(m.vel.x, m.vel.z)
+  }
+  const still = fly(false, 2), strafed = fly(true, 2), long = fly(true, 30, 50)
+  check(Math.abs(still - 20) < 0.5 && strafed > 24, `strafing and turning in the air builds speed (${still.toFixed(1)} m/s going straight on, ${strafed.toFixed(1)} strafing)`)
+  check(long <= SURF_TOP + 0.01, `and never past the top (${long.toFixed(1)} of ${SURF_TOP} m/s)`)
+}
 console.log(`surf: ${passed} checks passed`)

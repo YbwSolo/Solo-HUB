@@ -4309,3 +4309,20 @@ and a download is one's own); search and sort.
   `test/runaway-community.mjs` (the page opened on the second hub before downloading).
 
 **Next:** maps in rooms from Community maps; dragging several with the arrows in the editor.
+
+## Surf momentum, and no roll on landing: 0.73.0 (16 December 2026, afternoon)
+
+- Shay (15:54): surfing should feel more like the old surf games, building momentum; and the roll on a hard landing
+  was too much (they lost their sense of direction).
+- **Air-strafing on surf maps** (`Mover.steer`, only with `Mover.surfing`): in the air, steering across your way
+  adds speed along the way you steer while your speed that way is under `SURF.airCap` (1.2 m/s): strafe and turn
+  the mouse together and you gain; straight on, nothing. Never past the map's top (`SURF_TOP`, now 56).
+- **Speed you build carries**: on a surf map's ramps the drag is as it was up to `SURF.knee` (40 m/s, the ramps'
+  own speeds) and far lighter above (`dragHigh`), so the maps' bot times, pars and boards are unchanged
+  (`SURF_LAYOUT` stays 1) and a player who strafes well goes faster.
+- **The landing roll** keeps the body's roll but no longer turns the view over (`camera.ts`): it dips and comes up.
+- `scripts/surf-checks.ts`: every map ridden as before; strafing and turning builds speed, straight on does not,
+  never past the top.
+
+**Next (Shay, 15:57):** a party lobby across every mode (waiting on his yes to a relay change); building a map
+together and posting it as a group map.

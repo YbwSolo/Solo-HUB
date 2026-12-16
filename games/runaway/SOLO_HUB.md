@@ -524,3 +524,5 @@ cut into clips by `fps/arms.json`); textures from Poly Haven and ambientCG and p
 - 0.71.0: Eight new titles to earn (Wave Rider, Crest, Marathon, Treasure Hunter, Long Haul, Rift Walker, Guard
   Breaker, Party Starter). Ramp Rider is a medal on five surf maps again, so Undertow does not take it from anyone.
 - 0.72.0: A page for every Community map: click a map to see what is on it before downloading it.
+- 0.73.0: Surf builds momentum: strafe and turn in the air on a surf map to gain speed, and it carries from ramp to
+  ramp (up to 56 m/s). Landing from a big drop no longer rolls the view. Racers must be on the same version.
