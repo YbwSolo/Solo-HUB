@@ -4219,3 +4219,17 @@ kept from them); it showed only on a day whose dice had a speed challenge (`test
 
 **Not done:** maps in rooms from Community maps (the host picks a downloaded map: it already works for one's own,
 and a download is one's own); search and sort.
+
+## Collect them all: 0.66.0 (16 December 2026, morning)
+
+- A map of one's own can want every diamond before its finish lets a player through (`Edit.all`, written only
+  when set; "Every diamond before the finish" under Your map in the editor). Short of them, the finish says how
+  many you have and lets you through to nothing (`main.ts`, solo and in a race on the map; tag has no finish).
+  A timed finish says how many diamonds you got on any map that has some.
+- The fingerprint of a map (`printOf`) takes `all` in only when it is set: a map that wants every diamond is timed
+  apart from the same map without it, and every map made before keeps its times and its ghost.
+- Found on the way: "Hold R" to run a map of one's own again did not put its diamonds back. It does now.
+- `scripts/edit-checks.ts`; `test/runaway-edit.mjs` sets a map to want its one diamond, is turned away at the
+  finish without it, and goes through with it.
+
+**Next:** editor multi-select; search and sort on Community maps.

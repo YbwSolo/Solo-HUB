@@ -1,7 +1,7 @@
 import { ghostKey } from '../game/ownghost'
 import * as THREE from 'three'
 import { TransformControls } from 'three/addons/controls/TransformControls.js'
-import { FLAT_SIZES, FONTS, PICTURES_MOST, isFlat, type FontKey, BLANK_MAP, EDIT_MAPS, History, LIMITS, MATERIALS, OWN_MOST, PORTAL_COLOUR, PROP_NAMES, SIZES, add, addPortal, changed, cleanEdit, editKey, emptyEdit, isDoer, isOwnId, isPiece, isSized, isSolid, itemsOf, newOwn, ownKey, pairOf, place, readEdit, relook, remove, rename, restore, setDrop, tune, writeEdit, type Edit, type Given, type Item, type Kind, type MatName, type Own, type PieceKind, type Vec } from '../game/edit'
+import { FLAT_SIZES, FONTS, PICTURES_MOST, isFlat, type FontKey, BLANK_MAP, EDIT_MAPS, History, LIMITS, MATERIALS, OWN_MOST, PORTAL_COLOUR, PROP_NAMES, SIZES, add, addPortal, changed, cleanEdit, editKey, emptyEdit, isDoer, isOwnId, isPiece, isSized, isSolid, itemsOf, newOwn, ownKey, pairOf, place, readEdit, relook, remove, rename, restore, setAll, setDrop, tune, writeEdit, type Edit, type Given, type Item, type Kind, type MatName, type Own, type PieceKind, type Vec } from '../game/edit'
 import { makeDoer } from '../look/edit-things'
 import { FONT_FACE, makeFlat, pictureFrom, printOf } from '../look/edit-flats'
 import { GraffitiPad } from './graffiti'
@@ -607,6 +607,7 @@ export class Editor {
     // A map of one's own: its name, its sky.
     if (t.id === 'ed-name') { const next = rename(this.edit, t.value); if (next.own?.name !== this.edit.own?.name) this.did(next); else this.draw(); return }
     if (t.id === 'ed-look') { this.did(relook(this.edit, t.value)); return }
+    if (t.id === 'ed-all') { this.did(setAll(this.edit, t.checked), t.checked ? 'Its finish now lets a player through only with every diamond. Put some diamonds out.' : ''); return }
     if (t.id === 'ed-drop') { const next = setDrop(this.edit, t.value); if (writeEdit(next) !== writeEdit(this.edit)) this.did(next); else this.draw(); return }
     if (!this.picked) return
     const it = this.item(this.picked), f = t.dataset.f, v = Number(t.value)
@@ -710,6 +711,7 @@ export class Editor {
         <label>Name <input id="ed-name" type="text" maxlength="32" value="${esc(own.name)}" spellcheck="false"></label>
         <label>Sky <select id="ed-look">${this.host.looks.map(l => `<option value="${l.key}" ${l.key === own.look ? 'selected' : ''}>${esc(l.name)}</option>`).join('')}</select></label>
         <label title="How far a player may fall before being put back where they last stood. The game's own is ${LIMITS.drop[0]} metres.">Longest fall <span><input id="ed-drop" type="number" min="${LIMITS.drop[0]}" max="${LIMITS.drop[1]}" step="1" value="${e.drop ?? LIMITS.drop[2]}"><i>m</i></span></label>
+        <label class="check"><input id="ed-all" type="checkbox" ${e.all ? 'checked' : ''}> Every diamond before the finish</label>
         ${own.from ? `<p class="does">Made by ${esc(own.by ?? 'someone')}: yours to play and change, not to post as yours.</p>` : communityOn() ? '<button data-ed="post" title="Everyone with Runaway can then download and play it. The picture is taken from the view as it is now.">Post to Community maps</button>' : ''}
         <div class="ed-acts"><button data-ed="dupmap">Duplicate</button><button data-ed="delmap" class="${this.sure ? 'warn' : ''}">${this.sure ? 'Really delete it?' : 'Delete map'}</button></div>
         <p>Click a thing to pick it. The sky also decides what a piece with no material of its own is made of.</p>` : `

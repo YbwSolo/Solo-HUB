@@ -510,3 +510,6 @@ cut into clips by `fps/arms.json`); textures from Poly Haven and ambientCG and p
 - 0.65.0: Community maps are open to everyone (Shay's choice): post from the Map editor, download from the menu,
   report from the list. A map reported by three different players is hidden until Shay looks. The menu's list
   of pages scrolls when it is longer than the window.
+- 0.66.0: Collect them all. A map of your own can want every diamond before its finish lets you through (under
+  Your map in the Map editor); a timed finish says how many diamonds you got. Hold R now puts a map's diamonds back.
+  Racers must be on the same version.

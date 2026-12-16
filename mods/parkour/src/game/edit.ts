@@ -164,7 +164,8 @@ export const isSolid = (a: { kind: Kind; solid?: boolean }) => a.solid ?? (isPie
 /** A thing the map came with, put somewhere else. Its id is its place in the map's list and its name ("12:Barrel_01"). */
 export type Moved = { id: string; at: Vec; turn: number; scale: number }
 /** `drop`: the longest fall the map allows before a player is put back where they last stood (metres; the game's own is 24, and is not written down). */
-export type Edit = { map: string; version: 1; next: number; added: Added[]; moved: Moved[]; hidden: string[]; own?: Own; drop?: number }
+/** `all` (from 0.66.0): the finish lets a player through only with every diamond on the map (written only when set). */
+export type Edit = { map: string; version: 1; next: number; added: Added[]; moved: Moved[]; hidden: string[]; own?: Own; drop?: number; all?: true }
 /** What a map comes with, as far as an edit goes: its models. */
 export type Given = { name: string; x: number; y: number; z: number; turn: number; scale: number }
 
@@ -269,7 +270,7 @@ export function cleanEdit(x: unknown, map?: string): Edit | null {
   const hidden = [...new Set((Array.isArray(o.hidden) && !blank ? o.hidden.slice(0, EDIT_MOST) : []).filter((h): h is string => typeof h === 'string' && GIVEN_ID.test(h)))]
   const most = added.reduce((n, a) => Math.max(n, Number(a.id.slice(1))), 0)
   const drop = Math.round(num(o.drop, LIMITS.drop[0], LIMITS.drop[1], LIMITS.drop[2]))
-  return { map: o.map as string, version: 1, next: Math.max(most + 1, Math.round(num(o.next, 1, 999999, 1))), added, moved, hidden, ...(own ? { own } : {}), ...(drop !== LIMITS.drop[2] ? { drop } : {}) }
+  return { map: o.map as string, version: 1, next: Math.max(most + 1, Math.round(num(o.next, 1, 999999, 1))), added, moved, hidden, ...(own ? { own } : {}), ...(drop !== LIMITS.drop[2] ? { drop } : {}), ...(o.all === true ? { all: true as const } : {}) }
 }
 /** An edit as it is kept or sent, and read back. */
 export const writeEdit = (edit: Edit) => JSON.stringify(edit)
@@ -367,6 +368,8 @@ export const changed = (edit: Edit) => edit.added.length + edit.moved.length + e
 /** A map of one's own, given another name or another look. (An edit of a place has neither: it is given back as it was.) */
 export function rename(edit: Edit, name: unknown): Edit { const e = copy(edit); if (e.own) e.own = { ...e.own, name: cleanName(name, e.own.name) }; return e }
 /** The longest fall the map allows (metres): the game's own, 24, is the least. */
+/** Every diamond before the finish, or not. */
+export function setAll(edit: Edit, on: boolean): Edit { const e = copy(edit); if (on) e.all = true; else delete e.all; return e }
 export function setDrop(edit: Edit, metres: unknown): Edit { const e = copy(edit), d = Math.round(num(metres, LIMITS.drop[0], LIMITS.drop[1], LIMITS.drop[2])); if (d === LIMITS.drop[2]) delete e.drop; else e.drop = d; return e }
 export function relook(edit: Edit, look: unknown): Edit { const e = copy(edit); if (e.own && (LOOKS as readonly unknown[]).includes(look)) e.own = { ...e.own, look: look as LookKey }; return e }
 

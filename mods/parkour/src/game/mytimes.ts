@@ -19,8 +19,9 @@ export type Times = Record<string, MyTime>
 const PRINT = /^[0-9a-z]{1,8}:[0-9a-z]{1,8}$/
 
 /** What a map is made of, as a short fingerprint: what is on it and how far it lets you fall. */
-export function printOf(edit: Pick<Edit, 'added' | 'drop'>) {
-  const s = JSON.stringify([edit.added, edit.drop ?? 0])
+export function printOf(edit: Pick<Edit, 'added' | 'drop' | 'all'>) {
+  // (Every diamond needed is a different race: written only when set, so a map without it keeps its fingerprint.)
+  const s = JSON.stringify(edit.all ? [edit.added, edit.drop ?? 0, 1] : [edit.added, edit.drop ?? 0])
   let h = 2166136261
   for (let i = 0; i < s.length; i++) h = Math.imul(h ^ s.charCodeAt(i), 16777619)
   return `${s.length.toString(36)}:${(h >>> 0).toString(36)}`

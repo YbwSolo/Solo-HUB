@@ -16,6 +16,7 @@ import { moversOf } from '../src/game/edit'
 import { moverAt, spinAt, touches } from '../src/game/edit-play'
 import { intoPart, outOfPart } from '../src/world/worlds'
 import { GHOST_MOST, ghostKey, readGhost, writeGhost } from '../src/game/ownghost'
+import { setAll } from '../src/game/edit'
 import { Recorder } from '../src/look/ghost'
 import { frameOf } from '../src/world/edit-solids'
 import { Worlds } from '../src/world/worlds'
@@ -346,6 +347,17 @@ check(Object.keys(lots).length === TIMES_MOST && !!lots[`m${String(TIMES_MOST + 
   check(bad({ print: 'p', tape: { time: 3, places: [['x']], n: 5 } }) && bad({ print: 'p', tape: { time: 3, places: [[1, 2, 3]], n: 5 } }) && bad({ print: 'p', tape: { time: -1, places: [], n: 5 } }) && bad({ print: 'p', tape: { time: 3, places: [], n: 9 } }) && bad({ print: 'p', tape: { time: 3, places: '[]', n: 5 } }) && readGhost('not json', 'p') === null && readGhost('x'.repeat(GHOST_MOST + 1), 'p') === null, 'anything else is no ghost')
   const long = new Recorder(); for (let t = 0; t < 3000; t += 0.1) long.add(0, t, new THREE.Vector3(t, t, t), 1)
   check(writeGhost(long.tape(1, 3000), 'p') === null, 'a run too long to keep is not kept')
+}
+
+// Every diamond before the finish (0.66.0): kept only as true, part of the map's fingerprint only when set.
+{
+  let m = newOwn('all12345', 'Collect', 'neon')
+  m = add(m, { kind: 'start', at: [0, 0, 0], turn: 0, scale: 1 })!.edit
+  const plain = writeEdit(m), print = courseOf(m)
+  const on = setAll(m, true)
+  check(on.all === true && readEdit(writeEdit(on), BLANK_MAP)!.all === true && writeEdit(setAll(on, false)) === plain, 'set, kept, and unset back to the letter')
+  check(readEdit(plain.replace('"version":1', '"version":1,"all":"yes"'), BLANK_MAP)!.all === undefined, 'only as true')
+  check(courseOf(on) !== print && courseOf(setAll(on, false)) === print, 'a map that wants every diamond is timed apart; without it, as before')
 }
 
 // Undo and redo.

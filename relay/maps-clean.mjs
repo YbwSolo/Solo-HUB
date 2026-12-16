@@ -225,7 +225,7 @@ function cleanEdit(x, map) {
   const hidden = [...new Set((Array.isArray(o.hidden) && !blank ? o.hidden.slice(0, EDIT_MOST) : []).filter((h) => typeof h === "string" && GIVEN_ID.test(h)))];
   const most = added.reduce((n, a) => Math.max(n, Number(a.id.slice(1))), 0);
   const drop = Math.round(num(o.drop, LIMITS.drop[0], LIMITS.drop[1], LIMITS.drop[2]));
-  return { map: o.map, version: 1, next: Math.max(most + 1, Math.round(num(o.next, 1, 999999, 1))), added, moved, hidden, ...own ? { own } : {}, ...drop !== LIMITS.drop[2] ? { drop } : {} };
+  return { map: o.map, version: 1, next: Math.max(most + 1, Math.round(num(o.next, 1, 999999, 1))), added, moved, hidden, ...own ? { own } : {}, ...drop !== LIMITS.drop[2] ? { drop } : {}, ...o.all === true ? { all: true } : {} };
 }
 var writeEdit = (edit) => JSON.stringify(edit);
 

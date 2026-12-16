@@ -692,6 +692,8 @@ function courseStage(): Stage {
   let editRun: { id: string; print: string } | null = null
   /** The ghost of your best run on this map of your own, as it is now (game/ownghost.ts). */
   let editTape: Tape | null = null
+  /** Every diamond before the finish (`Edit.all`), how many there are, and when the finish last said so. */
+  let editAll = false, editTotal = 0, editShort = -9
   // The edit's pieces that move (from 0.60.0): each a small collision world of its own, set where it is now each
   // step (world/worlds.ts); `editClock` is how long the map has been played (a race's own clock in a race).
   let editMovers: { a: Added; part: Part }[] = [], editMoverSig = '', editClock = 0
@@ -771,7 +773,7 @@ function courseStage(): Stage {
       racing = null; recorder.reset(); ghost.hide(); downs = 0; meter = 1; marks = {}; gap = null; charge = 0; started = false; practice = true; asJooka = false; finished = false; time = 0; got = 0; bonusGot = 0; splits.length = 0
       editStart = { at: at.clone(), yaw, name: 'Editor', quiet: true }; checkpoint = editStart
       editGems = edit.added.filter(a => a.kind === 'diamond').map(a => ({ at: new THREE.Vector3(a.at[0], a.at[1] + 0.9, a.at[2]), rare: !!a.rare }))
-      placeGems(); toCheckpoint(editStart); mover.vel.set(0, 0, 0); mover.flow = 0; arms.draw()
+      placeGems(); editAll = !!edit.all; editTotal = gems.length; editShort = -9; toCheckpoint(editStart); mover.vel.set(0, 0, 0); mover.flow = 0; arms.draw()
     },
     stop() {
       const was = { at: mover.feet.clone(), yaw: view.yaw }
@@ -840,7 +842,7 @@ function courseStage(): Stage {
     update: () => {},
     metres: () => 0,
     respawn() { toCheckpoint(checkpoint); legFalls++; return true },
-    restart() { if (EDIT) { if (editStart) { recorder.reset(); ghost.hide(); checkpoint = editStart; editHeld = null; toCheckpoint(editStart); mover.vel.set(0, 0, 0); mover.flow = 0; started = false; finished = false; time = 0 } return } if (racing) { enter(whereOf(racing.rules)); mover.vel.set(0, 0, 0); return } recorder.reset(); ghost.hide(); downs = 0; meter = 1; marks = {}; gap = null; charge = 0; started = false; practice = false; asJooka = false; pointsAt = Earned.standing.points; runFeats = 0; finished = false; time = 0; got = 0; bonusGot = 0; splits.length = 0; mover.vel.set(0, 0, 0); mover.flow = 0; enter(pick) },
+    restart() { if (EDIT) { if (editStart) { recorder.reset(); ghost.hide(); placeGems(); got = 0; bonusGot = 0; checkpoint = editStart; editHeld = null; toCheckpoint(editStart); mover.vel.set(0, 0, 0); mover.flow = 0; started = false; finished = false; time = 0 } return } if (racing) { enter(whereOf(racing.rules)); mover.vel.set(0, 0, 0); return } recorder.reset(); ghost.hide(); downs = 0; meter = 1; marks = {}; gap = null; charge = 0; started = false; practice = false; asJooka = false; pointsAt = Earned.standing.points; runFeats = 0; finished = false; time = 0; got = 0; bonusGot = 0; splits.length = 0; mover.vel.set(0, 0, 0); mover.flow = 0; enter(pick) },
     running: () => started && !finished,
     edit: EDIT ? editHost : undefined,
     legs: () => best.legs ?? [], bestRun: () => best.time, inRace: () => !!racing, feats: () => [...feats], surf: () => best, picked: () => PLACES[pick].name,
@@ -1077,7 +1079,10 @@ function courseStage(): Stage {
           sound.checkpoint()
           say('Checkpoint', (cp.label ?? 'Checkpoint').replace(/[&<>"]/g, ''), editTimed && started ? formatTime(time, true) : '', 1800)
         }
-        if (!finished && racing?.rules.own && !racing.rules.tag && started && race.live && finishAt(editDoes, mid)) {
+        // (A map that wants every diamond first: its finish lets nobody through who is short, and says so.)
+        const short = editAll && gems.length > 0 && !finished && !racing?.rules.tag
+        if (short && finishAt(editDoes, mid)) { if (clock - editShort > 2) { editShort = clock; sound.hit(); say('Finish', `${editTotal - gems.length} / ${editTotal}`, 'Every diamond first', 1800) } }
+        else if (!finished && racing?.rules.own && !racing.rules.tag && started && race.live && finishAt(editDoes, mid)) {
           // A race on a map of one's own: your time by the clock everyone shares, and you stop here. Not kept as a best.
           finished = true
           const t = race.finish() || time, order = race.standings(), first = order.length > 1 && order[0].id === race.id
@@ -1085,7 +1090,7 @@ function courseStage(): Stage {
           sound.finish(false); flashThrough(0xffffff)
           say('Race', formatTime(t, true), 'You are through. Esc for the standings.', 8000)
         }
-        if (!finished && !racing && finishAt(editDoes, mid)) {
+        if (!short && !finished && !racing && finishAt(editDoes, mid)) {
           const timed = editTimed && started
           finished = true; sound.finish(false); flashThrough(0xffffff)
           let best = ''
@@ -1099,7 +1104,8 @@ function courseStage(): Stage {
             }
             best = kept.best ? kept.was !== null ? `New best, by ${(kept.was - time).toFixed(1)} s. ` : 'Your first time on it. ' : kept.was !== null ? `Best ${formatTime(kept.was, true)}. ` : ''
           }
-          say('Finish', timed ? formatTime(time, true) : 'Through', timed ? `${best}Hold R to run it again. Esc: ${MYPLAY || MYJOIN ? 'stop' : 'back to the editor'}` : 'Play from the start to run it against the clock', 6000)
+          const gemLine = editTotal ? `${editTotal - gems.length} / ${editTotal} diamonds. ` : ''
+          say('Finish', timed ? formatTime(time, true) : 'Through', timed ? `${gemLine}${best}Hold R to run it again. Esc: ${MYPLAY || MYJOIN ? 'stop' : 'back to the editor'}` : 'Play from the start to run it against the clock', 6000)
         }
       }
       for (const b of p.boosts) if (onVent(b, feet)) mover.boost(heading.set(-Math.sin(b.yaw), 0, -Math.cos(b.yaw)))

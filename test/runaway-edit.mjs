@@ -427,6 +427,25 @@ try {
   assert.ok(Math.abs(round.turned - 90) < 15 && Math.abs(round.d - 3) < 0.5 && Math.abs(round.y - 3.25) < 0.15 && round.state === "ground" && round.shown, "played: standing near its end, you go round with it: " + JSON.stringify(round));
   await win.evaluate(() => { window.__editor.back(); window.__parkour.advance(() => null); });
 
+  // Every diamond before the finish (0.66.0): a diamond put out, the map set to want it; short of it the finish says so.
+  await win.evaluate(() => { const e = window.__editor; e.pick(null); e.camera.position.set(0, 3, 12); e.yaw = 0; e.pitch = -0.15; }); await draw();
+  await click('[data-ed="add:diamond"]');
+  for (const [f, v] of [["x", "-3"], ["y", "0"], ["z", "8"]]) await type(`.ed-right [data-f="${f}"]`, v);
+  await win.evaluate(() => window.__editor.pick(null)); await draw();
+  await click("#ed-all");
+  assert.equal(await win.evaluate(() => window.__editor.edit.all), true, "the map wants every diamond");
+  await playStart(); await go({ forward: 1 }, 0.4);
+  await place(7, 0.05, 3.5);
+  const shortOf = await go({ forward: 1 }, 1.2);
+  assert.ok(/every diamond first/i.test(shortOf.banner) && /0\s*\/\s*1/.test(shortOf.banner) && !/\d:\d\d\.\d/.test(shortOf.banner), "short of it, the finish lets you through to nothing, and says so: " + shortOf.banner);
+  await place(-3, 0.05, 8); await go({}, 0.3);
+  await place(7, 0.05, 3.5);
+  const allIn = await go({ forward: 1 }, 1.2);
+  assert.ok(/FINISH\s+\d:\d\d\.\d/i.test(allIn.banner) && /1 \/ 1 diamonds/i.test(allIn.banner), "with it, through the finish, and it counts them: " + allIn.banner);
+  await win.evaluate(() => { window.__editor.back(); window.__parkour.advance(() => null); window.__editor.pick(null); }); await draw();
+  await click("#ed-all");
+  assert.equal(await win.evaluate(() => window.__editor.edit.all), undefined, "and unset again");
+
   // The yard again: its edit as it was left.
   await type("#ed-map", "yard");
   await win.waitForFunction(() => window.__editor.map === "yard" && window.__course.index === 9, null, { timeout: 30000 });
