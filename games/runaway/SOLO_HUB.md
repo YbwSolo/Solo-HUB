@@ -548,3 +548,6 @@ cut into clips by `fps/arms.json`); textures from Poly Haven and ambientCG and p
   more (The Deep had one you ran through). Some far scenery in every place moved.
 - 0.80.0: Camos and finishes on the new knives (the camo on the coloured part, or all of it with "on the blade too";
   every finish, glow and pulse), and the Kukri drawn at machete size, its grip moved to match.
+- 0.81.0: Special skins (look/specials.ts), drawn in code and worn on any knife: Damascus (level 5), Molten (8),
+  Circuit (10), Hologram (14), Nebula (17), Bloodline (20), or from cases; most have a light that moves. The
+  fixed blades now sit in the fist by their own handle (`hilt` in game/knives.ts), not by the middle of the knife.

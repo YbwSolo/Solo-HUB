@@ -4373,7 +4373,7 @@ and done in `main.ts` (search "Boosts"). Next: camos on the new knives; the othe
 1. Done (0.80.0: machete-sized kukri, camos and finishes on all, fit checked in pictures). The new knives with everything: perfect moves, the right size (the kukri is a machete: bigger), a true fit in
    the hand; camos and finishes on them too.
 2. More boosts (cool power-ups), each one doing something you feel.
-3. Knife skins that really look different (not only recoloured): new finishes/patterns.
+3. Done (0.81.0: six special skins in look/specials.ts, drawn in code, with moving light). Knife skins that really look different (not only recoloured): new finishes/patterns.
 4. The main menu modern and amazing: the pads should not look like they float in the sky (a stage under them).
 5. Done (0.78.0): the menu jittered when the mouse went over the Runner tab's pages (hover widened the buttons).
 6. Done (0.79.0). The Deep: a building stands on a ramp and you run through it; it should not be there.

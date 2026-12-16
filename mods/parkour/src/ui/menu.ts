@@ -1,4 +1,5 @@
 import { KNIVES } from '../game/knives'
+import { SPECIALS, specialSwatch } from '../look/specials'
 import { FINISHES, SKINS, nearestSkin, savePrefs, type Prefs } from '../game/prefs'
 import { SKIN_TONES } from '../look/runner'
 import type { Finish } from '../look/viewmodel'
@@ -258,6 +259,15 @@ export class Menu {
       camos.append(b)
     }
     add('', 'Factory red', 'linear-gradient(135deg, #d8262e, #7a0f18)')
+    // Special skins (look/specials.ts): drawn in code, most with a light that moves.
+    for (const sp of SPECIALS) {
+      const b = document.createElement('button'), key = `sp:${sp.key}`
+      b.dataset.key = key; b.title = `${sp.name}: ${sp.line}`; b.dataset.earn = `skin:${sp.key}`; b.classList.add('special')
+      b.style.backgroundImage = `url(${specialSwatch(sp.key)})`
+      b.innerHTML = `<span>${sp.name}</span>`
+      b.addEventListener('click', () => { if (this.kept(b, `${sp.name} skin`)) return; prefs.camo = key; prefs.wrap = 'full'; const w = document.querySelector<HTMLInputElement>('#wrap'); if (w) w.checked = true; savePrefs(prefs); host.onPrefs(); markCamo() })
+      camos.append(b)
+    }
     add('steel', 'Bare steel', 'linear-gradient(135deg, #e6e8ec, #8b9098 55%, #c9ccd2)')
     for (const c of host.camos) add(c.key, c.name)
     markCamo()

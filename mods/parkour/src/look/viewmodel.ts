@@ -6,6 +6,7 @@ import { SkinPaint } from './skinpaint'
 import { gltfLoader } from './gltf'
 import { held } from './ped'
 import { knifeOf, type Knife } from '../game/knives'
+import { specialLight, specialOf, type Special } from './specials'
 
 /** A fixed blade's material as the camo and finish see it: its own picture, and where it is coloured and where steel. */
 type Dress = { mat: THREE.MeshPhysicalMaterial; own: HTMLCanvasElement; paint: Uint8Array; steel: Uint8Array; rough: THREE.Texture | null; metal: THREE.Texture | null }
@@ -245,6 +246,9 @@ export class Viewmodel {
   private glowMap(map: HTMLCanvasElement | null = null) {
     const mat = this.knife, mp = this.maskPaint, ms = this.maskSteel
     if (!mat || !mp || !ms) return
+    // (A special skin with a light of its own: that light, moving, in place of the finish's.)
+    const sp = this.special
+    if (sp?.light) { mat.emissiveMap = sp.light; mat.emissive.setHex(sp.s.glow); mat.emissiveIntensity = sp.s.power; mat.needsUpdate = true; return }
     const f = this.finish
     if (f.glowPower <= 0) { mat.emissiveIntensity = 0; return }
     const src = map ?? (mat.map?.image as HTMLCanvasElement | undefined)
@@ -331,9 +335,17 @@ export class Viewmodel {
       this.armsRoot!.updateMatrixWorld(true)
       const ws = bone.getWorldScale(new THREE.Vector3()).x / this.armsRoot!.getWorldScale(new THREE.Vector3()).x
       const holder = new THREE.Group(), spin = new THREE.Group()
-      holder.rotation.set(0, Math.PI / 2, -Math.PI / 2); holder.position.set(0, k.grip / ws, 0); holder.scale.setScalar(1 / ws)
+      // The fist closes round the middle of the handle (`hilt`), on the handle's own centre line: found from the
+      // model's points there, so that a guard, a curved blade or a ring does not push the handle off the palm.
+      const size = k.size ?? 1, at = new THREE.Vector3(), mid = new THREE.Vector3(); let n = 0
+      if (k.hilt) model.traverse(o => { const m = o as THREE.Mesh; if (!m.isMesh) return; const p = m.geometry.attributes.position; for (let i = 0; i < p.count; i++) { at.fromBufferAttribute(p, i); if (at.x >= k.hilt![0] && at.x <= k.hilt![1]) { mid.add(at); n++ } } })
+      if (n) mid.divideScalar(n); else mid.set(0, 0, 0)
+      // (The fist's middle is 7.5 cm down the bone from the butterfly's pivot, towards its handle's end.)
+      const fist = -0.075
+      holder.rotation.set(0, Math.PI / 2, -Math.PI / 2); holder.position.set(0, (n ? fist + mid.x * size : 0) / ws + k.grip / ws, 0); holder.scale.setScalar(1 / ws)
       const copy = model.clone(); copy.traverse(o => { const m = o as THREE.Mesh; if (m.isMesh) { m.frustumCulled = false; m.castShadow = false } })
       if (k.size) copy.scale.setScalar(k.size)
+      copy.position.set(0, -mid.y * size, -mid.z * size)
       spin.add(copy); holder.add(spin); bone.add(holder)
       this.holding = { k, holder, spin }
       this.dress = this.dressOf(copy)
@@ -400,8 +412,11 @@ export class Viewmodel {
         d.mat.color.setHex(f.tint); d.mat.clearcoat = f.coat; d.mat.clearcoatRoughness = 0.06
         d.mat.iridescence = f.pearl; d.mat.iridescenceIOR = 1.7; d.mat.iridescenceThicknessRange = [180, 620]
         d.mat.envMapIntensity = 1 + f.polish * 0.6
-        // The glow: where the finish says (the coloured part, the steel, or all), from the picture's own light and shade.
-        if (f.glowPower > 0) {
+        // The glow: a special skin's own moving light; or where the finish says (the coloured part, the steel, or all),
+        // from the picture's own light and shade.
+        const sp = this.special
+        if (sp?.light) { if (d.mat.emissiveMap !== sp.light) d.mat.emissiveMap?.dispose(); d.mat.emissiveMap = sp.light; d.mat.emissive.setHex(sp.s.glow); d.mat.emissiveIntensity = sp.s.power }
+        else if (f.glowPower > 0) {
           const W = c.width, H = c.height, gc = document.createElement('canvas'); gc.width = W; gc.height = H
           const g = gc.getContext('2d')!, src = c.getContext('2d')!.getImageData(0, 0, W, H), out = g.createImageData(W, H)
           for (let i = 0, t = 0; i < out.data.length; i += 4, t++) {
@@ -409,9 +424,9 @@ export class Viewmodel {
             out.data[i] = out.data[i + 1] = out.data[i + 2] = v; out.data[i + 3] = 255
           }
           g.putImageData(out, 0, 0)
-          d.mat.emissiveMap?.dispose(); const et = new THREE.CanvasTexture(gc); et.flipY = false; d.mat.emissiveMap = et
+          if (d.mat.emissiveMap !== this.special?.light) d.mat.emissiveMap?.dispose(); const et = new THREE.CanvasTexture(gc); et.flipY = false; d.mat.emissiveMap = et
           d.mat.emissive.setHex(f.glow); d.mat.emissiveIntensity = f.glowPower
-        } else { d.mat.emissiveMap?.dispose(); d.mat.emissiveMap = null; d.mat.emissive.setHex(0); d.mat.emissiveIntensity = 0 }
+        } else { if (!this.lightsShared(d.mat.emissiveMap)) d.mat.emissiveMap?.dispose(); d.mat.emissiveMap = null; d.mat.emissive.setHex(0); d.mat.emissiveIntensity = 0 }
         d.mat.needsUpdate = true
       }
     }
@@ -426,6 +441,27 @@ export class Viewmodel {
     })
   }
 
+  // ---- Special skins (from 0.81.0; look/specials.ts): their moving light, shared by every knife.
+  private special: { s: Special; light: THREE.CanvasTexture | null } | null = null
+  private lightsShared(t: THREE.Texture | null) { return !!t && t === this.special?.light }
+  /** Wear special skin `key` (its picture comes through setCamo, as a camo's), or none. */
+  setSpecial(key: string | null) {
+    const s = key ? specialOf(key) : null
+    if ((s?.key ?? '') === (this.special?.s.key ?? '')) return
+    this.special = s ? { s, light: specialLight(s.key) } : null
+    if (this.knife) { this.knife.emissiveMap = null; this.glowMap() }
+    this.dressHeld()
+  }
+  private moveLight() {
+    const sp = this.special
+    if (!sp?.light) return
+    if (sp.s.move === 'flow') sp.light.offset.x = (this.clock * sp.s.speed) % 1
+    if (sp.s.move === 'scan') sp.light.offset.y = (this.clock * sp.s.speed) % 1
+    const k = sp.s.move === 'pulse' ? sp.s.power * (0.35 + 0.65 * (0.5 + 0.5 * Math.sin(this.clock * sp.s.speed))) : sp.s.power
+    if (this.knife) this.knife.emissiveIntensity = k
+    for (const d of this.dress) d.mat.emissiveIntensity = k
+  }
+
   /** Each frame: a fixed blade's move, in the knife's own space (laid along +x, the handle at +x). */
   private moveKnife(dt: number) {
     const h = this.holding, mv = this.move
@@ -434,7 +470,8 @@ export class Viewmodel {
     spin.position.set(0, 0, 0); spin.rotation.set(0, 0, 0)
     if (!mv) return
     mv.t += dt
-    const u = Math.min(1, mv.t / mv.dur), ease = u * u * (3 - 2 * u), [px, py, pz] = h.k.pivot
+    const u = Math.min(1, mv.t / mv.dur), ease = u * u * (3 - 2 * u), off = spin.children[0]?.position, sz = h.k.size ?? 1
+    const px = h.k.pivot[0] * sz + (off?.x ?? 0), py = h.k.pivot[1] * sz + (off?.y ?? 0), pz = h.k.pivot[2] * sz + (off?.z ?? 0)
     if (mv.kind === 'look') {
       // Turned over slowly to show its other side, and back, tipped a little towards the eye.
       spin.rotation.x = Math.sin(u * Math.PI) * Math.PI * 0.95; spin.rotation.z = Math.sin(u * Math.PI) * 0.35
@@ -576,6 +613,7 @@ export class Viewmodel {
   }
 
   private pulse() {
+    if (this.special?.light) { this.moveLight(); return }
     const mat = this.knife, f = this.finish
     if (f.glowPower > 0) { const k = f.glowPower * (f.pulse ? 0.55 + 0.45 * Math.sin(this.clock * 3.2) : 1); if (mat) mat.emissiveIntensity = k; for (const d of this.dress) d.mat.emissiveIntensity = k }
   }

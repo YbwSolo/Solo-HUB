@@ -16,7 +16,7 @@ import { MEDALS, PAR, RUN_PAR, medalFor, type Medal } from './medals'
 import { RIDE_POINTS, surfMedals } from './surf'
 import { TAG_POINTS } from './tag'
 
-export type Kind = 'wear' | 'camo' | 'finish' | 'style' | 'trail' | 'tattoo' | 'runner' | 'emote' | 'knife'
+export type Kind = 'wear' | 'camo' | 'finish' | 'style' | 'trail' | 'tattoo' | 'runner' | 'emote' | 'knife' | 'skin'
 /** What a player has done, as the game keeps it. `legs`: the best time on each place (undefined: never finished it). */
 export type Progress = { diamonds: number; finished: number; metres: number; rifts: number; takedowns: number; wins: number; legs: (number | null | undefined)[]; run?: number; /** Feats done (`featId`). */ feats?: string[]; /** Surfing (game/surf.ts): the best time on each map, and the rides that counted (the first of a day on a map). */ surf?: { legs: (number | null | undefined)[]; rides: number }; /** Tag (game/tag.ts): the whole rounds that counted (the first of a day). */ tag?: { rounds: number }; /** Every point earned from challenges (game/challenges.ts). */ challenges?: number }
 export const NOTHING: Progress = { diamonds: 0, finished: 0, metres: 0, rifts: 0, takedowns: 0, wins: 0, legs: [] }
@@ -96,6 +96,8 @@ const TRAIL: Record<string, number> = { sparks: 3, echo: 10 }
 const EMOTE: Record<string, number> = { point: 4, shrug: 9, bow: 15 }
 /** Knives (game/knives.ts; from 0.78.0). The butterfly is everybody's. */
 const KNIFE: Record<string, number> = { tactical: 6, karambit: 12, kukri: 18 }
+/** Special skins (look/specials.ts; from 0.81.0). */
+const SKIN: Record<string, number> = { damascus: 5, molten: 8, circuit: 10, hologram: 14, nebula: 17, bloodline: 20 }
 /** Camos are free for the first few in the list, then a level every four of them. `index`: its place in camos.json. */
 export const CAMOS_FREE = 8
 const camoLevel = (index: number) => index < CAMOS_FREE ? 0 : Math.min(LEVELS - 2, 1 + Math.floor((index - CAMOS_FREE) / 4))
@@ -117,6 +119,7 @@ export function need(kind: Kind, key: string, index = -1): Need | null {
     case 'trail': return at(TRAIL[key])
     case 'emote': return at(EMOTE[key])
     case 'knife': return at(KNIFE[key])
+    case 'skin': return at(SKIN[key])
     case 'camo': return key === '' || key === 'steel' || index < 0 ? null : at(camoLevel(index))
     case 'tattoo': return key === '' || index < 0 ? null : at(tattooLevel(index))
     case 'runner': return key === 'jooka' ? JOOKA : null

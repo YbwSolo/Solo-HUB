@@ -55,6 +55,7 @@ import { ACTS, Recorder, actOf, ghostTimeAt, loadTape, sample, sampled, saveTape
 import { RunnerFigure } from './look/runner'
 import { RunnerPage, RunnerStage } from './ui/runnerPage'
 import { LobbyStage } from './look/lobbyStage'
+import { specialKey, specialLook } from './look/specials'
 import { CasesPage } from './ui/cases'
 import { design, designCanvas } from './look/designs'
 import { bodyCanvas, bodyInk, bodyShape } from './look/bodyink'
@@ -1412,7 +1413,10 @@ function applyPrefs() {
   sound.setVolumes(prefs.volumes)
   arms.setSkin(prefs.runner.skin)
   arms.setKnife(prefs.knife ?? 'butterfly')
-  arms.setCamo(prefs.camo === 'steel' ? 'steel' : prefs.camo ? `${import.meta.env.BASE_URL}camos/${prefs.camo}.jpg` : null, prefs.wrap === 'full')
+  // (A special skin, look/specials.ts: its picture as a camo, and its moving light.)
+  const sp = specialKey(prefs.camo)
+  arms.setSpecial(sp || null)
+  arms.setCamo(sp ? specialLook(sp).url : prefs.camo === 'steel' ? 'steel' : prefs.camo ? `${import.meta.env.BASE_URL}camos/${prefs.camo}.jpg` : null, prefs.wrap === 'full')
   arms.setFinish(prefs.finish)
   arms.shown = prefs.arms
   arms.setTattoo(TATTOOS.find(t => t.key === prefs.tattoo) ?? null)
