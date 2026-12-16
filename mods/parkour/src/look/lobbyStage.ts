@@ -34,6 +34,7 @@ export class LobbyStage {
     const key = new THREE.DirectionalLight(0xffe2f0, 1.5); key.position.set(-3, 5, 4); this.scene.add(key)
     const rim = new THREE.DirectionalLight(0x8fe6ff, 1.1); rim.position.set(4, 3, -4); this.scene.add(rim)
     this.city(base)
+    this.deck()
     const padGeo = new THREE.CylinderGeometry(0.46, 0.5, 0.12, 48), padMat = new THREE.MeshStandardMaterial({ color: 0x0e0d14, roughness: 0.35, metalness: 0.7 })
     const glowGeo = new THREE.CylinderGeometry(0.5, 0.45, 2.2, 40, 1, true), floorGeo = new THREE.CircleGeometry(0.46, 48)
     // (The light fades as it rises; the floor is brightest at its rim.)
@@ -79,6 +80,38 @@ export class LobbyStage {
     const beam = new THREE.Mesh(new THREE.ConeGeometry(2.2, 40, 24, 1, true), new THREE.MeshBasicMaterial({ color: 0xffe6f0, transparent: true, opacity: 0.045, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide }))
     beam.geometry.translate(0, -20, 0); this.light.add(beam); this.light.position.set(-14, -2, -30); this.scene.add(this.light)
   }
+  /**
+   * The stage (from 0.83.0): the party stands on the top of a tower, not in the sky. A dark polished deck, wide
+   * and shallow, its rim lit, a fine grid in it and a step down to a wider tier, its sides running on down out
+   * of sight; and a glow under the pads' row so they sit on it.
+   */
+  private deck() {
+    const dark = new THREE.MeshStandardMaterial({ color: 0x050409, roughness: 0.3, metalness: 0.6, envMapIntensity: 0.28 })
+    const side = new THREE.MeshStandardMaterial({ color: 0x07060b, roughness: 0.6, metalness: 0.4, envMapIntensity: 0.3 })
+    const top = new THREE.Mesh(new THREE.CylinderGeometry(3.4, 3.4, 0.3, 96), [side, dark, side])
+    top.scale.set(1, 1, 0.5); top.position.set(0, -0.15, 0.2); this.scene.add(top)
+    const tier = new THREE.Mesh(new THREE.CylinderGeometry(4.1, 4.4, 4, 96), [side, dark, side])
+    tier.scale.set(1, 1, 0.55); tier.position.set(0, -2.32, 0.2); this.scene.add(tier)
+    // The rims, lit: the top's in the house red, the tier's fainter.
+    for (const [r, y, z, c, w] of [[3.4, 0.0, 0.5, 0xff2d46, 0.025], [4.1, -0.3, 0.55, 0x8fe6ff, 0.015]] as const) {
+      const ring = new THREE.Mesh(new THREE.TorusGeometry(r, w, 8, 160), new THREE.MeshBasicMaterial({ color: c, toneMapped: false }))
+      ring.rotation.x = -Math.PI / 2; ring.scale.set(1, z, 1); ring.position.set(0, y, 0.2); this.scene.add(ring); this.rims.push(ring)
+    }
+    // A fine grid in the deck, brightest under the pads, fading to its edge.
+    const c = Object.assign(document.createElement('canvas'), { width: 512, height: 512 }), g = c.getContext('2d')!
+    g.strokeStyle = 'rgba(143,230,255,0.5)'; g.lineWidth = 1
+    for (let i = 0; i <= 512; i += 24) { g.beginPath(); g.moveTo(i, 0); g.lineTo(i, 512); g.moveTo(0, i); g.lineTo(512, i); g.stroke() }
+    g.globalCompositeOperation = 'destination-in'
+    const fade = g.createRadialGradient(256, 256, 30, 256, 256, 256); fade.addColorStop(0, 'rgba(0,0,0,1)'); fade.addColorStop(1, 'rgba(0,0,0,0)'); g.fillStyle = fade; g.fillRect(0, 0, 512, 512)
+    const grid = new THREE.Mesh(new THREE.CircleGeometry(3.35, 96), new THREE.MeshBasicMaterial({ map: new THREE.CanvasTexture(c), transparent: true, opacity: 0.6, depthWrite: false, blending: THREE.AdditiveBlending, toneMapped: false }))
+    grid.rotation.x = -Math.PI / 2; grid.scale.set(1, 0.5, 1); grid.position.set(0, 0.006, 0.2); this.scene.add(grid)
+    // Under the row of pads: a soft pool of light.
+    const p = Object.assign(document.createElement('canvas'), { width: 256, height: 64 }), pg = p.getContext('2d')!
+    const pool = pg.createRadialGradient(128, 32, 4, 128, 32, 128); pool.addColorStop(0, 'rgba(255,90,140,0.55)'); pool.addColorStop(1, 'rgba(255,90,140,0)'); pg.fillStyle = pool; pg.fillRect(0, 0, 256, 64)
+    const glow = new THREE.Mesh(new THREE.PlaneGeometry(6, 1.6), new THREE.MeshBasicMaterial({ map: new THREE.CanvasTexture(p), transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, toneMapped: false }))
+    glow.rotation.x = -Math.PI / 2; glow.position.set(0, 0.008, 0); this.scene.add(glow)
+  }
+  private rims: THREE.Mesh[] = []
   private sky: THREE.Mesh | null = null
   private fogs: THREE.Texture[] = []
   private light = new THREE.Group()
@@ -111,6 +144,7 @@ export class LobbyStage {
     if (this.sky) { this.sky.position.x = Math.sin(t * 0.045) * 1.0; this.sky.position.y = -1.2 + Math.sin(t * 0.06) * 0.3; this.sky.scale.setScalar(1.06 + Math.sin(t * 0.03) * 0.03) }
     this.fogs.forEach((f, i) => { f.offset.x = (t * (i ? 0.012 : 0.006)) % 1 })
     this.light.rotation.set(0, 0, -0.5 + Math.sin(t * 0.25) * 0.45)
+    for (const [i, r] of this.rims.entries()) (r.material as THREE.MeshBasicMaterial).color.setHex(i ? 0x8fe6ff : 0xff2d46).multiplyScalar(0.8 + Math.sin(t * 1.4 + i) * 0.2)
     if (this.strip) this.strip.color.setRGB(1, 0.18, 0.27).multiplyScalar(0.75 + Math.sin(t * 2.1) * 0.08 + (Math.sin(t * 13) > 0.97 ? -0.4 : 0))
     for (let s = 0; s < 4; s++) {
       const pad = ORDER[s], m = members[s] ?? null, ring = this.rings[pad].material as THREE.MeshBasicMaterial, beam = this.beams[pad]

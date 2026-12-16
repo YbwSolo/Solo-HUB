@@ -554,3 +554,5 @@ cut into clips by `fps/arms.json`); textures from Poly Haven and ambientCG and p
 - 0.82.0: Five more boosts: Double Diamonds (twice the points), Glider (a slow fall), Air Walker (three more jumps in
   the air; `Mover.airMore`, 0 everywhere else), Bullet Time (everything at half speed) and Blink (twenty metres on
   along the way). Twelve in all, from cases.
+- 0.83.0: The lobby's party stands on a stage: a dark tower-top deck with lit rims, a grid and a pool of light under
+  the pads, a wider tier below, so the pads no longer float in the sky.
