@@ -13,6 +13,8 @@ export type Member = { key: string; look: RunnerLook; art: Art | null; artV: num
 const PADS = [-1.43, -0.48, 0.48, 1.43]
 const ORDER = [1, 2, 0, 3]
 const STILL = new THREE.Vector3()
+const SPARKS = 26
+const EMPTY = 0x7a5cff
 
 export class LobbyStage {
   readonly scene = new THREE.Scene()
@@ -21,29 +23,38 @@ export class LobbyStage {
   private rings: THREE.Mesh[] = []
   private beams: THREE.Mesh[] = []
   private clock = 0
+  private glows: THREE.Mesh[] = []
+  private floors: THREE.Mesh[] = []
+  private sparks: THREE.Points[] = []
+  private seeds: number[] = []
   private head = new THREE.Vector3()
 
   constructor(base = '') {
     this.scene.add(new THREE.HemisphereLight(0xc8d4ff, 0x1a1420, 0.75))
     const key = new THREE.DirectionalLight(0xffe2f0, 1.5); key.position.set(-3, 5, 4); this.scene.add(key)
     const rim = new THREE.DirectionalLight(0x8fe6ff, 1.1); rim.position.set(4, 3, -4); this.scene.add(rim)
-    // The roof: a dark slab with a lip at its edge, the city beyond it.
-    const roof = new THREE.Mesh(new THREE.BoxGeometry(16, 0.4, 16), new THREE.MeshStandardMaterial({ color: 0x060509, roughness: 0.55, metalness: 0.25, envMapIntensity: 0.25 }))
-    roof.position.set(0, -0.2, 3.4); this.scene.add(roof)
-    const lip = new THREE.Mesh(new THREE.BoxGeometry(14, 0.5, 0.25), new THREE.MeshStandardMaterial({ color: 0x1f1d28, roughness: 0.8 }))
-    lip.position.set(0, 0.25, -4.6); this.scene.add(lip)
-    this.strip = new THREE.MeshBasicMaterial({ color: 0xff2d46, toneMapped: false })
-    const strip = new THREE.Mesh(new THREE.BoxGeometry(14, 0.04, 0.04), this.strip)
-    strip.position.set(0, 0.52, -4.48); this.scene.add(strip)
     this.city(base)
-    const padGeo = new THREE.CylinderGeometry(0.46, 0.5, 0.12, 48), padMat = new THREE.MeshStandardMaterial({ color: 0x24222e, roughness: 0.4, metalness: 0.6 })
+    const padGeo = new THREE.CylinderGeometry(0.46, 0.5, 0.12, 48), padMat = new THREE.MeshStandardMaterial({ color: 0x0e0d14, roughness: 0.35, metalness: 0.7 })
+    const glowGeo = new THREE.CylinderGeometry(0.5, 0.45, 2.2, 40, 1, true), floorGeo = new THREE.CircleGeometry(0.46, 48)
+    // (The light fades as it rises; the floor is brightest at its rim.)
+    const paint = (w: number, h: number, draw: (g: CanvasRenderingContext2D) => void) => { const c = Object.assign(document.createElement('canvas'), { width: w, height: h }); draw(c.getContext('2d')!); return new THREE.CanvasTexture(c) }
+    const fade = paint(4, 128, g => { const gr = g.createLinearGradient(0, 0, 0, 128); gr.addColorStop(0, 'rgba(255,255,255,0)'); gr.addColorStop(0.4, 'rgba(255,255,255,0.06)'); gr.addColorStop(0.82, 'rgba(255,255,255,0.4)'); gr.addColorStop(1, 'rgba(255,255,255,1)'); g.fillStyle = gr; g.fillRect(0, 0, 4, 128) })
+    const disc = paint(128, 128, g => { const gr = g.createRadialGradient(64, 64, 0, 64, 64, 64); gr.addColorStop(0, 'rgba(255,255,255,0.25)'); gr.addColorStop(0.8, 'rgba(255,255,255,0.5)'); gr.addColorStop(0.95, 'rgba(255,255,255,1)'); gr.addColorStop(1, 'rgba(255,255,255,0)'); g.fillStyle = gr; g.fillRect(0, 0, 128, 128) })
     const ringGeo = new THREE.RingGeometry(0.44, 0.5, 64), beamGeo = new THREE.CylinderGeometry(0.42, 0.46, 2.6, 32, 1, true)
     PADS.forEach(x => {
       const pad = new THREE.Mesh(padGeo, padMat); pad.position.set(x, 0.06, 0); this.scene.add(pad)
       const ring = new THREE.Mesh(ringGeo, new THREE.MeshBasicMaterial({ color: 0x3a3848, side: THREE.DoubleSide })); ring.rotation.x = -Math.PI / 2; ring.position.set(x, 0.125, 0); this.scene.add(ring); this.rings.push(ring)
       const beam = new THREE.Mesh(beamGeo, new THREE.MeshBasicMaterial({ color: 0x3dff8a, transparent: true, opacity: 0, depthWrite: false, side: THREE.DoubleSide, blending: THREE.AdditiveBlending }))
       beam.position.set(x, 1.4, 0); beam.visible = false; this.scene.add(beam); this.beams.push(beam)
+      // (0.77.0) Each pad a portal: light rising off it in its runner's colour, a bright floor, sparks going up.
+      const glow = new THREE.Mesh(glowGeo, new THREE.MeshBasicMaterial({ map: fade, color: 0x8fe6ff, transparent: true, opacity: 0.5, depthWrite: false, side: THREE.DoubleSide, blending: THREE.AdditiveBlending, toneMapped: false }))
+      glow.position.set(x, 0.12 + 1.1, 0); this.scene.add(glow); this.glows.push(glow)
+      const floor = new THREE.Mesh(floorGeo, new THREE.MeshBasicMaterial({ map: disc, color: 0x8fe6ff, transparent: true, opacity: 0.9, depthWrite: false, blending: THREE.AdditiveBlending, toneMapped: false }))
+      floor.rotation.x = -Math.PI / 2; floor.position.set(x, 0.13, 0); this.scene.add(floor); this.floors.push(floor)
+      const sparks = new THREE.Points(new THREE.BufferGeometry().setAttribute('position', new THREE.BufferAttribute(new Float32Array(SPARKS * 3), 3)), new THREE.PointsMaterial({ color: 0x8fe6ff, size: 0.05, transparent: true, opacity: 0.85, depthWrite: false, blending: THREE.AdditiveBlending, toneMapped: false }))
+      sparks.position.set(x, 0.12, 0); sparks.frustumCulled = false; this.scene.add(sparks); this.sparks.push(sparks)
     })
+    for (let i = 0; i < SPARKS * 4; i++) this.seeds.push(Math.random(), Math.random(), Math.random())
   }
 
   /**
@@ -52,8 +63,8 @@ export class LobbyStage {
    */
   private city(base: string) {
     const tex = new THREE.TextureLoader().load(`${base}menu/lobby.jpg`); tex.colorSpace = THREE.SRGBColorSpace
-    this.sky = new THREE.Mesh(new THREE.PlaneGeometry(50, 28.1), new THREE.MeshBasicMaterial({ map: tex, toneMapped: false, depthWrite: false }))
-    this.sky.position.set(0, -1.6, -40); this.sky.renderOrder = -2; this.scene.add(this.sky)
+    this.sky = new THREE.Mesh(new THREE.PlaneGeometry(52, 29.25), new THREE.MeshBasicMaterial({ map: tex, toneMapped: false, depthWrite: false }))
+    this.sky.position.set(0, -1.2, -40); this.sky.renderOrder = -2; this.scene.add(this.sky)
     // Fog: soft blobs drawn once on a canvas, two layers sliding at their own speeds.
     const c = Object.assign(document.createElement('canvas'), { width: 512, height: 128 }), g = c.getContext('2d')!
     let seed = 11; const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647
@@ -73,6 +84,20 @@ export class LobbyStage {
   private light = new THREE.Group()
   private strip: THREE.MeshBasicMaterial | null = null
 
+  /** A pad's portal: its colour, how strong (an empty pad glows faintly), the sparks moved on. */
+  private portal(pad: number, colour: number, k: number, t: number) {
+    const glow = this.glows[pad].material as THREE.MeshBasicMaterial, floor = this.floors[pad].material as THREE.MeshBasicMaterial, sp = this.sparks[pad]
+    glow.color.setHex(colour); floor.color.setHex(colour); (sp.material as THREE.PointsMaterial).color.setHex(colour)
+    glow.opacity = k * (0.55 + Math.sin(t * 2.2 + pad) * 0.1); floor.opacity = k * (0.8 + Math.sin(t * 3.1 + pad) * 0.15)
+    this.glows[pad].scale.set(1, 1 + Math.sin(t * 1.7 + pad) * 0.05, 1)
+    const pos = sp.geometry.getAttribute('position') as THREE.BufferAttribute
+    for (let i = 0; i < SPARKS; i++) {
+      const s = (pad * SPARKS + i) * 3, a = this.seeds[s] * 6.283 + t * 0.4, r = 0.1 + this.seeds[s + 1] * 0.36, h = ((t * (0.25 + this.seeds[s + 2] * 0.35) + this.seeds[s + 2]) % 1) * 2
+      pos.setXYZ(i, Math.cos(a) * r, h * k, Math.sin(a) * r)
+    }
+    pos.needsUpdate = true
+  }
+
   /**
    * Draw the party. `tags`: the name tags (children with `data-slot`), put over each runner's head.
    */
@@ -83,13 +108,14 @@ export class LobbyStage {
     // (Everything moves a little: the camera sways, the city drifts, the fog rolls, the light swings.)
     const t = this.clock
     this.camera.position.set(Math.sin(t * 0.12) * 0.6, 1.9 + Math.sin(t * 0.09) * 0.12, 11.5); this.camera.lookAt(0, 1.08, 0)
-    if (this.sky) { this.sky.position.x = Math.sin(t * 0.045) * 1.2; this.sky.position.y = -1.6 + Math.sin(t * 0.06) * 0.35; this.sky.scale.setScalar(1.04 + Math.sin(t * 0.03) * 0.04) }
+    if (this.sky) { this.sky.position.x = Math.sin(t * 0.045) * 1.0; this.sky.position.y = -1.2 + Math.sin(t * 0.06) * 0.3; this.sky.scale.setScalar(1.06 + Math.sin(t * 0.03) * 0.03) }
     this.fogs.forEach((f, i) => { f.offset.x = (t * (i ? 0.012 : 0.006)) % 1 })
     this.light.rotation.set(0, 0, -0.5 + Math.sin(t * 0.25) * 0.45)
     if (this.strip) this.strip.color.setRGB(1, 0.18, 0.27).multiplyScalar(0.75 + Math.sin(t * 2.1) * 0.08 + (Math.sin(t * 13) > 0.97 ? -0.4 : 0))
     for (let s = 0; s < 4; s++) {
       const pad = ORDER[s], m = members[s] ?? null, ring = this.rings[pad].material as THREE.MeshBasicMaterial, beam = this.beams[pad]
       let f = this.figures[s]
+      this.portal(pad, m ? m.colour : EMPTY, m ? 1 : 0.55, t)
       if (!m) { if (f) f.fig.root.visible = false; ring.color.setHex(0x3a3848); beam.visible = false; continue }
       if (!f || f.key !== m.key) {
         if (f) this.scene.remove(f.fig.root)

@@ -537,3 +537,5 @@ cut into clips by `fps/arms.json`); textures from Poly Haven and ambientCG and p
   yet earned (camo, finish, clothes, sleeve, trail, emote, runner style), the rarer the higher its level, kept for
   good. Never sold (game/cases.ts, scripts/case-checks.ts). The lobby's city is Shay's own skyline, drifting, with
   rolling fog and a searchlight. No scroll bars anywhere; the wheel still scrolls.
+- 0.77.0: The lobby is Shay's skyline from edge to edge (no roof), and each pad is a portal: light rising off it in
+  its runner's colour, a glowing floor and sparks going up; empty pads glow purple.
