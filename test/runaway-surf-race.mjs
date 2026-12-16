@@ -73,7 +73,7 @@ try {
   check(/[?&]mode=surf/.test(gb.url()) && new RegExp(`[?&]join=${code}`).test(gb.url()), `the guest is brought round to Surf, to the same room (${gb.url().split("/").pop()})`);
   for (const g of [ga, gb]) await g.waitForFunction(() => window.__race.phase === "room" && window.__race.racers.size === 2, null, { timeout: 120000, polling: 250 });
   check((await state(gb)).code === code && await gb.evaluate(() => document.body.classList.contains("surf") && window.__race.rules.surf === true), "and both are in it");
-  const before = await Promise.all([ga, gb].map((g) => g.evaluate(() => [localStorage.getItem("runaway-surf"), localStorage.getItem("parkour-run"), localStorage.getItem("runaway-challenges")].map((x) => (x ? JSON.stringify(JSON.parse(x).legs ?? JSON.parse(x).points ?? null) : null)))));
+  const before = await Promise.all([ga, gb].map((g) => g.evaluate(() => [localStorage.getItem("runaway-surf"), localStorage.getItem("parkour-run"), localStorage.getItem("runaway-challenges")].map((x, i) => (x ? JSON.stringify(i === 2 ? [JSON.parse(x).day?.done ?? [], JSON.parse(x).week?.done ?? []] : JSON.parse(x).legs ?? JSON.parse(x).points ?? null) : null)))));
   // The host picks the second map and starts.
   await ga.evaluate(() => { const s = document.querySelector("#race-what"); s.value = "1"; s.dispatchEvent(new Event("change", { bubbles: true })); });
   await gb.waitForFunction(() => window.__race.rules.place === 1 && /Afterburn/.test(document.querySelector("#race-page").textContent), null, { timeout: 90000, polling: 250 });
@@ -98,8 +98,8 @@ try {
   for (const g of [ga, gb]) await g.waitForFunction(() => window.__race.phase === "done", null, { timeout: 90000, polling: 250 });
   const ra = await ga.evaluate(() => window.__race.standings().map((r) => [r.name, r.time])), rb = await gb.evaluate(() => window.__race.standings().map((r) => [r.name, r.time]));
   check(JSON.stringify(ra) === JSON.stringify(rb) && ra[0][0] === "Jooka" && ra[1][0] === "Shay" && ra[0][1] < ra[1][1], `both have the same result, the guest first (${JSON.stringify(ra)})`);
-  const after = await Promise.all([ga, gb].map((g) => g.evaluate(() => [localStorage.getItem("runaway-surf"), localStorage.getItem("parkour-run"), localStorage.getItem("runaway-challenges")].map((x) => (x ? JSON.stringify(JSON.parse(x).legs ?? JSON.parse(x).points ?? null) : null)))));
-  check(JSON.stringify(before) === JSON.stringify(after), `the race is nobody's ride, best or challenge (${JSON.stringify(after)})`);
+  const after = await Promise.all([ga, gb].map((g) => g.evaluate(() => [localStorage.getItem("runaway-surf"), localStorage.getItem("parkour-run"), localStorage.getItem("runaway-challenges")].map((x, i) => (x ? JSON.stringify(i === 2 ? [JSON.parse(x).day?.done ?? [], JSON.parse(x).week?.done ?? []] : JSON.parse(x).legs ?? JSON.parse(x).points ?? null) : null)))));
+  check(JSON.stringify(before) === JSON.stringify(after), `the race is nobody's ride, best or challenge of the day or week; the friends' one may count (${JSON.stringify(after)})`);
   check(!(await gb.evaluate(() => document.querySelector("#tab-results")?.classList.contains("on"))), "and no ride's result page comes up over it");
   // Again, then the host leaves: the guest is told.
   await ga.evaluate(() => { window.__parkour.setInput(null); window.__menu.menu.show("race"); document.querySelector('[data-race="again"]').click(); });

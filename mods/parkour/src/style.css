@@ -800,3 +800,4 @@ body.editing > div:not(#game):not(#editor):not(#ed-pad):not(#myplay) { display: 
 #myplay .mp-racers span { color: var(--dim); font-variant-numeric: tabular-nums; }
 #myplay .mp-note { color: var(--gold); }
 #myplay .mp-friends button { font-size: 12px; padding: 7px 10px; }
+#myplay .mp-rules select { font: 600 13px/1 var(--body); color: var(--ink); background: var(--plate); border: 1px solid var(--line); padding: 8px; }

@@ -895,7 +895,8 @@ function courseStage(): Stage {
     tick(dt) {
       clock += dt
       // (Challenges: looked at about once a second; the fastest you have been today is one of the things counted.)
-      if (!EDIT && (chalWait -= dt) <= 0) { chalWait = 1; if (mover.speed < 80 && mover.speed > (book.day?.ev.speed ?? 0)) tell(book, 'speed', Math.floor(mover.speed * 10) / 10); challenges() }
+      // (A top speed in a race is not the challenge's: a race counts for nobody's challenges, as nothing else in one does.)
+      if (!EDIT && (chalWait -= dt) <= 0) { chalWait = 1; if (!racing && mover.speed < 80 && mover.speed > (book.day?.ev.speed ?? 0)) tell(book, 'speed', Math.floor(mover.speed * 10) / 10); challenges() }
       // The guards: a shove if you run into one; the blow landing when a dash reaches its man.
       for (const _g of guards.update(dt, mover)) { say('Shoved', 'Strike first', 'Click when he is in front of you, or hold Q to lock on', 1700); flashThrough(0xff3a2a) }
       if (guards.clock >= hitAt) {
@@ -934,7 +935,7 @@ function courseStage(): Stage {
       // Tag: the one who is it stands still at the start; a touch is theirs to claim; the round ends for everyone at once.
       if (racing?.rules.tag && started && !finished) {
         const it = race.tag?.it === race.id
-        if (it && time < TAG.head) { const c = here().course.checkpoints[0]; mover.feet.copy(c.at); mover.feet.x += (race.id - 1.5) * 2.3; mover.vel.set(0, 0, 0) }
+        if (it && time < TAG.head) { const c = racing.rules.own && editStart ? editStart : here().course.checkpoints[0]; mover.feet.copy(c.at); mover.feet.x += (race.id - 1.5) * 2.3; mover.vel.set(0, 0, 0) }
         else if (it && race.phase === 'racing' && (touchWait -= dt) <= 0) {
           for (const [id, o] of others) if (o.seen && Math.hypot(o.at.x - feet.x, o.at.z - feet.z) < TAG.reach && Math.abs(o.at.y - feet.y) < 2.4) { race.touch(id); touchWait = 0.25; break }
         }
@@ -942,7 +943,8 @@ function courseStage(): Stage {
           finished = true
           const order = race.standings(), mine = order.find(r => r.id === race.id), won = order.length > 1 && order[0].id === race.id && (order[1].time ?? 0) > (order[0].time ?? 0)
           if (won) stats.add('wins')
-          const counted = race.tagEnded && tagPlayed(tagBook, dayOf(new Date()), order.length)
+          // (On the editor's page nothing is kept: a round on someone's own map is not the round of the day.)
+          const counted = !EDIT && race.tagEnded && tagPlayed(tagBook, dayOf(new Date()), order.length)
           if (counted) try { localStorage.setItem(TAG_KEY, JSON.stringify(tagBook)) } catch { /* not kept */ }
           // (A whole round with someone, not one the host ended early: done together.)
           if (race.tagEnded && order.length > 1) together('tagged', ...(racing.rules.arena === 'yard' ? ['yard' as const] : []), ...(won ? ['won' as const] : []))
@@ -1055,7 +1057,7 @@ function courseStage(): Stage {
           sound.checkpoint()
           say('Checkpoint', (cp.label ?? 'Checkpoint').replace(/[&<>"]/g, ''), editTimed && started ? formatTime(time, true) : '', 1800)
         }
-        if (!finished && racing?.rules.own && started && race.live && finishAt(editDoes, mid)) {
+        if (!finished && racing?.rules.own && !racing.rules.tag && started && race.live && finishAt(editDoes, mid)) {
           // A race on a map of one's own: your time by the clock everyone shares, and you stop here. Not kept as a best.
           finished = true
           const t = race.finish() || time, order = race.standings(), first = order.length > 1 && order[0].id === race.id

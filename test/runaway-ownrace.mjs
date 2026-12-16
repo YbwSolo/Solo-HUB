@@ -100,11 +100,42 @@ try {
   for (const g of [ga, gb]) await g.waitForFunction(() => window.__race.phase === "done", null, { timeout: 60000, polling: 300 });
   const order = async (g) => g.evaluate(() => window.__race.standings().map((r) => [r.name, r.time]));
   const oa = await order(ga), ob = await order(gb);
-  check(oa.length === 2 && oa.every((r) => r[1] > 0) && JSON.stringify(oa) === JSON.stringify(ob) && oa[0][0] === "Shay", "both through, the same standings for both: " + JSON.stringify([oa, ob]));
+  check(oa.length === 2 && oa.every((r) => r[1] > 0) && JSON.stringify(oa) === JSON.stringify(ob) && oa.map((r) => r[0]).sort().join() === "Jooka,Shay", "both through, the same standings for both: " + JSON.stringify([oa, ob]));
   check(await gb.evaluate(() => !localStorage.getItem("runaway-edit-times")), "a race keeps no best on the map");
   await gb.evaluate(() => window.__editor.back());
   await shot(gb, "standings");
-  check(await gb.evaluate(() => !document.querySelector("#myplay").hidden && /1\. Shay/.test(document.querySelector("#myplay").textContent)), "Esc: the card, with the standings");
+  check(await gb.evaluate(() => !document.querySelector("#myplay").hidden && /1\. (Shay|Jooka)/.test(document.querySelector("#myplay").textContent) && /2\. (Shay|Jooka)/.test(document.querySelector("#myplay").textContent)), "Esc: the card, with the standings");
+  // Tag on the same map (0.61.0): the host picks Tag; the one who is it catches the other; it passes; the host ends it.
+  await ga.evaluate(() => { const s = document.querySelector("#mp-game"); s.value = "tag"; s.dispatchEvent(new Event("change")); });
+  for (const g of [ga, gb]) await g.waitForFunction(() => window.__race.rules.tag === true && window.__race.phase === "room", null, { timeout: 60000, polling: 300 });
+  check(await gb.evaluate(() => /Tag · 2 minutes/.test(document.querySelector("#myplay").textContent)), "the guest's card says it is tag now");
+  await ga.evaluate(() => document.querySelector('#myplay [data-mp="start"]').click());
+  for (const g of [ga, gb]) await g.waitForFunction(() => window.__race.phase === "count" || window.__race.phase === "racing", null, { timeout: 60000, polling: 200 });
+  for (const g of [ga, gb]) await step(g);
+  for (const g of [ga, gb]) await g.waitForFunction(() => window.__race.phase === "racing" && window.__race.clock > 4.6, null, { timeout: 60000, polling: 200 });
+  const it0 = await ga.evaluate(() => window.__race.tag.it);
+  check((await gb.evaluate(() => window.__race.tag?.it)) === it0, "both agree who is it: " + it0);
+  const [gIt, gOther] = it0 === 0 ? [ga, gb] : [gb, ga];
+  const put = (g, x, z) => g.evaluate(([x, z]) => { const p = window.__parkour; p.mover.teleport(p.mover.feet.clone().set(x, 0.05, z)); p.mover.vel.set(0, 0, 0); }, [x, z]);
+  let passed = false;
+  for (let i = 0; i < 30 && !passed; i++) {
+    await put(gOther, 0, 0); await step(gOther, {}, 0.15);
+    await put(gIt, 0.9, 0); await step(gIt, {}, 0.15);
+    await ga.waitForTimeout(300);
+    passed = (await ga.evaluate(() => window.__race.tag?.it)) !== it0;
+  }
+  await gb.waitForFunction((it0) => window.__race.tag && window.__race.tag.it !== it0, it0, { timeout: 30000, polling: 200 }).catch(() => {});
+  const nowIt = [await ga.evaluate(() => window.__race.tag?.it), await gb.evaluate(() => window.__race.tag?.it)];
+  check(passed && nowIt[0] !== it0 && nowIt[0] === nowIt[1], "a touch passed it, and both see who is it now: " + JSON.stringify([it0, nowIt]));
+  await shot(gb, "tag");
+  await ga.evaluate(() => document.querySelector('#myplay [data-mp="end"]').click());
+  for (const g of [ga, gb]) await g.waitForFunction(() => window.__race.phase === "done", null, { timeout: 60000, polling: 300 });
+  const tagged = async (g) => g.evaluate(() => window.__race.standings().map((r) => [r.name, r.time]));
+  const ta = await tagged(ga), tb = await tagged(gb);
+  check(ta.length === 2 && ta.every((r) => typeof r[1] === "number" && r[1] > 0) && JSON.stringify(ta) === JSON.stringify(tb), "the round over: both have the same result, each by time as it: " + JSON.stringify([ta, tb]));
+  await gb.evaluate(() => window.__editor.back());
+  check(await gb.evaluate(() => /s as it/.test(document.querySelector("#myplay").textContent)), "and the card shows it");
+  await shot(gb, "tag-result");
   // The guest keeps the map afterwards, as a map of their own made by the host (My maps lists these: test/runaway-community.mjs).
   await gb.evaluate(() => document.querySelector('#myplay [data-mp="leave"]').click());
   const kept = await gb.evaluate(() => Object.keys(localStorage).filter((k) => k.startsWith("runaway-edit-own-")).map((k) => JSON.parse(localStorage.getItem(k)).own));

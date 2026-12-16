@@ -495,4 +495,7 @@ cut into clips by `fps/arms.json`); textures from Poly Haven and ambientCG and p
   goes there and back between where you put it and a far end you set (across, up, along), at a speed you set,
   waiting at each end, and carries whoever stands on it. Everyone in a race sees it in the same place (it runs on the
   race's clock).
-
+- 0.61.0: tag on your own maps. In a room on one of your maps, pick Race or Tag (2, 3 or 5 minute rounds): the one
+  who is it waits on the map's Start for the head start, a touch passes it, and whoever was it least wins. The host
+  can end a round early. Racers must be on the same version.
+  Also: a top speed reached in a race no longer counts for the day's speed challenge (nothing else in a race does).

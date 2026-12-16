@@ -4,6 +4,7 @@ import { printOf } from '../game/mytimes'
 import { RACER_COLOURS, type Race } from '../game/race'
 import type { OwnRace } from '../game/ownrace'
 import { myMaps } from './mymaps'
+import { ROUNDS, cleanRound } from '../game/tag'
 
 /**
  * The card on the editor's page when a map of one's own is played rather than edited (from 0.56.0, `?edit&play=`),
@@ -88,6 +89,7 @@ export class PlayCard {
     if (act === 'host') { this.offer(); r.open() }
     if (act === 'start') { if (r.phase === 'done') r.again(); r.start() }
     if (act === 'leave') { r.leave(); this.note = '' }
+    if (act === 'end') r.settle(true)
     if (act === 'copy') { void navigator.clipboard?.writeText(new URL(r.link, location.href).href).catch(() => {}); b.textContent = 'Link copied' }
     if (act === 'invite' && b.dataset.code) { this.invited.add(b.dataset.code); void hub()?.invite?.(b.dataset.code, r.link); this.draw() }
   }
@@ -116,16 +118,34 @@ export class PlayCard {
       for (const [i, x] of r.standings().entries()) {
         const one = document.createElement('div'); one.className = x.id === r.id ? 'you' : ''
         const dot = document.createElement('i'); dot.style.background = hex(RACER_COLOURS[x.id % 4])
-        one.append(dot, line('b', '', `${done ? `${i + 1}. ` : ''}${x.name}${x.id === 0 ? ' (host)' : ''}${x.id === r.id ? ' (you)' : ''}`), line('span', '', x.time !== null ? this.d.time(x.time) : r.live ? 'running' : r.phase === 'done' ? 'did not finish' : 'ready'))
+        const tag = r.rules.tag === true, it = tag && r.live && r.tag?.it === x.id
+        one.append(dot, line('b', '', `${done ? `${i + 1}. ` : ''}${x.name}${x.id === 0 ? ' (host)' : ''}${x.id === r.id ? ' (you)' : ''}${it ? ' (it)' : ''}`), line('span', '', tag && done ? `${(x.time !== null && r.phase === 'done' ? x.time : r.held(x.id)).toFixed(1)} s as it` : x.time !== null ? this.d.time(x.time) : r.live ? 'running' : r.phase === 'done' ? 'did not finish' : 'ready'))
         list.append(one)
       }
       box.append(list)
+      // The host: a race, or a round of tag, on this map.
+      const tag = r.rules.tag === true
+      if (r.host && (r.phase === 'room' || r.phase === 'done')) {
+        const pick = row(); pick.className = 'row mp-rules'
+        const game = document.createElement('select'); game.id = 'mp-game'
+        for (const [v, t] of [['race', 'Race: first through wins'], ['tag', 'Tag: least time as it wins']]) { const o = document.createElement('option'); o.value = v; o.textContent = t; o.selected = (v === 'tag') === tag; game.append(o) }
+        game.addEventListener('change', () => { if (r.phase === 'done') r.again(); r.setRules({ whole: false, place: 0, tag: game.value === 'tag', round: r.rules.round }) })
+        pick.append(game)
+        if (tag) {
+          const round = document.createElement('select'); round.id = 'mp-round'
+          for (const sec of ROUNDS) { const o = document.createElement('option'); o.value = String(sec); o.textContent = `${sec / 60} minutes`; o.selected = cleanRound(r.rules.round) === sec; round.append(o) }
+          round.addEventListener('change', () => r.setRules({ whole: false, place: 0, tag: true, round: cleanRound(round.value) }))
+          pick.append(round)
+        }
+        box.append(pick)
+      } else box.append(line('p', 'how', tag ? `Tag · ${cleanRound(r.rules.round) / 60} minutes` : 'Race'))
       const acts = row()
       if (r.host) {
-        if (r.phase === 'room' || r.phase === 'done') button(acts, r.phase === 'done' ? 'Race again' : 'Start the race', 'start', true)
+        if (r.phase === 'room' || r.phase === 'done') button(acts, r.phase === 'done' ? (tag ? 'Play again' : 'Race again') : tag ? 'Start the round' : 'Start the race', 'start', true)
+        if (r.live) button(acts, 'End it now', 'end')
         button(acts, 'Copy link', 'copy')
       } else if (!r.live) acts.append(line('p', '', m ? 'Waiting for the host to start.' : ''))
-      if (r.live) button(acts, 'Back to the race', 'play', true)
+      if (r.live) button(acts, tag ? 'Back to the tag' : 'Back to the race', 'play', true)
       button(acts, 'Leave', 'leave')
       box.append(acts)
       const online = this.friends.filter(f => f.online)
@@ -135,7 +155,7 @@ export class PlayCard {
         else f.append(line('p', '', 'None of your Solo Hub friends are online: give them the room code.'))
         box.append(f)
       }
-      box.append(line('p', 'how', 'Everyone starts together on the map\'s start after a count of three, on one clock. First through the finish wins. A race does not count for your best time on the map.'))
+      box.append(line('p', 'how', tag ? 'One of you is it, marked in red. Touch someone and they are it. When the round is over, whoever was it least wins.' : 'Everyone starts together on the map\'s start after a count of three, on one clock. First through the finish wins. A race does not count for your best time on the map.'))
     } else {
       const acts = row()
       if (m) button(acts, 'Play', 'play', true)

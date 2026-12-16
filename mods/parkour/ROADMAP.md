@@ -4132,3 +4132,24 @@ the rope".
   map with a few is a few more box tests a step; counted, not timed (the test machine draws in software).
 
 **Not done:** a platform that turns; a ghost of it moving while editing; tag on an own map (next).
+
+## Tag on your own maps: 0.61.0 (16 December 2026, small hours)
+
+- In a room on a map of one's own (the card, `ui/ownroom.ts`), the host picks **Race** or **Tag** and, for tag, a
+  round of 2, 3 or 5 minutes (`ROUNDS`). Tag is game/tag.ts's own: everyone starts on the map's Start side by side,
+  the one who is it is held there for the head start, a touch passes it, the round ends on its time (or when the
+  host ends it), and the least time as it wins. The map's finish ends nothing in tag. Falls go back to the map's
+  checkpoints as in the editor's play.
+- `Race.setRules` and `start` on the editor's page keep `tag` and `round` (they were forced to a race); `main.ts`
+  holds the one who is it at the map's start (`editStart`), not the blank base's, and keeps nothing of a round on
+  the editor's page (no round of the day: the page keeps nothing but edits).
+- The card shows who is it during the round and each one's time as it after; "End it now" for the host.
+- `test/runaway-ownrace.mjs` plays a round after the race: both agree who is it, a touch passes it, the host ends
+  it, both see the same result. It no longer expects the host to finish the race first (on the test machine the
+  guest's finish was heard first once); it checks both finished and agree.
+
+**Next:** more for the editor and for players (Shay's "packed with features"): pieces that spin or fall, kill
+zones, things to collect that a map counts, a ghost of your best run on your own maps.
+
+**Found on the way:** a top speed reached in a race was told to the day's challenges (everything else in a race is
+kept from them); it showed only on a day whose dice had a speed challenge (`test/runaway-surf-race.mjs` on 16 December). Fixed: `!racing`.

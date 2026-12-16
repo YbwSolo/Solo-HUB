@@ -248,7 +248,7 @@ export class Race {
   }
 
   /** The host: what is to be raced. */
-  setRules(rules: RaceRules) { if (this.host && this.phase === 'room') { this.rules = this.ownPage ? { whole: false, place: 0, tag: false, own: this.ownMap } : this.surf ? { whole: false, place: rules.place, tag: false, surf: true } : rules.tag ? { ...rules, whole: false, arena: cleanArena(rules.arena) } : { ...rules, arena: '' }; this.roster() } }
+  setRules(rules: RaceRules) { if (this.host && this.phase === 'room') { this.rules = this.ownPage ? { whole: false, place: 0, tag: rules.tag === true, round: cleanRound(rules.round), arena: '', own: this.ownMap } : this.surf ? { whole: false, place: rules.place, tag: false, surf: true } : rules.tag ? { ...rules, whole: false, arena: cleanArena(rules.arena) } : { ...rules, arena: '' }; this.roster() } }
   /** The host: start it for everyone. */
   start() {
     if (!this.host || this.phase !== 'room') return
@@ -257,8 +257,8 @@ export class Race {
     else this.rules = { ...this.rules, arena: '' }
     // (A surf map is raced one at a time, and is never tag.)
     if (this.surf) this.rules = { whole: false, place: this.rules.place, tag: false, surf: true }
-    // (A map of one's own is raced from its start; tag on one is for later.)
-    if (this.ownPage) { if (!this.ownMap) return; this.rules = { whole: false, place: 0, tag: false, own: this.ownMap } }
+    // (A map of one's own is raced, or tag is played on it, from its start.)
+    if (this.ownPage) { if (!this.ownMap) return; this.rules = { whole: false, place: 0, tag: this.rules.tag === true, round: cleanRound(this.rules.round), arena: '', own: this.ownMap } }
     if (this.rules.tag && this.racers.size < 2) { this.note = 'Tag takes two or more.'; this.onChange(); return }
     const it = this.rules.tag ? tagStart([...this.racers.keys()], Math.random()).it : 0
     this.send({ t: 'go', whole: this.rules.whole, place: this.rules.place, tag: this.rules.tag === true, round: cleanRound(this.rules.round), arena: this.rules.arena ?? '', surf: this.surf, own: this.rules.own ?? null, it, in: COUNT })
