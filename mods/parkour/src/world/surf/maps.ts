@@ -145,7 +145,38 @@ export function buildUpdraft(): SurfMap {
   return l.finish(finish)
 }
 
+const DEEP: Skin = { floor: 'blueDeck', panel: 'glassTower', cast: 'coldCast', run: 'surfBlue', edge: 'neonCyan', lamp: 'lampCold', mark: 'neonCyan', wall: 'glassTower', slit: 'slitCool', pool: 'poolCool' }
+
+/**
+ * Undertow (from 0.70.0): in the blue fog of the great works. A dive, then the swell: ramps that rise and fall
+ * in turn, each rise spending what the fall before gave; a long bend to the left, the pull (two kickers and their
+ * rings, close together), a long bend back, and the last dive to the deck.
+ */
+function layUndertow() {
+  const l = new Line(DEEP, 293)
+  l.ramp({ len: 60, fall: 10, side: -1, gap: 3, down: 3.6, name: 'Under', go: 12 })
+  l.ramp({ len: 110, fall: 30, side: 1, gap: 12, down: 8, name: 'The dive', go: 24 })
+  l.ramp({ len: 70, fall: -6, side: -1, gap: 14, down: 7, name: 'The swell', go: 34 })
+  l.ramp({ len: 70, fall: 16, side: 1, gap: 12, down: 8 })
+  l.ramp({ len: 70, fall: -6, side: -1, gap: 14, down: 7, go: 34 })
+  l.ramp({ len: 70, fall: 16, side: 1, gap: 12, down: 8 })
+  l.ramp({ len: 160, fall: 22, side: 1, turn: -1.2, gap: 14, down: 8, name: 'The long bend' })
+  l.ramp({ len: 60, fall: 9, side: -1, gap: 14, down: 8, kick: 14, lift: 3.5, go: 28, name: 'The pull' })
+  l.ramp({ len: 50, fall: 7, side: 1, gap: 20, down: 11, hoop: [0.5, 7.2], kick: 14, lift: 3.5, go: 28 })
+  l.ramp({ len: 70, fall: 10, side: -1, gap: 20, down: 11, hoop: [0.5, 7.1] })
+  l.ramp({ len: 160, fall: 22, side: -1, turn: 1.2, gap: 14, down: 8, name: 'Back round' })
+  l.ramp({ len: 120, fall: 34, side: 1, gap: 12, down: 8, name: 'The last dive' })
+  l.ramp({ len: 80, fall: 8, side: -1, gap: 16, down: 9 })
+  return l
+}
+export function buildUndertow(): SurfMap {
+  const l = layUndertow()
+  const finish = l.land()
+  l.towers(110, ['monolith', 'drum', 'slab', 'viaduct', 'gate', 'monolith'], { seed: 89 })
+  return l.finish(finish)
+}
+
 /** What each map is laid from, before its end and what stands round it (for the checks). */
-export const SURF_LAYS = [laySlipstream, layAfterburn, layColdFront, layNightShift, layUpdraft]
+export const SURF_LAYS = [laySlipstream, layAfterburn, layColdFront, layNightShift, layUpdraft, layUndertow]
 /** Every surf map, in order. */
-export const SURF_BUILDERS = [buildSlipstream, buildAfterburn, buildColdFront, buildNightShift, buildUpdraft]
+export const SURF_BUILDERS = [buildSlipstream, buildAfterburn, buildColdFront, buildNightShift, buildUpdraft, buildUndertow]

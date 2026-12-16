@@ -4272,3 +4272,15 @@ and a download is one's own); search and sort.
 - `test/runaway-edit.mjs` picks three, moves them two metres up, copies them, deletes the copies and undoes it.
 
 **Next:** dragging several with the arrows; a page of a Community map's own before downloading.
+
+## Undertow: 0.70.0 (16 December 2026, late morning)
+
+- A sixth surf map (`layUndertow` in `world/surf/maps.ts`), on The Deep's look (blue fog, still air): Under, The
+  dive, The swell (ramps that rise and fall in turn, each rise given a `go` as fast as a rider comes to it), The long
+  bend, The pull (two kickers and their rings), Back round, The last dive. Added at the end of `SURF_BUILDERS`,
+  `SURF_MAPS` and `SURF_PAR`, so the others' ramps, bests and boards are as they were (`SURF_LAYOUT` stays 1).
+- `scripts/surf-checks.ts`: the bot rides it in 51.5 s through both rings without a fall, and from every ramp; par
+  57 s. Its card picture (`public/menu/places/undertow.jpg`) is taken from a ride, as the others' were.
+- `test/runaway-surf.mjs` expects six maps.
+
+**Next:** dragging several with the arrows in the editor; a page of a Community map's own before downloading.

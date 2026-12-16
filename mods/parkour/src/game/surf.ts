@@ -20,12 +20,13 @@ export const SURF_MAPS: Place[] = [
   { key: 'coldfront', name: 'Cold Front', weather: 'Snow coming in', rift: 0xbfe6ff, ...look('whiteout') },
   { key: 'nightshift', name: 'Night Shift', weather: 'Night, heavy rain', rift: 0xff5ac8, ...look('neon') },
   { key: 'updraft', name: 'Updraft', weather: 'Warm air at sundown', rift: 0xffb84a, ...look('golden') },
+  { key: 'undertow', name: 'Undertow', weather: 'Blue fog, still air', rift: 0x6fc8ff, ...look('deep') },
 ]
 /**
  * Each map's par. The checks' rider (a clean line through every ring, never a fall) is the diamond time, so the
  * par is its time over the diamond's share: gold is a clean ride, diamond is riding it like the machine.
  */
-export const SURF_PAR = [39.5, 53, 53, 60, 69.5]
+export const SURF_PAR = [39.5, 53, 53, 60, 69.5, 57]
 /** What the first finished ride of a (UTC) day on a map is worth. */
 export const RIDE_POINTS = 40
 
