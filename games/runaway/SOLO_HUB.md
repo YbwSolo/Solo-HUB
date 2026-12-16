@@ -544,3 +544,5 @@ cut into clips by `fps/arms.json`); textures from Poly Haven and ambientCG and p
   injected with G (B picks): Adrenaline, Magnet, Featherweight, Second Wind, Reaper, Shoulder Charge (a new `knock`
   message in rooms: racers must be on 0.78.0) and Perfect Run; a boosted run counts for nothing but itself.
   The syringe and its arms are BURNER's (Sketchfab, credited in fps/CREDITS.txt).
+- 0.79.0: Scenery keeps clear of the whole way, not only its marked points: no tower stands on a ramp or a launch any
+  more (The Deep had one you ran through). Some far scenery in every place moved.

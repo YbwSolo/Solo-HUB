@@ -4375,6 +4375,6 @@ and done in `main.ts` (search "Boosts"). Next: camos on the new knives; the othe
 2. More boosts (cool power-ups), each one doing something you feel.
 3. Knife skins that really look different (not only recoloured): new finishes/patterns.
 4. The main menu modern and amazing: the pads should not look like they float in the sky (a stage under them).
-5. Fixed in 0.78.0: the menu jittered when the mouse went over the Runner tab's pages (hover widened the buttons).
-6. The Deep: a building stands on a ramp and you run through it; it should not be there.
+5. Done (0.78.0): the menu jittered when the mouse went over the Runner tab's pages (hover widened the buttons).
+6. Done (0.79.0). The Deep: a building stands on a ramp and you run through it; it should not be there.
 7. A tenth place, very different: huge, three ways to the end, turns, climbing, big jumps, wall runs; a crazy ride.

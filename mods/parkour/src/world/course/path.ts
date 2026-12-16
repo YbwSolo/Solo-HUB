@@ -731,7 +731,21 @@ export class Path {
   }
 
   /** True if (x, z) with half-size `half` keeps clear of the line. */
-  clear(x: number, z: number, half: number, margin = 12) { return !this.route.some(p => Math.hypot(p.at.x - x, p.at.z - z) < half + margin) && !this.keepClear.some(p => Math.hypot(p.x - x, p.z - z) < half + 7) }
+  /**
+   * Is a thing of half-width `half` at (x, z) clear of the way? Measured to the line between each point of the
+   * route and the next, not only to the points (from 0.79.0: on a long ramp or a launch the points are far apart,
+   * and a tower stood on The Deep's surf ramp between two of them).
+   */
+  clear(x: number, z: number, half: number, margin = 12) {
+    const r = this.route, room = half + margin
+    for (let i = 0; i < r.length; i++) {
+      const a = r[i].at, b = r[Math.min(r.length - 1, i + 1)].at
+      const dx = b.x - a.x, dz = b.z - a.z, l2 = dx * dx + dz * dz
+      const t = l2 > 0 ? Math.max(0, Math.min(1, ((x - a.x) * dx + (z - a.z) * dz) / l2)) : 0
+      if (Math.hypot(a.x + dx * t - x, a.z + dz * t - z) < room) return false
+    }
+    return !this.keepClear.some(p => Math.hypot(p.x - x, p.z - z) < half + 7)
+  }
 
   finish(finish: Course['finish']): Course & { vents: Vent[]; zips: Zip[]; boosts: Boost[]; hoops: Hoop[]; swings: Swing[]; secrets: Secret[]; guards: { at: THREE.Vector3; yaw: number }[] } {
     this.b.setFrame(null); this.decor.frame = null
