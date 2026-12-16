@@ -4354,3 +4354,9 @@ the party on pads, a mode card with mode cards to pick from (the run, surf, My m
 your own map with friends), one big button (Play, Start, Ready up), the party panel, and everyone back in the lobby
 after a game. Changing mode moves the party with `Race.moveParty`; a page opened with `?host=<game>` hosts a room
 for it, and `?party=1&game=<game>` takes one back. Not yet: building a map together and posting it as a group map.
+
+## Cases and the skyline: 0.76.0 (16 December 2026)
+
+Cases (Shay, 18:48): earned only, one to start and one a level (`game/cases.ts`, `ui/cases.ts`); a case gives a
+thing not yet earned, owned for good through `Earned.own`. The lobby's backdrop is Shay's skyline
+(`public/menu/lobby.jpg`, his own picture), moving: drift, fog, searchlight, camera sway.

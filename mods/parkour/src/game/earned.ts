@@ -8,6 +8,7 @@ import { CLOTHES, SLOT_NAMES, type Slot } from '../look/clothes'
 import { FINISHES } from './prefs'
 import { TATTOOS } from '../look/tattoos'
 import { EMOTES } from '../look/emotes'
+import type { Prize } from './cases'
 
 const KEY = 'runaway-owned'
 let source: () => Progress = () => NOTHING
@@ -35,6 +36,19 @@ export const Earned = {
   has(kind: Kind, key: string) { return earned(need(kind, key, index(kind, key)), source(), mine().has(`${kind}:${key}`)) },
   /** What is still to do for it ("Level 12"), or '' if it is theirs. */
   wants(kind: Kind, key: string) { const n = need(kind, key, index(kind, key)); return !n || earned(n, source(), mine().has(`${kind}:${key}`)) ? '' : wants(n, source()) },
+  /** Everything that can be earned and is not yet this player's, with its name and level (what a case can give). */
+  prizes(): Prize[] {
+    const out: Prize[] = [], p = source(), o = mine()
+    const add = (kind: Kind, key: string, name: string, i = -1) => { const n = need(kind, key, i); if (n && !n.golds && !earned(n, p, o.has(`${kind}:${key}`))) out.push({ kind, key, name, level: n.level }) }
+    for (const slot of Object.keys(CLOTHES) as Slot[]) for (const c of CLOTHES[slot]) add('wear', `${slot}-${c.key}`, `${c.name} (${SLOT_NAMES[slot].toLowerCase()})`)
+    for (const [key, name] of [['glass', 'Runner of glass'], ['wire', 'Runner of wire'], ['chrome', 'Runner of chrome']]) add('style', key, name)
+    for (const [key, name] of [['sparks', 'Sparks trail'], ['echo', 'Echoes trail']]) add('trail', key, name)
+    for (const e of EMOTES) add('emote', e.key, `${e.name} emote`)
+    for (const f of FINISHES) add('finish', f.key, `${f.name} finish`)
+    TATTOOS.forEach((t, i) => add('tattoo', t.key, `${t.name} sleeve`, i))
+    camos.forEach((c, i) => add('camo', c.key, `${c.name} camo`, i))
+    return out
+  },
   /** The names of what level `level` opens, the clothes first. */
   opens(level: number) {
     const out: string[] = []

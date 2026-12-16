@@ -55,6 +55,7 @@ import { ACTS, Recorder, actOf, ghostTimeAt, loadTape, sample, sampled, saveTape
 import { RunnerFigure } from './look/runner'
 import { RunnerPage, RunnerStage } from './ui/runnerPage'
 import { LobbyStage } from './look/lobbyStage'
+import { CasesPage } from './ui/cases'
 import { design, designCanvas } from './look/designs'
 import { bodyCanvas, bodyInk, bodyShape } from './look/bodyink'
 import { artKey, shrink, type Art } from './look/art'
@@ -1678,7 +1679,7 @@ function drawFrame() {
   ao.enabled = quality === 'high' && !stand
   const onStand = mode === 'studio' && studio && !studio.hands
   if (mode === 'runner') runnerStage ??= new RunnerStage(prefs.runner)
-  if (mode === 'lobby') lobbyStage ??= new LobbyStage()
+  if (mode === 'lobby') lobbyStage ??= new LobbyStage(import.meta.env.BASE_URL)
   armsPass.scene = mode === 'runner' ? runnerStage!.scene : mode === 'lobby' ? lobbyStage!.scene : onStand ? studio!.scene : arms.scene; armsPass.camera = mode === 'runner' ? runnerStage!.camera : mode === 'lobby' ? lobbyStage!.camera : onStand ? studio!.camera : arms.camera
   if (mode === 'runner') runnerStage!.update(realDt, room(), innerWidth, innerHeight)
   if (mode === 'lobby') lobbyStage!.update(realDt, room(), innerWidth, innerHeight, lobbyPage?.members() ?? [{ key: 'me', look: prefs.runner, art: null, artV: 0, colour: 0x8fe6ff, ready: false, cheer: false }], lobbyTags())
@@ -1949,6 +1950,7 @@ addEventListener('resize', () => {
     }
     runnerPage.onInk = () => { openStudio('body'); const was = afterStudio; afterStudio = () => { was?.(); runnerPage.again() } }
     // (The editor's page has a room of its own, on its card: ui/ownroom.ts.)
+    if (!EDIT && COURSE) new CasesPage(import.meta.env.BASE_URL, () => m.show('cases'))
     if (!EDIT) lobbyPage = new RacePage(race, SURF ? SURF_MAPS : RUN_PLACES, sec => formatTime(sec, true), () => lock(), SURF, {
       base: import.meta.env.BASE_URL, me: () => prefs.runner,
       tab: name => { m.show(name); if (name === 'mymaps') myMapsPage() },

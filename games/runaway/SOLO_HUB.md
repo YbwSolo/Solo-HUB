@@ -533,3 +533,7 @@ cut into clips by `fps/arms.json`); textures from Poly Haven and ambientCG and p
   card bottom left (Change mode: cards for alone and with friends, including racing a map of your own), Play, Start
   or Ready up bottom right, the party on the right. Guests ready up; after a game everyone comes back to the lobby
   with the result on the pads. Racers must be on the same version (the ready message is new).
+- 0.76.0: Cases: one to start and one for every level, opened on Runner > Cases with a reel. Each gives a thing not
+  yet earned (camo, finish, clothes, sleeve, trail, emote, runner style), the rarer the higher its level, kept for
+  good. Never sold (game/cases.ts, scripts/case-checks.ts). The lobby's city is Shay's own skyline, drifting, with
+  rolling fog and a searchlight. No scroll bars anywhere; the wheel still scrolls.

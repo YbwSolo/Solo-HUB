@@ -5,8 +5,8 @@
   <meta name="viewport" content="width=device-width, initial-scale=1" />
   <title>Runaway</title>
   <meta name="claude:search" content="Runaway: first-person wall-running and parkour through nine places joined by rifts: run the walls, kick from wall to wall across chasms, jump hurdles, slide under ducts, surf steep ramps and climb terraces in one endless run that starts easy and slowly gets harder. Collect diamonds, build flow and speed, light a beacon in every district. Also a movement gym for tuning." />
-  <script type="module" crossorigin src="./assets/index-BAS30kRL.js"></script>
-  <link rel="stylesheet" crossorigin href="./assets/index-Yr98-Owf.css">
+  <script type="module" crossorigin src="./assets/index-CDh6l9V1.js"></script>
+  <link rel="stylesheet" crossorigin href="./assets/index-DOsWShOI.css">
 </head>
 <body>
   <div id="game"></div>
@@ -54,6 +54,7 @@
             <button data-tab="community" data-g="maps" class="course-only" hidden><b>Community maps</b><small>Maps others built</small></button>
             <button data-tab="runner" data-g="you" class="course-only"><b>Runner</b><small>How the others see you</small></button>
             <button data-tab="loadout" data-g="you"><b>Loadout</b><small>Knife, finish, arms</small></button>
+            <button data-tab="cases" data-g="you" class="course-only"><b>Cases</b><small>Open what you earned</small></button>
             <button data-tab="unlocks" data-g="you" class="course-only"><b>Unlocks</b><small>Your level and what it opens</small></button>
             <button data-act="studio" data-g="you"><b>Tattoo studio</b><small>Draw on your arms</small></button>
             <button data-act="clothes" data-g="you" class="course-only"><b>Clothes studio</b><small>Draw on what you wear</small></button>
@@ -78,13 +79,14 @@
         </section>
         <section id="tab-race" class="tab lobby">
           <div class="lb-side">
+            <button id="cases-note" class="cases-note" hidden></button>
           <div class="news">
             <p class="kicker">New in <span id="news-ver"></span></p>
             <ul>
+              <li><b>Cases</b><span>One for every level you reach, and one to start. Open them on the Runner tab: each gives something you have not earned yet, yours for good</span></li>
+              <li><b>Your city</b><span>The lobby now stands over a skyline at night that drifts, with fog rolling through</span></li>
               <li><b>A new front page</b><span>The lobby: your party on the pads, the mode at the bottom left, Play or Ready at the bottom right. Everything else is up top in five tabs</span></li>
               <li><b>The party stays together</b><span>In a room, the host can now pick Mode: the run (race or tag) or Surf. Everyone moves together, same room, no closing the game and no inviting again</span></li>
-              <li><b>Surf like the old days</b><span>On surf maps, strafe and turn in the air (A or D with the mouse) to build speed, and keep it from ramp to ramp. And landing from a big drop no longer rolls the view</span></li>
-              <li><b>A page for every map</b><span>In Community maps, click a map to see what is on it before you download it: moving, spinning and deadly pieces, checkpoints, diamonds, portals and more</span></li>
             </ul>
           </div>
           <div id="challenges" class="chal"></div>
@@ -110,6 +112,8 @@
         <section id="tab-board" class="tab panel"><header><h2>Leaderboard</h2><p class="run-only">The best time of every Solo Hub account, for the whole run and for each place. Your times go up by themselves when you finish.</p><p class="surf-only">The best time of every Solo Hub account on each surf map. Your times go up by themselves when you finish.</p></header>
           <div id="board-picks"></div><div id="board-rows"></div><p id="board-foot" class="how"></p></section>
         <section id="tab-records" class="tab panel"><header><h2>Records</h2><p class="run-only">Full runs from the first place, quickest first. While you run, the clock shows how far ahead of or behind your best run you are.</p><p class="surf-only">Your quickest rides, on any map. While you ride, the clock shows how far ahead of or behind your best ride of that map you are.</p></header><div id="runs"></div><button id="rec-watch" class="quiet" hidden>Watch your best run</button><h3>All time</h3><div id="totals" class="stats wrap"></div></section>
+        <section id="tab-cases" class="tab panel"><header><h2>Cases</h2><p>Earned by playing, one for every level. Open one and what comes out is yours for good.</p></header>
+          <div id="cases"></div></section>
         <section id="tab-unlocks" class="tab panel"><header><h2>Unlocks</h2><p>Everything you do is worth points, and points are levels. This is where yours come from, and what every level opens.</p></header>
           <div id="ledger" class="stats wrap"></div><h3>Titles</h3><p class="how">A line under your name that the others see in a race or a round of tag. Earned, never bought; wear one of those you hold.</p><div id="titles"></div><h3>Levels</h3><div id="ladder"></div></section>
         <section id="tab-runner" class="tab panel"><header><h2><span class="not-making">Runner</span><span class="only-making">Create your runner</span></h2><p class="not-making">Make the runner the others see when you race. Your ghost wears it too.</p><p class="only-making">Before the first run: pick a skin, a top, trousers and shoes. This is who the others see when you race.</p></header>

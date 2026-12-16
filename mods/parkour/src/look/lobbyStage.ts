@@ -23,18 +23,19 @@ export class LobbyStage {
   private clock = 0
   private head = new THREE.Vector3()
 
-  constructor() {
+  constructor(base = '') {
     this.scene.add(new THREE.HemisphereLight(0xc8d4ff, 0x1a1420, 0.75))
     const key = new THREE.DirectionalLight(0xffe2f0, 1.5); key.position.set(-3, 5, 4); this.scene.add(key)
     const rim = new THREE.DirectionalLight(0x8fe6ff, 1.1); rim.position.set(4, 3, -4); this.scene.add(rim)
     // The roof: a dark slab with a lip at its edge, the city beyond it.
-    const roof = new THREE.Mesh(new THREE.BoxGeometry(14, 0.4, 7), new THREE.MeshStandardMaterial({ color: 0x0c0b12, roughness: 0.9 }))
-    roof.position.set(0, -0.2, -1.2); this.scene.add(roof)
+    const roof = new THREE.Mesh(new THREE.BoxGeometry(16, 0.4, 16), new THREE.MeshStandardMaterial({ color: 0x060509, roughness: 0.55, metalness: 0.25, envMapIntensity: 0.25 }))
+    roof.position.set(0, -0.2, 3.4); this.scene.add(roof)
     const lip = new THREE.Mesh(new THREE.BoxGeometry(14, 0.5, 0.25), new THREE.MeshStandardMaterial({ color: 0x1f1d28, roughness: 0.8 }))
     lip.position.set(0, 0.25, -4.6); this.scene.add(lip)
-    const strip = new THREE.Mesh(new THREE.BoxGeometry(14, 0.04, 0.04), new THREE.MeshBasicMaterial({ color: 0x8a1a2a }))
+    this.strip = new THREE.MeshBasicMaterial({ color: 0xff2d46, toneMapped: false })
+    const strip = new THREE.Mesh(new THREE.BoxGeometry(14, 0.04, 0.04), this.strip)
     strip.position.set(0, 0.52, -4.48); this.scene.add(strip)
-    this.city()
+    this.city(base)
     const padGeo = new THREE.CylinderGeometry(0.46, 0.5, 0.12, 48), padMat = new THREE.MeshStandardMaterial({ color: 0x24222e, roughness: 0.4, metalness: 0.6 })
     const ringGeo = new THREE.RingGeometry(0.44, 0.5, 64), beamGeo = new THREE.CylinderGeometry(0.42, 0.46, 2.6, 32, 1, true)
     PADS.forEach(x => {
@@ -45,25 +46,32 @@ export class LobbyStage {
     })
   }
 
-  /** Towers beyond the roof, and their windows: one mesh each, made once. */
-  private city() {
-    const n = 46, towers = new THREE.InstancedMesh(new THREE.BoxGeometry(1, 1, 1), new THREE.MeshStandardMaterial({ color: 0x07070c, roughness: 1, metalness: 0.2 }), n)
-    const lit = new THREE.InstancedMesh(new THREE.PlaneGeometry(0.09, 0.13), new THREE.MeshBasicMaterial({ color: 0xffffff }), 900)
-    const m = new THREE.Matrix4(), c = new THREE.Color()
-    let seed = 7; const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647
-    let w = 0
-    for (let i = 0; i < n; i++) {
-      const x = -30 + i * 1.32 + rnd() * 0.6, z = -14 - rnd() * 26, h = 4 + rnd() * 16, wd = 0.8 + rnd() * 1.4
-      m.makeScale(wd, h, wd).setPosition(x, h / 2 - 3, z); towers.setMatrixAt(i, m)
-      for (let k = 0; k < 26 && w < 900; k++) {
-        if (rnd() < 0.45) continue
-        m.makeTranslation(x - wd * 0.35 + rnd() * wd * 0.7, -2 + rnd() * h, z + wd / 2 + 0.01); lit.setMatrixAt(w, m)
-        lit.setColorAt(w++, c.setHex(rnd() < 0.15 ? 0xff5c7a : rnd() < 0.3 ? 0x8fe6ff : 0xffd9a0).multiplyScalar(0.4))
-      }
+  /**
+   * Beyond the roof (from 0.76.0): Shay's own skyline (public/menu/lobby.jpg) on a far plane that drifts, with
+   * fog rolling across in front of it and a searchlight sweeping over: the roof and the party sway against it.
+   */
+  private city(base: string) {
+    const tex = new THREE.TextureLoader().load(`${base}menu/lobby.jpg`); tex.colorSpace = THREE.SRGBColorSpace
+    this.sky = new THREE.Mesh(new THREE.PlaneGeometry(50, 28.1), new THREE.MeshBasicMaterial({ map: tex, toneMapped: false, depthWrite: false }))
+    this.sky.position.set(0, -1.6, -40); this.sky.renderOrder = -2; this.scene.add(this.sky)
+    // Fog: soft blobs drawn once on a canvas, two layers sliding at their own speeds.
+    const c = Object.assign(document.createElement('canvas'), { width: 512, height: 128 }), g = c.getContext('2d')!
+    let seed = 11; const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647
+    for (let i = 0; i < 70; i++) { const x = rnd() * 512, y = 40 + rnd() * 60, r = 20 + rnd() * 50, gr = g.createRadialGradient(x, y, 0, x, y, r); gr.addColorStop(0, 'rgba(150,120,140,0.16)'); gr.addColorStop(1, 'rgba(150,120,140,0)'); g.fillStyle = gr; for (const dx of [-512, 0, 512]) g.fillRect(x - r + dx, y - r, r * 2, r * 2) }
+    const fogTex = new THREE.CanvasTexture(c); fogTex.wrapS = THREE.RepeatWrapping
+    for (const [z, y, w, o] of [[-26, -0.5, 60, 0.45], [-14, -0.6, 40, 0.25]] as const) {
+      const t = fogTex.clone(); t.wrapS = THREE.RepeatWrapping; t.needsUpdate = true
+      const m = new THREE.Mesh(new THREE.PlaneGeometry(w, w / 4), new THREE.MeshBasicMaterial({ map: t, transparent: true, opacity: o, depthWrite: false, toneMapped: false }))
+      m.position.set(0, y, z); m.renderOrder = -1; this.scene.add(m); this.fogs.push(t)
     }
-    lit.count = w
-    this.scene.add(towers, lit)
+    // A searchlight from beyond the roof, swinging slowly.
+    const beam = new THREE.Mesh(new THREE.ConeGeometry(2.2, 40, 24, 1, true), new THREE.MeshBasicMaterial({ color: 0xffe6f0, transparent: true, opacity: 0.045, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide }))
+    beam.geometry.translate(0, -20, 0); this.light.add(beam); this.light.position.set(-14, -2, -30); this.scene.add(this.light)
   }
+  private sky: THREE.Mesh | null = null
+  private fogs: THREE.Texture[] = []
+  private light = new THREE.Group()
+  private strip: THREE.MeshBasicMaterial | null = null
 
   /**
    * Draw the party. `tags`: the name tags (children with `data-slot`), put over each runner's head.
@@ -72,7 +80,13 @@ export class LobbyStage {
     this.scene.environment = env
     this.clock += dt
     this.camera.aspect = width / height; this.camera.fov = width / height < 1.5 ? 32 : 27; this.camera.updateProjectionMatrix()
-    this.camera.position.set(Math.sin(this.clock * 0.12) * 0.25, 1.9, 11.5); this.camera.lookAt(0, 1.08, 0)
+    // (Everything moves a little: the camera sways, the city drifts, the fog rolls, the light swings.)
+    const t = this.clock
+    this.camera.position.set(Math.sin(t * 0.12) * 0.6, 1.9 + Math.sin(t * 0.09) * 0.12, 11.5); this.camera.lookAt(0, 1.08, 0)
+    if (this.sky) { this.sky.position.x = Math.sin(t * 0.045) * 1.2; this.sky.position.y = -1.6 + Math.sin(t * 0.06) * 0.35; this.sky.scale.setScalar(1.04 + Math.sin(t * 0.03) * 0.04) }
+    this.fogs.forEach((f, i) => { f.offset.x = (t * (i ? 0.012 : 0.006)) % 1 })
+    this.light.rotation.set(0, 0, -0.5 + Math.sin(t * 0.25) * 0.45)
+    if (this.strip) this.strip.color.setRGB(1, 0.18, 0.27).multiplyScalar(0.75 + Math.sin(t * 2.1) * 0.08 + (Math.sin(t * 13) > 0.97 ? -0.4 : 0))
     for (let s = 0; s < 4; s++) {
       const pad = ORDER[s], m = members[s] ?? null, ring = this.rings[pad].material as THREE.MeshBasicMaterial, beam = this.beams[pad]
       let f = this.figures[s]
