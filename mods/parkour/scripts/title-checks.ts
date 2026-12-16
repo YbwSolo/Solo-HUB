@@ -28,13 +28,19 @@ check(!has(golds(9)).includes('crowsfriend') && !has(atLevel(20)).includes('crow
 // Surf.
 const surf = (legs: (number | undefined)[]): Progress => ({ ...NOTHING, surf: { legs, rides: 0 } })
 check(!has(surf([SURF_PAR[0] * 1.5, SURF_PAR[1] * 1.5])).includes('ramprider') && has(surf(SURF_PAR.map(p => p * 1.5))).includes('ramprider'), 'a medal on every surf map')
+check(has(surf(SURF_PAR.slice(0, 5).map(p => p * 1.5))).includes('ramprider') && !has(surf(SURF_PAR.slice(0, 5).map(p => p * 1.5))).includes('waverider'), 'Ramp Rider at five surf maps (whoever held it with five still does), Wave Rider at six')
+check(SURF_PAR.length < 6 || has(surf(SURF_PAR.slice(0, 6).map(p => p * 1.5))).includes('waverider'), 'a medal on six')
+check(!has(surf(SURF_PAR.slice(0, 3))).includes('surfroyal') && has(surf(SURF_PAR.slice(0, 4))).includes('surfroyal'), 'gold on four surf maps')
+// From 0.71.0: counts of what the game keeps.
+for (const [key, field, at] of [['marathon', 'finished', 25], ['treasure', 'diamonds', 10000], ['longhaul', 'metres', 100000], ['riftwalker', 'rifts', 500], ['guardbreaker', 'takedowns', 250], ['partystarter', 'wins', 10]] as const)
+  check(!has({ ...NOTHING, [field]: at - 1 }).includes(key) && has({ ...NOTHING, [field]: at }).includes(key), `${key} at ${at} ${field}`)
 check(!has(surf(SURF_PAR.map(p => p * 1.5))).includes('slipstreamer') && has(surf([undefined, SURF_PAR[1]])).includes('slipstreamer'), 'gold on a surf map')
 // With friends, and the challenges.
 check(!has({ ...NOTHING, wins: 2 }).includes('frontrunner') && has({ ...NOTHING, wins: 3 }).includes('frontrunner'), 'three wins')
 check(!has({ ...NOTHING, tag: { rounds: 2 } }).includes('untouchable') && has({ ...NOTHING, tag: { rounds: 3 } }).includes('untouchable'), 'tag on three days')
 check(!has({ ...NOTHING, challenges: 990 }).includes('clockwork') && has({ ...NOTHING, challenges: 1000 }).includes('clockwork'), 'a thousand points of challenges')
 // Every title can be held by someone.
-const everything: Progress = { ...golds(9), legs: PAR.map(p => p * 0.9), diamonds: 40000, finished: 10, wins: 3, tag: { rounds: 3 }, challenges: 1000, surf: { legs: SURF_PAR.map(p => p * 0.9), rides: 0 } }
+const everything: Progress = { ...golds(9), legs: PAR.map(p => p * 0.9), diamonds: 40000, finished: 25, wins: 10, metres: 100000, rifts: 500, takedowns: 250, tag: { rounds: 3 }, challenges: 1000, surf: { legs: SURF_PAR.map(p => p * 0.9), rides: 0 } }
 check(has(everything).length === TITLES.length, `every title can be held (${has(everything).length} of ${TITLES.length})`)
 // Kept and sent: a known key or nothing; worn only if held.
 check(cleanTitle('apex') === 'apex' && cleanTitle('Apex') === '' && cleanTitle('<b>hi</b>') === '' && cleanTitle(7) === '' && cleanTitle(undefined) === '' && cleanTitle('constructor') === '' && cleanTitle('__proto__') === '', 'only a known key is a title')

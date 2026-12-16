@@ -4284,3 +4284,14 @@ and a download is one's own); search and sort.
 - `test/runaway-surf.mjs` expects six maps.
 
 **Next:** dragging several with the arrows in the editor; a page of a Community map's own before downloading.
+
+## More titles: 0.71.0 (16 December 2026, midday)
+
+- Eight more titles (`game/titles.ts`), each a count of something the game already keeps: Wave Rider (a medal on
+  six surf maps), Crest (gold or better on four), Marathon (the whole run 25 times), Treasure Hunter (10,000
+  diamonds), Long Haul (100 km), Rift Walker (500 rifts), Guard Breaker (250 guards), Party Starter (10 wins in races
+  or tag). Plain words of our own, as every title.
+- **Found on the way**: Ramp Rider was "a medal on every surf map", so 0.70.0's sixth map took it from whoever held
+  it. It is "a medal on five surf maps" now (as it was when there were five), and every surf title is a count, so a
+  new map never takes one away again.
+- `scripts/title-checks.ts` checks each at its count and one short of it.

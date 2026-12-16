@@ -521,3 +521,5 @@ cut into clips by `fps/arms.json`); textures from Poly Haven and ambientCG and p
   them or delete them together.
 - 0.70.0: Surf: Undertow. A sixth surf map, in blue fog: a dive, the swell, the pull through two rings and the last
   dive. Its board starts empty; the other five are as they were.
+- 0.71.0: Eight new titles to earn (Wave Rider, Crest, Marathon, Treasure Hunter, Long Haul, Rift Walker, Guard
+  Breaker, Party Starter). Ramp Rider is a medal on five surf maps again, so Undertow does not take it from anyone.

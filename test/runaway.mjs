@@ -140,7 +140,7 @@ try {
   // The tattoo studio opens on the arms, and a finish goes onto the knife.
   // Titles on the Unlocks page: every one is listed, a new player holds none of them and wears none.
   const titles = await win.evaluate(() => { window.__menu.menu.show("unlocks"); const b = [...document.querySelectorAll("#titles button")]; return { all: b.length, locked: b.filter((x) => x.disabled).length, on: b.filter((x) => x.classList.contains("on")).map((x) => x.dataset.title), worn: !!document.querySelector("#level .ttl") }; });
-  assert.deepEqual(titles, { all: 18, locked: 17, on: [""], worn: false }, "seventeen titles and none, all still to earn for a new player");
+  assert.deepEqual(titles, { all: 26, locked: 25, on: [""], worn: false }, "twenty-five titles and none, all still to earn for a new player");
   // Emotes on the Runner page's Moves part: the first is everybody's and is on, the other three take a level;
   // one not yet earned is shown on the stage and not kept, and "None" is kept.
   const emotes = await win.evaluate(() => {
