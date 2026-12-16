@@ -15,8 +15,8 @@
  * An edit made by an older version reads as it was written: what the newer ones add (a tilt, a material, a
  * tint, solid or not) is only written down when it is not the plain case.
  */
-/** The maps that can be edited: the run's nine places, and The Yard. */
-export const EDIT_MAPS = ['monolith', 'neon', 'whiteout', 'eye', 'harbour', 'deep', 'ember', 'golden', 'bluehour', 'yard'] as const
+/** The maps that can be edited: the run's ten places, and The Yard. */
+export const EDIT_MAPS = ['monolith', 'neon', 'whiteout', 'eye', 'harbour', 'deep', 'ember', 'golden', 'bluehour', 'crossing', 'yard'] as const
 /**
  * A map of one's own, from nothing (from 0.53.0): an edit of the blank base, which is a deck to start on and
  * nothing else. It has an id, a name its maker gave it, and a look (its sky, light and weather: one of the

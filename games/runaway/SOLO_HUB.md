@@ -556,3 +556,7 @@ cut into clips by `fps/arms.json`); textures from Poly Haven and ambientCG and p
   along the way). Twelve in all, from cases.
 - 0.83.0: The lobby's party stands on a stage: a dark tower-top deck with lit rims, a grid and a pool of light under
   the pads, a wider tier below, so the pads no longer float in the sky.
+- 0.84.0: The Crossing, a tenth place and the run's finale: a thunderstorm over the city, a roof as wide as three
+  ways and a choice (wall runs, big jumps, or ledges and a cable), a spire, the longest drop, a hall and out. The run
+  is laid out again (layout 17: whole-run bests and the run's board start fresh), but the nine places' own boards and
+  best times are kept. Racers must be on 0.84.0.

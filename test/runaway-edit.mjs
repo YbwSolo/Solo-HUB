@@ -59,13 +59,13 @@ try {
     shown: !document.querySelector("#editor").hidden, menu: document.querySelector("#overlay").hidden, editing: document.body.classList.contains("editing"),
     maps: [...document.querySelectorAll("#ed-map option")].map((o) => o.value), models: document.querySelectorAll('[data-ed="add:prop"]').length,
   }));
-  assert.deepEqual(first, { shown: true, menu: true, editing: true, maps: ["monolith", "neon", "whiteout", "eye", "harbour", "deep", "ember", "golden", "bluehour", "yard"], models: 18 }, "the editor is up, over nothing of the menu: " + JSON.stringify(first));
+  assert.deepEqual(first, { shown: true, menu: true, editing: true, maps: ["monolith", "neon", "whiteout", "eye", "harbour", "deep", "ember", "golden", "bluehour", "crossing", "yard"], models: 18 }, "the editor is up, over nothing of the menu: " + JSON.stringify(first));
 
   // The Yard.
   await type("#ed-map", "neon");
   await win.waitForFunction(() => window.__editor.map === "neon" && window.__course.index === 1, null, { timeout: 30000 });
   await type("#ed-map", "yard");
-  await win.waitForFunction(() => window.__editor.map === "yard" && window.__course.index === 9, null, { timeout: 30000 });
+  await win.waitForFunction(() => window.__editor.map === "yard" && window.__course.index === 10, null, { timeout: 30000 });
   await win.waitForTimeout(1500); await draw();
   const yard = await win.evaluate(() => { const e = window.__editor; return { given: e.given.length, drawn: e.things.size, changed: e.edit.added.length + e.edit.moved.length + e.edit.hidden.length }; });
   assert.ok(yard.given >= 10 && yard.drawn === yard.given && yard.changed === 0, "the yard as it came, each of its models there to be picked: " + JSON.stringify(yard));
@@ -191,11 +191,11 @@ try {
   // A map of one's own, from nothing: New map makes the blank base, named and with a sky; it is built on, played
   // (a fall puts you back at the start), kept, listed, duplicated and deleted; and the yard's edit is untouched.
   await click('[data-ed="new"]');
-  await win.waitForFunction(() => window.__editor.map === "blank" && window.__course.index === 10 && !!window.__editor.edit.own, null, { timeout: 30000 });
+  await win.waitForFunction(() => window.__editor.map === "blank" && window.__course.index === 11 && !!window.__editor.edit.own, null, { timeout: 30000 });
   await win.waitForTimeout(1000); await draw();
   const fresh = await win.evaluate(() => { const e = window.__editor, own = e.edit.own; return { own, things: e.things.size, added: e.edit.added.length, mine: e.mine.length, box: document.querySelector("#ed-map").value, groups: [...document.querySelectorAll("#ed-map optgroup")].map((g) => g.label), kept: !!localStorage.getItem("runaway-edit-own-" + own.id), last: localStorage.getItem("runaway-edit-map"), name: document.querySelector("#ed-name").value, skies: document.querySelectorAll("#ed-look option").length }; });
   assert.match(fresh.own.id, /^[a-z0-9]{8}$/); assert.equal(fresh.own.name, "My map 1"); assert.equal(fresh.own.look, "yard", "it takes the sky of the place it was made from");
-  assert.deepEqual([fresh.things, fresh.added, fresh.mine, fresh.box, fresh.kept, fresh.last, fresh.name, fresh.skies], [0, 0, 1, "own:" + fresh.own.id, true, "own:" + fresh.own.id, "My map 1", 10], "nothing on it, listed, kept, and the one that is open: " + JSON.stringify(fresh));
+  assert.deepEqual([fresh.things, fresh.added, fresh.mine, fresh.box, fresh.kept, fresh.last, fresh.name, fresh.skies], [0, 0, 1, "own:" + fresh.own.id, true, "own:" + fresh.own.id, "My map 1", 11], "nothing on it, listed, kept, and the one that is open: " + JSON.stringify(fresh));
   assert.deepEqual(fresh.groups, ["My maps", "The game's places"]);
   await type("#ed-name", "  The <b>Works</b>  "); await type("#ed-look", "neon");
   const named = await win.evaluate(() => { const e = window.__editor; return { own: e.edit.own, option: document.querySelector("#ed-map option:checked").textContent, html: document.querySelector("#ed-map").innerHTML.includes("<b>"), kept: JSON.parse(localStorage.getItem("runaway-edit-own-" + e.edit.own.id)).own }; });
@@ -479,7 +479,7 @@ try {
 
   // The yard again: its edit as it was left.
   await type("#ed-map", "yard");
-  await win.waitForFunction(() => window.__editor.map === "yard" && window.__course.index === 9, null, { timeout: 30000 });
+  await win.waitForFunction(() => window.__editor.map === "yard" && window.__course.index === 10, null, { timeout: 30000 });
   assert.equal(await win.evaluate(() => JSON.stringify(window.__editor.edit)), text2, "the yard's edit is as it was left");
 
   // Menu: the run again, the yard as it was made; the edit still there for the editor.
@@ -494,7 +494,7 @@ try {
     c.here().group.traverse((o) => { if (o.userData.item) items++; if (o.userData.given) { given++; if (o.visible) shown++; } });
     return { editor: !!window.__editor, editing: document.body.classList.contains("editing"), places: c.places.length, items, given, shown, edit: localStorage.getItem("runaway-edit-yard") };
   });
-  assert.equal(run.editor, false); assert.equal(run.editing, false); assert.equal(run.places, 9);
+  assert.equal(run.editor, false); assert.equal(run.editing, false); assert.equal(run.places, 10);
   assert.ok(run.items === 0 && run.given > 0 && run.shown === run.given, "the yard on the run: nothing of the edit, all its own models drawn: " + JSON.stringify({ items: run.items, given: run.given, shown: run.shown }));
   assert.equal(run.edit, text2, "the edit is still kept for the editor");
   // My maps (0.56.0): the menu's page of one's own maps; one run from it to its finish, and its time kept.

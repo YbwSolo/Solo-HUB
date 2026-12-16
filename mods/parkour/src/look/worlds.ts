@@ -104,6 +104,16 @@ export const PLACES: Place[] = [
     end: look({ skyTop: 0x0a1438, skyHorizon: 0x4a64c0, glow: 0xd890a0, sunBearing: 0, sunHeight: 5, sun: 0x8aa4f8, sunPower: 1.6, hemiSky: 0x889ee8, hemiGround: 0x424a70, hemiPower: 2.7,
       fog: 0x344888, fogNear: 40, fogFar: 680, seaLow: 0x182452, seaHigh: 0x6a82d0, seaY: -50, exposure: 1.18, env: 1.5, bloom: 0.6, stars: 1, motes: 0.1, wind: [1, 0] }),
   },
+  {
+    key: 'crossing', name: 'The Crossing', weather: 'A thunderstorm over the city, then the storm breaks', rift: 0xb48cff,
+    // (From 0.84.0, the finale.) The city at night under a storm: violet cloud lit by the lightning, red in the
+    // haze; at the end the rain eases and a clear band opens over the sea.
+    start: look({ skyTop: 0x16102e, skyHorizon: 0x5a2c5c, glow: 0xc04a6a, sunBearing: 60, sunHeight: 40, sun: 0xb8a8ff, sunPower: 1.4,
+      hemiSky: 0x9a8ee0, hemiGround: 0x5a3c60, hemiPower: 3.2, fog: 0x3a2850, fogNear: 16, fogFar: 300, seaLow: 0x1a1428, seaHigh: 0x523a6a, seaY: -60,
+      exposure: 1.2, env: 1.5, bloom: 0.65, stars: 0.1, rain: 1, wind: [3, 1.5], lightning: 5 }),
+    end: look({ skyTop: 0x1a1a40, skyHorizon: 0x8a5a8a, glow: 0xff8a8a, sunBearing: 60, sunHeight: 30, sun: 0xd0c0ff, sunPower: 2, hemiSky: 0xa8a0e8, hemiGround: 0x60466a, hemiPower: 3.0,
+      fog: 0x4a3a66, fogNear: 30, fogFar: 520, seaLow: 0x201a34, seaHigh: 0x6a5088, seaY: -60, exposure: 1.15, env: 1.5, bloom: 0.6, stars: 0.6, rain: 0.3, wind: [1.5, 0.5] }),
+  },
 ]
 
 const ca = new THREE.Color(), cb = new THREE.Color()

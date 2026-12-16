@@ -1,6 +1,6 @@
 // Made by mods/parkour/scripts/relay-clean.mjs from the game's own rules: do not change by hand.
 // src/game/edit.ts
-var EDIT_MAPS = ["monolith", "neon", "whiteout", "eye", "harbour", "deep", "ember", "golden", "bluehour", "yard"];
+var EDIT_MAPS = ["monolith", "neon", "whiteout", "eye", "harbour", "deep", "ember", "golden", "bluehour", "crossing", "yard"];
 var BLANK_MAP = "blank";
 var LOOKS = EDIT_MAPS;
 var COMMUNITY_ID = /^[a-z0-9]{6,16}$/;

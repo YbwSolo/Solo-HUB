@@ -120,7 +120,7 @@ try {
     const jooka = { who: look().who, note: q(".lock-note")?.textContent ?? "" };
     return { level, locked, free, tried, jooka, camo: document.querySelectorAll("#camos button.locked").length > 50 && !document.querySelector('#camos button[data-key=""]').classList.contains("locked") };
   });
-  assert.deepEqual(earn, { level: "Level 0", locked: true, free: true, tried: { top: "hoodie", note: "Puffer: Level 19 to wear it" }, jooka: { who: "", note: "Jooka, the rarest runner: Level 20 and gold on every place (0 of 9)" }, camo: true }, "what is not earned is not kept, and says what it takes");
+  assert.deepEqual(earn, { level: "Level 0", locked: true, free: true, tried: { top: "hoodie", note: "Puffer: Level 19 to wear it" }, jooka: { who: "", note: "Jooka, the rarest runner: Level 20 and gold on nine places (0 of 9)" }, camo: true }, "what is not earned is not kept, and says what it takes");
   // The Unlocks page lists where the points come from and every level; a place shows its feats.
   const pages = await win.evaluate(() => {
     document.querySelector('#menu .rail [data-tab="unlocks"]').click();

@@ -44,13 +44,13 @@ const some: Progress = { ...many(3), legs: PAR.map((p, i) => i < 4 ? p : p * 1.5
 check(held(some, 'gold') === 4 && held(some, 'bronze') === PAR.length, 'four golds, bronze or better everywhere')
 
 // Jooka: the rarest. Level and gold everywhere, both; or his already.
-check(need('runner', 'jooka') === JOOKA && JOOKA.golds === PAR.length, 'Jooka needs gold on every place')
+check(need('runner', 'jooka') === JOOKA && JOOKA.golds === 9 && PAR.length >= 9, 'Jooka needs gold on nine places (the nine there were before The Crossing)')
 check(!earned(JOOKA, many(70)), 'level alone does not earn him')
 check(!earned(JOOKA, gold), `gold everywhere at level ${standing(gold).level} does not earn him yet`)
 const both: Progress = { ...many(40), legs: PAR.map(p => p * 1.02) }
 check(standing(both).level >= JOOKA.level && earned(JOOKA, both), 'level 20 and gold everywhere does')
 check(earned(JOOKA, NOTHING, true), 'and what is already yours stays yours')
-check(wants(JOOKA, some) === 'Level 20 and gold on every place (4 of 9)' && wants(need('wear', 'top-puffer')!, NOTHING) === 'Level 19', 'what is still to do is said plainly')
+check(wants(JOOKA, some) === 'Level 20 and gold on nine places (4 of 9)' && wants(need('wear', 'top-puffer')!, NOTHING) === 'Level 19', 'what is still to do is said plainly')
 check(earned(need('wear', 'top-settop'), run) && !earned(need('wear', 'top-puffer'), run), 'a first run opens the first things and not the last')
 
 // Feats: each is worth its points once, and only a real one counts.

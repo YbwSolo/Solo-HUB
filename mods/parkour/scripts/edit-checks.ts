@@ -26,7 +26,7 @@ let passed = 0
 const check = (ok: unknown, what: string) => { assert(ok, what); passed++ }
 
 // The maps: the run's nine by their keys, and the yard.
-check(EDIT_MAPS.length === PLACES.length + 1 && PLACES.every(p => isMap(p.key)) && isMap('yard'), 'the nine places and The Yard can be edited')
+check(EDIT_MAPS.length === PLACES.length + 1 && PLACES.every(p => isMap(p.key)) && isMap('yard'), 'the ten places and The Yard can be edited')
 check(!isMap('slipstream') && !isMap('') && !isMap(3) && !isMap(undefined), 'and nothing else (not the surf maps, yet)')
 check(PROP_NAMES.length === 18 && new Set(PROP_NAMES).size === 18 && KINDS.length === 18 && PIECES.length === 6 && DOERS.length === 7 && FLATS.length === 2 && [...PIECES, ...DOERS, ...FLATS].every(p => (KINDS as readonly string[]).includes(p)), 'eighteen models and eighteen kinds of thing to add: six are the kit\'s pieces, seven do something, two are to look at')
 check(editKey('yard') === 'runaway-edit-yard', 'an edit is kept under its map')
@@ -147,7 +147,7 @@ check(writeEdit(readEdit(KITTED)!) === KITTED && readEdit(KITTED)!.own === undef
 // A map of one's own: the blank base, an id, a name, a sky.
 const mine = newOwn('abc12345', '  The   Works ', 'neon')
 check(mine.map === BLANK_MAP && mine.own!.id === 'abc12345' && mine.own!.name === 'The Works' && mine.own!.look === 'neon' && !changed(mine) && ownKey('abc12345') === 'runaway-edit-own-abc12345', 'a new map: the blank base, named, with a sky, and nothing on it')
-check(LOOKS.length === 10 && newOwn('abc12345', 'x', 'the moon').own!.look === 'monolith', 'its sky is one of the ten the game has, or the first of them')
+check(LOOKS.length === 11 && newOwn('abc12345', 'x', 'the moon').own!.look === 'monolith', 'its sky is one of the eleven the game has, or the first of them')
 check(writeEdit(readEdit(writeEdit(mine))!) === writeEdit(mine) && readEdit(writeEdit(mine), BLANK_MAP)!.own!.name === 'The Works' && readEdit(writeEdit(mine), 'yard') === null, 'written and read back the same; and it is not an edit of a place')
 check(cleanName('<img src=x onerror=alert(1)>') === 'img src=x onerror=alert(1)' && cleanName('a\u0000b\nc\u2028d') === 'a b c d' && cleanName('"quoted" & `ticked`') === 'quoted ticked' && cleanName("Shay's map") === "Shay's map", 'a name is one line of plain words: nothing that could be read as markup')
 check([...cleanName('x'.repeat(500))].length === NAME_MOST && [...cleanName('😀'.repeat(50))].length === NAME_MOST && cleanName('   ') === 'My map' && cleanName(42) === 'My map' && cleanName(null, 'Kept') === 'Kept', `no longer than ${NAME_MOST} letters (a picture letter is one), and never nothing`)

@@ -131,7 +131,39 @@ export class Path {
     return run > 0 ? this.roof({ len: run, w: 10 }) : this
   }
 
-  /** Something across a roof at z: to jump, or (beam, duct) to slide under. Adds its line. */
+  /**
+   * Three ways (from 0.84.0): from a wide roof just laid, lanes laid side by side, `apart` metres between their
+   * middles (left, middle, right), each a function laying its own pieces straight on (no turns). The way the route
+   * and the checkpoints follow is lane `main` (the bot rides it; the checks ride each in turn); the others keep
+   * their diamonds and their solids, and each runs on at its own height to where the main lane ends, so all three
+   * meet the roof laid next (lay it wide, and lower than every lane's end).
+   */
+  branch(lanes: ((p: Path) => void)[], { apart = 16, main = 1 } = {}) {
+    if (Math.abs(this.yaw - Math.round(this.yaw * 1e6) / 1e6) > 1 || lanes.length < 2) throw new Error('branch: lanes go straight on')
+    const start = { x: this.x, y: this.y, z: this.z, w: this.w, landed: this.landed.clone() }
+    const yaw = this.yaw, at = (i: number) => start.x + (i - (lanes.length - 1) / 2) * apart
+    // The main lane first: its end is where the others run on to.
+    this.x = at(main); lanes[main](this)
+    if (Math.abs(this.yaw - yaw) > 1e-9) throw new Error('branch: a lane turned')
+    const end = { x: this.x, y: this.y, z: this.z, w: this.w, landed: this.landed.clone() }
+    let low = end.y
+    for (const [i, lane] of lanes.entries()) {
+      if (i === main) continue
+      const route = this.route.length, cps = this.checkpoints.length, gems = this.diamonds.length
+      Object.assign(this, { x: at(i), y: start.y, z: start.z, w: start.w }); this.landed.copy(start.landed)
+      lane(this)
+      if (Math.abs(this.yaw - yaw) > 1e-9) throw new Error('branch: a lane turned')
+      // (On at its own height to where the main lane ends.)
+      if (this.z > end.z + 1) this.roof({ len: this.z - end.z })
+      low = Math.min(low, this.y)
+      this.route.length = route; this.checkpoints.length = cps
+      for (let g = gems; g < this.diamonds.length; g++) this.diamonds[g].aside = true
+    }
+    Object.assign(this, { x: end.x, y: end.y, z: end.z, w: end.w }); this.landed.copy(end.landed)
+    return { low, mid: start.x }
+  }
+
+
   private thing(kind: Thing, x: number, w: number, y: number, z: number) {
     const x0 = x - w / 2, x1 = x + w / 2
     if (kind === 'guard') { this.guards.push({ at: this.world(x, y, z), yaw: this.yaw }); this.go(x, y, z + 3); return }

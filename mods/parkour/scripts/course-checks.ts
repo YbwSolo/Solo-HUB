@@ -5,7 +5,7 @@ import assert from 'node:assert/strict'
 import { PAR } from '../src/game/medals'
 import * as THREE from 'three'
 import { CollisionWorld } from '../src/world/collision'
-import { buildBlueHour, buildDeep, buildEmber, buildEye, buildGolden, buildHarbour, buildMonolith, buildNeon, buildWhiteout } from '../src/world/course/places'
+import { buildBlueHour, buildCrossing, buildDeep, buildEmber, buildEye, buildGolden, buildHarbour, buildMonolith, buildNeon, buildWhiteout } from '../src/world/course/places'
 import { ride } from './course-bot'
 import { Mover } from '../src/movement/mover'
 import { GUARD, Guards } from '../src/game/guards'
@@ -17,7 +17,7 @@ const trace = arg('--trace'), only = arg('--only')
 let passed = 0, total = 0
 const check = (ok: unknown, what: string, log?: string[]) => { if (!ok) { if (log) console.log(log.slice(-60).join('\n')); assert.fail(what) } passed++ }
 
-const places = [['monolith', buildMonolith], ['neon', buildNeon], ['whiteout', buildWhiteout], ['eye', buildEye], ['harbour', buildHarbour], ['deep', buildDeep], ['ember', buildEmber], ['golden', buildGolden], ['bluehour', buildBlueHour]] as const
+const places = [['monolith', buildMonolith], ['neon', buildNeon], ['whiteout', buildWhiteout], ['eye', buildEye], ['harbour', buildHarbour], ['deep', buildDeep], ['ember', buildEmber], ['golden', buildGolden], ['bluehour', buildBlueHour], ['crossing', () => buildCrossing()]] as const
 for (const [name, build] of places) {
   if (only && only !== name) continue
   const course = build(), world = new CollisionWorld(course.geometry)
@@ -27,7 +27,7 @@ for (const [name, build] of places) {
   check(r.finished, `${name}: and reaches the rift (${r.log.at(-1)})`, r.log)
   check(r.top < 30, `${name}: the line never catches a secret cable by accident (top ${r.top.toFixed(1)} m/s)`)
   check(r.time < 75, `${name}: in good time (${r.time.toFixed(1)} s)`)
-  check(r.diamonds >= course.diamonds.filter(d => !d.bonus).length * 0.6, `${name}: picking up diamonds on the way (${r.diamonds} of ${course.diamonds.length})`)
+  check(r.diamonds >= course.diamonds.filter(d => !d.bonus && !d.aside).length * 0.6, `${name}: picking up diamonds on the way (${r.diamonds} of ${course.diamonds.length})`)
   check(course.checkpoints.every(c => world.raycast(c.at.clone().setY(c.at.y + 1), new THREE.Vector3(0, -1, 0), 1.5)), `${name}: every checkpoint stands on something`)
   // From each checkpoint the rest of the place can still be run.
   for (let i = 1; i < course.checkpoints.length; i++) {
@@ -57,6 +57,12 @@ for (const [name, build] of places) {
   const par = PAR[places.findIndex(p => p[0] === name)]
   check(Math.abs(r.time - par) < par * 0.08, `${name}: its par (${par} s) is the runner's time (${r.time.toFixed(1)} s)`)
   console.log(`  ${name}: ${r.time.toFixed(1)} s, ${r.diamonds}/${course.diamonds.length} diamonds, top ${r.top.toFixed(1)} m/s, ${course.route.length} points`)
+}
+// The Crossing's three ways: the left (wall runs) and the right (ledges and a cable) can be run too, as the middle is.
+if (!only || only === 'crossing') for (const [main, what] of [[0, 'the wall runs on the left'], [2, 'the climb and the cable on the right']] as const) {
+  const course = buildCrossing(main), world = new CollisionWorld(course.geometry), r = ride(course, world)
+  check(r.finished && r.falls === 0, `crossing: ${what} run through to the rift (${r.log.at(-1)})`, r.log)
+  console.log(`  crossing by ${what}: ${r.time.toFixed(1)} s`)
 }
 // A bonus line: run at the marked wall, jump, look up on it, and it carries you onto the deck and its diamonds.
 if (!only) {

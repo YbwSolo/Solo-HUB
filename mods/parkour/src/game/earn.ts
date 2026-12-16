@@ -103,8 +103,8 @@ export const CAMOS_FREE = 8
 const camoLevel = (index: number) => index < CAMOS_FREE ? 0 : Math.min(LEVELS - 2, 1 + Math.floor((index - CAMOS_FREE) / 4))
 /** Ready-made sleeves: the first two are free, then one every three levels. `index`: its place in TATTOOS. */
 const tattooLevel = (index: number) => index < 2 ? 0 : 2 + (index - 2) * 3
-/** Jooka: the rarest thing in the game. Gold or better on all nine places, and level 20. */
-export const JOOKA: Need = { level: 20, golds: PAR.length }
+/** Jooka: the rarest thing in the game. Gold or better on nine places (the first nine there were; from 0.84.0 any nine of ten), and level 20. */
+export const JOOKA: Need = { level: 20, golds: 9 }
 
 /**
  * What a thing needs, or null if it is free. `index`: for a camo or a ready-made tattoo, its place in its list
@@ -130,9 +130,9 @@ export function earned(n: Need | null, p: Progress, isOwned = false) {
   if (!n || isOwned) return true
   return standing(p).level >= n.level && (!n.golds || held(p, 'gold') >= n.golds)
 }
-/** What is still to do for it, in a line ("Level 12", "Level 20 and gold on every place (3 of 9)"). */
+/** What is still to do for it, in a line ("Level 12", "Level 20 and gold on nine places (3 of 9)"). */
 export function wants(n: Need, p: Progress) {
   if (!n.golds) return `Level ${n.level}`
   const have = held(p, 'gold')
-  return `Level ${n.level} and gold on every place (${have} of ${n.golds})`
+  return `Level ${n.level} and gold on nine places (${have} of ${n.golds})`
 }

@@ -15,7 +15,8 @@ export type Course = {
   decor: Map<string, THREE.BufferGeometry>
   props: Prop[]
   /** `bonus`: off the main line, on a harder one beside it. */
-  diamonds: { at: THREE.Vector3; rare: boolean; bonus?: boolean }[]
+  /** `aside`: on a way the route does not take (a lane of a branch, path.ts `branch`). */
+  diamonds: { at: THREE.Vector3; rare: boolean; bonus?: boolean; aside?: boolean }[]
   checkpoints: Checkpoint[]
   /** Past this plane (z below it, inside the gate) the run is finished. */
   finish: { z: number; x0: number; x1: number; y: number }

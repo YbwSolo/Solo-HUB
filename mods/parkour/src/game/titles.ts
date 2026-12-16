@@ -21,7 +21,7 @@ export const TITLES: Title[] = [
   { key: 'ninelives', name: 'Nine Lives', how: 'Finish the whole run 10 times', has: p => p.finished >= 10 },
   { key: 'magpie', name: 'Magpie', how: 'Pick up 2,000 diamonds', has: p => p.diamonds >= 2000 },
   { key: 'gilded', name: 'Gilded', how: 'Gold or better on 3 places', has: p => held(p, 'gold') >= 3 },
-  { key: 'goldrun', name: 'All That Glitters', how: 'Gold or better on all nine places', has: p => held(p, 'gold') >= JOOKA.golds! },
+  { key: 'goldrun', name: 'All That Glitters', how: 'Gold or better on nine places', has: p => held(p, 'gold') >= JOOKA.golds! },
   { key: 'cut', name: 'Cut Diamond', how: 'A diamond medal on a place', has: p => held(p, 'diamond') >= 1 },
   // (Five, not "every": it was every map when there were five, and a sixth map must not take it from anyone who held it. A count, so a new map never does.)
   { key: 'ramprider', name: 'Ramp Rider', how: 'A medal on five surf maps', has: p => surfAt(p, 'bronze') >= 5 },

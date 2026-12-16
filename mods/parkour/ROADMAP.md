@@ -4377,4 +4377,12 @@ and done in `main.ts` (search "Boosts"). Next: camos on the new knives; the othe
 4. Done (0.83.0: a tower-top stage under the pads, lit rims, a grid and a pool of light). The main menu modern and amazing: the pads should not look like they float in the sky (a stage under them).
 5. Done (0.78.0): the menu jittered when the mouse went over the Runner tab's pages (hover widened the buttons).
 6. Done (0.79.0). The Deep: a building stands on a ramp and you run through it; it should not be there.
-7. A tenth place, very different: huge, three ways to the end, turns, climbing, big jumps, wall runs; a crazy ride.
+7. Done (0.84.0: The Crossing, places.ts `layCrossing`, three ways by `Path.branch`). A tenth place, very different: huge, three ways to the end, turns, climbing, big jumps, wall runs; a crazy ride.
+
+## The Crossing: 0.84.0 (16 December 2026)
+
+The tenth place, the run's finale (Shay's friend's idea): `layCrossing` in `world/course/places.ts`. A roof as wide
+as three ways splits into lanes laid by `Path.branch` (left wall runs, middle big jumps, right ledges and a cable),
+which meet on one wide roof; the course checks ride all three. The run's layout is 17, but the nine places that were
+there keep their boards and best times (`placeLayout` in `game/board.ts`, and the kept legs in `main.ts`). Jooka
+still takes gold on nine places.

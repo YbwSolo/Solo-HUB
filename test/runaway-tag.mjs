@@ -92,7 +92,7 @@ try {
   const wa = await who(ga), wb = await who(gb);
   const where = [];
   for (const g of [ga, gb]) where.push(await g.evaluate(() => { const f = window.__parkour.mover.feet; return { index: window.__course.index, inside: Math.abs(f.x) < 30 && Math.abs(f.z) < 30 && f.y > -1 && f.y < 9, zips: window.__course.here().zips.length, gems: window.__course.here().course.diamonds.length }; }));
-  if (YARD) check(where.every((w) => w.index === 9 && w.inside && w.zips === 2 && w.gems === 0), `both are in The Yard (${JSON.stringify(where)})`);
+  if (YARD) check(where.every((w) => w.index === 10 && w.inside && w.zips === 2 && w.gems === 0), `both are in The Yard (${JSON.stringify(where)})`);
   else check(where.every((w) => w.index === 0 && w.gems > 0), `both are on the first place (${JSON.stringify(where)})`);
   check(wa.round === 300 && wb.round === 300, "the round is five minutes for both");
   check((wa.it === 0 || wa.it === 1) && wa.it === wb.it && wa.mine === (wa.it === 0) && wb.mine === (wb.it === 1), `one of them is it, both agree who, and only that one's picture has the red edge (${JSON.stringify([wa.it, wb.it, wa.mine, wb.mine])})`);
@@ -131,7 +131,7 @@ try {
     await gr.evaluate(() => { const m = window.__parkour.mover; m.teleport(m.feet.clone().set(-26, 40, -34)); });
     await gr.waitForFunction(() => { const f = window.__parkour.mover.feet; return Math.abs(f.x) < 30 && Math.abs(f.z) < 30 && f.y < 9; }, null, { timeout: 90000, polling: 100 });
     const back = await gr.evaluate(() => { const f = window.__parkour.mover.feet; return { x: Math.round(f.x), y: Math.round(f.y), z: Math.round(f.z), index: window.__course.index }; });
-    check(back.index === 9 && back.z < -10, `put over the wall, a runner is back inside on the nearest spawn (${JSON.stringify(back)})`);
+    check(back.index === 10 && back.z < -10, `put over the wall, a runner is back inside on the nearest spawn (${JSON.stringify(back)})`);
     check((await who(gr)).phase === "racing" && (await state(gr)).racers.every((r) => r.time === null), "and the round goes on");
   } else {
     // The place goes round: through the rift a runner is at its start again, still playing.

@@ -13,7 +13,12 @@ const hub = () => (window as unknown as { __SOLO_HUB?: Hub }).__SOLO_HUB
 /** Is there a hub here that keeps leaderboards? */
 export const boardsHere = () => typeof hub()?.board === 'function' && typeof hub()?.score === 'function'
 /** The board for the whole run (`place` undefined) or one place, for a layout. */
-export const boardName = (layout: number, place?: number, jooka = false) => `runaway:${jooka ? 'j' : ''}${place === undefined ? 'run' : `p${place}`}-${layout}`
+/**
+ * The layout a place's board is kept under: from 0.84.0 the run is laid out again (layout 17: a tenth place), but
+ * the nine places before it are as they were, so their boards (and the times on them) are still layout 16's.
+ */
+export const placeLayout = (layout: number, place?: number) => layout === 17 && place !== undefined && place < 9 ? 16 : layout
+export const boardName = (layout: number, place?: number, jooka = false) => `runaway:${jooka ? 'j' : ''}${place === undefined ? 'run' : `p${place}`}-${placeLayout(layout, place)}`
 /** Give a time to a board. The relay keeps only the best, so giving the same one again does no harm. */
 export function giveTime(layout: number, place: number | undefined, seconds: number, version: string, jooka = false) {
   if (!boardsHere() || !(seconds >= 1)) return

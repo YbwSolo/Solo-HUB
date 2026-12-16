@@ -434,7 +434,62 @@ export function buildBlueHour(): Place {
   return p.finish(finish)
 }
 
+// ---- The Crossing (from 0.84.0): the tenth place, the run's finale, over a city in a thunderstorm at night. Huge:
+// a launch, a long slope, then a roof as wide as three ways and a choice: the wall runs on the left, the big jumps
+// down the middle, or the climb and the cable on the right; they meet again on one roof. Then a spire up into the
+// storm, the longest drop of the run, a line to swing on, a rail and out. `main`: the way the route follows (the
+// checks ride all three).
+function layCrossing(main = 1) {
+  const p = new Path(NEON)
+  p.roof({ len: 46, things: ['boost'], walls: 'right', wallH: 34 })
+  p.launch(15, { len: 30, things: ['guard'] })
+  p.checkpoint('The roof of the storm')
+  p.turn(0.5)
+  p.roof({ gap: 6, dy: -1, len: 28, hoop: true })
+  p.slope(40, 5, { len: 22 })
+  // The split: one roof, as wide as three ways.
+  p.roof({ gap: 3, len: 20, w: 46 })
+  p.checkpoint('The three ways')
+  const { low, mid } = p.branch([
+    // Left: wall runs, side to side, over the gaps.
+    q => { q.roof({ len: 12, w: 10 }); q.wallrun(-1, 14, { len: 28 }); q.wallrun(1, 14, { len: 28 }); q.wallrun(-1, 14, { len: 24 }) },
+    // The middle: big jumps, each a little lower.
+    q => { q.roof({ gap: 8, dy: -2, len: 16, w: 10 }); q.roof({ gap: 8.5, dy: -2, len: 16, hoop: true }); q.roof({ gap: 9, dy: -2.5, len: 16 }); q.roof({ gap: 8.5, dy: -2, len: 18 }) },
+    // Right: up the ledges, and down a cable.
+    q => { q.roof({ len: 10, w: 10 }); q.climb([2.2, 2.4, 2.4], { len: 14 }); q.zip(40, 12, { len: 18 }) },
+  ], { apart: 16, main })
+  // Together again: one wide roof, a little lower than every lane's end.
+  p.roof({ gap: 4, dx: mid - p.x, dy: low - 2 - p.y, len: 30, w: 46 })
+  p.checkpoint('Together again')
+  p.roof({ len: 16, things: ['crates'] })
+  p.chain(-1, 3, { then: { len: 26, things: ['boost'] } })
+  p.turn(-0.7)
+  p.spire(1, 4, { rise: 4.4, then: { len: 28, things: ['guard'] } })
+  p.checkpoint('The top of the storm')
+  p.skijump(80, 26, 15)
+  p.checkpoint('The long drop')
+  p.turn(0.2)
+  p.swing(24, { len: 26 })
+  p.grind(40, 8, { len: 28, things: ['boost'] })
+  p.checkpoint('The last hall')
+  p.hall(44, { over: 16 })
+  p.launch(16, { len: 26, things: ['guard'] })
+  p.zip(36, 5, { len: 24 })
+  p.roof({ gap: 6, dy: -1, len: 34, hoop: true })
+  return p
+}
+export function buildCrossing(main = 1): Place {
+  const p = layCrossing(main)
+  p.masts()
+  const finish = p.end(40)
+  frame(p, finish, 'nightCast', 'neonPink')
+  lamps(p, [0xff4aa0, 0x8fe6ff, 0xffb060], 32, 18)
+  p.megastructures(150, ['monolith', 'slab', 'gate', 'monolith', 'drum', 'viaduct', 'slab'], { near: 30, far: 260, seed: 91, low: 10, signs: 0.5 })
+  p.megastructures(36, ['monolith', 'slab', 'monolith'], { near: 280, far: 680, seed: 92, low: 40, scale: 2.8, signs: 0.3 })
+  return p.finish(finish)
+}
+
 /** Each place's pieces as laid, before its end and scenery (for the checks and the secret-line scout). */
-export const LAYOUTS = { monolith: layMonolith, neon: layNeon, whiteout: layWhiteout, eye: layEye, harbour: layHarbour, deep: layDeep, ember: layEmber, golden: layGolden, bluehour: layBlueHour }
+export const LAYOUTS = { monolith: layMonolith, neon: layNeon, whiteout: layWhiteout, eye: layEye, harbour: layHarbour, deep: layDeep, ember: layEmber, golden: layGolden, bluehour: layBlueHour, crossing: () => layCrossing() }
 /** Every place of the run, in order. */
-export const BUILDERS = [buildMonolith, buildNeon, buildWhiteout, buildEye, buildHarbour, buildDeep, buildEmber, buildGolden, buildBlueHour]
+export const BUILDERS = [buildMonolith, buildNeon, buildWhiteout, buildEye, buildHarbour, buildDeep, buildEmber, buildGolden, buildBlueHour, () => buildCrossing()]

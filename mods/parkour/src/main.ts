@@ -301,7 +301,7 @@ function cityStage(): Stage & { endless: Endless; goMetres(m: number): void } {
 /** Tag: the whole rounds played that counted (the first of a day). */
 const tagBook = tagKept(localStorage.getItem(TAG_KEY))
 /** The run's places as they are laid now: a best time from an older layout is not one to race. */
-const RUN_LAYOUT = 16, RUN_KEY = 'parkour-run', FEATS_KEY = 'runaway-feats'
+const RUN_LAYOUT = 17, RUN_KEY = 'parkour-run', FEATS_KEY = 'runaway-feats'
 /** Two solid geometries as one to collide with: their places, their triangles and what each is made of. */
 function joined(a: THREE.BufferGeometry, b: THREE.BufferGeometry) {
   const pa = a.getAttribute('position'), pb = b.getAttribute('position'), sa = a.getAttribute('surface'), sb = b.getAttribute('surface'), ia = a.index!, ib = b.index!
@@ -316,7 +316,7 @@ function joined(a: THREE.BufferGeometry, b: THREE.BufferGeometry) {
   return g
 }
 function courseStage(): Stage {
-  // The run through the nine places, or (SURF) the surf maps: the same stage, with a map for a place. On the
+  // The run through the ten places, or (SURF) the surf maps: the same stage, with a map for a place. On the
   // surf maps each map is a run of its own (its clock, its best, its ghost, its board), nothing is a race, and
   // there are no feats, guards or rush.
   const PLACES = SURF ? SURF_MAPS : RUN_PLACES, PAR = SURF ? SURF_PAR : RUN_PARS, RUN_PAR = PAR.reduce((a, b) => a + b, 0)
@@ -380,7 +380,8 @@ function courseStage(): Stage {
   const KEY = SURF ? SURF_KEY : RUN_KEY, LAYOUT = SURF ? SURF_LAYOUT : RUN_LAYOUT
   type Best = SurfKept & { time?: number; diamonds?: number; splits?: number[]; reached?: number; marks?: Record<string, number>; layout?: number; legs?: (number | null)[] }
   const best = SURF ? surfKept(localStorage.getItem(KEY)) as Best : (() => { try { return JSON.parse(localStorage.getItem(KEY) ?? '{}') as Best } catch { return {} as Best } })()
-  if (best.layout !== LAYOUT) { delete best.time; delete best.splits; delete best.marks; delete best.legs; best.layout = LAYOUT }
+  // (From layout 16 to 17 only a tenth place came: the nine places' own best times are kept.)
+  if (best.layout !== LAYOUT) { const keepLegs = !SURF && best.layout === 16 && LAYOUT === 17; delete best.time; delete best.splits; delete best.marks; if (!keepLegs) delete best.legs; best.layout = LAYOUT }
   const badge = (m: { name: string; colour: number } | null) => m ? ` <u class="medal" style="--m: #${m.colour.toString(16).padStart(6, '0')}" title="${m.name}">◆</u>` : ''
   /** The ten best runs, quickest first. */
   type Kept = { when: string; time: number; diamonds: number; bonus: number; map?: number }
@@ -1315,7 +1316,7 @@ function courseStage(): Stage {
           }
           if (!practice) best.diamonds = Math.max(best.diamonds ?? 0, got)
           keep_()
-          say(jooka ? 'Jooka run' : practice ? 'Practice run' : record ? 'New best' : 'Through all nine', formatTime(time, true), `◆ ${got} of ${total}${best.time ? ` · best ${formatTime(best.time, true)}` : ''} · R to run it again`, 9000)
+          say(jooka ? 'Jooka run' : practice ? 'Practice run' : record ? 'New best' : 'Through all ten', formatTime(time, true), `◆ ${got} of ${total}${best.time ? ` · best ${formatTime(best.time, true)}` : ''} · R to run it again`, 9000)
           enter(0, true)
         }
       }

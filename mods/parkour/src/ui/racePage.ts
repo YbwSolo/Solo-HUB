@@ -224,7 +224,7 @@ export class RacePage {
     }
     const run = this.surf ? 'slipstream' : this.places[0]?.key ?? ''
     box.innerHTML = `<div class="lm-box"><header><h2>Modes</h2><p>${inRoom ? 'You are in a party: pick what everyone plays. They come with you.' : 'Play alone, or start a party and play with your friends.'}</p><button data-race="modes" class="quiet">Close</button></header>
-      <h3>Alone</h3><div class="lm-cards">${card('run', 'The run', 'Nine places, one clock', this.surf ? 'monolith' : run, inRoom)}${card('surf', 'Surf', 'Ramps all the way down', 'slipstream', inRoom)}${card('mymaps', 'My maps', 'Play what you built', '', inRoom)}</div>
+      <h3>Alone</h3><div class="lm-cards">${card('run', 'The run', 'Ten places, one clock', this.surf ? 'monolith' : run, inRoom)}${card('surf', 'Surf', 'Ramps all the way down', 'slipstream', inRoom)}${card('mymaps', 'My maps', 'Play what you built', '', inRoom)}</div>
       <h3>With friends</h3><div class="lm-cards">${card('race', 'Race', 'First through wins', this.surf ? 'monolith' : run)}${card('tag', 'Tag', 'Least time as it wins', 'neon')}${card('surfrace', 'Surf race', 'A surf map, one clock', 'afterburn')}${card('ownrace', 'Your map', 'Race one you built', '')}</div></div>`
   }
 

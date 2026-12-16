@@ -457,7 +457,7 @@ export class Menu {
 
   /** Your ten best runs. */
   setRuns(runs: { when: string; time: string; diamonds: string }[]) {
-    $('#runs').innerHTML = runs.length ? runs.map((r, i) => `<div class="${i === 0 ? 'first' : ''}"><i>${String(i + 1).padStart(2, '0')}</i><b>${r.time}</b><span>◆ ${r.diamonds}</span><em>${r.when}</em></div>`).join('') : `<p class="how">${this.host.surf ? 'No rides yet. Ride a map to its way out and your time goes here.' : 'No finished runs yet. Run all nine places from the first and your time goes here.'}</p>`
+    $('#runs').innerHTML = runs.length ? runs.map((r, i) => `<div class="${i === 0 ? 'first' : ''}"><i>${String(i + 1).padStart(2, '0')}</i><b>${r.time}</b><span>◆ ${r.diamonds}</span><em>${r.when}</em></div>`).join('') : `<p class="how">${this.host.surf ? 'No rides yet. Ride a map to its way out and your time goes here.' : 'No finished runs yet. Run all ten places from the first and your time goes here.'}</p>`
   }
 
   /** A run is over: its time, what was collected, each place's split against the best. */
