@@ -4326,3 +4326,22 @@ and a download is one's own); search and sort.
 
 **Next (Shay, 15:57):** a party lobby across every mode (waiting on his yes to a relay change); building a map
 together and posting it as a group map.
+
+## The party stays together: 0.74.0 (16 December 2026, afternoon)
+
+- Shay (15:54 and 15:57): after a game, changing mode meant closing the game and inviting again; he wants a party
+  that stays together across everything (and a whole lobby redesign, next). His **yes of 16 December 2026, 16:00**
+  covers changing the relay so a party's room stays open while its host's page moves between ways of playing.
+- **The relay** (`relay/server.mjs`, `joinInk`): a host that makes its room with a `hostkey` may leave and take the
+  same room back with the same code and key within 20 s (`PARTY_GRACE`); the guests stay in it meanwhile, are told
+  `peer joined id 0 back` when it returns, and the host is told who is there. A host that leaves for good says
+  `{"t":"bye"}` and the room closes at once. A room made without a key (Dead Ink's) is as it was.
+  `test/relay-party.test.mjs` (in the hub's `npm test`).
+- **The game**: `Race.open` makes a room with a key; `Race.moveParty` keeps the code and key in this tab's
+  sessionStorage (`runaway-party`, 15 s) and moves the page; `Race.takeBack` on the other page (`?party=1`) takes
+  the room back. The guests follow by themselves (the room says it is now surf: `onWrongWay`) and say hello again.
+  The host's room card has **Mode**: the run (race or tag) or Surf.
+- `test/runaway-race.mjs`: after a race, the host picks Surf and both end up on the surf page in the same room.
+
+**Next:** the lobby itself (runners on pads, mode cards, ready up); own maps as a mode of the party; building a map
+together.

@@ -120,6 +120,15 @@ try {
   await ga.evaluate(() => { window.__parkour.setInput(null); window.__menu.menu.show("race"); document.querySelector('[data-race="again"]').click(); });
   await gb.waitForFunction(() => window.__race.phase === "room" && [...window.__race.racers.values()].every((r) => r.time === null), null, { timeout: 90000, polling: 250 });
   check(true, "race again: both are back in the room");
+  // The party moves (0.74.0): the host picks Surf; the host's page moves and takes the room back, and the guest follows
+  // to the surf page and into the same room, nobody closing the game or inviting again.
+  const roomCode = await ga.evaluate(() => window.__race.code);
+  await ga.evaluate(() => { const s = document.querySelector("#race-mode"); s.value = "surf"; s.dispatchEvent(new Event("change", { bubbles: true })); });
+  for (const g of [ga, gb]) await g.waitForURL(/mode=surf/, { timeout: 90000, waitUntil: "commit" });
+  for (const g of [ga, gb]) await g.waitForFunction(() => window.__race?.phase === "room", null, { timeout: 120000, polling: 500 });
+  await ga.waitForFunction(() => window.__race.racers.size === 2, null, { timeout: 60000, polling: 500 });
+  const moved = await Promise.all([ga, gb].map((g) => g.evaluate(() => ({ code: window.__race.code, host: window.__race.host, surf: window.__race.surf, n: window.__race.racers.size }))));
+  check(moved[0].code === roomCode && moved[1].code === roomCode && moved[0].host && !moved[1].host && moved.every((m) => m.surf && m.n === 2), "the party moved to Surf together, the same room, the same host: " + JSON.stringify(moved));
   await ga.evaluate(() => document.querySelector('[data-race="leave"]').click());
   await gb.waitForFunction(() => window.__race.phase === "off" && /host left/i.test(window.__race.note), null, { timeout: 90000, polling: 250 });
   check(true, "the host left and the guest is told");

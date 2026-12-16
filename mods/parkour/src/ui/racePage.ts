@@ -37,6 +37,7 @@ export class RacePage {
       if (t.id === 'race-what') race.setRules(t.value === 'run' ? { whole: true, place: 0 } : cleanArena(t.value) ? { whole: false, place: race.rules.place, tag: true, round: race.rules.round, arena: t.value } : { whole: false, place: Number(t.value), tag: race.rules.tag, round: race.rules.round })
       // (Tag is played in The Yard unless the host says otherwise: it was made for it.)
       if (t.id === 'race-game') race.setRules({ whole: t.value === 'tag' ? false : race.rules.whole, place: race.rules.place, tag: t.value === 'tag', round: race.rules.round, arena: t.value === 'tag' ? 'yard' : '' })
+      if (t.id === 'race-mode' && (t.value === 'surf') !== this.surf) { const surf = t.value === 'surf'; if (!race.moveParty(() => { location.search = surf ? '?mode=surf&party=1' : '?party=1' })) this.draw() }
       if (t.id === 'race-round') race.setRules({ ...race.rules, round: cleanRound(t.value) })
     })
     this.draw()
@@ -44,7 +45,9 @@ export class RacePage {
 
   /** Opened with ?join=CODE: straight into that room. */
   joinFromLink() {
-    const code = new URLSearchParams(location.search).get('join')
+    const q = new URLSearchParams(location.search), code = q.get('join')
+    // (A party moved here by its host: the room taken back.)
+    if (q.has('party') && this.race.url && this.race.takeBack()) return true
     if (code && this.race.url) { this.race.open(code); return true }
     return false
   }
@@ -89,8 +92,10 @@ export class RacePage {
     const online = this.friends.filter(f => f.online)
     const invite = race.host && race.phase === 'room' && hub()?.invite
       ? `<h3>Invite</h3><div class="race-friends">${online.length ? online.map(f => `<button data-race="invite" data-code="${esc(f.code)}" ${this.invited.has(f.code) ? 'disabled' : ''}>${esc(f.name)}<small>${this.invited.has(f.code) ? 'invited' : 'invite'}</small></button>`).join('') : '<p class="how">None of your Solo Hub friends are online. Give them the code.</p>'}</div>` : ''
+    // (The host: the run or surf, the whole party with you, from 0.74.0.)
+    const mode = race.host && race.phase === 'room' ? `<label class="race-what">Mode<select id="race-mode"><option value="run" ${this.surf ? '' : 'selected'}>The run: race or tag</option><option value="surf" ${this.surf ? 'selected' : ''}>Surf: race a surf map</option></select></label>` : ''
     const rules = race.host && race.phase === 'room'
-      ? this.surf ? `<label class="race-what">Map<select id="race-what">${this.places.map((p, i) => `<option value="${i}" ${race.rules.place === i ? 'selected' : ''}>${String(i + 1).padStart(2, '0')} · ${esc(p)}</option>`).join('')}</select></label>` : `<label class="race-what">Game<select id="race-game"><option value="race" ${tag ? '' : 'selected'}>Race: first through wins</option><option value="tag" ${tag ? 'selected' : ''}>Tag: least time as it wins</option></select></label>${tag ? `<label class="race-what">Round<select id="race-round">${ROUNDS.map(s => `<option value="${s}" ${cleanRound(race.rules.round) === s ? 'selected' : ''}>${s / 60} minutes</option>`).join('')}</select></label>` : ''}<label class="race-what">${tag ? 'Where' : 'Race'}<select id="race-what">${tag ? '' : `<option value="run" ${race.rules.whole ? 'selected' : ''}>The whole run (all ${this.places.length} places)</option>`}${tag ? `<option value="yard" ${arena ? 'selected' : ''}>${YARD_PLACE.name}</option>` : ''}${this.places.map((p, i) => `<option value="${i}" ${!arena && !race.rules.whole && race.rules.place === i ? 'selected' : ''}>${String(i + 1).padStart(2, '0')} · ${esc(p)}</option>`).join('')}</select></label>`
+      ? mode + (this.surf ? `<label class="race-what">Map<select id="race-what">${this.places.map((p, i) => `<option value="${i}" ${race.rules.place === i ? 'selected' : ''}>${String(i + 1).padStart(2, '0')} · ${esc(p)}</option>`).join('')}</select></label>` : `<label class="race-what">Game<select id="race-game"><option value="race" ${tag ? '' : 'selected'}>Race: first through wins</option><option value="tag" ${tag ? 'selected' : ''}>Tag: least time as it wins</option></select></label>${tag ? `<label class="race-what">Round<select id="race-round">${ROUNDS.map(s => `<option value="${s}" ${cleanRound(race.rules.round) === s ? 'selected' : ''}>${s / 60} minutes</option>`).join('')}</select></label>` : ''}<label class="race-what">${tag ? 'Where' : 'Race'}<select id="race-what">${tag ? '' : `<option value="run" ${race.rules.whole ? 'selected' : ''}>The whole run (all ${this.places.length} places)</option>`}${tag ? `<option value="yard" ${arena ? 'selected' : ''}>${YARD_PLACE.name}</option>` : ''}${this.places.map((p, i) => `<option value="${i}" ${!arena && !race.rules.whole && race.rules.place === i ? 'selected' : ''}>${String(i + 1).padStart(2, '0')} · ${esc(p)}</option>`).join('')}</select></label>`)
       : `<p class="race-rules">${tag ? 'Tag' : 'Race'}: <b>${esc(what)}</b>${tag ? ` · ${cleanRound(race.rules.round) / 60} minutes` : ''}</p>`
     const acts = race.phase === 'room'
       ? (race.host ? `<button class="go" data-race="start">${tag ? 'Start the round' : 'Start the race'}</button>` : '<p class="how">Waiting for the host to start.</p>')

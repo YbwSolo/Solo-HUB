@@ -81,13 +81,19 @@ const inkText = (value, max) => String(value ?? "").replace(/[^\p{L}\p{N} ._'&!?
 function inkPublicRooms() {
   const rooms = [];
   for (const room of inkRooms.values()) {
-    if (!room.info?.public || room.guests.size >= 3 || room.host.readyState !== 1) continue;
+    if (!room.info?.public || room.guests.size >= 3 || room.host?.readyState !== 1) continue;
     rooms.push({ code: room.code, name: room.info.name, mode: room.info.mode, map: room.info.map, started: room.info.started, players: 1 + room.guests.size, max: 4 });
   }
   return rooms.slice(0, 40);
 }
 
-function joinInk(ws, requested, list) {
+// A party that moves (Runaway, from 0.74.0; Shay's yes of 16 December 2026): a host that makes its room with a
+// `hostkey` may leave and come back with the same code and key within PARTY_GRACE (its page moving from one way of
+// playing to another); meanwhile the guests stay in the room. A room made without one closes with its host, as before.
+const PARTY_GRACE = 20000;
+const HOSTKEY = /^[a-z0-9]{16,40}$/;
+function joinInk(ws, requested, list, hostkey) {
+  const key = typeof hostkey === "string" && HOSTKEY.test(hostkey) ? hostkey : "";
   const say = (socket, message) => {
     if (socket?.readyState === 1) socket.send(typeof message === "string" ? message : JSON.stringify(message));
   };
@@ -98,7 +104,14 @@ function joinInk(ws, requested, list) {
   }
   let room;
   let id;
-  if (requested) {
+  const back = requested && key ? inkRooms.get(String(requested).toUpperCase()) : null;
+  if (back && back.key === key && !back.host) {
+    // The host, back: the same room, and everyone still in it.
+    clearTimeout(back.gone);
+    back.host = ws; room = back; id = 0;
+    say(ws, { t: "room", code: room.code, you: "host", id: 0 });
+    for (const [guest, socket] of room.guests) { say(ws, { t: "peer", joined: true, id: guest }); say(socket, { t: "peer", joined: true, id: 0, back: true }); }
+  } else if (requested) {
     const code = String(requested).toUpperCase();
     room = inkRooms.get(code);
     if (!room) {
@@ -119,7 +132,7 @@ function joinInk(ws, requested, list) {
     do {
       code = Array.from({ length: 5 }, () => "ABCDEFGHJKLMNPQRSTUVWXYZ23456789"[Math.floor(Math.random() * 32)]).join("");
     } while (inkRooms.has(code));
-    room = { code, host: ws, guests: new Map() };
+    room = { code, host: ws, guests: new Map(), key };
     inkRooms.set(code, room);
     id = 0;
     say(ws, { t: "room", code, you: "host", id: 0 });
@@ -136,8 +149,11 @@ function joinInk(ws, requested, list) {
       }
       if (!message || typeof message !== "object") return;
       message.from = id;
+      // (While a moving host is away, what is said to it is lost: a guest says hello again when it is back.)
       return say(room.host, message);
     }
+    // A party's host leaving for good (not moving): the room closes with it, as any other.
+    if (text === '{"t":"bye"}') { room.key = ""; return; }
     // The host describing its game for the public list (or taking it off): kept here, not passed on.
     if (text.startsWith('{"t":"lobby"')) {
       try {
@@ -163,7 +179,16 @@ function joinInk(ws, requested, list) {
     for (const [guest, socket] of room.guests) if (guest !== skip) say(socket, text);
   });
   ws.on("close", () => {
-    if (id === 0) {
+    if (id === 0 && room.host !== ws) return;
+    if (id === 0 && room.key) {
+      // A party's host: the room waits for it to come back.
+      room.host = null;
+      room.gone = setTimeout(() => {
+        if (room.host) return;
+        for (const guest of room.guests.values()) { say(guest, { t: "peer", joined: false, id: 0, hostLeft: true }); guest.close(); }
+        inkRooms.delete(room.code);
+      }, PARTY_GRACE);
+    } else if (id === 0) {
       for (const guest of room.guests.values()) {
         say(guest, { t: "peer", joined: false, id: 0, hostLeft: true });
         guest.close();
@@ -282,7 +307,7 @@ wss.on("connection", (socket, req) => {
   socket.on("error", () => {});
   const url = new URL(req.url, "http://relay");
   if (url.pathname === "/maps") return maps ? maps.connect(socket, Object.fromEntries(url.searchParams), req.socket.remoteAddress ?? "") : socket.close(4003, "bad_request");
-  if (url.pathname === "/coop") return joinInk(socket, url.searchParams.get("room"), url.searchParams.has("list"));
+  if (url.pathname === "/coop") return joinInk(socket, url.searchParams.get("room"), url.searchParams.has("list"), url.searchParams.get("hostkey"));
   if (url.pathname === "/hub/social") socket.social = true;
   if (url.pathname === "/hub/social") return social.connect(socket, Object.fromEntries(url.searchParams));
   const solo = url.pathname.match(/^\/hub\/room\/([A-Z0-9]+)$/);

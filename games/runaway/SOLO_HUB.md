@@ -526,3 +526,5 @@ cut into clips by `fps/arms.json`); textures from Poly Haven and ambientCG and p
 - 0.72.0: A page for every Community map: click a map to see what is on it before downloading it.
 - 0.73.0: Surf builds momentum: strafe and turn in the air on a surf map to gain speed, and it carries from ramp to
   ramp (up to 56 m/s). Landing from a big drop no longer rolls the view. Racers must be on the same version.
+- 0.74.0: The party stays together. In a room the host picks Mode (the run or Surf) and everyone moves with them,
+  same room, no closing the game or inviting again. Needs the relay update (it updates itself) and everyone on 0.74.0.

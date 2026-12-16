@@ -30,6 +30,8 @@ type Message = { t: string; from?: number; [key: string]: unknown }
 export const RACER_COLOURS = [0x8fe6ff, 0xff5c7a, 0xffd36a, 0x8dff9a]
 const COUNT = 5000
 
+/** Where a moving party's room is kept for a moment (this computer's tab only). */
+export const PARTY_KEY = 'runaway-party'
 export class Race {
   phase: RacePhase = 'off'
   host = false
@@ -108,12 +110,20 @@ export class Race {
   /** The link that brings a friend into this room. */
   get link() { return `index.html?${this.ownPage ? 'edit&' : this.surf ? 'mode=surf&' : ''}join=${this.code}` }
 
-  open(code = '') {
+  /**
+   * The party's key (from 0.74.0): a host makes its room with one, so that the relay holds the room while the host's
+   * page moves to another way of playing (`moveParty`), and the host takes the same room back with it (`back`).
+   */
+  key = ''
+  open(code = '', back = '') {
     if (!this.url || this.ws) return
     this.leave()
     this.phase = 'joining'; this.note = ''
+    // (Hosting: a new key; taking a party back: the one it was made with; joining: none.)
+    this.key = back || (code ? '' : Array.from(crypto.getRandomValues(new Uint8Array(24)), b => 'abcdefghijklmnopqrstuvwxyz0123456789'[b % 36]).join(''))
+    const q = [code ? `room=${encodeURIComponent(code.toUpperCase())}` : '', this.key ? `hostkey=${this.key}` : ''].filter(Boolean).join('&')
     let ws: WebSocket
-    try { ws = new WebSocket(`${this.url}${code ? `${this.url.includes('?') ? '&' : '?'}room=${encodeURIComponent(code.toUpperCase())}` : ''}`) } catch { this.stop('Could not reach the relay.'); return }
+    try { ws = new WebSocket(`${this.url}${q ? `${this.url.includes('?') ? '&' : '?'}${q}` : ''}`) } catch { this.stop('Could not reach the relay.'); return }
     this.ws = ws
     ws.onmessage = e => { if (this.ws !== ws) return; let m: Message; try { m = JSON.parse(String(e.data)) as Message } catch { return } if (m && typeof m === 'object') this.hear(m) }
     ws.onclose = () => { if (this.ws === ws) this.stop(this.phase === 'joining' ? 'Could not reach the relay.' : 'The room closed.') }
@@ -123,10 +133,32 @@ export class Race {
   }
 
   leave() { this.stop('') }
+  /**
+   * The host takes the party to another way of playing (the run or surf, from 0.74.0): kept for a moment on this
+   * computer, the page moves, and there the room is taken back (`PARTY_KEY`); the guests follow by themselves when
+   * the room says it is now the other way (`onWrongWay`).
+   */
+  moveParty(go: () => void) {
+    if (!this.host || !this.key || !this.code || this.live) return false
+    try { sessionStorage.setItem(PARTY_KEY, JSON.stringify({ code: this.code, key: this.key, at: Date.now() })) } catch { return false }
+    // (Let go of the socket without closing the room: the relay holds it for the host to come back.)
+    const ws = this.ws; this.ws = null; if (this.timer) { clearInterval(this.timer); this.timer = 0 }
+    ws?.close()
+    go(); return true
+  }
+  /** On a page opened by `moveParty`: the room taken back, if it was left a moment ago. */
+  takeBack() {
+    let p: { code?: unknown; key?: unknown; at?: unknown } | null = null
+    try { p = JSON.parse(sessionStorage.getItem(PARTY_KEY) ?? 'null'); sessionStorage.removeItem(PARTY_KEY) } catch { return false }
+    if (!p || typeof p.code !== 'string' || typeof p.key !== 'string' || !/^[A-Z0-9]{4,8}$/.test(p.code) || !/^[a-z0-9]{16,40}$/.test(p.key) || !(Number(p.at) > Date.now() - 15000)) return false
+    this.open(p.code, p.key); return true
+  }
   private stop(note: string) {
     const ws = this.ws
     this.ws = null
     clearInterval(this.timer)
+    // (A host leaving for good says goodbye, so that a party's room closes at once and is not held for it.)
+    if (ws && this.host && ws.readyState === 1) ws.send('{"t":"bye"}')
     if (ws) { ws.onclose = null; try { ws.close() } catch { /* already gone */ } }
     const was = this.phase
     this.phase = 'off'; this.racers.clear(); this.code = ''; this.host = false; this.tag = null
@@ -159,7 +191,9 @@ export class Race {
     } else if (m.t === 'error') {
       this.stop(String(m.reason ?? 'That race could not be joined.'))
     } else if (m.t === 'peer') {
-      if (m.joined === false && (m.hostLeft || Number(m.id) === 0) && !this.host) this.stop('The host left the race.')
+      // (A party's host back from moving: say hello again, as it heard nothing while it was away.)
+      if (m.joined === true && Number(m.id) === 0 && m.back === true && !this.host) this.send({ t: 'hi', name: this.name(), v: this.version, look: this.look() })
+      else if (m.joined === false && (m.hostLeft || Number(m.id) === 0) && !this.host) this.stop('The host left the race.')
       else if (m.joined === false && this.host) {
         this.racers.delete(Number(m.id)); this.roster()
         // (In tag: if the one who is it left, another is; alone, the round is over.)
