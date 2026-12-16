@@ -5,8 +5,8 @@
   <meta name="viewport" content="width=device-width, initial-scale=1" />
   <title>Runaway</title>
   <meta name="claude:search" content="Runaway: first-person wall-running and parkour through nine places joined by rifts: run the walls, kick from wall to wall across chasms, jump hurdles, slide under ducts, surf steep ramps and climb terraces in one endless run that starts easy and slowly gets harder. Collect diamonds, build flow and speed, light a beacon in every district. Also a movement gym for tuning." />
-  <script type="module" crossorigin src="./assets/index-Dmimex3y.js"></script>
-  <link rel="stylesheet" crossorigin href="./assets/index-CKLaWCyx.css">
+  <script type="module" crossorigin src="./assets/index-BAS30kRL.js"></script>
+  <link rel="stylesheet" crossorigin href="./assets/index-Yr98-Owf.css">
 </head>
 <body>
   <div id="game"></div>
@@ -37,47 +37,37 @@
     <div id="menu">
       <header class="topbar">
         <div class="logo"><b data-text="RUNAWAY">RUNAWAY</b><span class="course-only run-only">Nine places · one run</span><span class="surf-only">Surf · ramps all the way down</span><span class="endless-only">Endless city · preview</span><span class="gym-only">Movement gym</span></div>
-        <div id="level" class="level-line course-only"></div>
-        <div id="bests" class="stats course-only"></div>
+        <nav class="rail">
+          <div class="groups">
+            <button data-group="play"><b>Play</b></button>
+            <button data-group="maps" class="course-only"><b>Maps</b></button>
+            <button data-group="you"><b>Runner</b></button>
+            <button data-group="records" class="course-only"><b>Records</b></button>
+            <button data-group="game"><b>Settings</b></button>
+          </div>
+          <div class="subs">
+            <button data-tab="race" data-g="play" class="course-only"><b>Lobby</b><small>Your party</small></button>
+            <button data-tab="places" data-g="play" class="course-only"><b><span class="run-only">Places</span><span class="surf-only">Maps</span></b><small><span class="run-only">Pick where to start</span><span class="surf-only">Pick one to ride</span></small></button>
+            <button data-tab="modes" data-g="play"><b>Modes</b><small>The Run · Surf · more</small></button>
+            <button data-act="editor" data-g="maps" class="course-only"><b>Map editor</b><small>Build on the maps</small></button>
+            <button data-tab="mymaps" data-g="maps" class="course-only"><b>My maps</b><small>Play what you built</small></button>
+            <button data-tab="community" data-g="maps" class="course-only" hidden><b>Community maps</b><small>Maps others built</small></button>
+            <button data-tab="runner" data-g="you" class="course-only"><b>Runner</b><small>How the others see you</small></button>
+            <button data-tab="loadout" data-g="you"><b>Loadout</b><small>Knife, finish, arms</small></button>
+            <button data-tab="unlocks" data-g="you" class="course-only"><b>Unlocks</b><small>Your level and what it opens</small></button>
+            <button data-act="studio" data-g="you"><b>Tattoo studio</b><small>Draw on your arms</small></button>
+            <button data-act="clothes" data-g="you" class="course-only"><b>Clothes studio</b><small>Draw on what you wear</small></button>
+            <button data-tab="records" data-g="records" class="course-only"><b>Records</b><small><span class="run-only">Best runs and totals</span><span class="surf-only">Best rides and totals</span></small></button>
+            <button data-tab="board" data-g="records" class="course-only"><b>Leaderboard</b><small>Every Solo Hub account</small></button>
+            <button data-tab="settings" data-g="game"><b>Settings</b><small>Camera, sound, screen</small></button>
+            <button data-tab="how" data-g="game"><b>How to play</b><small>Keys and moves</small></button>
+          </div>
+        </nav>
+        <div class="top-right"><div id="level" class="level-line course-only"></div><div id="bests" class="stats course-only"></div><p id="records" class="endless-only"></p></div>
       </header>
-      <nav class="rail">
-        <button class="play" data-act="play"><b id="play-label">Play</b><small id="play-sub">Start the run</small></button>
-        <button data-tab="modes"><b>Modes</b><small>The Run · Surf · more</small></button>
-        <span class="group course-only"><span class="run-only">The run</span><span class="surf-only">Surf</span></span>
-        <button data-tab="places" class="course-only"><b><span class="run-only">Places</span><span class="surf-only">Maps</span></b><small><span class="run-only">Pick where to start</span><span class="surf-only">Pick one to ride</span></small></button>
-        <button data-tab="records" class="course-only"><b>Records</b><small><span class="run-only">Best runs and totals</span><span class="surf-only">Best rides and totals</span></small></button>
-        <button data-tab="race" class="course-only"><b><span class="run-only">Race and tag</span><span class="surf-only">Race</span></b><small>Up to four, with friends</small></button>
-        <button data-tab="board" class="course-only"><b>Leaderboard</b><small>Every Solo Hub account</small></button>
-        <span class="group">You</span>
-        <button data-tab="loadout"><b>Loadout</b><small>Knife, finish, arms</small></button>
-        <button data-tab="runner" class="course-only"><b>Runner</b><small>How the others see you</small></button>
-        <button data-tab="unlocks" class="course-only"><b>Unlocks</b><small>Your level and what it opens</small></button>
-        <button data-act="studio"><b>Tattoo studio</b><small>Draw on your arms</small></button>
-        <button data-act="clothes" class="course-only"><b>Clothes studio</b><small>Draw on what you wear</small></button>
-        <button data-act="editor" class="course-only"><b>Map editor</b><small>Build on the maps</small></button>
-        <button data-tab="mymaps" class="course-only"><b>My maps</b><small>Play what you built</small></button>
-        <button data-tab="community" class="course-only" hidden><b>Community maps</b><small>Maps others built</small></button>
-        <span class="group">Game</span>
-        <button data-tab="settings"><b>Settings</b><small>Camera, sound, screen</small></button>
-        <button data-tab="how"><b>How to play</b><small>Keys and moves</small></button>
-        <p id="records" class="endless-only"></p>
-      </nav>
       <main class="stage">
         <section id="tab-home" class="tab on">
           <div class="hero">
-            <div class="home-row course-only">
-              <div class="news">
-                <p class="kicker">New in <span id="news-ver"></span></p>
-                <ul>
-                  <li><b>The party stays together</b><span>In a room, the host can now pick Mode: the run (race or tag) or Surf. Everyone moves together, same room, no closing the game and no inviting again</span></li>
-                  <li><b>Surf like the old days</b><span>On surf maps, strafe and turn in the air (A or D with the mouse) to build speed, and keep it from ramp to ramp. And landing from a big drop no longer rolls the view</span></li>
-                  <li><b>A page for every map</b><span>In Community maps, click a map to see what is on it before you download it: moving, spinning and deadly pieces, checkpoints, diamonds, portals and more</span></li>
-                  <li><b>Eight new titles</b><span>Wave Rider, Crest, Marathon, Treasure Hunter, Long Haul, Rift Walker, Guard Breaker and Party Starter: see what each takes on the Unlocks page</span></li>
-                </ul>
-              </div>
-              <div id="challenges" class="chal"></div>
-              <button id="resume" class="next" hidden></button>
-            </div>
             <h1 class="endless-only">Endless<br><em>city.</em></h1>
             <p class="lead endless-only">One endless city at sunset. Run it as far as you can: light the beacon at the start of every district, collect the diamonds and chain your moves to build flow and speed.</p>
             <h1 class="gym-only">Movement<br><em>gym.</em></h1>
@@ -85,6 +75,24 @@
             <h2 class="gym-only">Lanes</h2>
             <div id="lanes" class="gym-only"></div>
           </div>
+        </section>
+        <section id="tab-race" class="tab lobby">
+          <div class="lb-side">
+          <div class="news">
+            <p class="kicker">New in <span id="news-ver"></span></p>
+            <ul>
+              <li><b>A new front page</b><span>The lobby: your party on the pads, the mode at the bottom left, Play or Ready at the bottom right. Everything else is up top in five tabs</span></li>
+              <li><b>The party stays together</b><span>In a room, the host can now pick Mode: the run (race or tag) or Surf. Everyone moves together, same room, no closing the game and no inviting again</span></li>
+              <li><b>Surf like the old days</b><span>On surf maps, strafe and turn in the air (A or D with the mouse) to build speed, and keep it from ramp to ramp. And landing from a big drop no longer rolls the view</span></li>
+              <li><b>A page for every map</b><span>In Community maps, click a map to see what is on it before you download it: moving, spinning and deadly pieces, checkpoints, diamonds, portals and more</span></li>
+            </ul>
+          </div>
+          <div id="challenges" class="chal"></div>
+            <button id="resume" class="next" hidden></button>
+          </div>
+          <div id="lobby-tags"></div>
+          <aside id="race-page" class="lb-party"></aside>
+          <div id="lobby-modes" hidden></div>
         </section>
         <section id="tab-places" class="tab panel"><header><h2><span class="run-only">Places</span><span class="surf-only">Maps</span></h2><p class="run-only">Start a run from any place you have reached. Only a run from the first place counts for your best time. Each place has feats to do, worth points once each.</p><p class="surf-only">Each map is a ride of its own: the clock starts when you leave the deck and stops at the way out. A medal for each by time, and the first ride of the day on each is worth points.</p></header><div id="place-view"><i class="a"></i><i class="b"></i><button class="pv-arrow prev" aria-label="Previous place">‹</button><button class="pv-arrow next" aria-label="Next place">›</button><div class="pv-info"><u id="pv-num"></u><div><b id="pv-name"></b><small id="pv-weather"></small></div><em id="pv-best"></em><button class="go" id="pv-go">Run from here</button></div></div><div id="pv-feats"></div><div id="places"></div></section>
         <section id="tab-modes" class="tab panel"><header><h2>Modes</h2><p>Ways to play. Points and levels are the same everywhere: what you earn in one counts in all of them.</p></header>
@@ -99,8 +107,6 @@
           <div id="mymaps"></div></section>
         <section id="tab-community" class="tab panel"><header><h2>Community maps</h2><p>Maps other players built and posted. Download one and it is yours to play, from here or from My maps. If a map has something in it that should not be there, report it.</p></header>
           <div id="community"></div></section>
-        <section id="tab-race" class="tab panel"><header><h2><span class="run-only">Race and tag</span><span class="surf-only">Race</span></h2><p class="surf-only">With your friends: up to four in a room, everyone started together on a map's deck, on one clock, each of you the runner you made, to the others. First to the way out wins. A friend who joins from the run is brought round to the surf maps by the game.</p><p class="run-only">With your friends: up to four in a room, each of you the runner you made, to the others. Race a place or the whole run on one clock, or play tag, in The Yard (an arena made for it) or in a place: one of you is it, a touch passes it, and whoever was it least when the round is over wins.</p></header>
-          <div id="race-page"></div></section>
         <section id="tab-board" class="tab panel"><header><h2>Leaderboard</h2><p class="run-only">The best time of every Solo Hub account, for the whole run and for each place. Your times go up by themselves when you finish.</p><p class="surf-only">The best time of every Solo Hub account on each surf map. Your times go up by themselves when you finish.</p></header>
           <div id="board-picks"></div><div id="board-rows"></div><p id="board-foot" class="how"></p></section>
         <section id="tab-records" class="tab panel"><header><h2>Records</h2><p class="run-only">Full runs from the first place, quickest first. While you run, the clock shows how far ahead of or behind your best run you are.</p><p class="surf-only">Your quickest rides, on any map. While you ride, the clock shows how far ahead of or behind your best ride of that map you are.</p></header><div id="runs"></div><button id="rec-watch" class="quiet" hidden>Watch your best run</button><h3>All time</h3><div id="totals" class="stats wrap"></div></section>
@@ -181,6 +187,12 @@
           <div class="row gap"><button class="go" data-act="again">Run it again</button><button id="res-watch" hidden>Watch it back</button><button id="res-share">Copy to send to a friend</button><button data-tab="home">Menu</button></div>
         </section>
       </main>
+      <div class="go-dock">
+        <div id="lobby-mode" class="course-only"></div>
+        <span class="grow"></span>
+        <button class="play" data-act="play"><b id="play-label">Play</b><small id="play-sub">Start the run</small></button>
+        <div id="lobby-go" hidden></div>
+      </div>
       <div class="show-acts"><button data-move="inspect">Flip it</button><button data-move="attack">Slash</button><button data-move="draw">Draw</button></div>
       <footer class="hints">
         <span><kbd>Esc</kbd> menu</span><span><kbd>R</kbd> <span class="course-only">checkpoint · hold to </span>restart</span><span class="ver" id="ver"></span><span class="grow"></span>

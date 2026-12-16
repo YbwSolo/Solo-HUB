@@ -84,16 +84,23 @@ export class Menu {
     // The keys: up and down along the menu, Enter to choose, a number for the entry with that number.
     addEventListener('keydown', e => {
       if (this.overlay.hidden || host.studioOpen() || (e.target as HTMLElement).tagName === 'INPUT') return
-      const rail = [...document.querySelectorAll<HTMLButtonElement>('.rail button')].filter(b => b.offsetParent !== null)
+      const rail = [...document.querySelectorAll<HTMLButtonElement>('.rail .subs button')].filter(b => b.offsetParent !== null)
       const at = rail.indexOf(document.activeElement as HTMLButtonElement)
       if (e.code === 'ArrowDown' || e.code === 'ArrowUp') { e.preventDefault(); rail[(at + (e.code === 'ArrowDown' ? 1 : rail.length - 1) + (at < 0 && e.code === 'ArrowUp' ? 1 : 0)) % rail.length]?.focus() }
       const digit = /^Digit([1-9])$/.exec(e.code)
-      if (digit && !e.ctrlKey && !e.altKey && !e.metaKey && document.body.classList.contains('course')) rail[Number(digit[1]) - 1]?.click()
+      const groups = [...document.querySelectorAll<HTMLButtonElement>('.rail .groups button')].filter(b => b.offsetParent !== null)
+      if (digit && !e.ctrlKey && !e.altKey && !e.metaKey && document.body.classList.contains('course')) groups[Number(digit[1]) - 1]?.click()
     })
     document.addEventListener('input', e => { const t = e.target as HTMLInputElement; if (t.type === 'range') syncRanges(t.parentElement!) })
 
     // Tabs.
     document.querySelectorAll<HTMLButtonElement>('#menu [data-tab]').forEach(b => b.addEventListener('click', () => this.show(b.closest('.rail') && b.classList.contains('on') ? 'home' : b.dataset.tab!)))
+    // The five tabs along the top: each opens its first page (Play: the lobby).
+    document.querySelectorAll<HTMLButtonElement>('#menu [data-group]').forEach(b => b.addEventListener('click', () => {
+      if (b.dataset.group === 'play') { this.show('home'); return }
+      const first = [...document.querySelectorAll<HTMLButtonElement>(`.rail .subs [data-g="${b.dataset.group}"]`)].find(x => !x.hidden && x.dataset.tab && (document.body.classList.contains('course') || !x.classList.contains('course-only')))
+      if (first) this.show(first.dataset.tab!)
+    }))
     $('#menu [data-act="play"]').addEventListener('click', () => { this.show('home'); host.onPlay() })
     $('#menu [data-act="again"]').addEventListener('click', () => { this.show('home'); host.onAgain() })
     document.querySelectorAll<HTMLButtonElement>('#menu [data-act="studio"]').forEach(b => b.addEventListener('click', () => { host.onStudio() }))
@@ -136,6 +143,7 @@ export class Menu {
       volumes.append(row)
     }
     syncRanges()
+    this.show('home')
   }
 
   /** Snow over the cover: drawn only while the front page is up. */
@@ -187,7 +195,12 @@ export class Menu {
   skinIs(colour: number) { const i = nearestSkin(colour); document.querySelectorAll('#skins button').forEach((x, k) => x.classList.toggle('on', k === i)) }
 
   show(name: string) {
+    // (On the run and the surf maps the front page is the lobby, from 0.75.0.)
+    if (name === 'home' && document.body.classList.contains('course')) name = 'race'
     this.tab = name
+    const g = document.querySelector<HTMLElement>(`.rail .subs [data-tab="${name}"]`)?.dataset.g ?? 'play'
+    document.querySelectorAll<HTMLButtonElement>('.rail .groups button').forEach(b => b.classList.toggle('on', b.dataset.group === g))
+    $('#menu').dataset.tab = name; $('#menu').dataset.group = g
     this.locks(); $('#lock-say').hidden = true
     if (name === 'board') this.showBoard(this.boardAt)
     // The Unlocks page opens at the level being worked on.
@@ -198,12 +211,12 @@ export class Menu {
   }
 
   /** What is behind the menu just now. */
-  mode(): 'cover' | 'pause' | 'show' | 'studio' | 'runner' {
-    const mode = this.host.studioOpen() ? 'studio' : this.tab === 'loadout' ? 'show' : this.tab === 'runner' ? 'runner' : this.host.running() ? 'pause' : 'cover'
+  mode(): 'cover' | 'pause' | 'show' | 'studio' | 'runner' | 'lobby' {
+    const mode = this.host.studioOpen() ? 'studio' : this.tab === 'loadout' ? 'show' : this.tab === 'runner' ? 'runner' : this.tab === 'race' ? 'lobby' : this.host.running() ? 'pause' : 'cover'
     if (this.overlay.dataset.mode !== mode) {
       this.overlay.dataset.mode = mode
       // The Runner studio is laid out like the loadout: the panel to one side, the stage clear.
-      for (const m of ['cover', 'pause', 'show', 'studio', 'runner']) this.overlay.classList.toggle(m, m === mode || (m === 'show' && mode === 'runner'))
+      for (const m of ['cover', 'pause', 'show', 'studio', 'runner', 'lobby']) this.overlay.classList.toggle(m, m === mode || (m === 'show' && mode === 'runner'))
       const running = this.host.running()
       $('#play-label').textContent = running ? 'Resume' : 'Play'
       const now = running ? this.host.now?.() : ''

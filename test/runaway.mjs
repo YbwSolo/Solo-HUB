@@ -72,8 +72,14 @@ try {
   await win.waitForFunction(() => document.querySelector("#studio").hidden, null, { timeout: 30000, polling: 500 });
   // The clothes studio is in the menu's rail too, with the map editor: it opens on the top worn, and its own switch
   // goes from one piece worn to another.
-  const rail = await win.evaluate(() => [...document.querySelectorAll("#menu .rail button")].map((b) => b.dataset.tab ?? b.dataset.act));
-  assert.deepEqual(rail.slice(rail.indexOf("loadout"), rail.indexOf("settings")), ["loadout", "runner", "unlocks", "studio", "clothes", "editor", "mymaps", "community"], "the studios, the editor, My maps and (hidden for now) Community maps together: " + rail);
+  // (From 0.75.0 the menu is five tabs along the top, each with its pages: Play, Maps, Runner, Records, Settings.)
+  const rail = await win.evaluate(() => ({ groups: [...document.querySelectorAll("#menu .rail .groups button")].map((b) => b.dataset.group), subs: [...document.querySelectorAll("#menu .rail .subs button")].map((b) => `${b.dataset.g}:${b.dataset.tab ?? b.dataset.act}`) }));
+  assert.deepEqual(rail, { groups: ["play", "maps", "you", "records", "game"], subs: ["play:race", "play:places", "play:modes", "maps:editor", "maps:mymaps", "maps:community", "you:runner", "you:loadout", "you:unlocks", "you:studio", "you:clothes", "records:records", "records:board", "game:settings", "game:how"] }, "the five tabs and their pages: " + JSON.stringify(rail));
+  // The front page is the lobby: you on a pad, the mode card, Play; Modes opens the cards, and Maps its first page.
+  const lobby = await win.evaluate(() => { const q = (s) => document.querySelector(s); window.__menu.menu.show("home"); const was = { tab: window.__menu.menu.tab, me: !!q('#lobby-tags [data-slot="0"]'), mode: q("#lobby-mode b")?.textContent, play: q('.go-dock [data-act="play"]')?.hidden === false };
+    q('[data-race="modes"]').click(); const cards = [...document.querySelectorAll("#lobby-modes [data-pick]")].map((b) => b.dataset.pick); q('#lobby-modes [data-race="modes"]').click();
+    q('[data-group="maps"]').click(); const maps = window.__menu.menu.tab; window.__menu.menu.show("home"); return { ...was, cards, maps, shut: q("#lobby-modes").hidden }; });
+  assert.deepEqual(lobby, { tab: "race", me: true, mode: "The run", play: true, cards: ["run", "surf", "mymaps", "race", "tag", "surfrace", "ownrace"], maps: "mymaps", shut: true }, "the lobby: " + JSON.stringify(lobby));
   await win.evaluate(() => { window.__menu.menu.show("home"); document.querySelector('#menu .rail [data-act="clothes"]').click(); });
   await win.waitForFunction(() => !document.querySelector("#studio").hidden && document.querySelector("#studio").dataset.kind === "cloth", null, { timeout: 60000, polling: 500 });
   const pieces = await win.evaluate(() => ({ title: document.querySelector(".st-title b").textContent, list: [...document.querySelectorAll("#st-piece button")].map((b) => [b.dataset.piece, b.classList.contains("on")]), shown: !document.querySelector("#st-piece").hidden }));

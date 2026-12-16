@@ -56,7 +56,7 @@ try {
   await ga.waitForFunction(() => window.__race.phase === "room" && window.__race.code.length === 5, null, { timeout: 90000, polling: 250 });
   const code = (await state(ga)).code;
   // Tag takes two: alone, the host is told so and nothing starts.
-  await ga.evaluate(() => { const s = document.querySelector("#race-game"); s.value = "tag"; s.dispatchEvent(new Event("change", { bubbles: true })); });
+  await ga.evaluate(() => { document.querySelector('[data-race="modes"]').click(); document.querySelector('[data-pick="tag"]').click(); });
   await ga.waitForFunction(() => window.__race.rules.tag === true && !document.querySelector('#race-what option[value="run"]'), null, { timeout: 30000, polling: 250 });
   check(await ga.evaluate(() => window.__race.rules.arena === "yard" && document.querySelector("#race-what").value === "yard"), "tag is played in The Yard unless the host says otherwise");
   check(true, "the host picks Tag, and then there is no whole run to pick, only a place");
@@ -154,7 +154,7 @@ try {
   // Again: back in the room, and the host can go back to a race.
   await ga.evaluate(() => { window.__parkour.setInput(null); document.querySelector('[data-race="again"]').click(); });
   await gb.waitForFunction(() => window.__race.phase === "room" && window.__race.tag === null && [...window.__race.racers.values()].every((r) => r.time === null), null, { timeout: 90000, polling: 250 });
-  await ga.evaluate(() => { const s = document.querySelector("#race-game"); s.value = "race"; s.dispatchEvent(new Event("change", { bubbles: true })); });
+  await ga.evaluate(() => { document.querySelector('[data-race="modes"]').click(); document.querySelector('[data-pick="race"]').click(); });
   await gb.waitForFunction(() => window.__race.rules.tag === false && /Race:/.test(document.querySelector("#race-page").textContent), null, { timeout: 90000, polling: 250 });
   check(await ga.evaluate(() => !!document.querySelector('#race-what option[value="run"]')), "play again: both are back in the room, and it can be a race again");
   await ga.evaluate(() => document.querySelector('[data-race="leave"]').click());

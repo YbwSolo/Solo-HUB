@@ -85,6 +85,7 @@ export class PlayCard {
     const r = this.d.race
     if (act === 'play') { this.el.hidden = true; this.d.run() }
     if (act === 'edit' && this.map) { try { localStorage.setItem('runaway-edit-map', `own:${this.map}`) } catch { /* the last one */ } location.search = '?edit' }
+    if (act === 'lobby' && !r.moveParty(() => { location.search = '?party=1' })) { this.note = 'Not while a game is on.'; this.draw() }
     if (act === 'back') { r.leave(); location.search = '?mymaps' }
     if (act === 'host') { this.offer(); r.open() }
     if (act === 'start') { if (r.phase === 'done') r.again(); r.start() }
@@ -146,6 +147,8 @@ export class PlayCard {
         button(acts, 'Copy link', 'copy')
       } else if (!r.live) acts.append(line('p', '', m ? 'Waiting for the host to start.' : ''))
       if (r.live) button(acts, tag ? 'Back to the tag' : 'Back to the race', 'play', true)
+      // (From 0.75.0: the host takes the whole party back to the lobby.)
+      if (r.host && !r.live) button(acts, 'Party to the lobby', 'lobby')
       button(acts, 'Leave', 'leave')
       box.append(acts)
       const online = this.friends.filter(f => f.online)

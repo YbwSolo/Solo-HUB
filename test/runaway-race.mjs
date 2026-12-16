@@ -52,7 +52,7 @@ try {
   await ga.evaluate(() => { window.__menu.menu.show("race"); document.querySelector('[data-race="host"]').click(); });
   await ga.waitForFunction(() => window.__race.phase === "room" && window.__race.code.length === 5, null, { timeout: 90000, polling: 250 });
   const code = (await state(ga)).code;
-  check(/^[A-Z0-9]{5}$/.test(code) && (await ga.textContent(".race-code b")) === code, `the host has a room and its code is on the page (${code})`);
+  check(/^[A-Z0-9]{5}$/.test(code) && (await ga.textContent(".race-code b", { timeout: 90000 })) === code, `the host has a room and its code is on the page (${code})`);
   await gb.evaluate((code) => { window.__menu.menu.show("race"); document.querySelector("#race-code").value = code.toLowerCase(); document.querySelector('[data-race="join"]').click(); }, code);
   await ga.waitForFunction(() => window.__race.racers.size === 2 && [...window.__race.racers.values()].some((r) => r.name === "Jooka"), null, { timeout: 90000, polling: 250 });
   await gb.waitForFunction(() => window.__race.racers.size === 2 && [...window.__race.racers.values()].some((r) => r.name === "Shay"), null, { timeout: 90000, polling: 250 });
@@ -80,6 +80,10 @@ try {
   if (process.env.SHOT) await gb.screenshot({ path: process.env.SHOT }).catch(() => {});
   // Two games drawing at once on a test machine without a graphics card: draw them very small.
   for (const g of [ga, gb]) await g.setViewportSize({ width: 320, height: 200 }).catch(() => {});
+  // The lobby (0.75.0): the guest readies up from the big button; the host sees it on the pads and on Start.
+  await gb.evaluate(() => document.querySelector('[data-race="ready"]').click());
+  await ga.waitForFunction(() => window.__race.allReady && window.__race.racers.size === 2 && /2 of 2 ready/.test(document.querySelector('[data-race="start"]')?.textContent ?? "") && /Ready/.test(document.querySelector("#lobby-tags")?.textContent ?? ""), null, { timeout: 90000, polling: 250 });
+  check(true, "the guest is ready, and the host sees it");
   const bestBefore = await ga.evaluate(() => localStorage.getItem("parkour-run"));
   // The host picks one place (the first) and starts. Both run it under a script (no mouse here).
   await ga.evaluate(() => { const s = document.querySelector("#race-what"); s.value = "0"; s.dispatchEvent(new Event("change", { bubbles: true })); });
@@ -123,7 +127,7 @@ try {
   // The party moves (0.74.0): the host picks Surf; the host's page moves and takes the room back, and the guest follows
   // to the surf page and into the same room, nobody closing the game or inviting again.
   const roomCode = await ga.evaluate(() => window.__race.code);
-  await ga.evaluate(() => { const s = document.querySelector("#race-mode"); s.value = "surf"; s.dispatchEvent(new Event("change", { bubbles: true })); });
+  await ga.evaluate(() => { window.__menu.menu.show("race"); document.querySelector('[data-race="modes"]').click(); document.querySelector('[data-pick="surfrace"]').click(); });
   for (const g of [ga, gb]) await g.waitForURL(/mode=surf/, { timeout: 90000, waitUntil: "commit" });
   for (const g of [ga, gb]) await g.waitForFunction(() => window.__race?.phase === "room", null, { timeout: 120000, polling: 500 });
   await ga.waitForFunction(() => window.__race.racers.size === 2, null, { timeout: 60000, polling: 500 });

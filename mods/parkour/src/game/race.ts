@@ -16,7 +16,7 @@
  *
  * Never send a message of type "lobby": the relay reads that as Dead Ink's public games list.
  */
-export type Racer = { id: number; name: string; look: RunnerLook; place: number; x: number; y: number; z: number; g: number; /** What it is doing (look/ghost ACTS). */ a: number; heard: number; time: number | null; /** The pictures of what it has made, by piece (look/art.ts), and a count that goes up when they change. */ art: Art; artV: number }
+export type Racer = { id: number; name: string; look: RunnerLook; place: number; x: number; y: number; z: number; g: number; /** What it is doing (look/ghost ACTS). */ a: number; heard: number; time: number | null; /** In the lobby: ready for the next (from 0.75.0; the host always is). */ ready: boolean; /** The pictures of what it has made, by piece (look/art.ts), and a count that goes up when they change. */ art: Art; artV: number }
 export type RacePhase = 'off' | 'joining' | 'room' | 'count' | 'racing' | 'done'
 /** What is raced: the whole run, or one place. `tag`: not a race at all but a round of tag in that place (game/tag.ts). */
 export type RaceRules = { whole: boolean; place: number; tag?: boolean; /** Tag: how long the round is (one of game/tag.ts ROUNDS; the usual if absent). */ round?: number; /** Tag: the arena it is played in (one of game/tag.ts ARENAS), or none: the place `place`. */ arena?: string; /** A race on a surf map (`place` is which): the room is one of the surf page's. */ surf?: boolean; /** A race on the host's own map (from 0.58.0): the room is one of the editor's page's. */ own?: OwnRace | null }
@@ -169,12 +169,12 @@ export class Race {
   private send(m: Record<string, unknown>) { if (this.ws?.readyState === 1) this.ws.send(JSON.stringify(m)) }
   private racer(id: number, name = 'Runner'): Racer {
     let r = this.racers.get(id)
-    if (!r) this.racers.set(id, r = { id, name, look: DEFAULT_LOOK, place: 0, x: 0, y: 0, z: 0, g: 0, a: 0, heard: 0, time: null, art: {}, artV: 0 })
+    if (!r) this.racers.set(id, r = { id, name, look: DEFAULT_LOOK, place: 0, x: 0, y: 0, z: 0, g: 0, a: 0, heard: 0, time: null, ready: false, art: {}, artV: 0 })
     return r
   }
   /** The host tells everyone who is here and what is to be raced. */
   private roster() {
-    if (this.host) this.send({ t: 'roster', who: [...this.racers.values()].map(r => ({ id: r.id, name: r.name, time: r.time, look: r.look })), whole: this.rules.whole, place: this.rules.place, tag: this.rules.tag === true, round: cleanRound(this.rules.round), arena: this.rules.tag ? cleanArena(this.rules.arena) : '', surf: this.surf, own: this.ownPage ? this.ownMap : null, phase: this.phase, left: Math.max(0, this.goAt - performance.now()) })
+    if (this.host) this.send({ t: 'roster', who: [...this.racers.values()].map(r => ({ id: r.id, name: r.name, time: r.time, look: r.look, ready: r.id === 0 || r.ready })), whole: this.rules.whole, place: this.rules.place, tag: this.rules.tag === true, round: cleanRound(this.rules.round), arena: this.rules.tag ? cleanArena(this.rules.arena) : '', surf: this.surf, own: this.ownPage ? this.ownMap : null, phase: this.phase, left: Math.max(0, this.goAt - performance.now()) })
     this.onChange()
   }
 
@@ -227,9 +227,9 @@ export class Race {
     } else if (m.t === 'roster' && !this.host) {
       // (The room is the other way of playing's: round to it.)
       if ((m.surf === true) !== this.surf || (!!m.own) !== this.ownPage) { const code = this.code; this.stop(''); this.onWrongWay(m.surf === true, code, !!m.own); return }
-      const who = Array.isArray(m.who) ? m.who as { id: number; name: string; time: number | null; look?: unknown }[] : []
+      const who = Array.isArray(m.who) ? m.who as { id: number; name: string; time: number | null; look?: unknown; ready?: unknown }[] : []
       for (const id of [...this.racers.keys()]) if (!who.some(w => w.id === id)) this.racers.delete(id)
-      for (const w of who) { const r = this.racer(Number(w.id)); r.name = String(w.name ?? 'Runner').slice(0, 16); r.time = typeof w.time === 'number' ? w.time : null; if (r.id !== this.id) r.look = cleanLook(w.look) }
+      for (const w of who) { const r = this.racer(Number(w.id)); r.name = String(w.name ?? 'Runner').slice(0, 16); r.time = typeof w.time === 'number' ? w.time : null; r.ready = w.ready === true; if (r.id !== this.id) r.look = cleanLook(w.look) }
       const own = this.ownPage ? cleanOwnRace(m.own) : null, was = this.rules.own
       this.rules = { whole: m.whole === true, place: Number(m.place) || 0, tag: m.tag === true, round: cleanRound(m.round), arena: m.tag === true ? cleanArena(m.arena) : '', surf: this.surf, own }
       if (own && (!was || was.id !== own.id || was.print !== own.print)) this.pieces = null
@@ -275,8 +275,11 @@ export class Race {
     } else if (m.t === 'end' && !this.host) {
       this.tagEnded = m.whole === true
       this.phase = 'done'; this.onChange()
+    } else if (m.t === 'ready' && this.host && from > 0 && this.racers.has(from)) {
+      // A guest in the lobby says they are ready (or not now).
+      this.racer(from).ready = m.on === true; this.roster()
     } else if (m.t === 'wait' && !this.host) {
-      this.phase = 'room'; this.tag = null; for (const r of this.racers.values()) r.time = null
+      this.phase = 'room'; this.tag = null; for (const r of this.racers.values()) { r.time = null; r.ready = false }
       this.onChange()
     }
   }
@@ -360,9 +363,17 @@ export class Race {
   /** The host: back to the room for another. */
   again() {
     if (!this.host) return
-    this.phase = 'room'; this.tag = null; for (const r of this.racers.values()) r.time = null
+    this.phase = 'room'; this.tag = null; for (const r of this.racers.values()) { r.time = null; r.ready = false }
     this.send({ t: 'wait' }); this.roster()
   }
+  /** A guest in the lobby: ready for the next, or not now. */
+  setReady(on: boolean) {
+    if (this.host || this.phase !== 'room') return
+    const me = this.racers.get(this.id); if (me) me.ready = on
+    this.send({ t: 'ready', on }); this.onChange()
+  }
+  /** Is everyone here ready (the host always is)? */
+  get allReady() { return [...this.racers.values()].every(r => r.id === 0 || r.ready) }
 
   /** Twelve times a second: GO passes, and where you are goes out. */
   private tell() {

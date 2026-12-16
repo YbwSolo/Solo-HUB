@@ -54,6 +54,7 @@ import { OWN_LAYOUT, ghostKey, readGhost, writeGhost } from './game/ownghost'
 import { ACTS, Recorder, actOf, ghostTimeAt, loadTape, sample, sampled, saveTape, type Tape } from './look/ghost'
 import { RunnerFigure } from './look/runner'
 import { RunnerPage, RunnerStage } from './ui/runnerPage'
+import { LobbyStage } from './look/lobbyStage'
 import { design, designCanvas } from './look/designs'
 import { bodyCanvas, bodyInk, bodyShape } from './look/bodyink'
 import { artKey, shrink, type Art } from './look/art'
@@ -1470,6 +1471,10 @@ photo.onRunner = shown => { photoRunner.root.visible = shown; if (stage.replayer
 let flipUntil = 0
 const doing = () => performance.now() < flipUntil ? ACTS.indexOf('flip') : actOf(mover)
 let runnerStage: RunnerStage | null = null
+/** The lobby's rooftop and the party on it (from 0.75.0), made the first time it is shown. */
+let lobbyStage: LobbyStage | null = null
+let lobbyPage: RacePage | null = null
+const lobbyTags = () => document.querySelector<HTMLElement>('#lobby-tags')
 ;(window as unknown as { __runner: () => RunnerStage | null }).__runner = () => runnerStage
 document.addEventListener('mousedown', e => { if (controls.locked && e.button === 0 && !stage.strike?.()) arms.attack() })
 
@@ -1667,14 +1672,16 @@ function drawFrame() {
     composer.render()
     return
   }
-  const stand = mode === 'show' || mode === 'studio' || mode === 'runner'
+  const stand = mode === 'show' || mode === 'studio' || mode === 'runner' || mode === 'lobby'
   worldPass.scene = stand ? backdrop : scene; worldPass.camera = stand ? backdropCamera : view.camera
   if (EDIT) ao.camera = view.camera
   ao.enabled = quality === 'high' && !stand
   const onStand = mode === 'studio' && studio && !studio.hands
   if (mode === 'runner') runnerStage ??= new RunnerStage(prefs.runner)
-  armsPass.scene = mode === 'runner' ? runnerStage!.scene : onStand ? studio!.scene : arms.scene; armsPass.camera = mode === 'runner' ? runnerStage!.camera : onStand ? studio!.camera : arms.camera
+  if (mode === 'lobby') lobbyStage ??= new LobbyStage()
+  armsPass.scene = mode === 'runner' ? runnerStage!.scene : mode === 'lobby' ? lobbyStage!.scene : onStand ? studio!.scene : arms.scene; armsPass.camera = mode === 'runner' ? runnerStage!.camera : mode === 'lobby' ? lobbyStage!.camera : onStand ? studio!.camera : arms.camera
   if (mode === 'runner') runnerStage!.update(realDt, room(), innerWidth, innerHeight)
+  if (mode === 'lobby') lobbyStage!.update(realDt, room(), innerWidth, innerHeight, lobbyPage?.members() ?? [{ key: 'me', look: prefs.runner, art: null, artV: 0, colour: 0x8fe6ff, ready: false, cheer: false }], lobbyTags())
   if (mode === 'show' || (mode === 'studio' && !onStand)) {
     // Your hands, shown off: clear of the menu's panel, or in the middle of the studio.
     arms.showAt(mode === 'show' ? { of: [0.7, 0.72], at: [0.74, 0.56], scale: 1.05 } : { of: [0.5, 0.7], at: [0.5 + 160 / innerWidth, 0.56], scale: 0.8 }, innerWidth, innerHeight)
@@ -1833,7 +1840,11 @@ addEventListener('resize', () => {
       editor.onAway = () => { card.el.hidden = false; card.draw() }
       editor.onMenu = () => { location.search = '?mymaps' }
       race.ownPage = true
-      if (MYPLAY) { editor.start(`own:${MYPLAY}`); card.show(MYPLAY) } else { editor.start('yard'); card.show(null); card.join(MYJOIN!) }
+      if (MYPLAY) {
+        editor.start(`own:${MYPLAY}`); card.show(MYPLAY)
+        // (From the lobby, 0.75.0: a party moved here by its host, or a room to host on this map.)
+        if (PARAMS.has('party') || PARAMS.has('host')) { if (!race.takeBack()) race.open() }
+      } else { editor.start('yard'); card.show(null); card.join(MYJOIN!) }
       card.el.hidden = false
     } else editor.start()
     ;(window as unknown as { __editor: Editor }).__editor = editor
@@ -1938,7 +1949,13 @@ addEventListener('resize', () => {
     }
     runnerPage.onInk = () => { openStudio('body'); const was = afterStudio; afterStudio = () => { was?.(); runnerPage.again() } }
     // (The editor's page has a room of its own, on its card: ui/ownroom.ts.)
-    const joining = EDIT ? false : new RacePage(race, (SURF ? SURF_MAPS : RUN_PLACES).map(p => p.name), sec => formatTime(sec, true), () => lock(), SURF).joinFromLink()
+    if (!EDIT) lobbyPage = new RacePage(race, SURF ? SURF_MAPS : RUN_PLACES, sec => formatTime(sec, true), () => lock(), SURF, {
+      base: import.meta.env.BASE_URL, me: () => prefs.runner,
+      tab: name => { m.show(name); if (name === 'mymaps') myMapsPage() },
+      toLobby: () => { m.show('race'); if (document.pointerLockElement) document.exitPointerLock() },
+      playing: () => SURF ? stage.picked?.() ?? '' : '',
+    })
+    const joining = lobbyPage ? lobbyPage.joinFromLink() : false
     if (joining) m.show('race')
     // The first time in (the course only): make your runner, then the menu.
     if (making) {

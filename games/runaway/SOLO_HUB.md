@@ -528,3 +528,8 @@ cut into clips by `fps/arms.json`); textures from Poly Haven and ambientCG and p
   ramp (up to 56 m/s). Landing from a big drop no longer rolls the view. Racers must be on the same version.
 - 0.74.0: The party stays together. In a room the host picks Mode (the run or Surf) and everyone moves with them,
   same room, no closing the game or inviting again. Needs the relay update (it updates itself) and everyone on 0.74.0.
+- 0.75.0: A new front page. The menu is five tabs along the top (Play, Maps, Runner, Records, Settings), and Play
+  is the lobby: the party on four pads on a rooftop (look/lobbyStage.ts), name, level and title over each, the mode
+  card bottom left (Change mode: cards for alone and with friends, including racing a map of your own), Play, Start
+  or Ready up bottom right, the party on the right. Guests ready up; after a game everyone comes back to the lobby
+  with the result on the pads. Racers must be on the same version (the ready message is new).

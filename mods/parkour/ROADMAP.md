@@ -4345,3 +4345,12 @@ together and posting it as a group map.
 
 **Next:** the lobby itself (runners on pads, mode cards, ready up); own maps as a mode of the party; building a map
 together.
+
+## The lobby: 0.75.0 (16 December 2026)
+
+Shay asked for a whole lobby and main menu redesign (15:57, "like Fortnite, Call of Duty etc. but fit to the game").
+Done: five tabs along the top, each with its pages; the Play tab is the lobby (`ui/racePage.ts`, `look/lobbyStage.ts`):
+the party on pads, a mode card with mode cards to pick from (the run, surf, My maps alone; race, tag, surf race and
+your own map with friends), one big button (Play, Start, Ready up), the party panel, and everyone back in the lobby
+after a game. Changing mode moves the party with `Race.moveParty`; a page opened with `?host=<game>` hosts a room
+for it, and `?party=1&game=<game>` takes one back. Not yet: building a map together and posting it as a group map.
