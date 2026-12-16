@@ -11,10 +11,15 @@ export type Boost = { key: string; name: string; line: string; seconds: number; 
 
 export const BOOSTS: Boost[] = [
   { key: 'rush', name: 'Adrenaline', line: 'Faster for 8 seconds', seconds: 8, level: 4 },
+  { key: 'double', name: 'Double Diamonds', line: 'Every diamond is worth twice the points for 20 seconds', seconds: 20, level: 5 },
+  { key: 'glide', name: 'Glider', line: 'Fall slowly for 12 seconds: drift over the gaps', seconds: 12, level: 7 },
   { key: 'magnet', name: 'Magnet', line: 'Diamonds come to you for 15 seconds', seconds: 15, level: 6 },
   { key: 'feather', name: 'Featherweight', line: 'Higher jumps for 12 seconds', seconds: 12, level: 11 },
+  { key: 'airwalk', name: 'Air Walker', line: 'Three more jumps in the air for 12 seconds', seconds: 12, level: 12 },
   { key: 'secondwind', name: 'Second Wind', line: 'Your next fall in 30 seconds puts you back where you stood', seconds: 30, level: 13 },
   { key: 'reaper', name: 'Reaper', line: 'Guards drop as you pass them, for 12 seconds', seconds: 12, level: 19 },
+  { key: 'slowmo', name: 'Bullet Time', line: 'Everything at half speed for 6 seconds: time to line up the hard jump', seconds: 6, level: 22 },
+  { key: 'blink', name: 'Blink', line: 'Through to twenty metres further along the way, at once', seconds: 0.5, level: 24 },
   { key: 'charge', name: 'Shoulder Charge', line: 'Slide into another runner to knock them flying, for 10 seconds', seconds: 10, level: 21 },
   { key: 'perfect', name: 'Perfect Run', line: 'Top speed for 10 seconds, and no fall costs you anything', seconds: 10, level: 27 },
 ]

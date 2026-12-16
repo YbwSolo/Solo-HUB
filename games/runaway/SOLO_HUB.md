@@ -551,3 +551,6 @@ cut into clips by `fps/arms.json`); textures from Poly Haven and ambientCG and p
 - 0.81.0: Special skins (look/specials.ts), drawn in code and worn on any knife: Damascus (level 5), Molten (8),
   Circuit (10), Hologram (14), Nebula (17), Bloodline (20), or from cases; most have a light that moves. The
   fixed blades now sit in the fist by their own handle (`hilt` in game/knives.ts), not by the middle of the knife.
+- 0.82.0: Five more boosts: Double Diamonds (twice the points), Glider (a slow fall), Air Walker (three more jumps in
+  the air; `Mover.airMore`, 0 everywhere else), Bullet Time (everything at half speed) and Blink (twenty metres on
+  along the way). Twelve in all, from cases.

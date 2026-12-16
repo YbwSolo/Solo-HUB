@@ -493,6 +493,8 @@ export class Mover {
   private setState(state: MoveState) { if (state !== this.state) { if (this.state === 'air') this.launched = false; if (state !== 'air') this.airJumps = 0; this.state = state; this.timer = 0 } }
   /** Jumps made in the air since you last stood, ran a wall, rode or hung on something. */
   private airJumps = 0
+  /** More jumps in the air than the usual (a boost's, game/boosts.ts; 0 everywhere else). */
+  airMore = 0
   /** Thrown up by a vent: the climb is not cut short by letting go of jump. */
   private launched = false
 
@@ -604,7 +606,7 @@ export class Mover {
         if (hit && (this.clock - this.lastWallAt > 0.2 || hit.normal.dot(this.lastWall) < 0.7)) { this.wallJump(hit.normal); this.move(dt); return }
       }
       // Nothing to kick off: a second jump in the air, once, for height and a little more speed the way you steer.
-      if (this.airJumps < JUMP.air) {
+      if (this.airJumps < JUMP.air + this.airMore) {
         this.airJumps++
         this.jumpBuffer = 0
         this.vel.y = Math.max(this.vel.y + JUMP.doubleAdd, JUMP.double)

@@ -407,6 +407,7 @@ function courseStage(): Stage {
   // ---- Boosts (from 0.78.0; game/boosts.ts): the book, the one picked, the one going in and the one working.
   let boostBook = (() => { try { return cleanBoosts(JSON.parse(localStorage.getItem(BOOST_KEY) ?? 'null')) } catch { return cleanBoosts(null) } })()
   let boostPick = '', boostIn: { b: Upgrade; wait: number } | null = null, boostOn: { b: Upgrade; left: number } | null = null, reaperWait = 0
+  let boostSlow = 1
   const stood = new THREE.Vector3(), knocked = new Map<number, number>(), hudBoost = document.querySelector<HTMLElement>('#hud-boost')
   const boostHud = () => {
     if (!hudBoost) return
@@ -878,7 +879,7 @@ function courseStage(): Stage {
       view.camera.getWorldDirection(sight)
       const want = held && meter > 0.02 ? (locked && locked.state === 'stand' ? locked : guards.target(view.camera.position, sight, here().world)) : null
       if (want !== locked) { locked = want; lockAge = 0 }
-      if (!locked) { if (!held) meter = Math.min(1, meter + realDt / GUARD.recover); return 1 }
+      if (!locked) { if (!held) meter = Math.min(1, meter + realDt / GUARD.recover); return boostSlow }
       meter = Math.max(0, meter - realDt / GUARD.hold); lockAge += realDt
       // Your eyes go to him.
       chest.copy(locked.at).setY(locked.at.y + 1.3).sub(view.camera.position)
@@ -1159,6 +1160,21 @@ function courseStage(): Stage {
       const bk = boostOn?.b.key ?? ''
       boostGift = bk === 'perfect' ? PERFECT_GIFT : bk === 'rush' ? RUSH_GIFT : null
       boostJump = bk === 'feather' ? 3.2 : 0
+      mover.airMore = bk === 'airwalk' ? 3 : 0
+      // (Bullet Time: everything at half speed, the clock too: time to line up the hard jump.)
+      boostSlow = bk === 'slowmo' ? 0.5 : 1
+      // (Glider: a slow fall.)
+      if (bk === 'glide' && mover.state === 'air' && mover.vel.y < -3) mover.vel.y = -3
+      // (Blink: once, through to twenty metres on along the way, as you were going.)
+      if (bk === 'blink' && boostOn && boostOn.left > 0.45) {
+        const route = p.course.route
+        let near = 0, least = Infinity
+        for (let i = 0; i < route.length; i++) { const d = route[i].at.distanceToSquared(feet); if (d < least) { least = d; near = i } }
+        let j = near, gone = 0
+        while (j < route.length - 1 && gone < 20) { gone += route[j].at.distanceTo(route[j + 1].at); j++ }
+        if (j > near) { const to = route[j].at.clone(); to.y += 0.4; const keep = mover.vel.clone(); mover.teleport(to); mover.vel.copy(keep); flashThrough(0xb080ff); sound.checkpoint() }
+        boostOn.left = 0.4
+      }
       if (mover.state === 'ground' || mover.state === 'surf') stood.copy(feet)
       if (bk === 'reaper' && (reaperWait -= dt) <= 0) for (const g of guards.list) if (g.state === 'stand' && g.at.distanceTo(feet) < 3.4) {
         // (Reaper: he drops as you pass, without a blow; it counts as a takedown.)
@@ -1175,7 +1191,7 @@ function courseStage(): Stage {
         diamonds.animate(g, clock, dt)
         // (Magnet: from much further off.)
         if (bk === 'magnet' && g.root.position.distanceTo(body) < 9) g.root.position.lerp(body, Math.min(1, dt * 6))
-        if (g.root.position.distanceTo(body) < 1.5) { diamonds.burst(g); scene.remove(g.root); gems.splice(i, 1); got++; if (!g.bonus) legGot++; fill(g.bonus ? 0.34 : g.rare ? 0.2 : 0.1); sound.diamond(g.bonus ? 'bonus' : g.rare ? 'rare' : 'plain'); stats.add('diamonds'); if (g.bonus) { bonusGot++; say('Bonus', `${bonusGot} / ${bonusTotal}`, '', 1400) } mover.flow = Math.min(1, mover.flow + 0.05); popRight() }
+        if (g.root.position.distanceTo(body) < 1.5) { diamonds.burst(g); scene.remove(g.root); gems.splice(i, 1); got++; if (!g.bonus) legGot++; fill(g.bonus ? 0.34 : g.rare ? 0.2 : 0.1); sound.diamond(g.bonus ? 'bonus' : g.rare ? 'rare' : 'plain'); stats.add('diamonds'); if (bk === 'double') stats.add('diamonds'); if (g.bonus) { bonusGot++; say('Bonus', `${bonusGot} / ${bonusTotal}`, '', 1400) } mover.flow = Math.min(1, mover.flow + 0.05); popRight() }
       }
       const cps = p.course.checkpoints
       // (On a surf map the checkpoint is the last ramp you held: a fall puts you back on it, moving.)
