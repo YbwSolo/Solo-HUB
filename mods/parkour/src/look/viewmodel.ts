@@ -7,11 +7,28 @@ import { gltfLoader } from './gltf'
 import { held } from './ped'
 import { knifeOf, type Knife } from '../game/knives'
 import { specialLight, specialOf, type Special } from './specials'
+import { knifeMoves, poseAt, ALL_MOVES, REST, type Move, type Pose } from './knifemoves'
 
 /** A fixed blade's material as the camo and finish see it: its own picture, and where it is coloured and where steel. */
 type Dress = { mat: THREE.MeshPhysicalMaterial; own: HTMLCanvasElement; paint: Uint8Array; steel: Uint8Array; rough: THREE.Texture | null; metal: THREE.Texture | null }
 
 const toEye = new THREE.Quaternion()
+const cq = new THREE.Quaternion(), q1 = new THREE.Quaternion(), q2 = new THREE.Quaternion(), q3 = new THREE.Quaternion()
+const ax = new THREE.Vector3(), ay = new THREE.Vector3(), az = new THREE.Vector3(), sho = new THREE.Vector3(), elb = new THREE.Vector3(), wri = new THREE.Vector3()
+const n1 = new THREE.Vector3(), n2 = new THREE.Vector3(), n3 = new THREE.Vector3(), shift = new THREE.Vector3()
+const mA = new THREE.Matrix4(), mB = new THREE.Matrix4()
+/** How much of a finger's curl each of its three joints takes. */
+const CURL = [0.55, 0.7, 0.5]
+/** Turn bone `o` (and so what hangs on it) by `q` about the point `pivot`, then move it by `by`: all in the scene's own space. */
+function about(o: THREE.Object3D, pivot: THREE.Vector3, q: THREE.Quaternion | null, by?: THREE.Vector3) {
+  o.updateWorldMatrix(true, false)
+  mA.copy(o.matrixWorld)
+  if (q) { mA.premultiply(mB.makeTranslation(-pivot.x, -pivot.y, -pivot.z)).premultiply(mB.makeRotationFromQuaternion(q)).premultiply(mB.makeTranslation(pivot.x, pivot.y, pivot.z)) }
+  if (by) mA.premultiply(mB.makeTranslation(by.x, by.y, by.z))
+  mA.premultiply(mB.copy(o.parent!.matrixWorld).invert())
+  mA.decompose(o.position, o.quaternion, o.scale)
+  o.updateMatrixWorld(true)
+}
 
 /** How the knife is finished. */
 export type Finish = {
@@ -143,14 +160,17 @@ export class Viewmodel {
   private speeds: Record<string, number> = {}
   private named(start: string) { return [...this.clips.keys()].filter(k => k.startsWith(start)).sort() }
   private looks = 0
-  draw() { this.play('draw', 0) }
+  draw() { if (this.holding) { this.startMove(knifeMoves(this.holding.k.key).draw, true); return } this.play('draw', 0) }
   /** A slash: the attacks take turns (`attack`, `attack2`, …). Not over another move, unless `now`. */
-  attack(now = false) { if (this.busy && !now) return; const all = this.named('attack'); if (all.length) this.play(all[this.swing++ % all.length], now ? 0.04 : 0.08) }
+  attack(now = false) {
+    if (this.holding) { const all = knifeMoves(this.holding.k.key).attacks; if (all.length) this.startMove(all[this.swing++ % all.length], now); return }
+    if (this.busy && !now) return; const all = this.named('attack'); if (all.length) this.play(all[this.swing++ % all.length], now ? 0.04 : 0.08)
+  }
   /** Show the knife off: the long flips, then closing it, putting it away and drawing it again, in turn. */
-  inspect() { if (this.busy || this.move) return; if (this.holding) { this.move = { kind: 'look', t: 0, dur: 2.6 }; this.onPlay?.('inspect', 2.6); return } const all = this.named('inspect'); if (all.length) this.play(all[this.looks++ % all.length], 0.2) }
+  inspect() { if (this.holding) { this.startMove(knifeMoves(this.holding.k.key).look); return } if (this.busy) return; const all = this.named('inspect'); if (all.length) this.play(all[this.looks++ % all.length], 0.2) }
   /** One of the tricks (`trick1`, `trick2`, …), at random. */
   trick() {
-    if (this.holding) { if (!this.busy && !this.move) { const k = this.holding.k, dur = k.move === 'ring' ? 0.85 : k.move === 'twirl' ? 1.15 : 0.95; this.move = { kind: k.move, t: 0, dur }; this.onPlay?.('trick', dur) } return }
+    if (this.holding) { this.startMove(knifeMoves(this.holding.k.key).trick); return }
     const tricks = [...this.clips.keys()].filter(k => k.startsWith('trick'))
     if (!this.busy && tricks.length) this.play(tricks[Math.floor(Math.random() * tricks.length)], 0.25)
   }
@@ -315,8 +335,20 @@ export class Viewmodel {
   private wantKnife = 'butterfly'
   private holding: { k: Knife; holder: THREE.Group; spin: THREE.Group } | null = null
   private models = new Map<string, Promise<THREE.Object3D | null>>()
-  /** A move of a fixed blade, made in code: how far into it, and how long it is. */
-  private move: { kind: string; t: number; dur: number } | null = null
+  /** A move of a fixed blade (look/knifemoves.ts): how far into it; `still`, held there (the stills). */
+  private move: { m: Move; t: number; still?: boolean } | null = null
+  private startMove(m: Move | undefined, now = false) {
+    if (!m || (this.move && !now)) return
+    this.move = { m, t: 0 }
+    this.onPlay?.(m.sound, m.dur)
+  }
+  /** For the checks and the stills: hold the held knife's move `name` (look/knifemoves.ts ALL_MOVES) at `t` seconds; null lets go. */
+  holdMove(name: string | null, t = 0) {
+    const m = name && this.holding ? ALL_MOVES(this.holding.k.key)[name] : null
+    this.move = m ? { m, t, still: true } : null
+    return !!m
+  }
+  get moveNames() { return this.holding ? Object.keys(ALL_MOVES(this.holding.k.key)) : [] }
   /** Hold knife `key` (game/knives.ts). The butterfly is the arms' own; any other is fetched the first time. */
   setKnife(key: string) {
     this.wantKnife = key
@@ -326,6 +358,8 @@ export class Viewmodel {
     this.move = null
     for (const m of this.butterfly) m.visible = !k.file
     if (!k.file) return
+    // A fixed blade is held in the hand: the butterfly's clips (its flips) stop, and the arm stands in its idle.
+    if (this.busy) { this.busy = false; this.loop('idle') }
     let got = this.models.get(k.key)
     if (!got) { got = assetUrl(k.file).then(where => new Promise<THREE.Object3D | null>(res => gltfLoader().load(where, g => res(g.scene), undefined, () => res(null)))); this.models.set(k.key, got) }
     void got.then(model => {
@@ -333,7 +367,8 @@ export class Viewmodel {
       // The bone carries the viewmodel's own scale: undone, so that the knife is in metres; laid so that its
       // blade comes out of the fist where the butterfly's does, flat the same way.
       this.armsRoot!.updateMatrixWorld(true)
-      const ws = bone.getWorldScale(new THREE.Vector3()).x / this.armsRoot!.getWorldScale(new THREE.Vector3()).x
+      const on = this.grip ?? bone
+      const ws = on.getWorldScale(new THREE.Vector3()).x / this.armsRoot!.getWorldScale(new THREE.Vector3()).x
       const holder = new THREE.Group(), spin = new THREE.Group()
       // The fist closes round the middle of the handle (`hilt`), on the handle's own centre line: found from the
       // model's points there, so that a guard, a curved blade or a ring does not push the handle off the palm.
@@ -346,7 +381,7 @@ export class Viewmodel {
       const copy = model.clone(); copy.traverse(o => { const m = o as THREE.Mesh; if (m.isMesh) { m.frustumCulled = false; m.castShadow = false } })
       if (k.size) copy.scale.setScalar(k.size)
       copy.position.set(0, -mid.y * size, -mid.z * size)
-      spin.add(copy); holder.add(spin); bone.add(holder)
+      spin.add(copy); holder.add(spin); on.add(holder)
       this.holding = { k, holder, spin }
       this.dress = this.dressOf(copy)
       this.dressHeld()
@@ -462,31 +497,84 @@ export class Viewmodel {
     for (const d of this.dress) d.mat.emissiveIntensity = k
   }
 
-  /** Each frame: a fixed blade's move, in the knife's own space (laid along +x, the handle at +x). */
+  /** Each frame: a fixed blade's move: the arm, wrist and fingers (look/knifemoves.ts), and the knife in the hand. */
   private moveKnife(dt: number) {
     const h = this.holding, mv = this.move
     if (!h) return
     const spin = h.spin
     spin.position.set(0, 0, 0); spin.rotation.set(0, 0, 0)
-    if (!mv) return
-    mv.t += dt
-    const u = Math.min(1, mv.t / mv.dur), ease = u * u * (3 - 2 * u), off = spin.children[0]?.position, sz = h.k.size ?? 1
-    const px = h.k.pivot[0] * sz + (off?.x ?? 0), py = h.k.pivot[1] * sz + (off?.y ?? 0), pz = h.k.pivot[2] * sz + (off?.z ?? 0)
-    if (mv.kind === 'look') {
-      // Turned over slowly to show its other side, and back, tipped a little towards the eye.
-      spin.rotation.x = Math.sin(u * Math.PI) * Math.PI * 0.95; spin.rotation.z = Math.sin(u * Math.PI) * 0.35
-    } else if (mv.kind === 'toss') {
-      // Out of the top of the fist, once end over end, and caught.
-      spin.position.x = 0.17 * 4 * u * (1 - u); spin.rotation.z = -Math.PI * 2 * ease
-    } else if (mv.kind === 'ring') {
-      // Round the finger in its ring, twice.
-      const a = -Math.PI * 4 * (1 - Math.pow(1 - u, 2)), c = Math.cos(a), sn = Math.sin(a)
-      spin.rotation.z = a; spin.position.set(px - (px * c - py * sn), py - (px * sn + py * c), pz * 0)
-    } else if (mv.kind === 'twirl') {
-      // Lifted, and turned over along its length: the heavy blade on both sides.
-      spin.position.x = 0.06 * Math.sin(u * Math.PI); spin.rotation.x = Math.PI * 2 * ease
+    if (mv && !mv.still) mv.t += dt
+    this.poseArm(mv ? poseAt(mv.m, mv.t, this.pose) : REST)
+    const sp = mv?.m.spin
+    if (mv && sp && mv.t > sp.at && mv.t < sp.at + sp.dur) {
+      const u = (mv.t - sp.at) / sp.dur, ease = u * u * (3 - 2 * u), off = spin.children[0]?.position, sz = h.k.size ?? 1
+      const px = h.k.pivot[0] * sz + (off?.x ?? 0), py = h.k.pivot[1] * sz + (off?.y ?? 0)
+      if (sp.kind === 'toss') {
+        // Out of the top of the fist, once end over end, and caught.
+        spin.position.x = 0.17 * 4 * u * (1 - u); spin.rotation.z = -Math.PI * 2 * ease
+      } else if (sp.kind === 'ring') {
+        // Round the finger in its ring, twice.
+        const a = -Math.PI * 4 * (1 - Math.pow(1 - u, 2)), c = Math.cos(a), sn = Math.sin(a)
+        spin.rotation.z = a; spin.position.set(px - (px * c - py * sn), py - (px * sn + py * c), 0)
+      } else if (sp.kind === 'twirl') {
+        // Lifted, and turned over along its length: the heavy blade on both sides.
+        spin.position.x = 0.06 * Math.sin(u * Math.PI); spin.rotation.x = Math.PI * 2 * ease
+      }
     }
-    if (u >= 1) this.move = null
+    if (mv && !mv.still && mv.t >= mv.m.dur) this.move = null
+  }
+
+  // ---- The knife arm's bones (from 0.85.0). The hand hangs on its own bone (IK_Hand_r), not on the forearm, so
+  // the arm is moved as one: the upper arm and the hand turned together about the shoulder, the forearm and the
+  // hand about the elbow, then the hand about the wrist, then the fingers about their knuckles.
+  private grip: THREE.Group | null = null
+  private bones: { upper: THREE.Object3D; fore: THREE.Object3D; ik: THREE.Object3D; hand: THREE.Object3D; fingers: THREE.Object3D[][]; index: THREE.Object3D; pinky: THREE.Object3D } | null = null
+  private pose: Pose = { ...REST }
+  /** What the moves change, as the clip left it: put back before the clip poses the arm again (a bone it has no track for would drift). */
+  private saved: { o: THREE.Object3D; p: THREE.Vector3; q: THREE.Quaternion; s: THREE.Vector3 }[] = []
+  private unpose() { for (const v of this.saved) { v.o.position.copy(v.p); v.o.quaternion.copy(v.q); v.o.scale.copy(v.s) } this.saved.length = 0 }
+  private keep(o: THREE.Object3D) { if (!this.saved.some(v => v.o === o)) this.saved.push({ o, p: o.position.clone(), q: o.quaternion.clone(), s: o.scale.clone() }) }
+  private findBones(root: THREE.Object3D) {
+    const n = (s: string) => root.getObjectByName(s)
+    const upper = n('mixamorigRightArm'), fore = n('mixamorigRightForeArm'), ik = n('IK_Hand_r'), hand = n('mixamorigRightHand')
+    const index = n('mixamorigRightHandIndex1'), pinky = n('mixamorigRightHandPinky1')
+    if (!upper || !fore || !ik || !hand || !index || !pinky) return
+    const fingers = ['Index', 'Middle', 'Ring', 'Pinky'].map(f => [1, 2, 3].map(i => n(`mixamorigRightHand${f}${i}`)).filter((b): b is THREE.Object3D => !!b))
+    this.bones = { upper, fore, ik, hand, fingers, index, pinky }
+  }
+  private poseArm(p: Pose) {
+    const b = this.bones
+    if (!b) return
+    let still = true
+    for (const k in p) if (Math.abs(p[k as keyof Pose]) > 1e-4) { still = false; break }
+    if (still) return
+    for (const o of [b.upper, b.fore, b.ik, b.hand, ...b.fingers.flat()]) this.keep(o)
+    this.camera.getWorldQuaternion(cq)
+    ax.set(1, 0, 0).applyQuaternion(cq); ay.set(0, 1, 0).applyQuaternion(cq); az.set(0, 0, 1).applyQuaternion(cq)
+    b.upper.getWorldPosition(sho); b.fore.getWorldPosition(elb); b.hand.getWorldPosition(wri)
+    const reach = sho.distanceTo(elb) + elb.distanceTo(wri)
+    // The shoulder.
+    q1.setFromAxisAngle(ay, p.y).multiply(q2.setFromAxisAngle(ax, p.p)).multiply(q3.setFromAxisAngle(az, p.r))
+    about(b.upper, sho, q1); about(b.ik, sho, q1)
+    // The elbow, about the line across the arm's own bend.
+    b.fore.getWorldPosition(elb); b.hand.getWorldPosition(wri)
+    n1.subVectors(elb, sho); n2.subVectors(wri, elb); n3.crossVectors(n1, n2)
+    if (n3.lengthSq() < 1e-12) n3.copy(ax); n3.normalize()
+    if (p.e) { q1.setFromAxisAngle(n3, p.e); about(b.fore, elb, q1); about(b.ik, elb, q1) }
+    // The wrist.
+    b.hand.getWorldPosition(wri); n2.subVectors(wri, elb).normalize()
+    q1.setFromAxisAngle(ay, p.wy).multiply(q2.setFromAxisAngle(ax, p.wp)).multiply(q3.setFromAxisAngle(n2, p.wr))
+    about(b.hand, wri, q1)
+    // Moved (as parts of a 0.6 m arm).
+    if (p.x || p.yy || p.z) {
+      shift.set(0, 0, 0).addScaledVector(ax, p.x).addScaledVector(ay, p.yy).addScaledVector(az, p.z).multiplyScalar(reach / 0.6)
+      about(b.upper, sho, null, shift); about(b.ik, sho, null, shift)
+    }
+    // The fingers, about the line across the knuckles.
+    if (p.g) {
+      b.index.getWorldPosition(n1); b.pinky.getWorldPosition(n2); n1.sub(n2).normalize()
+      for (const f of b.fingers) f.forEach((o, i) => { o.getWorldPosition(n2); about(o, n2, q1.setFromAxisAngle(n1, p.g * CURL[i])) })
+    }
   }
 
   // ---- The syringe (from 0.78.0; game/boosts.ts): its own arms, shown in place of these while it goes in.
@@ -577,6 +665,13 @@ export class Viewmodel {
       }
     })
     this.knifeBone = root.getObjectByName('Navaja') ?? null
+    // Where the butterfly's bone is in the hand when the arms stand still: a fixed blade is held there, on the hand.
+    this.findBones(root)
+    if (this.knifeBone && this.bones && this.clips.get('idle')) {
+      this.seek('idle', 0); root.updateMatrixWorld(true)
+      const rel = this.bones.hand.matrixWorld.clone().invert().multiply(this.knifeBone.matrixWorld)
+      this.grip = new THREE.Group(); rel.decompose(this.grip.position, this.grip.quaternion, this.grip.scale); this.bones.hand.add(this.grip)
+    }
     root.traverse(o => { const m = o as THREE.Mesh; if (m.isMesh && [].concat(m.material as never).some((x: THREE.Material) => x.name === 'Balisong_Tex')) this.butterfly.push(m) })
     this.armsRoot = root
     this.setKnife(this.wantKnife)
@@ -602,7 +697,7 @@ export class Viewmodel {
     // A dark room: less light on the skin than out under a sky, so nothing burns out.
     this.scene.environmentIntensity = 0.6; this.hemi.color.setHex(0xffffff); this.hemi.groundColor.setHex(0x444444); this.hemi.position.set(0, 1, 0); this.hemi.intensity = 0.7; this.key.color.setHex(0xffffff); this.key.position.set(0.6, 1, 0.4); this.key.intensity = 1.3
     if (!this.loaded) return
-    this.mixer!.update(dt)
+    this.unpose(); this.mixer!.update(dt)
     this.moveKnife(dt); this.stepSyringe(dt)
     this.clock += dt
     this.pulse()
@@ -646,7 +741,7 @@ export class Viewmodel {
     this.scene.environment = environment
     if (!this.placed) { this.scene.environmentIntensity = 1; this.hemi.color.setHex(0xffffff); this.hemi.groundColor.setHex(0x444444); this.hemi.position.set(0, 1, 0); this.hemi.intensity = 1.6; this.key.color.setHex(0xffffff); this.key.position.set(0.6, 1, 0.4); this.key.intensity = 2.2 }
     if (!this.loaded) return
-    this.mixer!.update(dt)
+    this.unpose(); this.mixer!.update(dt)
     this.moveKnife(dt); this.stepSyringe(dt)
     // `leftAway`: your own left hand is out on a wall, so this left arm is folded to nothing (after the clip has
     // posed it, each frame).

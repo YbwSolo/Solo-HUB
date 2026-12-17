@@ -560,3 +560,8 @@ cut into clips by `fps/arms.json`); textures from Poly Haven and ambientCG and p
   ways and a choice (wall runs, big jumps, or ledges and a cable), a spire, the longest drop, a hall and out. The run
   is laid out again (layout 17: whole-run bests and the run's board start fresh), but the nine places' own boards and
   best times are kept. Racers must be on 0.84.0.
+- 0.85.0: the fixed blades move the hand. The tactical, karambit and kukri are held on the right hand itself
+  (not on the butterfly's bone, which has no hand under it), and their moves are made in code
+  (`src/look/knifemoves.ts`): a draw, two or three slashes each, a look (F) and a trick, each moving the arm at the
+  shoulder and elbow, the wrist and the fingers, with the knife's toss, spin round the finger or twirl in them. The
+  butterfly is as it was. The animation files sent for these knives are not used (they are another game's).

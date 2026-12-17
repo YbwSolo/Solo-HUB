@@ -4,7 +4,8 @@
  *  - `toss`: thrown up out of the fist, turning end over end once, and caught by the handle;
  *  - `ring`: spun round the finger in its ring, twice (the karambit);
  *  - `twirl`: lifted and turned over along its length, the heavy blade shown on both sides (the kukri).
- * Every one of them is looked at (F) by turning it slowly in the hand. Its slashes are the arms' own.
+ * Every one of them is looked at (F) by turning it in the hand. From 0.85.0 a fixed blade is held on the hand itself
+ * and every move of it (drawn, slashes, looked at, its trick) moves the arm, the wrist and the fingers: look/knifemoves.ts.
  *
  * `grip`: a nudge along the hand's knife bone (metres, + towards the blade) after the handle is set in the fist by
  * `hilt`; `pivot`: the
