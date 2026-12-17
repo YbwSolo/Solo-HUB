@@ -3,7 +3,7 @@
  * which is yours for good the moment the case is opened (a page closed in the middle of the reel loses nothing).
  * The rules are game/cases.ts; what can be won is everything not yet earned (game/earned.ts `prizes`).
  */
-import { CASE_KEY, casesLeft, cleanBook, open as openCase, pick, rarityOf, type Book, type Prize } from '../game/cases'
+import { CASE_KEY, caseSources, casesLeft, cleanBook, open as openCase, pick, rarityOf, type Book, type Prize } from '../game/cases'
 import { BOOSTS, BOOST_KEY, BOOST_SHARE, cleanBoosts } from '../game/boosts'
 import { Earned } from '../game/earned'
 
@@ -26,7 +26,7 @@ export class CasesPage {
     setInterval(() => this.badge(), 2000)
   }
 
-  get left() { return casesLeft(this.book, Earned.standing.level) }
+  get left() { return casesLeft(this.book, Earned.standing.level, Earned.progress) }
 
   /** The count in the lobby and on the menu. */
   badge() {
@@ -49,7 +49,8 @@ export class CasesPage {
         <button class="go" data-case="open" ${n && !this.spinning ? '' : 'disabled'}>${this.spinning ? 'Opening…' : 'Open a case'}</button></div>
       ${result ? '' : `<div class="case-reel"><div class="case-strip">${pool.slice(0, 7).map(p => this.card(p)).join('')}</div><u></u></div>`}
       <div class="case-result">${result ? `<p class="kicker">Yours for good</p>${this.card(result, true)}<p class="how">${result.kind === 'boost' ? 'Use it in a run: G puts it in (B picks which).' : `Wear or use it from the ${result.kind === 'camo' || result.kind === 'finish' || result.kind === 'tattoo' || result.kind === 'knife' ? 'Loadout' : 'Runner'} page.`}</p>` : ''}</div>
-      <p class="how">You earn one case for every level. Each gives something you have not earned yet (${pool.length} things still to come), or a boost to use in a run: the higher the level a thing would take, the rarer it is. Never sold.</p>
+      <ul class="case-from">${caseSources(Earned.standing.level, Earned.progress).map(s => `<li><b>${s.count}</b><span>${esc(s.name)}</span><small>${esc(s.how)}</small></li>`).join('')}</ul>
+      <p class="how">Cases come from levels, golds, feats, challenges, surfing and tag. Each gives something you have not earned yet (${pool.length} things still to come), or a boost to use in a run: the higher the level a thing would take, the rarer it is. The butterfly knife is in them alone, Mythic, the rarest thing there is. Never sold.</p>
       ${recent ? `<h3>Last opened</h3><ul class="case-won">${recent}</ul>` : ''}`
     this.badge()
   }

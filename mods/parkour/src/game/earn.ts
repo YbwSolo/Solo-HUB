@@ -77,7 +77,7 @@ export function standing(p: Progress) {
 }
 
 /** What a thing needs: a level, and for the rarest, gold (or better) on this many places. */
-export type Need = { level: number; golds?: number }
+export type Need = { level: number; golds?: number; /** Only ever from a case (game/cases.ts), never by a level. */ caseOnly?: boolean }
 // ---- The clothes, slot by slot (look/clothes.json keys). A key that is not here is free.
 const WEAR: Record<string, Record<string, number>> = {
   hair: { curls: 2, top: 5, waves: 9, twists: 14 },
@@ -94,8 +94,9 @@ const STYLE: Record<string, number> = { glass: 5, wire: 9, chrome: 15 }
 const TRAIL: Record<string, number> = { sparks: 3, echo: 10 }
 /** Emotes (look/emotes.ts). The first is everybody's. */
 const EMOTE: Record<string, number> = { point: 4, shrug: 9, bow: 15 }
-/** Knives (game/knives.ts; from 0.78.0). The butterfly is everybody's. */
-const KNIFE: Record<string, number> = { tactical: 6, karambit: 12, kukri: 18 }
+/** Knives (game/knives.ts; from 0.78.0). The tactical is everybody's (from 0.88.0); the butterfly is only ever won from a case, the rarest thing in one. */
+const KNIFE: Record<string, number> = { karambit: 12, kukri: 18 }
+export const CASE_ONLY_LEVEL = 100
 /** Special skins (look/specials.ts; from 0.81.0). */
 const SKIN: Record<string, number> = { damascus: 5, molten: 8, circuit: 10, hologram: 14, nebula: 17, bloodline: 20 }
 /** Camos are free for the first few in the list, then a level every four of them. `index`: its place in camos.json. */
@@ -118,7 +119,7 @@ export function need(kind: Kind, key: string, index = -1): Need | null {
     case 'style': return at(STYLE[key])
     case 'trail': return at(TRAIL[key])
     case 'emote': return at(EMOTE[key])
-    case 'knife': return at(KNIFE[key])
+    case 'knife': return key === 'butterfly' ? { level: CASE_ONLY_LEVEL, caseOnly: true } : at(KNIFE[key])
     case 'skin': return at(SKIN[key])
     case 'camo': return key === '' || key === 'steel' || index < 0 ? null : at(camoLevel(index))
     case 'tattoo': return key === '' || index < 0 ? null : at(tattooLevel(index))
@@ -128,10 +129,12 @@ export function need(kind: Kind, key: string, index = -1): Need | null {
 /** Has this player earned it? `owned`: things that are theirs whatever they have done since ("kind:key"). */
 export function earned(n: Need | null, p: Progress, isOwned = false) {
   if (!n || isOwned) return true
+  if (n.caseOnly) return false
   return standing(p).level >= n.level && (!n.golds || held(p, 'gold') >= n.golds)
 }
 /** What is still to do for it, in a line ("Level 12", "Level 20 and gold on nine places (3 of 9)"). */
 export function wants(n: Need, p: Progress) {
+  if (n.caseOnly) return 'Only from a case'
   if (!n.golds) return `Level ${n.level}`
   const have = held(p, 'gold')
   return `Level ${n.level} and gold on nine places (${have} of ${n.golds})`

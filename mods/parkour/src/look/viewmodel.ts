@@ -5,7 +5,7 @@ import type { Tattoo } from './tattoos'
 import { SkinPaint } from './skinpaint'
 import { gltfLoader } from './gltf'
 import { held } from './ped'
-import { knifeOf, type Knife } from '../game/knives'
+import { knifeOf, DEFAULT_KNIFE, type Knife } from '../game/knives'
 import { specialLight, specialOf, type Special } from './specials'
 
 /** A fixed blade's material as the camo and finish see it: its own picture, and where it is coloured and where steel. */
@@ -150,7 +150,8 @@ export class Viewmodel {
   inspect() {
     if (this.busy) return
     // A fixed blade: the butterfly's own look at it (the first part of `inspect2`, before it is shut), cut as `look`.
-    if (this.holding) { if (this.clips.has('look')) this.play('look', 0.2); return }
+    // and, every other time, the whole of `inspect2`: turned over, put away and drawn again.
+    if (this.holding) { const all = ['look', 'inspect2'].filter(n => this.clips.has(n)); if (all.length) this.play(all[this.looks++ % all.length], 0.2); return }
     const all = this.named('inspect'); if (all.length) this.play(all[this.looks++ % all.length], 0.2)
   }
   /** One of the tricks (`trick1`, `trick2`, …), at random. */
@@ -318,7 +319,7 @@ export class Viewmodel {
   private knifeBone: THREE.Object3D | null = null
   private butterfly: THREE.Object3D[] = []
   private armsRoot: THREE.Object3D | null = null
-  private wantKnife = 'butterfly'
+  private wantKnife = DEFAULT_KNIFE
   private holding: { k: Knife; holder: THREE.Group; spin: THREE.Group } | null = null
   private models = new Map<string, Promise<THREE.Object3D | null>>()
   /** Hold knife `key` (game/knives.ts). The butterfly is the arms' own; any other is fetched the first time. */
@@ -348,7 +349,7 @@ export class Viewmodel {
       holder.rotation.set(0, Math.PI / 2, -Math.PI / 2); holder.position.set(0, (n ? fist + mid.x * size : 0) / ws + k.grip / ws, 0); holder.scale.setScalar(1 / ws)
       const copy = model.clone(); copy.traverse(o => { const m = o as THREE.Mesh; if (m.isMesh) { m.frustumCulled = false; m.castShadow = false } })
       if (k.size) copy.scale.setScalar(k.size)
-      copy.position.set(0, -mid.y * size, -mid.z * size)
+      copy.position.set(0, -mid.y * size + (k.seat?.[0] ?? 0), -mid.z * size + (k.seat?.[1] ?? 0))
       spin.add(copy); holder.add(spin); bone.add(holder)
       this.holding = { k, holder, spin }
       this.dress = this.dressOf(copy)

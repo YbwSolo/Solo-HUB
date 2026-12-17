@@ -81,6 +81,7 @@ import { RACER_COLOURS, Race, type RaceRules } from './game/race'
 import { RacePage, racerName } from './ui/racePage'
 import { boardsHere, giveSurf, giveTime, readBoard, readSurf } from './game/board'
 import { Earned } from './game/earned'
+import { DEFAULT_KNIFE } from './game/knives'
 import { FEATS, LEVELS, featId, featsOf, ledger, pointsFor } from './game/earn'
 import { JOOKA_GIFT } from './movement/tuning'
 import { BOOST_KEY, boostOf as boostNamed, cleanBoosts, held as heldBoosts, nextBoost, type Boost as Upgrade } from './game/boosts'
@@ -1429,7 +1430,8 @@ sound.bindUi()
 function applyPrefs() {
   sound.setVolumes(prefs.volumes)
   arms.setSkin(prefs.runner.skin)
-  arms.setKnife(prefs.knife ?? 'butterfly')
+  // (A knife not earned, such as the butterfly before a case gives it, is put back to the one everyone has.)
+  arms.setKnife(Earned.has('knife', prefs.knife ?? DEFAULT_KNIFE) ? prefs.knife ?? DEFAULT_KNIFE : DEFAULT_KNIFE)
   // (A special skin, look/specials.ts: its picture as a camo, and its moving light.)
   const sp = specialKey(prefs.camo)
   arms.setSpecial(sp || null)

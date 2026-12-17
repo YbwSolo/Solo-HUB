@@ -3,11 +3,12 @@
  * one gives a thing the player has not earned yet (a camo, a finish, clothes, a sleeve, a trail, an emote, what the
  * runner is made of), theirs for good from then on (game/earned.ts `own`). The rarer the thing, the higher the
  * level it would otherwise take. From 0.78.0 a case may give a boost instead (game/boosts.ts `BOOST_SHARE`), and always
- * does once there is nothing else left in it.
+ * does once there is nothing else left in it. From 0.88.0 cases also come from golds, feats, challenges, surfing and
+ * tag (`caseSources`), and the butterfly knife is in them alone, Mythic, rarer than anything.
  *
  * Rules alone: scripts/case-checks.ts runs them.
  */
-import type { Kind } from './earn'
+import { held, type Kind, type Progress } from './earn'
 
 export const CASE_KEY = 'runaway-cases'
 /** A thing a case can give: something to earn for good, or a boost (game/boosts.ts), used up when used. */
@@ -15,16 +16,36 @@ export type Prize = { kind: Kind | 'boost'; key: string; name: string; level: nu
 export type Book = { opened: number; won: string[] }
 export const EMPTY_BOOK: Book = { opened: 0, won: [] }
 
-/** How many cases a player of this level has earned in all. */
-export const casesEarned = (level: number) => 1 + Math.max(0, Math.floor(level))
+/**
+ * Where a player's cases come from, each with how many it has given: one to start, one for every level, one for
+ * every place held at gold or better, one for every three feats, one for every 300 points of challenges, one for
+ * every eight surf rides that counted and one for every eight rounds of tag that counted. All from what the game
+ * already keeps (game/earn.ts `Progress`), so nothing new can be gamed.
+ */
+export function caseSources(level: number, p: Progress | null) {
+  const n = (v: unknown, per: number) => Math.max(0, Math.floor((Number(v) || 0) / per))
+  return [
+    { name: 'To start', how: 'One for everyone', count: 1 },
+    { name: 'Levels', how: 'One for every level', count: n(level, 1) },
+    { name: 'Gold medals', how: 'One for every place at gold or better', count: p ? held(p, 'gold') : 0 },
+    { name: 'Feats', how: 'One for every three feats', count: n(new Set(p?.feats ?? []).size, 3) },
+    { name: 'Challenges', how: 'One for every 300 challenge points', count: n(p?.challenges, 300) },
+    { name: 'Surfing', how: 'One for every eight surf rides', count: n(p?.surf?.rides, 8) },
+    { name: 'Tag', how: 'One for every eight rounds of tag', count: n(p?.tag?.rounds, 8) },
+  ]
+}
+/** How many cases a player has earned in all. */
+export const casesEarned = (level: number, p: Progress | null = null) => caseSources(level, p).reduce((s, x) => s + x.count, 0)
 /** How many are waiting to be opened. */
-export const casesLeft = (book: Book, level: number) => Math.max(0, casesEarned(level) - book.opened)
+export const casesLeft = (book: Book, level: number, p: Progress | null = null) => Math.max(0, casesEarned(level, p) - book.opened)
 
 export const RARITY = [
   { key: 'common', name: 'Common', colour: 0x8fe6ff, weight: 60, upTo: 9 },
   { key: 'rare', name: 'Rare', colour: 0x4a7dff, weight: 27, upTo: 16 },
   { key: 'epic', name: 'Epic', colour: 0xb26bff, weight: 10, upTo: 23 },
-  { key: 'legendary', name: 'Legendary', colour: 0xffd36a, weight: 3, upTo: Infinity },
+  { key: 'legendary', name: 'Legendary', colour: 0xffd36a, weight: 3, upTo: 99 },
+  // The butterfly knife alone (game/earn.ts CASE_ONLY_LEVEL): about one case in 170 while it is still to win.
+  { key: 'mythic', name: 'Mythic', colour: 0xff2a55, weight: 0.6, upTo: Infinity },
 ] as const
 export type Rarity = (typeof RARITY)[number]
 export const rarityOf = (level: number): Rarity => RARITY.find(r => level <= r.upTo) ?? RARITY[RARITY.length - 1]

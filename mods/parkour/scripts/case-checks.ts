@@ -6,6 +6,12 @@ let fails = 0
 const check = (ok: boolean, what: string) => { if (!ok) { fails++; console.log('FAIL', what) } }
 
 check(casesEarned(0) === 1 && casesEarned(18) === 19, 'one to start, one a level')
+{
+  const p = { diamonds: 0, finished: 0, metres: 0, rifts: 0, takedowns: 0, wins: 0, legs: [], feats: ['clean-0', 'all-0', 'clean-1', 'clean-1', 'guards-2', 'all-3', 'clean-4'], challenges: 650, surf: { legs: [], rides: 17 }, tag: { rounds: 7 } }
+  check(casesEarned(3, p) === 1 + 3 + 0 + 2 + 2 + 2 + 0, 'cases from feats (one per three, each once), challenges and surfing')
+  check(casesLeft({ opened: 2, won: [] }, 3, p) === 8, 'what is left counts them all')
+}
+check(rarityOf(100).key === 'mythic' && rarityOf(29).key === 'legendary', 'the butterfly alone is mythic')
 check(casesLeft({ opened: 5, won: [] }, 3) === 0 && casesLeft({ opened: 2, won: [] }, 3) === 2, 'what is left to open')
 check(rarityOf(1).key === 'common' && rarityOf(12).key === 'rare' && rarityOf(20).key === 'epic' && rarityOf(29).key === 'legendary', 'rarity by level')
 check(pick([], 0.5, 0.5) === null, 'an empty pool gives nothing')

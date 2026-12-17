@@ -573,3 +573,8 @@ cut into clips by `fps/arms.json`); textures from Poly Haven and ambientCG and p
   they were animated: its draw and slashes, a look (F) cut from the start of `inspect2` before the butterfly is
   shut, and of its tricks only those that suit each knife (tactical: three spins through the fingers; karambit:
   two; kukri: one). The moves made in code in 0.85.0 and 0.86.0 are gone.
+- 0.88.0: the butterfly knife is only ever won from a case, Mythic (about one case in 170 while it is still to
+  win), and everyone starts with the tactical; a player who had the butterfly on is given the tactical until a case
+  gives it. Cases now also come from golds (one a place), feats (one for three), challenges (one for 300 points),
+  surfing and tag (one for eight that counted), listed on the Cases page. The karambit sits in the fist (`seat`);
+  every fixed blade has more of the butterfly's tricks, and F alternates its look and its whole look-and-redraw.

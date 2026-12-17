@@ -19,6 +19,7 @@ for (const [slot, list] of Object.entries(clothes as Record<string, { key: strin
 }
 check(need('camo', '') === null && need('camo', 'steel') === null && need('camo', 'x', 0) === null && need('camo', 'x', 7) === null, 'the knife as it comes and the first camos are free')
 check(need('camo', 'x', 8)!.level === 1 && need('camo', 'x', 108)!.level <= LEVELS, 'every other camo has a level that can be reached')
+check(need('knife', 'tactical') === null && need('knife', 'butterfly')?.caseOnly === true && !earned(need('knife', 'butterfly'), { ...NOTHING, legs: [], challenges: 1e9, diamonds: 1e6, finished: 1e5 }) && earned(need('knife', 'butterfly'), NOTHING, true), 'the tactical is everybody\'s; the butterfly only from a case, never by a level')
 check(need('style', 'light') === null && need('trail', 'ribbon') === null && need('trail', 'off') === null && need('finish', 'factory') === null, 'a plain runner and a plain knife are free')
 // The finishes lit from inside (0.40.0) are all earned, each at its own level, the last near the top.
 {

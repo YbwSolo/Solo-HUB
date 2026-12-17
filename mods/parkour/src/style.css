@@ -936,3 +936,9 @@ body.menu-open #hud-boost { display: none; }
 
 #camos button.special { box-shadow: inset 0 0 0 1px rgba(255, 211, 106, 0.55); }
 #camos button.special::after { content: "Special"; position: absolute; top: 3px; right: 4px; font: 600 9px/1 var(--display); letter-spacing: 0.14em; text-transform: uppercase; color: var(--gold); }
+/* Where cases come from (0.88.0). */
+.case-from { list-style: none; margin: 4px 0 10px; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 6px; }
+.case-from li { display: grid; grid-template-columns: auto 1fr; column-gap: 8px; align-items: baseline; padding: 8px 10px; background: rgba(255, 255, 255, 0.04); border-left: 2px solid rgba(255, 211, 106, 0.6); }
+.case-from b { grid-row: span 2; font-size: 22px; color: #ffd36a; }
+.case-from span { font-weight: 600; letter-spacing: 0.08em; text-transform: uppercase; font-size: 11px; }
+.case-from small { opacity: 0.6; font-size: 11px; }

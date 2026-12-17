@@ -1,4 +1,4 @@
-import { KNIVES } from '../game/knives'
+import { KNIVES, DEFAULT_KNIFE } from '../game/knives'
 import { SPECIALS, specialSwatch } from '../look/specials'
 import { FINISHES, SKINS, nearestSkin, savePrefs, type Prefs } from '../game/prefs'
 import { SKIN_TONES } from '../look/runner'
@@ -236,9 +236,9 @@ export class Menu {
       syncRanges()
     }))
 
-    // Knives (from 0.78.0): the butterfly, and the fixed blades, earned.
+    // Knives (from 0.78.0): the tactical, everybody's; the others earned, the butterfly only from a case (0.88.0).
     const knives = $('#knives')
-    const markKnife = () => knives.querySelectorAll('button').forEach(b => b.classList.toggle('on', b.dataset.key === (prefs.knife ?? 'butterfly')))
+    const markKnife = () => knives.querySelectorAll('button').forEach(b => b.classList.toggle('on', b.dataset.key === (prefs.knife && Earned.has('knife', prefs.knife) ? prefs.knife : DEFAULT_KNIFE)))
     for (const k of KNIVES) {
       const b = document.createElement('button')
       b.dataset.key = k.key; b.dataset.earn = `knife:${k.key}`
