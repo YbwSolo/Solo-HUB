@@ -11,8 +11,10 @@
 import { held, type Kind, type Progress } from './earn'
 
 export const CASE_KEY = 'runaway-cases'
+/** S Hory's own chance in a case (about one in eight) while he is still to win. */
+export const SHORY_ODDS = 0.12
 /** A thing a case can give: something to earn for good, or a boost (game/boosts.ts), used up when used. */
-export type Prize = { kind: Kind | 'boost'; key: string; name: string; level: number }
+export type Prize = { kind: Kind | 'boost'; key: string; name: string; level: number; /** Its own chance in every case while it is still to win, before the rest are rolled (S Hory's). */ odds?: number }
 export type Book = { opened: number; won: string[] }
 export const EMPTY_BOOK: Book = { opened: 0, won: [] }
 
@@ -74,6 +76,9 @@ export function cleanBook(raw: unknown): Book {
 }
 
 /** What a case gives: a boost `BOOST_SHARE` of the time (or whenever `things` is empty), else one of `things`. */
-export function open(things: Prize[], boosts: Prize[], share: number, a: number, b: number, c: number): Prize | null {
+export function open(things: Prize[], boosts: Prize[], share: number, a: number, b: number, c: number, d = 1): Prize | null {
+  // A thing with odds of its own comes first, that often.
+  let at = d
+  for (const p of things) { if (p.odds && at < p.odds) return p; at -= p.odds ?? 0 }
   return (things.length && a >= share ? pick(things, b, c) : null) ?? pick(boosts, b, c)
 }

@@ -29,6 +29,12 @@ const boosts: Prize[] = BOOSTS.map(b => ({ kind: 'boost', key: b.key, name: b.na
 let nb = 0; for (let i = 0; i < 20000; i++) if (open(pool, boosts, BOOST_SHARE, rnd(), rnd(), rnd())!.kind === 'boost') nb++
 check(Math.abs(nb / 20000 - BOOST_SHARE) < 0.02, `a boost about ${BOOST_SHARE * 100}% of the time (${(nb / 200).toFixed(1)}%)`)
 check(open([], boosts, BOOST_SHARE, 0.9, 0.5, 0.5)?.kind === 'boost', 'nothing left to earn: a boost')
+{
+  const sh: Prize = { kind: 'runner', key: 'shory', name: 'S Hory', level: 20, odds: 0.12 }
+  let got = 0; for (let i = 0; i < 20000; i++) if (open([...pool, sh], boosts, BOOST_SHARE, rnd(), rnd(), rnd(), rnd()) === sh) got++
+  check(got / 20000 > 0.12 && got / 20000 < 0.16, `S Hory about one case in seven while still to win (${(got / 200).toFixed(1)}%)`)
+  check(rarityOf(20).key === 'epic', 'S Hory is Epic (purple)')
+}
 check(JSON.stringify(cleanBoosts({ rush: 2, perfect: '1', nope: 4, magnet: -3 })) === '{"rush":2,"perfect":1}', 'the boosts book is cleaned')
 check(nextBoost({ rush: 1, reaper: 2 }, 'rush') === 'reaper' && nextBoost({ rush: 1, reaper: 2 }, 'reaper') === 'rush' && nextBoost({}, 'rush') === '', 'B goes round the boosts held')
 console.log(fails ? `case checks: ${fails} failed` : 'case checks: ok')

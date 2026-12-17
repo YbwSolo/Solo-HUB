@@ -18,8 +18,10 @@ import { MeshBVH } from 'three-mesh-bvh'
  * Who the body is: '' for the runner the player dresses, or a whole figure that comes as it is, clothes and
  * all, on the same bones (Jooka: runner/jooka/, Shay's own model; the rarest thing to earn, game/earn.ts).
  */
-export type Who = '' | 'jooka'
-const FILES: Record<Who, string> = { '': 'runner/ped.glb', jooka: 'runner/jooka/jooka.glb' }
+export type Who = '' | 'jooka' | 'shory'
+/** The whole figures, by name (from 0.89.0, S Hory: a friend of Shay's, made by Shay with Meshy, won from a case). */
+export const FIGURES: Record<Exclude<Who, ''>, string> = { jooka: 'Jooka', shory: 'S Hory' }
+const FILES: Record<Who, string> = { '': 'runner/ped.glb', jooka: 'runner/jooka/jooka.glb', shory: 'runner/shory/shory.glb' }
 const templates = new Map<Who, THREE.Object3D>(), loadings = new Map<Who, Promise<THREE.Object3D | null>>()
 /** A body's file, fetched once; null if it cannot be had (the figure of light stays). */
 export function loadPed(who: Who = ''): Promise<THREE.Object3D | null> {
@@ -119,16 +121,16 @@ export const pedReady = (who: Who = '') => templates.has(who)
 export const pedTemplate = () => templates.get('') ?? null
 
 const pictures = new Map<string, Promise<THREE.Texture | null>>()
-const picture = (file: string, colour: boolean) => {
-  let p = pictures.get(file)
-  if (!p) pictures.set(file, p = assetUrl(`${import.meta.env.BASE_URL}runner/jooka/${file}`).then(url => new THREE.TextureLoader().loadAsync(url)).then(t => { t.flipY = false; t.anisotropy = 4; if (colour) t.colorSpace = THREE.SRGBColorSpace; return t }, () => null))
+const picture = (file: string, colour: boolean, who: Who = 'jooka') => {
+  let p = pictures.get(`${who}/${file}`)
+  if (!p) pictures.set(`${who}/${file}`, p = assetUrl(`${import.meta.env.BASE_URL}runner/${who}/${file}`).then(url => new THREE.TextureLoader().loadAsync(url)).then(t => { t.flipY = false; t.anisotropy = 4; if (colour) t.colorSpace = THREE.SRGBColorSpace; return t }, () => null))
   return p
 }
-/** Jooka as he comes: his own picture and its relief (fetched once; a material for each of him, so one can fade). */
-export function jookaMaterial() {
+/** A whole figure as he comes: his own picture and its relief (fetched once; a material for each of him, so one can fade). */
+export function figureMaterial(who: Who = 'jooka') {
   const m = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.82, metalness: 0, envMapIntensity: 0.35 })
-  void picture('colour.jpg', true).then(t => { if (t) { m.map = t; m.needsUpdate = true } })
-  void picture('normal.jpg', false).then(t => { if (t) { m.normalMap = t; m.needsUpdate = true } })
+  void picture('colour.jpg', true, who).then(t => { if (t) { m.map = t; m.needsUpdate = true } })
+  void picture('normal.jpg', false, who).then(t => { if (t) { m.normalMap = t; m.needsUpdate = true } })
   return m
 }
 

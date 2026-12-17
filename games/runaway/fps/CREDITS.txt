@@ -27,6 +27,13 @@ Jooka (public/runner/jooka)
   from the runner's body), colour picture resized to 2048 and its relief to 1024 as JPEG, and the marks on
   the clothes that looked like real brands' painted out. His crow is made in code (src/look/crow.ts).
 
+S Hory (public/runner/shory)
+  A friend of Shay's, who asked to be in the game; made into a model and rigged by Shay with Meshy (meshy.ai):
+  Shay's outright on a paid plan, CC BY 4.0 (https://creativecommons.org/licenses/by/4.0/) on the free one; this
+  line is the credit either way. Changes: bound to the runner's 54 SKEL_ bones (weights carried over from the
+  runner's body, the sword on his back riding the chest), colour picture resized to 2048 and its relief to 1024 as
+  JPEG, and a mark on each shoe that looked like a real brand's painted out.
+
 The runner's moves (public/runner/clips.bin)
   Animations from Mixamo (Adobe), chosen by Shay, carried onto the runner's own skeleton by
   scripts/bake-clips.mjs. Mixamo's animations may be used in a game; the animation files themselves are not

@@ -97,6 +97,8 @@ const EMOTE: Record<string, number> = { point: 4, shrug: 9, bow: 15 }
 /** Knives (game/knives.ts; from 0.78.0). The tactical is everybody's (from 0.88.0); the butterfly is only ever won from a case, the rarest thing in one. */
 const KNIFE: Record<string, number> = { karambit: 12, kukri: 18 }
 export const CASE_ONLY_LEVEL = 100
+/** S Hory (from 0.89.0): only from a case, Epic (purple), and easy to win there (game/cases.ts `odds`). */
+export const SHORY_LEVEL = 20
 /** Special skins (look/specials.ts; from 0.81.0). */
 const SKIN: Record<string, number> = { damascus: 5, molten: 8, circuit: 10, hologram: 14, nebula: 17, bloodline: 20 }
 /** Camos are free for the first few in the list, then a level every four of them. `index`: its place in camos.json. */
@@ -123,7 +125,7 @@ export function need(kind: Kind, key: string, index = -1): Need | null {
     case 'skin': return at(SKIN[key])
     case 'camo': return key === '' || key === 'steel' || index < 0 ? null : at(camoLevel(index))
     case 'tattoo': return key === '' || index < 0 ? null : at(tattooLevel(index))
-    case 'runner': return key === 'jooka' ? JOOKA : null
+    case 'runner': return key === 'jooka' ? JOOKA : key === 'shory' ? { level: SHORY_LEVEL, caseOnly: true } : null
   }
 }
 /** Has this player earned it? `owned`: things that are theirs whatever they have done since ("kind:key"). */

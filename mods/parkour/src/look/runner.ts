@@ -6,7 +6,7 @@
 import { FIRST_EMOTE, cleanEmote, emoteEase, emoteOf } from './emotes'
 import { cleanTitle } from '../game/titles'
 import * as THREE from 'three'
-import { PedRig, held, jookaHandsMaterial, jookaMaterial, loadPed, pedReady, pedTemplate, type Who } from './ped'
+import { PedRig, held, jookaHandsMaterial, figureMaterial, loadPed, pedReady, pedTemplate, type Who } from './ped'
 import { Crow } from './crow'
 import { bodyInk, hasBodyInk } from './bodyink'
 import { ACTS } from './ghost'
@@ -50,7 +50,7 @@ const colour = (v: unknown, or: number) => { const n = Number(v); return Number.
 export function cleanLook(x: unknown): RunnerLook {
   const o = (x && typeof x === 'object' ? x : {}) as Record<string, unknown>, d = DEFAULT_LOOK
   return {
-    figure: o.figure === 'ped' ? 'ped' : 'light', who: o.figure === 'ped' && o.who === 'jooka' ? 'jooka' : '', skin: colour(o.skin, d.skin),
+    figure: o.figure === 'ped' ? 'ped' : 'light', who: o.figure === 'ped' && (o.who === 'jooka' || o.who === 'shory') ? o.who : '', skin: colour(o.skin, d.skin),
     wear: Object.fromEntries(SLOTS.map(s => [s, cleanWear(s, (o.wear as Record<string, unknown> | undefined)?.[s] ?? (o as Record<string, unknown>)[s])])) as Record<Slot, string>,
     dye: Object.fromEntries(SLOTS.map(s => [s, colour((o.dye as Record<string, unknown> | undefined)?.[s], d.dye[s])])) as Record<Slot, number>,
     body: colour(o.body, d.body), trim: colour(o.trim, d.trim), trailColour: colour(o.trailColour, d.trailColour),
@@ -248,8 +248,8 @@ export class RunnerFigure {
         const inked = plain && this.mine && hasBodyInk() && pedTemplate() ? new THREE.MeshStandardMaterial({ map: bodyInk(pedTemplate()!, look.skin).texture, roughness: 0.62, metalness: 0, envMapIntensity: 0.3 }) : null
         const theirs = plain && !inked && this.art?.body ? new THREE.MeshStandardMaterial({ map: artTexture(this.art.body), roughness: 0.62, metalness: 0, envMapIntensity: 0.3 }) : null
         // (A whole figure comes in its own picture.)
-        const own = this.ped.who && plain ? jookaMaterial() : null
-        const hands = own ? jookaHandsMaterial() : null
+        const own = this.ped.who && plain ? figureMaterial(this.ped.who) : null
+        const hands = own ? this.ped.who === 'jooka' ? jookaHandsMaterial() : own : null
         const parts = own ? { skin: own, eye: own, hands: hands! } : plain ? { skin: inked ?? theirs ?? lit(look.skin, 0.62), eye: lit(0x1d1512, 0.25) } : { skin: this.bodyMat, eye: this.bodyMat }
         this.pedMats = own ? [own, hands!] : plain ? [parts.skin, parts.eye] : []
         this.ped.wear(parts)

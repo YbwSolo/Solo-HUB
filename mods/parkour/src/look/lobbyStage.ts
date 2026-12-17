@@ -170,7 +170,7 @@ export class LobbyStage {
       beam.visible = m.ready; (beam.material as THREE.MeshBasicMaterial).opacity = m.ready ? 0.05 + Math.sin(this.clock * 3 + s) * 0.015 : 0
       const tag = tags?.querySelector<HTMLElement>(`[data-slot="${s}"]`)
       if (tag) {
-        this.head.set(PADS[pad], 2.12, 0).project(this.camera)
+        this.camera.updateMatrixWorld(); this.head.set(PADS[pad], 2.16, 0).project(this.camera)
         tag.style.transform = `translate(${((this.head.x + 1) / 2 * width).toFixed(1)}px, ${((1 - this.head.y) / 2 * height).toFixed(1)}px) translate(-50%, -100%)`
       }
     }

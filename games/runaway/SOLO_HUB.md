@@ -578,3 +578,7 @@ cut into clips by `fps/arms.json`); textures from Poly Haven and ambientCG and p
   gives it. Cases now also come from golds (one a place), feats (one for three), challenges (one for 300 points),
   surfing and tag (one for eight that counted), listed on the Cases page. The karambit sits in the fist (`seat`);
   every fixed blade has more of the butterfly's tricks, and F alternates its look and its whole look-and-redraw.
+- 0.89.0: S Hory, a friend of Shay's, as a runner: won from a case, Epic, about one case in seven until he is
+  won. The fixed blades are held in the fist and only turn there as the butterfly's bone turns (no more floating),
+  with only the butterfly's closed-fist tricks; Flip it and F go through every move in turn. The lobby's name tag is
+  over your head on any window size, and restyled.

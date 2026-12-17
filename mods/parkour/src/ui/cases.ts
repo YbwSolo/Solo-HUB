@@ -59,7 +59,7 @@ export class CasesPage {
   private spin() {
     if (this.spinning || !this.left) return
     const things = Earned.prizes(), boosts: Prize[] = BOOSTS.map(b => ({ kind: 'boost', key: b.key, name: b.name, level: b.level }))
-    const pool = [...things, ...boosts], win = openCase(things, boosts, BOOST_SHARE, Math.random(), Math.random(), Math.random())
+    const pool = [...things, ...boosts], win = openCase(things, boosts, BOOST_SHARE, Math.random(), Math.random(), Math.random(), Math.random())
     if (!win) return
     if (win.kind === 'boost') {
       // (A boost is kept as a count, used up in a run.)

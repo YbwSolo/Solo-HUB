@@ -1766,7 +1766,8 @@ function drawFrame() {
   if (mode === 'lobby') lobbyStage ??= new LobbyStage(import.meta.env.BASE_URL)
   armsPass.scene = mode === 'runner' ? runnerStage!.scene : mode === 'lobby' ? lobbyStage!.scene : onStand ? studio!.scene : arms.scene; armsPass.camera = mode === 'runner' ? runnerStage!.camera : mode === 'lobby' ? lobbyStage!.camera : onStand ? studio!.camera : arms.camera
   if (mode === 'runner') runnerStage!.update(realDt, room(), innerWidth, innerHeight)
-  if (mode === 'lobby') lobbyStage!.update(realDt, room(), innerWidth, innerHeight, lobbyPage?.members() ?? [{ key: 'me', look: prefs.runner, art: null, artV: 0, colour: 0x8fe6ff, ready: false, cheer: false }], lobbyTags())
+  // (The name tags are in the menu, which is zoomed by --ui on a big screen: they are placed in its own units.)
+  if (mode === 'lobby') lobbyStage!.update(realDt, room(), innerWidth / uiScale, innerHeight / uiScale, lobbyPage?.members() ?? [{ key: 'me', look: prefs.runner, art: null, artV: 0, colour: 0x8fe6ff, ready: false, cheer: false }], lobbyTags())
   if (mode === 'show' || (mode === 'studio' && !onStand)) {
     // Your hands, shown off: clear of the menu's panel, or in the middle of the studio.
     arms.showAt(mode === 'show' ? { of: [0.7, 0.72], at: [0.74, 0.56], scale: 1.05 } : { of: [0.5, 0.7], at: [0.5 + 160 / innerWidth, 0.56], scale: 0.8 }, innerWidth, innerHeight)
@@ -1853,8 +1854,10 @@ function frame(now: number) {
 requestAnimationFrame(frame)
 
 // The menu and the HUD scale with the window: 1 at 1440 x 860, never smaller, up to 1.6.
+let uiScale = 1
 function fitUi() {
   const s = Math.max(1, Math.min(1.6, innerWidth / 1440, innerHeight / 860))
+  uiScale = Number(s.toFixed(3))
   document.documentElement.style.setProperty('--ui', s.toFixed(3))
   // (The rail has one more door than it had, Modes: it is drawn closer a little sooner.)
   document.body.classList.toggle('short', innerHeight / s < 850)

@@ -12,6 +12,7 @@ import { specialLight, specialOf, type Special } from './specials'
 type Dress = { mat: THREE.MeshPhysicalMaterial; own: HTMLCanvasElement; paint: Uint8Array; steel: Uint8Array; rough: THREE.Texture | null; metal: THREE.Texture | null }
 
 const toEye = new THREE.Quaternion()
+const fA = new THREE.Matrix4(), fB = new THREE.Matrix4(), fV = new THREE.Vector3(), fQ = new THREE.Quaternion(), fS = new THREE.Vector3()
 
 /** How the knife is finished. */
 export type Finish = {
@@ -151,7 +152,8 @@ export class Viewmodel {
     if (this.busy) return
     // A fixed blade: the butterfly's own look at it (the first part of `inspect2`, before it is shut), cut as `look`.
     // and, every other time, the whole of `inspect2`: turned over, put away and drawn again.
-    if (this.holding) { const all = ['look', 'inspect2'].filter(n => this.clips.has(n)); if (all.length) this.play(all[this.looks++ % all.length], 0.2); return }
+    // and its tricks, in turn, so each press shows another.
+    if (this.holding) { const all = ['look', ...this.holding.k.tricks, 'inspect2'].filter(n => this.clips.has(n)); if (all.length) this.play(all[this.looks++ % all.length], 0.2); return }
     const all = this.named('inspect'); if (all.length) this.play(all[this.looks++ % all.length], 0.2)
   }
   /** One of the tricks (`trick1`, `trick2`, …), at random. */
@@ -320,14 +322,20 @@ export class Viewmodel {
   private butterfly: THREE.Object3D[] = []
   private armsRoot: THREE.Object3D | null = null
   private wantKnife = DEFAULT_KNIFE
-  private holding: { k: Knife; holder: THREE.Group; spin: THREE.Group } | null = null
+  private holding: { k: Knife; holder: THREE.Group; spin: THREE.Group; follow: THREE.Group } | null = null
+  // From 0.89.0 a fixed blade is held in the hand itself (`grip`: where the butterfly's bone is in the hand when
+  // the arms stand still), never on that bone: in the butterfly's flips the bone leaves the palm (its handles
+  // swing open) and a fixed blade on it floated beside the fingers. It only turns as the bone turns, about the
+  // middle of the fist (`follow`), so it spins in the hand and its handle never leaves the palm.
+  private grip: THREE.Group | null = null
+  private hand: THREE.Object3D | null = null
   private models = new Map<string, Promise<THREE.Object3D | null>>()
   /** Hold knife `key` (game/knives.ts). The butterfly is the arms' own; any other is fetched the first time. */
   setKnife(key: string) {
     this.wantKnife = key
     const bone = this.knifeBone, k = knifeOf(key)
     if (!bone || !this.armsRoot) return
-    if (this.holding) { this.holding.holder.removeFromParent(); this.holding = null; this.dress = [] }
+    if (this.holding) { this.holding.follow.removeFromParent(); this.holding = null; this.dress = [] }
     for (const m of this.butterfly) m.visible = !k.file
     if (!k.file) return
     let got = this.models.get(k.key)
@@ -350,8 +358,10 @@ export class Viewmodel {
       const copy = model.clone(); copy.traverse(o => { const m = o as THREE.Mesh; if (m.isMesh) { m.frustumCulled = false; m.castShadow = false } })
       if (k.size) copy.scale.setScalar(k.size)
       copy.position.set(0, -mid.y * size + (k.seat?.[0] ?? 0), -mid.z * size + (k.seat?.[1] ?? 0))
-      spin.add(copy); holder.add(spin); bone.add(holder)
-      this.holding = { k, holder, spin }
+      spin.add(copy); holder.add(spin)
+      const follow = new THREE.Group(); follow.position.copy(holder.position); holder.position.set(0, 0, 0); follow.add(holder)
+      ;(this.grip ?? bone).add(follow)
+      this.holding = { k, holder, spin, follow }
       this.dress = this.dressOf(copy)
       this.dressHeld()
     })
@@ -466,6 +476,17 @@ export class Viewmodel {
     for (const d of this.dress) d.mat.emissiveIntensity = k
   }
 
+  /** Each frame, after the clip: a fixed blade turns in the fist as the butterfly's bone turns in the hand. */
+  private followKnife() {
+    const h = this.holding, g = this.grip, b = this.knifeBone, hand = this.hand
+    if (!h || !g || !b || !hand) return
+    hand.updateWorldMatrix(true, false); b.updateWorldMatrix(true, false)
+    fA.copy(hand.matrixWorld).invert().multiply(b.matrixWorld)
+    fB.compose(g.position, g.quaternion, g.scale).invert().multiply(fA)
+    fB.decompose(fV, fQ, fS)
+    h.follow.quaternion.identity().slerp(fQ, h.k.turn ?? 1)
+  }
+
   // ---- The syringe (from 0.78.0; game/boosts.ts): its own arms, shown in place of these while it goes in.
   private syr: { root: THREE.Object3D; holder: THREE.Group; mixer: THREE.AnimationMixer; action: THREE.AnimationAction; skin: THREE.MeshStandardMaterial[] } | null = null
   private syrWant = false
@@ -554,6 +575,12 @@ export class Viewmodel {
       }
     })
     this.knifeBone = root.getObjectByName('Navaja') ?? null
+    this.hand = root.getObjectByName('mixamorigRightHand') ?? null
+    if (this.knifeBone && this.hand && this.clips.get('idle')) {
+      this.seek('idle', 0); root.updateMatrixWorld(true)
+      const rel = this.hand.matrixWorld.clone().invert().multiply(this.knifeBone.matrixWorld)
+      this.grip = new THREE.Group(); rel.decompose(this.grip.position, this.grip.quaternion, this.grip.scale); this.hand.add(this.grip)
+    }
     root.traverse(o => { const m = o as THREE.Mesh; if (m.isMesh && [].concat(m.material as never).some((x: THREE.Material) => x.name === 'Balisong_Tex')) this.butterfly.push(m) })
     this.armsRoot = root
     this.setKnife(this.wantKnife)
@@ -580,7 +607,7 @@ export class Viewmodel {
     this.scene.environmentIntensity = 0.6; this.hemi.color.setHex(0xffffff); this.hemi.groundColor.setHex(0x444444); this.hemi.position.set(0, 1, 0); this.hemi.intensity = 0.7; this.key.color.setHex(0xffffff); this.key.position.set(0.6, 1, 0.4); this.key.intensity = 1.3
     if (!this.loaded) return
     this.mixer!.update(dt)
-    this.stepSyringe(dt)
+    this.followKnife(); this.stepSyringe(dt)
     this.clock += dt
     this.pulse()
     const k = Math.min(1, dt * 8)
@@ -624,7 +651,7 @@ export class Viewmodel {
     if (!this.placed) { this.scene.environmentIntensity = 1; this.hemi.color.setHex(0xffffff); this.hemi.groundColor.setHex(0x444444); this.hemi.position.set(0, 1, 0); this.hemi.intensity = 1.6; this.key.color.setHex(0xffffff); this.key.position.set(0.6, 1, 0.4); this.key.intensity = 2.2 }
     if (!this.loaded) return
     this.mixer!.update(dt)
-    this.stepSyringe(dt)
+    this.followKnife(); this.stepSyringe(dt)
     // `leftAway`: your own left hand is out on a wall, so this left arm is folded to nothing (after the clip has
     // posed it, each frame).
     for (const b of this.leftArm) b.scale.setScalar(Math.max(1e-4, 1 - leftAway))

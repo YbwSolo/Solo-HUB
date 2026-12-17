@@ -85,9 +85,10 @@ export class RunnerPage {
       }
       const who = t.closest<HTMLElement>('[data-who]')
       if (who) {
-        if (who.dataset.who !== 'jooka') this.set({ figure: 'ped', who: '' })
-        else if (Earned.has('runner', 'jooka')) this.set({ figure: 'ped', who: 'jooka', style: 'light' })
-        else this.tryOn({ figure: 'ped', who: 'jooka', style: 'light' }, `Jooka, the rarest runner: ${Earned.wants('runner', 'jooka')}`)
+        const w = who.dataset.who === 'jooka' || who.dataset.who === 'shory' ? who.dataset.who : ''
+        if (!w) this.set({ figure: 'ped', who: '' })
+        else if (Earned.has('runner', w)) this.set({ figure: 'ped', who: w, style: 'light' })
+        else this.tryOn({ figure: 'ped', who: w, style: 'light' }, w === 'jooka' ? `Jooka, the rarest runner: ${Earned.wants('runner', 'jooka')}` : `S Hory: ${Earned.wants('runner', 'shory')} (Epic)`)
         return
       }
       const d = t.closest<HTMLElement>('[data-dye]')
@@ -187,7 +188,7 @@ export class RunnerPage {
       if (key && key !== this.look.wear[slot] && !Earned.has('wear', `${slot}-${key}`)) { not.push(`${piece(slot, key)?.name ?? key} (${Earned.wants('wear', `${slot}-${key}`)})`); next.wear[slot] = this.look.wear[slot]; next.dye[slot] = this.look.dye[slot] }
     }
     if (not.length) this.said = `Not yours yet: ${not.join(', ')}`
-    if (next.who === 'jooka' && !Earned.has('runner', 'jooka')) next.who = ''
+    if (next.who && !Earned.has('runner', next.who)) next.who = ''
     if (!Earned.has('style', next.style)) next.style = this.look.style
     if (!Earned.has('trail', next.trail)) next.trail = this.look.trail
     this.look = next
@@ -199,7 +200,7 @@ export class RunnerPage {
   private draw() {
     const l = this.look
     const swatches = (key: 'body' | 'trim' | 'trailColour') => `<div class="swatches">${SWATCHES.map(c => `<button data-set="${key}:${c}" class="${l[key] === c ? 'on' : ''}" style="--c: ${hex(c)}" aria-label="${hex(c)}"></button>`).join('')}<input type="range" class="hue" data-hue="${key}" min="0" max="360" value="${Math.round(new THREE.Color(l[key]).getHSL({ h: 0, s: 0, l: 0 }).h * 360)}"></div>`
-    const ped = l.figure === 'ped', jooka = ped && l.who === 'jooka'
+    const ped = l.figure === 'ped', whole = ped && !!l.who, jooka = ped && l.who === 'jooka'
     // A thing not yet earned: marked, with what it takes.
     const lock = (kind: 'wear' | 'style' | 'trail' | 'runner' | 'emote', key: string) => { const w = Earned.wants(kind, key); return w ? ` locked" data-need="${w}` : '' }
     const pick = (key: 'figure' | 'style' | 'head' | 'trail', options: [string, string][]) => `<div class="picks">${options.map(([v, name]) => `<button data-set="${key}:${v}" class="${l[key] === v ? 'on' : ''}${key === 'style' || key === 'trail' ? lock(key, v) : ''}">${name}</button>`).join('')}</div>`
@@ -219,14 +220,14 @@ export class RunnerPage {
     }
     const MOVES = [['jump', 'Jump'], ['slide', 'Slide'], ['flip', 'Flip'], ['flip-twist', 'Twist'], ['flip-kick', 'Flip kick'], ['wall-r', 'Wall run'], ['wall-l', 'Wall run, left'], ['vault', 'Vault'], ['roll', 'Roll'], ['land-roll', 'Land and roll'], ['land', 'Hard landing']]
     // The page in parts, so nothing is a long way down: who it is, what it wears, how it shows, what it does.
-    const tabs: [string, string][] = jooka ? [['body', 'Jooka'], ['style', 'Style'], ['moves', 'Moves']] : ped ? [['body', 'Body'], ['clothes', 'Clothes'], ['style', 'Style'], ['moves', 'Moves']] : [['body', 'Figure'], ['style', 'Style']]
+    const tabs: [string, string][] = whole ? [['body', l.who === 'jooka' ? 'Jooka' : 'S Hory'], ['style', 'Style'], ['moves', 'Moves']] : ped ? [['body', 'Body'], ['clothes', 'Clothes'], ['style', 'Style'], ['moves', 'Moves']] : [['body', 'Figure'], ['style', 'Style']]
     // Who it is: the runner you dress, a figure of light, or (the rarest thing to earn) Jooka. Not while the first runner is being made.
-    const figures = `<div class="picks"><button data-who="" class="${ped && !jooka ? 'on' : ''}">Runner</button><button data-set="figure:light" class="${ped ? '' : 'on'}">Of light</button>${this.making ? '' : `<button data-who="jooka" class="${jooka ? 'on' : ''}${lock('runner', 'jooka')}">Jooka</button>`}</div>`
+    const figures = `<div class="picks"><button data-who="" class="${ped && !whole ? 'on' : ''}">Runner</button><button data-set="figure:light" class="${ped ? '' : 'on'}">Of light</button>${this.making ? '' : `<button data-who="shory" class="${l.who === 'shory' && ped ? 'on' : ''}${lock('runner', 'shory')}">S Hory</button><button data-who="jooka" class="${jooka ? 'on' : ''}${lock('runner', 'jooka')}">Jooka</button>`}</div>`
     const st = Earned.standing
     if (!tabs.some(([k]) => k === this.tab)) this.tab = 'body'
     const part: Record<string, string> = {
       body: `<h3>Figure</h3>${figures}`
-        + (jooka ? `<p class="how"><b>Jooka</b> comes as he is: his own clothes, his crow over his head, and a great deal more speed, which builds and builds. His runs are their own kind: they go on leaderboards of their own (Leaderboard, As Jooka) and do not count for your best or your medals. In a race he runs like everyone else.</p>` : ped ? `<h3>Skin</h3><div class="swatches">${SKIN_TONES.map(c => `<button data-set="skin:${c}" class="${l.skin === c ? 'on' : ''}" style="--c: ${hex(c)}" aria-label="${hex(c)}"></button>`).join('')}</div>${wear('hair')}
+        + (l.who === 'shory' && ped ? `<p class="how"><b>S Hory</b> comes as he is: his own white fit, his mask and the blade on his back. Won from a case (Epic). He runs like you do, so his runs count as yours.</p>` : jooka ? `<p class="how"><b>Jooka</b> comes as he is: his own clothes, his crow over his head, and a great deal more speed, which builds and builds. His runs are their own kind: they go on leaderboards of their own (Leaderboard, As Jooka) and do not count for your best or your medals. In a race he runs like everyone else.</p>` : ped ? `<h3>Skin</h3><div class="swatches">${SKIN_TONES.map(c => `<button data-set="skin:${c}" class="${l.skin === c ? 'on' : ''}" style="--c: ${hex(c)}" aria-label="${hex(c)}"></button>`).join('')}</div>${wear('hair')}
           <div class="design"><button data-ink class="feature"><b>${hasBodyInk() ? 'Edit your body tattoos' : 'Tattoo your body'}</b><small>Face, neck, chest, anywhere: the others' view of you</small></button></div>`
           : `<h3>Head</h3>${pick('head', [['bare', 'Bare'], ['hood', 'Hood'], ['cap', 'Cap']])}`),
       clothes: `${fits()}<div class="slots">${WORN.map(sl => `<button data-slot="${sl}" class="${sl === this.slot ? 'on' : ''}${l.wear[sl] ? '' : ' none'}">${SLOT_NAMES[sl]}</button>`).join('')}</div>${wear(this.slot)}`,
