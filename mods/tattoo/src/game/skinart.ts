@@ -89,10 +89,11 @@ export class SkinArt {
   private drawPaper() {
     const g = this.paperCv.getContext('2d')!
     g.clearRect(0, 0, SIZE, SIZE)
-    g.fillStyle = 'rgba(250, 248, 242, 1)'
+    // thin hectograph paper: a faint lilac, half see-through, so the skin and the purple lines read through it
+    g.fillStyle = 'rgba(214, 214, 228, 0.78)'
     const m = SIZE * 0.03; g.beginPath(); g.roundRect(m, m, SIZE - 2 * m, SIZE - 2 * m, 30); g.fill()
     // the carbon lines show through the paper, back to front
-    g.save(); g.globalAlpha = 0.9; g.translate(SIZE, 0); g.scale(-1, 1); g.drawImage(this.stencil, 0, 0); g.restore()
+    g.save(); g.globalAlpha = 1; g.drawImage(this.stencil, 0, 0); g.drawImage(this.stencil, 0, 0); g.restore()
   }
 
   // --- the needle and the shader ---

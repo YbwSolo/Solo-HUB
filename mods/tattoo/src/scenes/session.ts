@@ -334,7 +334,7 @@ export class Session implements Stage {
     const holderG = new THREE.Group(); holderG.add(gp); gp.position.y = 0.067
     this.gun = holderG; this.gun.userData = { item: 'machine' }; this.group.add(this.gun); this.items.set('machine', this.gun)
     // a warm light over the arm
-    const lamp = new THREE.SpotLight(0xfff1dc, 3.6, 3, 0.55, 0.6, 1.2); lamp.position.copy(this.W(6.95, -0.5, -2.6)); lamp.target.position.copy(this.arm.wrist.clone().lerp(this.arm.elbow, 0.5)); lamp.castShadow = true; lamp.shadow.mapSize.set(1024, 1024); lamp.shadow.bias = -0.0005
+    const lamp = new THREE.SpotLight(0xfff1dc, 2.6, 3, 0.55, 0.6, 1.2); lamp.position.copy(this.W(6.95, -0.5, -2.6)); lamp.target.position.copy(this.arm.wrist.clone().lerp(this.arm.elbow, 0.5)); lamp.castShadow = true; lamp.shadow.mapSize.set(1024, 1024); lamp.shadow.bias = -0.0005
     this.group.add(lamp, lamp.target)
   }
 
