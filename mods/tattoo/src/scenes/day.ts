@@ -8,6 +8,9 @@ import { INKS, type Design } from '../game/designs'
 import { type Career, save, startDay, endDay, recordInfection, buyMachine, buyUpgrade } from '../game/career'
 import { levelOf, MACHINES, UPGRADES } from '../game/rules'
 import { Session, type Client, type SessionResult } from './session'
+import { Ped } from '../look/ped'
+import { applyHair } from '../look/hair'
+import { applyClothes } from '../look/clothes'
 
 export function flash(d: Design, size = 120): HTMLCanvasElement {
   const c = document.createElement('canvas'); c.width = c.height = size
@@ -21,6 +24,8 @@ export function flash(d: Design, size = 120): HTMLCanvasElement {
 export class Day implements Stage {
   private box!: HTMLElement
   private t0 = 0
+  private waiting: Ped[] = []
+  private crowd = new THREE.Group()
   constructor(private app: App, private shop: Shop, private career: Career, private quit: () => void) {}
 
   enter() {
@@ -30,15 +35,31 @@ export class Day implements Stage {
     this.app.camera.fov = 55; this.app.camera.updateProjectionMatrix()
     this.render()
     sfx.music(true)
+    this.app.scene.add(this.crowd)
+    void this.showWaiting()
+  }
+  // the people in the queue, standing about in the shop
+  private async showWaiting() {
+    const spots = [B(5.0, 0.6, -4.72), B(5.55, 1.5, -4.72), B(7.3, 1.2, -4.72)]
+    const list = this.career.queue.slice(0, 3)
+    for (let i = 0; i < list.length; i++) {
+      const p = await new Ped(list[i].look).load()
+      await Promise.all([applyHair(p), applyClothes(p)])
+      if (!this.box?.isConnected) return
+      p.root.position.copy(spots[i]); p.root.rotation.y = [0.5, 0.25, -0.45][i]   // facing the front of the shop, half turned to you
+      this.crowd.add(p.root); this.waiting.push(p)
+    }
   }
   update(_dt: number, t: number) {
     if (!this.t0) this.t0 = t
+    this.waiting.forEach((p, i) => p.stand(t, i * 1.7))
     const k = (t - this.t0) * 0.05
     const c = this.app.camera
-    c.position.copy(B(-0.5 + Math.sin(k) * 0.6, -8.6 + Math.cos(k * 0.7) * 0.3, -3.1))
-    c.lookAt(B(-3.5 + Math.sin(k * 0.8) * 1.5, -1.0, -3.6))
+    // the shop floor from the front, drifting slowly along the booths
+    c.position.copy(B(6.3 + Math.sin(k) * 0.5, -3.4 + Math.cos(k * 0.7) * 0.25, -3.05))
+    c.lookAt(B(6.0 + Math.sin(k * 0.8) * 1.2, 4.0, -3.7))
   }
-  exit() { this.box?.remove() }
+  exit() { this.box?.remove(); this.app.scene.remove(this.crowd); this.crowd.clear(); this.waiting = [] }
 
   private render() {
     this.box?.remove()

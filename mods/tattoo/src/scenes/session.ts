@@ -303,9 +303,9 @@ export class Session implements Stage {
     await place('assets/pump.glb', 0.2, at(7.78, -0.8), 'spray', 0x3f9b5f)
     await place('assets/jar.glb', 0.06, at(7.78, -1.12), 'cream', 0xf0efe8)
     const towels = new THREE.Group()
-    const roll = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.06, 0.11, 24), mat(0xd9d5cc, 0.95)); roll.rotation.z = Math.PI / 2; towels.add(roll)
-    const sheet = new THREE.Mesh(new THREE.PlaneGeometry(0.11, 0.1).rotateX(-Math.PI / 2), mat(0xf6f4ef, 0.95)); sheet.position.set(0, -0.058, 0.07); towels.add(sheet)
-    towels.position.copy(at(7.42, -1.1)); towels.position.y += 0.06; towels.userData = { item: 'towel' }; G.add(towels); this.items.set('towel', towels)
+    const roll = new THREE.Mesh(new THREE.CylinderGeometry(0.045, 0.045, 0.1, 24), mat(0xcfcac0, 0.95)); roll.rotation.z = Math.PI / 2; towels.add(roll)
+    const sheet = new THREE.Mesh(new THREE.PlaneGeometry(0.11, 0.1).rotateX(-Math.PI / 2), mat(0xf6f4ef, 0.95)); sheet.position.set(0, -0.043, 0.06); towels.add(sheet)
+    towels.position.copy(at(7.42, -1.1)); towels.position.y += 0.045; towels.userData = { item: 'towel' }; G.add(towels); this.items.set('towel', towels)
     const paperSheet = new THREE.Mesh(new THREE.PlaneGeometry(0.11, 0.11).rotateX(-Math.PI / 2), new THREE.MeshStandardMaterial({ color: 0xfaf8f2, roughness: 0.9 }))
     paperSheet.position.copy(at(7.6, -1.14)); paperSheet.position.y += 0.002; paperSheet.userData = { item: 'paper' }; G.add(paperSheet); this.items.set('paper', paperSheet)
     const box = (w: number, h: number, d: number, c: number, p: THREE.Vector3, item: string, label?: string) => {

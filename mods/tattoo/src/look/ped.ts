@@ -2,7 +2,7 @@ import * as THREE from 'three'
 import * as SkeletonUtils from 'three/addons/utils/SkeletonUtils.js'
 import { gltf } from '../engine/assets'
 import { retargetAll } from './retarget'
-import { turn } from './ik'
+import { turn, twoBone } from './ik'
 
 export type Body = 'male' | 'female'
 export const FACE_SHAPES = [
@@ -151,6 +151,20 @@ export class Ped {
         if (j === 1 && spread && f !== 'Thumb') turn(bone, n, (fi - 2.2) * spread * (side === 'Left' ? 1 : -1))
       }
     })
+  }
+  // Standing easy: breathing, a little sway, arms hanging at the sides (the rest pose holds them out).
+  stand(t: number, phase = 0) {
+    this.rest('Spine1', 'Spine2', 'Neck', 'Head', 'LeftArm', 'LeftForeArm', 'LeftHand', 'RightArm', 'RightForeArm', 'RightHand')
+    const tt = t + phase
+    this.bones.Spine1?.rotateX(Math.sin(tt * 1.6) * 0.012); this.bones.Spine2?.rotateZ(Math.sin(tt * 0.45) * 0.01); this.bones.Head?.rotateY(Math.sin(tt * 0.3) * 0.08)
+    this.root.updateMatrixWorld(true)
+    const q = this.root.getWorldQuaternion(new THREE.Quaternion())
+    for (const S of ['Left', 'Right']) {
+      const sh = this.bones[S + 'Arm'].getWorldPosition(new THREE.Vector3())
+      const side = new THREE.Vector3(S === 'Left' ? 1 : -1, 0, 0).applyQuaternion(q), fwd = new THREE.Vector3(0, 0, 1).applyQuaternion(q)
+      const hand = sh.clone().addScaledVector(side, 0.1).add(new THREE.Vector3(0, -0.56 * this.look.height, 0)).addScaledVector(fwd, 0.04)
+      twoBone(this.bones[S + 'Arm'], this.bones[S + 'ForeArm'], this.bones[S + 'Hand'], hand, sh.clone().addScaledVector(fwd, -0.4).addScaledVector(side, 0.2))
+    }
   }
   handAxisWorld(side: string) { return this.handAxis[side].clone().applyQuaternion(this.bones[side + 'Hand'].getWorldQuaternion(new THREE.Quaternion())).normalize() }
   palmWorld(side: string) { return this.palm[side].clone().applyQuaternion(this.bones[side + 'Hand'].getWorldQuaternion(new THREE.Quaternion())).normalize() }

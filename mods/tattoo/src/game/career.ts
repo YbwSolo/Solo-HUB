@@ -62,7 +62,11 @@ export function makeClient(level: number, extraWalkIns = false): Client {
     ...DEFAULT_LOOK, body, skin: Math.random(), face: randomFace(),
     hair: body === 'male' ? pickOf(HAIRS_M) : pickOf(HAIRS_F), hairColour: pickOf(['#1a1410', '#3b2a1e', '#6b4a2a', '#b08a5a', '#d9c08a', '#111']),
     brows: `eyebrow${String(1 + Math.floor(Math.random() * 12)).padStart(3, '0')}`, beard: body === 'male' ? pickOf(['none', 'stubble', 'heavy', 'short', 'goatee', 'full', 'moustache', 'chin']) : 'none', beardColour: '#1a1410',
-    top: pickOf(['tee', 'tank', 'long', 'hoodie']), topColour: pickOf(COLOURS), bottom: pickOf(['joggers', 'jeans', 'shorts', 'cargo']), bottomColour: pickOf(COLOURS), shoes: pickOf(['trainers', 'boots', 'slides']), shoesColour: pickOf(COLOURS),
+    top: pickOf(['tee', 'tank', 'long', 'hoodie']), topColour: pickOf(COLOURS), bottom: pickOf(['joggers', 'jeans', 'shorts', 'cargo']), bottomColour: pickOf(COLOURS),
+    // a fitted outfit, dyed now and then, and shoes to go with it
+    outfit: pickOf(body === 'male' ? ['tee', 'bluetee', 'longtee', 'denim', 'stripes', 'jacket', 'dungarees', 'tee', 'bluetee'] : ['casualf1', 'casualf2', 'sport', 'dress', 'tee', 'casualf1']),
+    outfitTint: Math.random() < 0.55 ? '#ffffff' : pickOf(['#3a3f4a', '#8c2b2b', '#2d4d36', '#c9b28c', '#d9a1b6', '#3a4a7a', '#1d1d22']),
+    shoes: pickOf(['shoes01', 'shoes02', 'shoes04', 'shoes05', 'shoes06']), shoesColour: '#ffffff',
     height: rnd(0.95, 1.05),
   }
   void extraWalkIns
