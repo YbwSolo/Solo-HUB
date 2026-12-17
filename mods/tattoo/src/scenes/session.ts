@@ -73,6 +73,8 @@ export class Session implements Stage {
   private finished = false
   private camBase = new THREE.Vector3()
   private stoolAt = new THREE.Vector3()
+  private trayShift = new THREE.Vector3()
+  private glance = 0
   private look = new THREE.Vector2()
   private startTime = 0
   private chatAt = 8
@@ -207,13 +209,17 @@ export class Session implements Stage {
     const stool = new THREE.Mesh(new THREE.CylinderGeometry(0.2, 0.2, 0.08, 28), mat(0x0d0d0f, 0.45)); stool.position.set(this.stoolAt.x, B(0, 0, -4.31).y, this.stoolAt.z); G.add(stool)
     // the tray: a rolling table at your right
     const table = new THREE.Group()
-    const tTop = new THREE.Mesh(new THREE.BoxGeometry(0.62, 0.025, 0.42), mat(0xd9dadc, 0.3, 0.85)); tTop.position.y = 0.84
+    const tTop = new THREE.Mesh(new THREE.BoxGeometry(0.62, 0.025, 0.42), mat(0x8d9197, 0.35, 0.8)); tTop.position.y = 0.84
     const lip = new THREE.Mesh(new THREE.BoxGeometry(0.64, 0.02, 0.44), mat(0x9a9da2, 0.3, 1)); lip.position.y = 0.825
     const leg = new THREE.Mesh(new THREE.CylinderGeometry(0.02, 0.02, 0.8), mat(0xb8bcc2, 0.25, 1)); leg.position.y = 0.42
     const base = new THREE.Mesh(new THREE.CylinderGeometry(0.22, 0.24, 0.025, 5), mat(0x222226, 0.4, 0.6)); base.position.y = 0.04
-    table.add(tTop, lip, leg, base); table.position.copy(this.W(7.55, -0.48, -4.72)); G.add(table); table.updateMatrixWorld(true)
+    table.add(tTop, lip, leg, base)
+    // at your right hand, wherever you sit
+    const old = this.W(7.55, -0.48, -4.72), want = new THREE.Vector3(this.stoolAt.x + 0.55, old.y, this.stoolAt.z - 0.28)
+    this.trayShift.copy(want).sub(old)
+    table.position.copy(want); G.add(table); table.updateMatrixWorld(true)
     const top = new THREE.Box3().setFromObject(tTop).max.y + 0.002
-    const at = (bx: number, by: number) => { const p = this.W(bx - 0.05, by + 0.5, 0); p.y = top; return p }
+    const at = (bx: number, by: number) => { const p = this.W(bx - 0.05, by + 0.5, 0).add(this.trayShift); p.y = top; return p }
     // ink caps in a holder, the rinse cup
     const holder = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.012, 0.09), mat(0x1a1a1c, 0.4, 0.3)); holder.position.copy(at(7.42, -0.86)); G.add(holder)
     CAP_INKS.forEach((ink, i) => {
@@ -240,7 +246,7 @@ export class Session implements Stage {
     await place('assets/pump.glb', 0.2, at(7.78, -0.8), 'spray', 0x3f9b5f)
     await place('assets/jar.glb', 0.06, at(7.78, -1.12), 'cream', 0xf0efe8)
     const towels = new THREE.Group()
-    const roll = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.06, 0.11, 24), mat(0xf6f4ef, 0.9)); roll.rotation.z = Math.PI / 2; towels.add(roll)
+    const roll = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.06, 0.11, 24), mat(0xd9d5cc, 0.95)); roll.rotation.z = Math.PI / 2; towels.add(roll)
     const sheet = new THREE.Mesh(new THREE.PlaneGeometry(0.11, 0.1).rotateX(-Math.PI / 2), mat(0xf6f4ef, 0.95)); sheet.position.set(0, -0.058, 0.07); towels.add(sheet)
     towels.position.copy(at(7.42, -1.1)); towels.position.y += 0.06; towels.userData = { item: 'towel' }; G.add(towels); this.items.set('towel', towels)
     const paperSheet = new THREE.Mesh(new THREE.PlaneGeometry(0.11, 0.11).rotateX(-Math.PI / 2), new THREE.MeshStandardMaterial({ color: 0xfaf8f2, roughness: 0.9 }))
@@ -254,7 +260,7 @@ export class Session implements Stage {
     box(0.07, 0.045, 0.05, 0xeeeeee, at(7.25, -1.18), 'needles', 'NEEDLES')
     const wrapRoll = new THREE.Mesh(new THREE.CylinderGeometry(0.022, 0.022, 0.12, 20), new THREE.MeshStandardMaterial({ color: 0xbfe6ff, roughness: 0.1, transparent: true, opacity: 0.7 }))
     wrapRoll.rotation.z = Math.PI / 2; wrapRoll.position.copy(at(7.95, -1.18)); wrapRoll.position.y += 0.022; wrapRoll.userData = { item: 'wrap' }; this.group.add(wrapRoll); this.items.set('wrap', wrapRoll)
-    const sharps = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.2, 0.12), mat(0xc4161c, 0.5)); sharps.position.copy(this.W(7.62, -1.55, -4.62)); sharps.userData = { item: 'sharps' }
+    const sharps = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.2, 0.12), mat(0xc4161c, 0.5)); sharps.position.copy(this.W(7.62, -1.55, -4.62)).add(this.trayShift); sharps.userData = { item: 'sharps' }
     const lid = new THREE.Mesh(new THREE.BoxGeometry(0.17, 0.02, 0.13), mat(0xf2d21b, 0.5)); lid.position.y = 0.1; sharps.add(lid)
     this.group.add(sharps); this.items.set('sharps', sharps)
     // the table top itself, for wiping down
@@ -321,12 +327,20 @@ export class Session implements Stage {
     const c = this.app.camera
     const dbg = new URLSearchParams(location.search).get('cam')
     if (dbg) { const v = dbg.split(',').map(Number); c.position.copy(B(v[0], v[1], v[2])); c.lookAt(B(v[3], v[4], v[5])); return }
+    // the view follows the mouse a little, easing
+    this.look.lerp(this.mouse, 0.08)
     c.position.copy(this.camBase)
     c.position.x += Math.sin(t * 0.4) * 0.003 + this.look.x * 0.06
     c.position.y += Math.sin(t * 0.55) * 0.002 + this.look.y * 0.03
     const a = this.client.bone(this.side + 'ForeArm').getWorldPosition(new THREE.Vector3()), b = this.client.bone(this.side + 'Hand').getWorldPosition(new THREE.Vector3())
     const focus = a.lerp(b, 0.45)
-    focus.x += this.look.x * 0.25; focus.y += this.look.y * 0.2
+    focus.x += this.look.x * 0.12; focus.y += this.look.y * 0.08
+    // glance at the tray: the mouse near the right edge turns your head to it, smoothly
+    const want = THREE.MathUtils.smoothstep(this.look.x, 0.5, 0.92)
+    this.glance += (want - this.glance) * 0.12
+    const tray = this.items.get('table')?.position
+    if (tray) focus.lerp(tray.clone().add(new THREE.Vector3(0, 0.06, 0)), this.glance * 0.9)
+    c.position.x += this.glance * 0.05
     c.lookAt(focus)
   }
 
@@ -551,7 +565,7 @@ export class Session implements Stage {
     this.refreshHud()
   }
 
-  private get restPos() { return this.W(7.31, -0.55, 0) }
+  private get restPos() { const t = this.items.get('table')?.position; return t ? t.clone().add(new THREE.Vector3(-0.22, 0, 0.16)) : this.W(7.31, -0.55, 0) }
   private poseArtist(t: number, _dt: number) {
     const a = this.artist
     a.root.updateMatrixWorld(true)
