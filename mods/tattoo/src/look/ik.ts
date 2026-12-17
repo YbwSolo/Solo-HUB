@@ -48,3 +48,8 @@ export function orient(bone: THREE.Bone, axis: THREE.Vector3, dir: THREE.Vector3
     if (a1.lengthSq() > 1e-6 && a2.lengthSq() > 1e-6) turnWorld(bone, _q.setFromUnitVectors(a1, a2))
   }
 }
+
+// Turn a bone about an axis given in world space.
+export function turn(bone: THREE.Bone, axisWorld: THREE.Vector3, angle: number) {
+  turnWorld(bone, new THREE.Quaternion().setFromAxisAngle(axisWorld.clone().normalize(), angle))
+}

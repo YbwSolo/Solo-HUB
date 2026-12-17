@@ -38,6 +38,7 @@ async function boot(): Promise<void> {
     if (q.get('skin')) { ped.look.skin = Number(q.get('skin')); ped.apply() }
     if (q.get('anim')) { ped.play(q.get('anim')!, 0); ped.update(Number(q.get('t') || 0.5)) }
     ;(window as unknown as { __ped: unknown }).__ped = ped
+    if (q.has('handcam')) { const h = ped.bone('LeftHand').getWorldPosition(new THREE.Vector3()); app.camera.position.set(h.x + 0.25, h.y + 0.1, h.z + 0.35); app.camera.lookAt(h) }
     if (q.get('turn')) { ped.root.rotation.y = Number(q.get('turn')); ped.root.position.set(3, 1, 2) }
     app.scene.add(new THREE.HemisphereLight(0xffffff, 0x333333, 1.2)); const d = new THREE.DirectionalLight(0xffffff, 2); d.position.set(1, 2, 3); app.scene.add(d)
     app.scene.background = new THREE.Color(0x30333a)

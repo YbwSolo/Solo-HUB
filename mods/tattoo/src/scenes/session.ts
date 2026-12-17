@@ -5,7 +5,7 @@ import * as sfx from '../engine/audio'
 import { Ped, type Look } from '../look/ped'
 import { applyHair } from '../look/hair'
 import { applyClothes } from '../look/clothes'
-import { twoBone, orient } from '../look/ik'
+import { twoBone, orient, turn } from '../look/ik'
 import { SkinArt, SIZE, skinPatch } from '../game/skinart'
 import { INKS, type Design } from '../game/designs'
 import { MACHINES, quality, stars, tip, repChange, hygieneScore, type Hygiene, infects, CARRIER_CHANCE } from '../game/rules'
@@ -72,6 +72,7 @@ export class Session implements Stage {
   private stepList: Step[] = []
   private finished = false
   private camBase = new THREE.Vector3()
+  private stoolAt = new THREE.Vector3()
   private look = new THREE.Vector2()
   private startTime = 0
   private chatAt = 8
@@ -111,10 +112,14 @@ export class Session implements Stage {
     this.group.add(this.artist.root)
     this.artist.play('Sitting', 0)
     this.artist.update(0.01)
-    this.artist.root.position.copy(this.W(6.98, -1.12, -4.72)); this.artist.root.rotation.y = Math.PI
+    // sit close enough to reach: hips a little over half a metre from the middle of the forearm
+    const work = this.arm.elbow.clone().lerp(this.arm.wrist, 0.5)
+    this.artist.root.position.set(work.x, B(0, 0, -4.72).y, work.z + 0.6); this.artist.root.rotation.y = Math.PI
     this.artist.root.updateMatrixWorld(true)
     const seat = this.artist.bone('Hips').getWorldPosition(new THREE.Vector3())
-    this.artist.root.position.y += (B(0, 0, -4.27).y - seat.y)
+    this.artist.root.position.add(new THREE.Vector3(work.x + 0.04 - seat.x, B(0, 0, -4.27).y - seat.y, work.z + 0.58 - seat.z))
+    this.artist.root.updateMatrixWorld(true)
+    this.stoolAt.copy(this.artist.bone('Hips').getWorldPosition(new THREE.Vector3()))
     // the head is you: hide it
     this.artist.bone('Head').scale.setScalar(0.001)
     await this.buildBooth()
@@ -123,7 +128,8 @@ export class Session implements Stage {
     this.client.extraShader = hook
     ;(this.client.mesh.material as THREE.Material).needsUpdate = true
     this.buildProxy()
-    this.camBase.copy(this.W(6.97, -0.9, -3.52))
+    // your eyes: above the hips, leaning in over the work
+    this.camBase.copy(this.stoolAt).add(new THREE.Vector3(-0.13, 0.74, -0.1))
     app.camera.fov = 34; app.camera.updateProjectionMatrix()
     this.placeCamera(0)
     this.buildHud()
@@ -198,7 +204,7 @@ export class Session implements Stage {
     rest.lookAt(rest.position.clone().add(this.arm.wrist.clone().sub(this.arm.elbow).setY(0))); rest.rotateY(Math.PI / 2)
     G.add(rest); this.restBoard = rest
     // the stool
-    const stool = new THREE.Mesh(new THREE.CylinderGeometry(0.2, 0.2, 0.08, 28), mat(0x0d0d0f, 0.45)); stool.position.copy(this.W(6.98, -1.12, -4.31)); G.add(stool)
+    const stool = new THREE.Mesh(new THREE.CylinderGeometry(0.2, 0.2, 0.08, 28), mat(0x0d0d0f, 0.45)); stool.position.set(this.stoolAt.x, B(0, 0, -4.31).y, this.stoolAt.z); G.add(stool)
     // the tray: a rolling table at your right
     const table = new THREE.Group()
     const tTop = new THREE.Mesh(new THREE.BoxGeometry(0.62, 0.025, 0.42), mat(0xd9dadc, 0.3, 0.85)); tTop.position.y = 0.84
@@ -566,12 +572,34 @@ export class Session implements Stage {
       pen.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), new THREE.Vector3(1, 0, 0))
     }
     pen.updateMatrixWorld(true)
-    a.rest('RightArm', 'RightForeArm', 'RightHand', 'LeftArm', 'LeftForeArm', 'LeftHand')
-    const grip = this.tool === 'machine' ? pen.localToWorld(new THREE.Vector3(0, 0.05, 0)) : work.clone().add(new THREE.Vector3(0, 0.05, 0))
-    twoBone(a.bone('RightArm'), a.bone('RightForeArm'), a.bone('RightHand'), grip, a.bone('RightArm').getWorldPosition(new THREE.Vector3()).add(new THREE.Vector3(0.4, -0.5, 0.3)))
-    // left hand: stretching the skin beside the work
-    const stretch = this.arm.wrist.clone().lerp(this.arm.elbow, 0.15).add(new THREE.Vector3(0, 0.03, -0.02))
-    twoBone(a.bone('LeftArm'), a.bone('LeftForeArm'), a.bone('LeftHand'), stretch, a.bone('LeftArm').getWorldPosition(new THREE.Vector3()).add(new THREE.Vector3(-0.4, -0.5, 0.3)))
+    a.rest('RightArm', 'RightForeArm', 'RightHand', 'LeftArm', 'LeftForeArm', 'LeftHand', 'Spine1', 'Spine2')
+    // leaning in over the work
+    turn(a.bone('Spine1'), new THREE.Vector3(1, 0, 0), -0.22); turn(a.bone('Spine2'), new THREE.Vector3(1, 0, 0), -0.12)
+    // right hand: wrapped round whatever it holds. The hand lies across the tool, palm to it, fingers round it.
+    const right = new THREE.Vector3(1, 0, 0), up = new THREE.Vector3(0, 1, 0), toMe = new THREE.Vector3(0, 0, 1)
+    const holding = this.tool !== 'hand'
+    const grip = this.tool === 'machine' ? pen.localToWorld(new THREE.Vector3(0, 0.045, 0)) : work.clone().add(new THREE.Vector3(0, 0.04, 0))
+    const along = this.tool === 'machine' ? new THREE.Vector3(0, 1, 0).applyQuaternion(pen.quaternion).normalize() : up.clone()
+    // a pen grip: the hand comes down the tool from behind it towards the tip, palm turned down and in, so the
+    // needle and the skin stay in view past the fingers
+    const H = along.clone().multiplyScalar(-0.75).addScaledVector(right, -0.45).normalize()
+    const P0 = up.clone().multiplyScalar(-0.3).addScaledVector(right, -0.5).addScaledVector(toMe, -0.8)
+    const P = P0.sub(H.clone().multiplyScalar(P0.dot(H))).normalize()
+    const wrist = grip.clone().addScaledVector(H, -0.085).addScaledVector(P, -0.02)
+    const rsh = a.bone('RightArm').getWorldPosition(new THREE.Vector3())
+    twoBone(a.bone('RightArm'), a.bone('RightForeArm'), a.bone('RightHand'), wrist, rsh.clone().add(new THREE.Vector3(0.45, -0.4, 0.1)))
+    orient(a.bone('RightHand'), a.handAxis.Right, H, a.palm.Right, P)
+    if (holding) a.curl('Right', { Thumb: [0.45, 0.45, 0.3], Index: [0.95, 0.8, 0.5], Middle: [1.15, 0.9, 0.5], Ring: [1.1, 0.9, 0.55], Pinky: [1.2, 0.9, 0.5] })
+    else a.curl('Right', { Thumb: [0.1, 0.1, 0.05], Index: [0.2, 0.15, 0.1], Middle: [0.25, 0.2, 0.1], Ring: [0.3, 0.25, 0.12], Pinky: [0.35, 0.25, 0.12] })
+    // left hand: flat on the skin beside the work, fingers spread a little, stretching it
+    const foreDir = this.arm.wrist.clone().sub(this.arm.elbow).normalize()
+    const stretch = this.arm.wrist.clone().lerp(this.arm.elbow, 0.12).add(new THREE.Vector3(0, 0.055, 0)).addScaledVector(toMe, 0.03)
+    const lsh = a.bone('LeftArm').getWorldPosition(new THREE.Vector3())
+    twoBone(a.bone('LeftArm'), a.bone('LeftForeArm'), a.bone('LeftHand'), stretch, lsh.clone().add(new THREE.Vector3(-0.45, -0.4, 0.1)))
+    const LH = foreDir.clone().addScaledVector(toMe, -0.6).normalize()
+    orient(a.bone('LeftHand'), a.handAxis.Left, LH, a.palm.Left, up.clone().negate())
+    a.curl('Left', { Thumb: [0.05, 0.05, 0.0], Index: [0.12, 0.08, 0.05], Middle: [0.12, 0.08, 0.05], Ring: [0.15, 0.1, 0.05], Pinky: [0.18, 0.1, 0.05] }, 0.06)
+    a.gloves(this.hyg.gloves)
     // tools other than the machine float in the hand as simple shapes
     for (const k of ['spray', 'towel', 'cream'] as const) {
       const o = this.items.get(k)!

@@ -2,6 +2,7 @@ import * as THREE from 'three'
 import * as SkeletonUtils from 'three/addons/utils/SkeletonUtils.js'
 import { gltf } from '../engine/assets'
 import { retargetAll } from './retarget'
+import { turn } from './ik'
 
 export type Body = 'male' | 'female'
 export const FACE_SHAPES = [
@@ -65,8 +66,10 @@ export class Ped {
     skinRef: { value: 0.2 }, toneOn: { value: 1 },
     // hair painted onto the skin: stubble, a buzz, a fade, the shadow under styled hair
     beardType: { value: 0 }, beardCol: { value: new THREE.Color(0.05, 0.04, 0.03) },
+    gloveOn: { value: 0 }, gloveCol: { value: new THREE.Color(0.012, 0.012, 0.014) },
     scalpType: { value: 0 }, scalpCol: { value: new THREE.Color(0.05, 0.04, 0.03) },
   }
+  gloves(on: boolean, colour = '#0b0b0d') { this.uniforms.gloveOn.value = on ? 1 : 0; this.uniforms.gloveCol.value.set(colour).convertSRGBToLinear() }
   paint(beard: number, beardCol: string, scalp: number, scalpCol: string) {
     const U = this.uniforms
     U.beardType.value = beard; U.beardCol.value.set(beardCol).convertSRGBToLinear()
@@ -127,6 +130,30 @@ export class Ped {
   // The palm's own direction, in the hand bone's frame, measured at rest: palms face the thighs there.
   palm: Record<string, THREE.Vector3> = {}
   bindQ: Record<string, THREE.Quaternion> = {}
+  // Bend the fingers of one hand: each finger's three joints, in radians, towards the palm.
+  curl(side: 'Left' | 'Right', bend: Partial<Record<'Thumb' | 'Index' | 'Middle' | 'Ring' | 'Pinky', [number, number, number]>>, spread = 0) {
+    const hand = this.bones[side + 'Hand']; if (!hand || !this.palm[side]) return
+    const names = ['Thumb', 'Index', 'Middle', 'Ring', 'Pinky'] as const
+    this.rest(...names.flatMap(f => [1, 2, 3].map(j => `${side}Hand${f}${j}`)))
+    const n = this.palm[side].clone().applyQuaternion(hand.getWorldQuaternion(new THREE.Quaternion())).normalize()
+    const a = new THREE.Vector3(), b = new THREE.Vector3()
+    names.forEach((f, fi) => {
+      const k = bend[f]; if (!k) return
+      for (let j = 1; j <= 3; j++) {
+        const bone = this.bones[`${side}Hand${f}${j}`], next = bone?.children.find(c => (c as THREE.Bone).isBone)
+        if (!bone) continue
+        bone.getWorldPosition(a); (next ?? bone).getWorldPosition(b)
+        const d = next ? b.sub(a).normalize() : new THREE.Vector3(0, 1, 0).applyQuaternion(bone.getWorldQuaternion(new THREE.Quaternion()))
+        // the thumb folds across the palm rather than into it
+        const towards = f === 'Thumb' ? n.clone().lerp(this.handAxisWorld(side), 0.5).normalize() : n
+        const axis = d.clone().cross(towards).normalize()
+        if (axis.lengthSq() > 1e-6) turn(bone, axis, k[j - 1])
+        if (j === 1 && spread && f !== 'Thumb') turn(bone, n, (fi - 2.2) * spread * (side === 'Left' ? 1 : -1))
+      }
+    })
+  }
+  handAxisWorld(side: string) { return this.handAxis[side].clone().applyQuaternion(this.bones[side + 'Hand'].getWorldQuaternion(new THREE.Quaternion())).normalize() }
+  palmWorld(side: string) { return this.palm[side].clone().applyQuaternion(this.bones[side + 'Hand'].getWorldQuaternion(new THREE.Quaternion())).normalize() }
   // Put bones back to their rest turn (before IK, so a limb never has to swing half a circle and twist)
   rest(...names: string[]) { for (const n of names) { const b = this.bones[n]; if (b && this.bindQ[n]) b.quaternion.copy(this.bindQ[n]) } this.root.updateMatrixWorld(true) }
   handAxis: Record<string, THREE.Vector3> = {}
@@ -138,8 +165,12 @@ export class Ped {
       if (!h || !m) continue
       const hp = h.getWorldPosition(new THREE.Vector3()), mp = m.getWorldPosition(new THREE.Vector3())
       const along = mp.clone().sub(hp).normalize()
-      const toBody = new THREE.Vector3(hips.x - hp.x, 0, 0)
-      const n = toBody.sub(along.clone().multiplyScalar(toBody.dot(along))).normalize()
+      // the palm's side, from the knuckles: pinky to index runs towards the thumb; the palm faces the way the
+      // fingers curl (mirror-wise for the two hands)
+      const ix = this.bones[S + 'HandIndex1']?.getWorldPosition(new THREE.Vector3()), px = this.bones[S + 'HandPinky1']?.getWorldPosition(new THREE.Vector3())
+      let n: THREE.Vector3
+      if (ix && px) { const across = ix.sub(px); n = across.clone().cross(along).multiplyScalar(S === 'Left' ? -1 : 1); n.sub(along.clone().multiplyScalar(n.dot(along))).normalize() }
+      else { const toBody = new THREE.Vector3(hips.x - hp.x, 0, 0); n = toBody.sub(along.clone().multiplyScalar(toBody.dot(along))).normalize() }
       const inv = h.getWorldQuaternion(new THREE.Quaternion()).invert()
       this.palm[S] = n.applyQuaternion(inv).normalize()
       this.handAxis[S] = along.applyQuaternion(inv).normalize()
@@ -184,6 +215,18 @@ export class Ped {
     for (let i = 0; i < pos.count; i++) { v.fromBufferAttribute(pos, i); const l = this.hl(v); F[i * 3] = l.u; F[i * 3 + 1] = Math.max(-4, l.v); F[i * 3 + 2] = l.w }
     geo.setAttribute('faceUVW', new THREE.BufferAttribute(F, 3))
     geo.setAttribute('hidden', new THREE.BufferAttribute(new Float32Array(pos.count), 1))
+    // how much of each vertex is hand: where a glove goes (to just past the wrist)
+    const G = new Float32Array(pos.count), handBones = new Set(bones.map((b, i) => /Hand/.test(b.name) ? i : -1).filter(i => i >= 0))
+    const wristL = this.bindPos('LeftHand'), wristR = this.bindPos('RightHand'), elL = this.bindPos('LeftForeArm'), elR = this.bindPos('RightForeArm')
+    for (let i = 0; i < pos.count; i++) {
+      let w = 0
+      for (let k = 0; k < 4; k++) if (handBones.has(si.getComponent(i, k))) w += sw.getComponent(i, k)
+      // the cuff: a few centimetres up the forearm
+      v.fromBufferAttribute(pos, i)
+      for (const [wr, el] of [[wristL, elL], [wristR, elR]] as const) { const d = wr.clone().sub(el), t = v.clone().sub(el).dot(d) / d.lengthSq(); if (t > 0.82 && v.distanceTo(wr) < 0.12) w = Math.max(w, 1) }
+      G[i] = w
+    }
+    geo.setAttribute('gloveW', new THREE.BufferAttribute(G, 1))
   }
 
   // Head-local coordinates of a vertex: u across (-1..1), v up (0..1), w towards the face (-1..1).
@@ -276,12 +319,12 @@ export class Ped {
     m.customProgramCacheKey = () => 'ped' + (this.extraShader ? 'x' : '')
     m.onBeforeCompile = (sh) => {
       Object.assign(sh.uniforms, U)
-      sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nvarying float vBodyH; attribute vec3 faceUVW; varying vec3 vFace; attribute float hidden; varying float vHide;')
-        .replace('#include <begin_vertex>', '#include <begin_vertex>\nvBodyH = position.y; vFace = faceUVW; vHide = hidden;')
+      sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nvarying float vBodyH; attribute vec3 faceUVW; varying vec3 vFace; attribute float hidden; varying float vHide; attribute float gloveW; varying float vGlove;')
+        .replace('#include <begin_vertex>', '#include <begin_vertex>\nvBodyH = position.y; vFace = faceUVW; vHide = hidden; vGlove = gloveW;')
       sh.fragmentShader = sh.fragmentShader.replace('#include <common>', `#include <common>
         uniform vec3 skinTone; uniform float skinRef, toneOn; varying float vBodyH;
         uniform float hipY, kneeY, ankleY, wristY;
-        varying vec3 vFace; varying float vHide;
+        varying vec3 vFace; varying float vHide; varying float vGlove; uniform float gloveOn; uniform vec3 gloveCol;
         uniform float beardType, scalpType; uniform vec3 beardCol, scalpCol;
         float hh(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
         float band(float x, float a, float b, float e) { return smoothstep(a - e, a + e, x) * (1.0 - smoothstep(b - e, b + e, x)); }
@@ -323,6 +366,7 @@ export class Ped {
           return m;
         }`)
         .replace('void main() {', 'void main() {\n  if (vHide > 0.5) discard;')
+        .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\n  if (gloveOn > 0.5) roughnessFactor = mix(roughnessFactor, 0.3, smoothstep(0.35, 0.6, vGlove));')
         .replace('#include <map_fragment>', `#include <map_fragment>
         {
           vec3 c = diffuseColor.rgb;
@@ -340,6 +384,7 @@ export class Ped {
             diffuseColor.rgb = mix(diffuseColor.rgb, beardCol * 1.4, shadow);
             diffuseColor.rgb = mix(diffuseColor.rgb, beardCol, hs * 0.85);
           }
+          if (gloveOn > 0.5) { float g = smoothstep(0.35, 0.6, vGlove); diffuseColor.rgb = mix(diffuseColor.rgb, gloveCol, g); }
           if (sm > 0.0) {
             float hs = hairs(vMapUv * 1.3, sm * (scalpType > 2.5 ? 1.0 : 0.92));
             diffuseColor.rgb = mix(diffuseColor.rgb, scalpCol * 1.3, sm * (scalpType > 2.5 ? 0.92 : 0.7));
