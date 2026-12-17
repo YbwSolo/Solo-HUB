@@ -11,3 +11,5 @@ relay/relay.log
 relay/relay-port.txt
 mods/parkour/node_modules/
 mods/parkour/dist/
+mods/tattoo/node_modules/
+mods/tattoo/dist/

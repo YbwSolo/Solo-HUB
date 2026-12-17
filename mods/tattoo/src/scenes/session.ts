@@ -1,0 +1,640 @@
+import * as THREE from 'three'
+import type { App, Stage } from '../engine/app'
+import { gltf, B } from '../engine/assets'
+import * as sfx from '../engine/audio'
+import { Ped, type Look } from '../look/ped'
+import { applyHair } from '../look/hair'
+import { applyClothes } from '../look/clothes'
+import { twoBone, orient } from '../look/ik'
+import { SkinArt, SIZE, skinPatch } from '../game/skinart'
+import { INKS, type Design } from '../game/designs'
+import { MACHINES, quality, stars, tip, repChange, hygieneScore, type Hygiene, infects, CARRIER_CHANCE } from '../game/rules'
+import type { Shop } from './shop'
+import { el, hud } from '../ui/dom'
+
+export type Client = { name: string; look: Look; design: Design; price: number; carrier: boolean; chat: string[] }
+export type SessionResult = { q: number; stars: number; tip: number; rep: number; hygiene: Hygiene; infected: boolean; photo: HTMLCanvasElement; lines: number; fill: number }
+export type Kit = { machine: string; needleFresh: boolean; stationClean: boolean; lastCarrier: boolean; upgrades: string[] }
+
+type Tool = 'hand' | 'machine' | 'spray' | 'towel' | 'paper' | 'cream' | 'wrap'
+type Step = { id: string; text: string; done: () => boolean; hygiene?: boolean }
+
+const CAP_INKS = ['black', 'grey', 'red', 'green', 'yellow', 'blue', 'purple', 'orange']
+
+// The booth, from the shop file: bed 1 runs along x; you sit to the south of it.
+const BED_TOP = -4.06
+const ARM = { elbow: B(7.14, -0.34, BED_TOP + 0.075), wrist: B(6.87, -0.36, BED_TOP + 0.075) }
+
+export class Session implements Stage {
+  private group = new THREE.Group()
+  private client!: Ped
+  private artist!: Ped
+  private art!: SkinArt
+  private patch = new THREE.Matrix4()       // world -> patch space
+  private patchLocal = new THREE.Matrix4()  // the patch's frame, in the forearm bone's space
+  private patchSize = 0.11
+  private patchSet = false
+  private paperAngle = 0
+  private proxy!: THREE.Mesh
+  private gun!: THREE.Object3D
+  private tip = new THREE.Vector3()         // where the needle is, smoothed
+  private tipTarget = new THREE.Vector3()
+  private hovering: THREE.Object3D | null = null
+  private items = new Map<string, THREE.Object3D>()
+  private tool: Tool = 'hand'
+  private needle: 'liner' | 'shader' = 'liner'
+  private ink = { colour: '', load: 0, mud: 0 }
+  private lastPatchPx: THREE.Vector2 | null = null
+  private down = false
+  private mouse = new THREE.Vector2()
+  private ray = new THREE.Raycaster()
+  private hum = new sfx.MachineHum(118, 0.1)
+  private hyg: Hygiene = { gloves: false, wrapped: false, newNeedle: false, skinCleaned: false, stationWiped: false }
+  private cleanSkin = 0
+  private soapOnSkin = 0
+  private stationWipe = 0
+  private stationSprayed = false
+  private needleBinned = false
+  private creamed = false
+  private wrapped = false
+  private hudBox!: HTMLElement
+  private stepsEl!: HTMLElement
+  private hintEl!: HTMLElement
+  private chatEl!: HTMLElement
+  private inkEl!: HTMLElement
+  private stepList: Step[] = []
+  private finished = false
+  private camBase = new THREE.Vector3()
+  private look = new THREE.Vector2()
+  private startTime = 0
+  private chatAt = 8
+  private highlightKey = false
+  private unsub: (() => void)[] = []
+  private machine = MACHINES[0]
+  private dipping = 0
+  private side: 'Left' | 'Right' = 'Right'
+  private hidden: THREE.Object3D[] = []
+
+  constructor(private app: App, private shop: Shop, private me: Look, private who: Client, private kit: Kit, private done: (r: SessionResult) => void) {}
+
+  async enter() {
+    const app = this.app
+    this.machine = MACHINES.find(m => m.id === this.kit.machine) ?? MACHINES[0]
+    app.scene.add(this.group)
+    this.shop.night(false)
+    // clear the booth: the second bed and the little table step aside while you work
+    this.shop.root.traverse(o => { if (/tattooliege02|tattoowiertischchen/.test(o.name) && !/_b_/.test(o.name) && o.visible) { o.visible = false; this.hidden.push(o) } })
+    // the client, lying on the bed
+    this.client = await new Ped(this.who.look).load()
+    applyHair(this.client); applyClothes(this.client)
+    this.group.add(this.client.root)
+    this.client.play('Laying Idle', 0)
+    this.client.update(0.01)
+    this.layOnBed()
+    { const l = this.client.bone('LeftArm').getWorldPosition(new THREE.Vector3()).distanceTo(ARM.elbow), r = this.client.bone('RightArm').getWorldPosition(new THREE.Vector3()).distanceTo(ARM.elbow); this.side = l < r ? 'Left' : 'Right' }
+    { const c = this.client; const hp = c.bone('Hips').getWorldPosition(new THREE.Vector3()), hd = c.bone('Head').getWorldPosition(new THREE.Vector3()), ft = c.bone('LeftFoot').getWorldPosition(new THREE.Vector3())
+      console.log('LOG client hips ' + hp.toArray().map(v => v.toFixed(2)) + ' head ' + hd.toArray().map(v => v.toFixed(2)) + ' foot ' + ft.toArray().map(v => v.toFixed(2)) + ' bed ' + B(6.62, 0.4, -4.0).toArray().map(v => v.toFixed(2))) }
+    // you, on the stool, from your own eyes
+    this.artist = await new Ped(this.me).load()
+    applyClothes(this.artist)
+    this.group.add(this.artist.root)
+    this.artist.play('Sitting', 0)
+    this.artist.update(0.01)
+    this.artist.root.position.copy(B(6.98, -1.12, -4.72)); this.artist.root.rotation.y = Math.PI
+    this.artist.root.updateMatrixWorld(true)
+    const seat = this.artist.bone('Hips').getWorldPosition(new THREE.Vector3())
+    this.artist.root.position.y += (B(0, 0, -4.27).y - seat.y)
+    // the head is you: hide it
+    this.artist.bone('Head').scale.setScalar(0.001)
+    await this.buildBooth()
+    this.art = new SkinArt(this.who.design)
+    const { hook } = skinPatch(this.art, this.patch)
+    this.client.extraShader = hook
+    ;(this.client.mesh.material as THREE.Material).needsUpdate = true
+    this.buildProxy()
+    this.camBase.copy(B(6.97, -0.9, -3.52))
+    app.camera.fov = 34; app.camera.updateProjectionMatrix()
+    this.placeCamera(0)
+    this.buildHud()
+    this.input()
+    this.startTime = app.clock.elapsedTime
+    this.tip.copy(ARM.wrist.clone().lerp(ARM.elbow, 0.5)).add(new THREE.Vector3(0, 0.05, 0))
+    sfx.music(true)
+    this.say(this.who.chat[0] ?? 'Hiya. First time getting this done here.')
+  }
+
+  // Put the client on the bed: lying pose, turned so the spine runs along it, then the right arm out on the rest.
+  private layOnBed() {
+    const c = this.client
+    c.root.position.set(0, 0, 0); c.root.rotation.set(0, 0, 0); c.root.updateMatrixWorld(true)
+    const hips = c.bone('Hips').getWorldPosition(new THREE.Vector3()), head = c.bone('Head').getWorldPosition(new THREE.Vector3())
+    const along = head.clone().sub(hips); along.y = 0
+    const want = B(1, 0, 0).sub(B(0, 0, 0)).normalize()   // head towards +x of the bed (the window end)
+    const yaw = Math.atan2(want.x, want.z) - Math.atan2(along.x, along.z)
+    c.root.rotation.y = yaw; c.root.updateMatrixWorld(true)
+    const h2 = c.bone('Hips').getWorldPosition(new THREE.Vector3())
+    const spot = B(6.62, 0.4, BED_TOP + 0.1)
+    c.root.position.add(spot.sub(h2)); c.root.updateMatrixWorld(true)
+    // lying on its back? the chest should face up
+    const fwd = new THREE.Vector3(0, 0, 1).applyQuaternion(c.bone('Spine2').getWorldQuaternion(new THREE.Quaternion()))
+    void fwd
+  }
+  private poseClientArm(t: number) {
+    const c = this.client
+    const breathe = Math.sin(t * 1.3) * 0.002
+    const wrist = ARM.wrist.clone(); wrist.y += breathe
+    const S = this.side
+    twoBone(c.bone(S + 'Arm'), c.bone(S + 'ForeArm'), c.bone(S + 'Hand'), wrist, B(7.6, -0.9, BED_TOP - 0.2))
+    // palm up, fingers relaxed along the rest
+    const dir = ARM.wrist.clone().sub(ARM.elbow).normalize()
+    orient(c.bone(S + 'Hand'), new THREE.Vector3(0, 1, 0), dir.clone().add(new THREE.Vector3(0, -0.15, 0)), new THREE.Vector3(0, 0, 1), new THREE.Vector3(0, 1, 0))
+  }
+
+  private async buildBooth() {
+    const G = this.group
+    const mat = (c: number, r = 0.6, m = 0) => new THREE.MeshStandardMaterial({ color: c, roughness: r, metalness: m })
+    // the arm rest: a padded board on a stand
+    const rest = new THREE.Group()
+    const pad = new THREE.Mesh(new THREE.BoxGeometry(0.62, 0.05, 0.2).translate(0, 0, 0), mat(0x111114, 0.5)); rest.add(pad)
+    const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.018, 0.018, 0.62), mat(0xb8bcc2, 0.25, 1)); pole.position.y = -0.33; rest.add(pole)
+    const foot = new THREE.Mesh(new THREE.CylinderGeometry(0.16, 0.18, 0.03, 24), mat(0x222, 0.4, 0.6)); foot.position.y = -0.64; rest.add(foot)
+    rest.position.copy(ARM.elbow.clone().lerp(ARM.wrist, 0.45)); rest.position.y = BED_TOP + 0.025
+    rest.lookAt(rest.position.clone().add(ARM.wrist.clone().sub(ARM.elbow).setY(0))); rest.rotateY(Math.PI / 2)
+    G.add(rest)
+    // the stool
+    const stool = new THREE.Mesh(new THREE.CylinderGeometry(0.2, 0.2, 0.08, 28), mat(0x0d0d0f, 0.45)); stool.position.copy(B(6.98, -1.12, -4.31)); G.add(stool)
+    // the tray: a rolling table at your right
+    const table = new THREE.Group()
+    const tTop = new THREE.Mesh(new THREE.BoxGeometry(0.62, 0.025, 0.42), mat(0xd9dadc, 0.3, 0.85)); tTop.position.y = 0.84
+    const lip = new THREE.Mesh(new THREE.BoxGeometry(0.64, 0.02, 0.44), mat(0x9a9da2, 0.3, 1)); lip.position.y = 0.825
+    const leg = new THREE.Mesh(new THREE.CylinderGeometry(0.02, 0.02, 0.8), mat(0xb8bcc2, 0.25, 1)); leg.position.y = 0.42
+    const base = new THREE.Mesh(new THREE.CylinderGeometry(0.22, 0.24, 0.025, 5), mat(0x222226, 0.4, 0.6)); base.position.y = 0.04
+    table.add(tTop, lip, leg, base); table.position.copy(B(7.55, -0.48, -4.72)); G.add(table); table.updateMatrixWorld(true)
+    const top = new THREE.Box3().setFromObject(tTop).max.y + 0.002
+    const at = (bx: number, by: number) => { const p = B(bx - 0.05, by + 0.5, 0); p.y = top; return p }
+    // ink caps in a holder, the rinse cup
+    const holder = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.012, 0.09), mat(0x1a1a1c, 0.4, 0.3)); holder.position.copy(at(7.42, -0.86)); G.add(holder)
+    CAP_INKS.forEach((ink, i) => {
+      const cap = new THREE.Group()
+      const cup = new THREE.Mesh(new THREE.CylinderGeometry(0.009, 0.007, 0.016, 16, 1, true), new THREE.MeshStandardMaterial({ color: 0xf4f4f4, roughness: 0.3, side: THREE.DoubleSide, transparent: true, opacity: 0.85 }))
+      const fill = new THREE.Mesh(new THREE.CircleGeometry(0.0085, 16).rotateX(-Math.PI / 2), new THREE.MeshStandardMaterial({ color: INKS[ink].hex, roughness: 0.15 }))
+      fill.position.y = 0.005; cap.add(cup, fill)
+      cap.position.copy(holder.position).add(new THREE.Vector3(-0.06 + (i % 4) * 0.04, 0.014, -0.022 + Math.floor(i / 4) * 0.044).applyAxisAngle(new THREE.Vector3(0, 1, 0), 0))
+      cap.userData = { item: 'cap', ink }; G.add(cap); this.items.set('cap-' + ink, cap)
+    })
+    const rinse = new THREE.Mesh(new THREE.CylinderGeometry(0.03, 0.026, 0.07, 24, 1, true), new THREE.MeshPhysicalMaterial({ color: 0xffffff, roughness: 0.05, transmission: 0, transparent: true, opacity: 0.35, side: THREE.DoubleSide }))
+    const water = new THREE.Mesh(new THREE.CircleGeometry(0.028, 20).rotateX(-Math.PI / 2), new THREE.MeshStandardMaterial({ color: 0x9ec6d6, roughness: 0.05, transparent: true, opacity: 0.7 }))
+    water.position.y = 0.01; rinse.add(water)
+    rinse.position.copy(at(7.6, -0.86)); rinse.position.y += 0.035; rinse.userData = { item: 'rinse' }; G.add(rinse); this.items.set('rinse', rinse)
+    // the green-soap spray: the pump bottle; the cream jar; paper towels; transfer paper; needle box; gloves; cling film; sharps bin
+    const place = async (url: string, height: number, p: THREE.Vector3, item: string, tint?: number) => {
+      const g = (await gltf(url)).scene.clone(true)
+      const b = new THREE.Box3().setFromObject(g), s = height / (b.max.y - b.min.y)
+      g.scale.setScalar(s); g.updateMatrixWorld(true)
+      const b2 = new THREE.Box3().setFromObject(g); g.position.add(p).sub(new THREE.Vector3((b2.min.x + b2.max.x) / 2, b2.min.y, (b2.min.z + b2.max.z) / 2))
+      if (tint !== undefined) g.traverse(o => { const m = o as THREE.Mesh; if (m.isMesh) { m.material = (m.material as THREE.MeshStandardMaterial).clone(); (m.material as THREE.MeshStandardMaterial).color.set(tint) } })
+      const wrap = new THREE.Group(); wrap.add(g); wrap.userData = { item }; G.add(wrap); this.items.set(item, wrap); return wrap
+    }
+    await place('assets/pump.glb', 0.2, at(7.78, -0.8), 'spray', 0x3f9b5f)
+    await place('assets/jar.glb', 0.06, at(7.78, -1.12), 'cream', 0xf0efe8)
+    const towels = new THREE.Group()
+    const roll = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.06, 0.11, 24), mat(0xf6f4ef, 0.9)); roll.rotation.z = Math.PI / 2; towels.add(roll)
+    const sheet = new THREE.Mesh(new THREE.PlaneGeometry(0.11, 0.1).rotateX(-Math.PI / 2), mat(0xf6f4ef, 0.95)); sheet.position.set(0, -0.058, 0.07); towels.add(sheet)
+    towels.position.copy(at(7.42, -1.1)); towels.position.y += 0.06; towels.userData = { item: 'towel' }; G.add(towels); this.items.set('towel', towels)
+    const paperSheet = new THREE.Mesh(new THREE.PlaneGeometry(0.11, 0.11).rotateX(-Math.PI / 2), new THREE.MeshStandardMaterial({ color: 0xfaf8f2, roughness: 0.9 }))
+    paperSheet.position.copy(at(7.6, -1.14)); paperSheet.position.y += 0.002; paperSheet.userData = { item: 'paper' }; G.add(paperSheet); this.items.set('paper', paperSheet)
+    const box = (w: number, h: number, d: number, c: number, p: THREE.Vector3, item: string, label?: string) => {
+      const m = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), mat(c, 0.7)); m.position.copy(p); m.position.y += h / 2; m.userData = { item }
+      if (label) { const t = labelTex(label); const face = new THREE.Mesh(new THREE.PlaneGeometry(w * 0.9, h * 0.6), new THREE.MeshBasicMaterial({ map: t, transparent: true })); face.position.z = d / 2 + 0.001; face.rotation.y = 0; m.add(face) }
+      this.group.add(m); this.items.set(item, m); return m
+    }
+    box(0.12, 0.07, 0.065, 0x1c2a44, at(7.95, -1.0), 'gloves', 'NITRILE')
+    box(0.07, 0.045, 0.05, 0xeeeeee, at(7.25, -1.18), 'needles', 'NEEDLES')
+    const wrapRoll = new THREE.Mesh(new THREE.CylinderGeometry(0.022, 0.022, 0.12, 20), new THREE.MeshStandardMaterial({ color: 0xbfe6ff, roughness: 0.1, transparent: true, opacity: 0.7 }))
+    wrapRoll.rotation.z = Math.PI / 2; wrapRoll.position.copy(at(7.95, -1.18)); wrapRoll.position.y += 0.022; wrapRoll.userData = { item: 'wrap' }; this.group.add(wrapRoll); this.items.set('wrap', wrapRoll)
+    const sharps = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.2, 0.12), mat(0xc4161c, 0.5)); sharps.position.copy(B(7.62, -1.55, -4.62)); sharps.userData = { item: 'sharps' }
+    const lid = new THREE.Mesh(new THREE.BoxGeometry(0.17, 0.02, 0.13), mat(0xf2d21b, 0.5)); lid.position.y = 0.1; sharps.add(lid)
+    this.group.add(sharps); this.items.set('sharps', sharps)
+    // the table top itself, for wiping down
+    const tableTop = new THREE.Mesh(new THREE.PlaneGeometry(0.62, 0.42).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ visible: false })); tableTop.position.copy(at(7.6, -0.98)); tableTop.userData = { item: 'table' }; this.group.add(tableTop); this.items.set('table', tableTop)
+    // the machine
+    const gun = (await gltf('assets/gun.glb')).scene.clone(true)
+    const gb = new THREE.Box3().setFromObject(gun), gs = gb.getSize(new THREE.Vector3())
+    gun.scale.setScalar(0.135 / Math.max(gs.x, gs.y, gs.z))
+    const gp = new THREE.Group(); gp.add(gun)
+    gun.updateMatrixWorld(true); const gc = new THREE.Box3().setFromObject(gun).getCenter(new THREE.Vector3()); gun.position.sub(gc)
+    // the long axis becomes the pen's y; the needle end is the -y end
+    const ax = gs.x >= gs.y && gs.x >= gs.z ? 'x' : gs.y >= gs.z ? 'y' : 'z'
+    if (ax === 'x') gun.rotation.z = Math.PI / 2; if (ax === 'z') gun.rotation.x = Math.PI / 2
+    const holderG = new THREE.Group(); holderG.add(gp); gp.position.y = 0.067
+    this.gun = holderG; this.gun.userData = { item: 'machine' }; this.group.add(this.gun); this.items.set('machine', this.gun)
+    // a warm light over the arm
+    const lamp = new THREE.SpotLight(0xfff1dc, 5, 3, 0.55, 0.6, 1.2); lamp.position.copy(B(6.95, -0.5, -2.6)); lamp.target.position.copy(ARM.wrist.clone().lerp(ARM.elbow, 0.5)); lamp.castShadow = true; lamp.shadow.mapSize.set(1024, 1024); lamp.shadow.bias = -0.0005
+    this.group.add(lamp, lamp.target)
+  }
+
+  // A hit-test copy of the client's forearm in its pose, carried by the forearm bone.
+  private buildProxy() {
+    const c = this.client, m = c.mesh
+    this.poseClientArm(0); c.root.updateMatrixWorld(true); m.skeleton.update()
+    const fore = c.bone(this.side + 'ForeArm'), hand = c.bone(this.side + 'Hand'), arm = c.bone(this.side + 'Arm')
+    const bones = m.skeleton.bones, want = new Set([bones.indexOf(fore), bones.indexOf(hand), bones.indexOf(arm)])
+    const geo = m.geometry, si = geo.attributes.skinIndex, sw = geo.attributes.skinWeight, idx = geo.index!
+    const keep = new Uint8Array(geo.attributes.position.count)
+    for (let i = 0; i < keep.length; i++) { let w = 0; for (let k = 0; k < 4; k++) if (want.has(si.getComponent(i, k))) w += sw.getComponent(i, k); keep[i] = w > 0.5 ? 1 : 0 }
+    const pos: number[] = [], v = new THREE.Vector3(), inv = fore.matrixWorld.clone().invert()
+    for (let t = 0; t < idx.count; t += 3) {
+      const a = idx.getX(t), b = idx.getX(t + 1), cc = idx.getX(t + 2)
+      if (!keep[a] || !keep[b] || !keep[cc]) continue
+      for (const i of [a, b, cc]) { m.getVertexPosition(i, v); v.applyMatrix4(m.matrixWorld).applyMatrix4(inv); pos.push(v.x, v.y, v.z) }
+    }
+    const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.computeVertexNormals()
+    this.proxy = new THREE.Mesh(g, new THREE.MeshBasicMaterial({ visible: false, side: THREE.DoubleSide }))
+    this.proxy.userData = { item: 'skin' }
+    fore.add(this.proxy)
+  }
+
+  // The patch frame: centred at `p` on the skin, x along the forearm, z the skin's normal.
+  private setPatch(p: THREE.Vector3, n: THREE.Vector3) {
+    const fore = this.client.bone(this.side + 'ForeArm')
+    const along = ARM.wrist.clone().sub(ARM.elbow).normalize()
+    const N = n.clone().normalize()
+    const U = along.sub(N.clone().multiplyScalar(along.dot(N))).normalize().applyAxisAngle(N, this.paperAngle)
+    const V = new THREE.Vector3().crossVectors(N, U).normalize()
+    const s = this.patchSize
+    const O = p.clone().addScaledVector(U, -s / 2).addScaledVector(V, -s / 2)
+    const frame = new THREE.Matrix4().makeBasis(U.multiplyScalar(s), V.multiplyScalar(s), N.multiplyScalar(s * 0.5)).setPosition(O)
+    this.patchLocal.copy(fore.matrixWorld).invert().multiply(frame)
+  }
+  private updatePatch() {
+    const fore = this.client.bone(this.side + 'ForeArm')
+    this.patch.copy(fore.matrixWorld).multiply(this.patchLocal).invert()
+  }
+  private toPatchPx(world: THREE.Vector3) {
+    const p = world.clone().applyMatrix4(this.patch)
+    return new THREE.Vector2(p.x * SIZE, (1 - p.y) * SIZE)
+  }
+
+  private placeCamera(t: number) {
+    const c = this.app.camera
+    const dbg = new URLSearchParams(location.search).get('cam')
+    if (dbg) { const v = dbg.split(',').map(Number); c.position.copy(B(v[0], v[1], v[2])); c.lookAt(B(v[3], v[4], v[5])); return }
+    c.position.copy(this.camBase)
+    c.position.x += Math.sin(t * 0.4) * 0.003 + this.look.x * 0.06
+    c.position.y += Math.sin(t * 0.55) * 0.002 + this.look.y * 0.03
+    const a = this.client.bone(this.side + 'ForeArm').getWorldPosition(new THREE.Vector3()), b = this.client.bone(this.side + 'Hand').getWorldPosition(new THREE.Vector3())
+    const focus = a.lerp(b, 0.45)
+    focus.x += this.look.x * 0.25; focus.y += this.look.y * 0.2
+    c.lookAt(focus)
+  }
+
+  // --- the screen ---
+  private buildHud() {
+    this.hudBox = hud('session')
+    const top = el('div', 'sess-top', this.hudBox)
+    el('div', 'sess-client', top).innerHTML = `<b>${this.who.name}</b> · ${this.who.design.name} · £${this.who.price}`
+    this.stepsEl = el('div', 'sess-steps', this.hudBox)
+    this.hintEl = el('div', 'sess-hint', this.hudBox)
+    this.chatEl = el('div', 'sess-chat', this.hudBox)
+    this.inkEl = el('div', 'sess-ink', this.hudBox)
+    const ref = el('div', 'sess-ref', this.hudBox)
+    const rc = document.createElement('canvas'); rc.width = rc.height = 180; ref.appendChild(rc)
+    const g = rc.getContext('2d')!; g.fillStyle = '#efe6d2'; g.fillRect(0, 0, 180, 180); g.setTransform(1.5, 0, 0, 1.5, 15, 15)
+    for (const f of this.who.design.fills) { g.fillStyle = INKS[f.ink].hex; g.fill(new Path2D(f.d), 'evenodd') }
+    g.lineWidth = 1.6; g.strokeStyle = '#111'; g.lineJoin = 'round'; for (const d of this.who.design.lines) g.stroke(new Path2D(d))
+    el('div', 'sess-ref-label', ref).textContent = 'The design'
+    this.stepList = [
+      { id: 'gloves', text: 'Put on fresh gloves', done: () => this.hyg.gloves, hygiene: true },
+      { id: 'needle', text: 'Open a new needle cartridge', done: () => this.hyg.newNeedle, hygiene: true },
+      { id: 'wrap', text: 'Wrap the machine in film', done: () => this.hyg.wrapped, hygiene: true },
+      { id: 'clean', text: 'Spray and wipe the skin clean', done: () => this.hyg.skinCleaned, hygiene: true },
+      { id: 'place', text: 'Place the transfer paper', done: () => this.art.paper.placed },
+      { id: 'wet', text: 'Spray the paper', done: () => this.art.paper.wet > 0.6 },
+      { id: 'peel', text: 'Peel the paper off', done: () => this.art.paper.peel >= 1 },
+      { id: 'line', text: 'Dip in black and trace the lines', done: () => this.art.lineCoverage() > 0.9 },
+      { id: 'shade', text: 'Rinse, dip each colour, shade it in', done: () => this.art.fillCoverage() > 0.85 },
+      { id: 'wipe', text: 'Wipe the excess ink away', done: () => this.art.lineCoverage() > 0.9 && this.art.smudgeLeft() < 0.02 },
+      { id: 'cream', text: 'Cream and wrap the piece', done: () => this.creamed && this.wrapped },
+      { id: 'bin', text: 'Needle in the sharps bin', done: () => this.needleBinned, hygiene: true },
+      { id: 'station', text: 'Spray and wipe down the station', done: () => this.hyg.stationWiped, hygiene: true },
+    ]
+    const fin = el('button', 'sess-finish', this.hudBox); fin.textContent = 'Finish up'
+    fin.onclick = () => this.finish()
+  }
+  private refreshHud() {
+    const first = this.stepList.findIndex(s => !s.done())
+    this.stepsEl.innerHTML = this.stepList.map((s, i) => `<div class="step ${s.done() ? 'done' : i === first ? 'now' : ''} ${s.hygiene ? 'hyg' : ''}"><span class="tick">${s.done() ? '✓' : i === first ? '›' : '·'}</span>${s.text}</div>`).join('')
+    const lc = Math.round(this.art.lineCoverage() * 100), fc = Math.round(this.art.fillCoverage() * 100)
+    const loadPct = Math.round(Math.min(1, this.ink.load / this.machine.load) * 100)
+    this.inkEl.innerHTML = `<div class="needle">${this.tool === 'machine' ? (this.needle === 'liner' ? 'Liner needle' : 'Shader (magnum)') : toolName(this.tool)}</div>
+      <div class="inkdot" style="background:${this.ink.colour ? INKS[this.ink.colour].hex : 'transparent'}"></div>
+      <div class="bar"><i style="width:${this.tool === 'machine' ? loadPct : 0}%"></i></div>
+      <div class="prog">Lines ${lc}% · Shading ${fc}%</div>`
+  }
+  private hint(t: string) { this.hintEl.textContent = t }
+  private say(t: string) { this.chatEl.textContent = t; this.chatEl.classList.remove('show'); void this.chatEl.offsetWidth; this.chatEl.classList.add('show') }
+
+  // --- input ---
+  private input() {
+    const c = this.app.renderer.domElement
+    const move = (e: PointerEvent) => { this.mouse.set(e.clientX / innerWidth * 2 - 1, -(e.clientY / innerHeight) * 2 + 1) }
+    const down = (e: PointerEvent) => { if (e.button === 0) { this.down = true; this.click() } if (e.button === 2) this.putDown() }
+    const up = (e: PointerEvent) => { if (e.button === 0) { this.down = false; this.lastPatchPx = null; this.hum.set(0) } }
+    const key = (e: KeyboardEvent) => {
+      if (e.code === 'Tab') { e.preventDefault(); this.highlightKey = e.type === 'keydown' }
+      if (e.type !== 'keydown') return
+      if (e.code === 'Digit1') { this.needle = 'liner'; sfx.tap(0.3) }
+      if (e.code === 'Digit2') { this.needle = 'shader'; sfx.tap(0.3) }
+      if (e.code === 'KeyQ') this.putDown()
+    }
+    const wheel = (e: WheelEvent) => { if (this.tool === 'paper' && !this.art.paper.placed) this.paperAngle += Math.sign(e.deltaY) * 0.08 }
+    const ctx = (e: Event) => e.preventDefault()
+    c.addEventListener('pointermove', move); c.addEventListener('pointerdown', down); addEventListener('pointerup', up)
+    addEventListener('keydown', key); addEventListener('keyup', key); c.addEventListener('wheel', wheel); c.addEventListener('contextmenu', ctx)
+    this.unsub.push(() => { c.removeEventListener('pointermove', move); c.removeEventListener('pointerdown', down); removeEventListener('pointerup', up); removeEventListener('keydown', key); removeEventListener('keyup', key); c.removeEventListener('wheel', wheel); c.removeEventListener('contextmenu', ctx) })
+  }
+
+  private pick(): { obj: THREE.Object3D; point: THREE.Vector3; normal: THREE.Vector3 } | null {
+    this.ray.setFromCamera(this.mouse, this.app.camera)
+    return this.pickRay(this.ray)
+  }
+  // Hits on the client's own skin count as the work area only near the forearm.
+  private onForearm(p: THREE.Vector3) {
+    const a = this.client.bone(this.side + 'ForeArm').getWorldPosition(new THREE.Vector3()), b = this.client.bone(this.side + 'Hand').getWorldPosition(new THREE.Vector3())
+    const ab = b.clone().sub(a), t = THREE.MathUtils.clamp(p.clone().sub(a).dot(ab) / ab.lengthSq(), -0.1, 1.05)
+    return a.addScaledVector(ab, t).distanceTo(p) < 0.07
+  }
+  private pickRay(ray: THREE.Raycaster): { obj: THREE.Object3D; point: THREE.Vector3; normal: THREE.Vector3 } | null {
+    const targets = [this.client.mesh, ...this.items.values()]
+    const hits = ray.intersectObjects(targets, true)
+    for (const h of hits) {
+      if (h.object === this.client.mesh) {
+        if (!this.onForearm(h.point)) return null
+        const n = h.face ? h.face.normal.clone().transformDirection(h.object.matrixWorld) : new THREE.Vector3(0, 1, 0)
+        if (n.dot(ray.ray.direction) > 0) n.negate()
+        return { obj: this.proxy, point: h.point, normal: n }
+      }
+      let o: THREE.Object3D | null = h.object
+      while (o && !o.userData.item) o = o.parent
+      if (!o) continue
+      const n = h.face ? h.face.normal.clone().transformDirection(h.object.matrixWorld) : new THREE.Vector3(0, 1, 0)
+      if (n.dot(ray.ray.direction) > 0) n.negate()
+      return { obj: o, point: h.point, normal: n }
+    }
+    return null
+  }
+
+  private click() {
+    const hit = this.pick()
+    const item = hit?.obj.userData.item as string | undefined
+    if (!hit || !item) return
+    switch (item) {
+      case 'gloves': if (!this.hyg.gloves) { this.hyg.gloves = true; sfx.tap(0.4); this.hint('Gloves on. Fresh pair for every client.') } return
+      case 'needles':
+        this.hyg.newNeedle = true; this.kit.needleFresh = true; sfx.peel(0.5); this.hint('A new sealed cartridge, clicked into the machine.'); return
+      case 'wrap': if (this.tool === 'hand' && !this.wrapped && this.art.fillCoverage() > 0.85) { this.wrapped = true; sfx.peel(0.6); this.hint('Wrapped. Keep it on for a few hours.'); return }
+        if (!this.hyg.wrapped) { this.hyg.wrapped = true; sfx.peel(0.8); this.hint('Machine wrapped in film.') } return
+      case 'sharps':
+        if (this.tool === 'machine' || this.tool === 'hand') { if (!this.needleBinned && this.art.fillCoverage() > 0.5) { this.needleBinned = true; this.kit.needleFresh = false; sfx.tap(0.5); this.hint('Needle in the sharps bin. Never twice.') } }
+        return
+      case 'machine': this.take('machine'); return
+      case 'spray': this.take('spray'); return
+      case 'towel': this.take('towel'); return
+      case 'cream': this.take('cream'); return
+      case 'paper': if (!this.art.paper.placed) this.take('paper'); return
+      case 'cap': if (this.tool === 'machine') this.dip(hit.obj.userData.ink); return
+      case 'rinse': if (this.tool === 'machine') { this.ink = { colour: '', load: 0, mud: 0 }; sfx.plip(0.6); this.dipping = 1; this.hint('Rinsed clean.') } return
+      case 'table':
+        if (this.tool === 'spray' && this.needleBinned) { this.stationSprayed = true; sfx.spray(); this.hint('Now wipe it down with a towel.') }
+        return
+      case 'skin':
+        if (this.tool === 'paper' && !this.art.paper.placed) { this.setPatch(hit.point, hit.normal); this.patchSet = true; this.updatePatch(); this.art.place(); sfx.tap(0.4); this.tool = 'hand'; this.hint('Now spray the paper to set the stencil.') }
+        if (this.tool === 'spray') { sfx.spray(); if (!this.art.paper.placed) { this.soapOnSkin = 1; this.hint('Soap on. Wipe it with a towel.') } else if (this.art.paper.peel < 1) { this.art.spray(0.35); this.hint(this.art.paper.wet > 0.6 ? 'Wet through. Peel it from the corner: drag across it.' : 'A bit more.') } else this.hint('Spray as you go keeps it clean.') }
+        if (this.tool === 'cream' && this.art.fillCoverage() > 0.85) { this.creamed = true; sfx.tap(0.3); this.hint('A thin layer. Then wrap it: the film roll.') }
+        return
+    }
+  }
+  private take(t: Tool) {
+    if (this.tool === t) { this.putDown(); return }
+    if (t === 'machine' && !this.hyg.gloves) this.hint('No gloves on. Your call.')
+    this.tool = t; sfx.tap(0.25)
+    const hints: Record<string, string> = { machine: '1 liner, 2 shader. Dip in a cap, hold left mouse to run it. Tab shows lines still to do.', spray: 'Click the skin, or the paper, to spray.', towel: 'Hold and drag to wipe.', paper: 'Click the forearm to place it. Scroll to turn it.', cream: 'Click the piece to put cream on.' }
+    this.hint(hints[t] ?? '')
+  }
+  private putDown() { if (this.tool !== 'hand') { this.tool = 'hand'; this.hum.stop(); sfx.tap(0.2) } }
+  private dip(ink: string) {
+    const prev = this.ink.colour
+    const mud = prev && prev !== ink && this.ink.load > 0.1 ? 0.6 : prev && prev !== ink ? 0.35 : 0
+    this.ink = { colour: ink, load: this.machine.load, mud }
+    this.dipping = 1; sfx.plip(1 + CAP_INKS.indexOf(ink) * 0.04)
+    this.hint(mud ? `${INKS[ink].name} — muddied with ${INKS[prev].name}. Rinse between colours.` : `${INKS[ink].name} loaded.`)
+  }
+
+  update(dt: number, t: number) {
+    this.client.update(dt); this.artist.update(dt)
+    this.poseClientArm(t)
+    this.client.root.updateMatrixWorld(true)
+    if (this.patchSet || this.art.paper.placed) this.updatePatch()
+    this.placeCamera(t)
+    const hit = this.pick()
+    this.hovering = hit?.obj ?? null
+    // the paper follows the cursor before it's placed
+    if (this.tool === 'paper' && !this.art.paper.placed && hit?.obj.userData.item === 'skin') { this.setPatch(hit.point, hit.normal); this.updatePatch(); this.art.paper.placed = true; this.art.compose(true); this.art.paper.placed = false }
+    // where the tool's working end goes
+    if (hit) this.tipTarget.copy(hit.point).addScaledVector(hit.normal, 0.002)
+    const steady = this.tool === 'machine' ? this.machine.steady : 0.2
+    let target = this.tipTarget.clone()
+    // the soft pull to the stencil while lining
+    if (this.tool === 'machine' && this.needle === 'liner' && hit?.obj.userData.item === 'skin' && this.art.paper.peel > 0.5) {
+      const px = this.toPatchPx(target); const ix = Math.round(px.x), iy = Math.round(px.y)
+      if (ix >= 0 && iy >= 0 && ix < SIZE && iy < SIZE) {
+        const d = this.art.dist[iy * SIZE + ix], n = this.art.near[iy * SIZE + ix]
+        if (n >= 0 && d < 26) {
+          const nx = n % SIZE, ny = Math.floor(n / SIZE), k = this.machine.pull * (1 - d / 26)
+          const want = new THREE.Vector2(px.x + (nx - px.x) * k, px.y + (ny - px.y) * k)
+          const inv = this.patch.clone().invert()
+          const w = new THREE.Vector3(want.x / SIZE, 1 - want.y / SIZE, target.clone().applyMatrix4(this.patch).z).applyMatrix4(inv)
+          target = w
+        }
+      }
+    }
+    this.tip.lerp(target, 1 - Math.pow(1 - (1 - steady * 0.85), dt * 60))
+    // the tools
+    const onSkin = hit?.obj.userData.item === 'skin' && this.tip.distanceTo(this.tipTarget) < 0.03
+    if (this.tool === 'machine') {
+      if (this.down && this.ink.load > 0 && onSkin && this.art.paper.placed) {
+        this.hum.start(); this.hum.set(1)
+        const px = this.toPatchPx(this.tip)
+        if (this.lastPatchPx && px.distanceTo(this.lastPatchPx) > 0.6) {
+          let used: number
+          if (this.needle === 'liner') used = this.art.line(this.lastPatchPx, px, 7, this.ink.colour, this.ink.mud)
+          else used = this.art.shade(px, 26, this.ink.colour, 1, this.ink.mud)
+          this.ink.load -= used / SIZE * this.patchSize * 10
+          this.ink.mud = Math.max(0, this.ink.mud - used / SIZE * 0.8)
+          if (this.ink.load <= 0) { this.ink.load = 0; this.hint('Out of ink. Dip again.') }
+        }
+        this.lastPatchPx = px
+      } else if (this.down) { this.hum.start(); this.hum.set(0); this.lastPatchPx = null } else { this.hum.stop(); this.lastPatchPx = null }
+    } else this.hum.stop()
+    if (this.tool === 'towel' && this.down && hit) {
+      if (hit.obj.userData.item === 'skin') {
+        const px = this.toPatchPx(hit.point)
+        if (!this.art.paper.placed) { if (this.soapOnSkin > 0) { this.cleanSkin += dt * 0.9; if (this.cleanSkin > 1) { this.hyg.skinCleaned = true; this.soapOnSkin = 0; this.hint('Clean. Now the transfer paper.') } } }
+        else this.art.wipe(px, 70)
+        if (Math.random() < dt * 6) sfx.tap(0.05)
+      }
+      if (hit.obj.userData.item === 'table' && this.stationSprayed) { this.stationWipe += dt * 0.8; if (this.stationWipe > 1 && !this.hyg.stationWiped) { this.hyg.stationWiped = true; this.kit.stationClean = true; sfx.chime(); this.hint('Station clean. All done.') } }
+    }
+    // peeling: drag over the paper after it's wet
+    if (this.art.paper.placed && this.art.paper.peel < 1 && this.art.paper.wet > 0.6 && this.down && this.tool === 'hand' && hit?.obj.userData.item === 'skin') {
+      const p = this.toPatchPx(hit.point); const k = (p.x + p.y) / (2 * SIZE)
+      if (k > this.art.paper.peel) { this.art.peelTo(k + 0.02); if (Math.random() < 0.3) sfx.peel(0.25) }
+      if (this.art.paper.peel >= 1) { sfx.chime(); this.hint('There it is. Take the machine, dip in black, start lining.') }
+    }
+    this.art.setHighlight(this.highlightKey ? 1 : 0)
+    this.art.compose()
+    // the machine: in your hand, or resting on the tray
+    this.poseArtist(t, dt)
+    this.dipping = Math.max(0, this.dipping - dt * 2.5)
+    // chat now and then
+    if (t - this.startTime > this.chatAt && this.who.chat.length > 1) { this.say(this.who.chat[1 + Math.floor(Math.random() * (this.who.chat.length - 1))]); this.chatAt += 25 + Math.random() * 20 }
+    // hover outline
+    this.app.renderer.domElement.style.cursor = this.hovering && this.hovering.userData.item !== 'skin' ? 'pointer' : this.tool === 'hand' ? 'default' : 'none'
+    this.refreshHud()
+  }
+
+  private restPos = B(7.31, -0.55, 0)
+  private poseArtist(t: number, _dt: number) {
+    const a = this.artist
+    a.root.updateMatrixWorld(true)
+    const table = this.items.get('table')!.position
+    // right hand: holds whatever tool, the tool's working end at the tip
+    const inHand = this.tool !== 'hand'
+    const work = inHand ? this.tip.clone() : this.restPos.clone().setY(table.y + 0.02)
+    const pen = this.gun
+    if (this.tool === 'machine') {
+      // the pen leans back towards you, needle on the skin; a dip lowers it into the cap
+      const lean = new THREE.Vector3(0.0, 0.85, -0.55).normalize().applyAxisAngle(new THREE.Vector3(0, 1, 0), Math.PI)
+      const dip = this.dipping > 0 ? Math.sin(this.dipping * Math.PI) * -0.012 : 0
+      pen.position.copy(work).add(new THREE.Vector3(0, dip, 0))
+      pen.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), lean)
+      if (this.down && this.ink.load > 0) pen.position.x += Math.sin(t * 90) * 0.0004
+    } else {
+      pen.position.copy(table).add(B(-0.12, 0.05, 0).sub(B(0, 0, 0))); pen.position.y = table.y + 0.015
+      pen.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), new THREE.Vector3(1, 0, 0))
+    }
+    pen.updateMatrixWorld(true)
+    const grip = this.tool === 'machine' ? pen.localToWorld(new THREE.Vector3(0, 0.05, 0)) : work.clone().add(new THREE.Vector3(0, 0.05, 0))
+    twoBone(a.bone('RightArm'), a.bone('RightForeArm'), a.bone('RightHand'), grip, a.bone('RightArm').getWorldPosition(new THREE.Vector3()).add(new THREE.Vector3(0.4, -0.5, 0.3)))
+    // left hand: stretching the skin beside the work
+    const stretch = ARM.wrist.clone().lerp(ARM.elbow, 0.15).add(new THREE.Vector3(0, 0.03, -0.02))
+    twoBone(a.bone('LeftArm'), a.bone('LeftForeArm'), a.bone('LeftHand'), stretch, a.bone('LeftArm').getWorldPosition(new THREE.Vector3()).add(new THREE.Vector3(-0.4, -0.5, 0.3)))
+    // tools other than the machine float in the hand as simple shapes
+    for (const k of ['spray', 'towel', 'cream'] as const) {
+      const o = this.items.get(k)!
+      if (!o.userData.home) o.userData.home = o.position.clone()
+      if (this.tool === k) o.position.copy(this.tip).add(new THREE.Vector3(0, k === 'spray' ? 0.09 : 0.03, 0.02))
+      else o.position.copy(o.userData.home)
+    }
+    // gloves: black hands
+    void t
+  }
+
+  // For checks: do the whole job without a mouse, `upto` of the way through.
+  autoplay(upto = 1) {
+    const mid = ARM.wrist.clone().lerp(ARM.elbow, 0.5)
+    const fore = this.client.bone(this.side + 'ForeArm')
+    this.hyg.gloves = this.hyg.newNeedle = this.hyg.wrapped = this.hyg.skinCleaned = true
+    const s = SIZE * 0.8 / 100
+    this.proxy.updateMatrixWorld(true)
+    const pb = new THREE.Box3().setFromObject(this.proxy)
+    console.log('LOG proxy ' + pb.min.toArray().map(v => v.toFixed(2)) + ' / ' + pb.max.toArray().map(v => v.toFixed(2)) + ' mid ' + mid.toArray().map(v => v.toFixed(2)) + ' tris ' + (this.proxy.geometry.attributes.position.count / 3))
+    mid.copy(pb.getCenter(new THREE.Vector3()))
+    // place the paper on the top of the forearm: cast down onto the proxy
+    let h: THREE.Intersection | undefined
+    for (let k = 0.35; k <= 0.75 && !h; k += 0.05) {
+      const p = ARM.elbow.clone().lerp(ARM.wrist, k)
+      const a = this.client.bone(this.side + 'ForeArm').getWorldPosition(new THREE.Vector3()), b = this.client.bone(this.side + 'Hand').getWorldPosition(new THREE.Vector3())
+      p.copy(a.lerp(b, k))
+      const got = this.pickRay(new THREE.Raycaster(p.clone().add(new THREE.Vector3(0, 0.3, 0)), new THREE.Vector3(0, -1, 0)))
+      if (got) h = { point: got.point, face: { normal: got.normal.clone().transformDirection(this.proxy.matrixWorld.clone().invert()) } } as unknown as THREE.Intersection
+    }
+    void fore
+    if (!h) { console.log('LOG no skin under the mid point'); return }
+    this.setPatch(h.point, h.face!.normal.clone().transformDirection(this.proxy.matrixWorld)); this.patchSet = true; this.updatePatch(); this.art.place()
+    this.art.spray(1); this.art.press(1); this.art.peelTo(upto >= 0.3 ? 1 : 0.5)
+    if (upto >= 0.6) {
+      // trace every line by its path, with a little hand wobble
+      const g = document.createElement('canvas').getContext('2d')!
+      for (const d of this.who.design.lines) {
+        const path = new Path2D(d); void path
+        const pts = samplePath(d)
+        for (let i = 1; i < pts.length; i++) if (!isNaN(pts[i][0]) && !isNaN(pts[i - 1][0])) this.art.line(new THREE.Vector2(pts[i - 1][0] * s + SIZE * 0.1 + (Math.random() - .5) * 3, pts[i - 1][1] * s + SIZE * 0.1), new THREE.Vector2(pts[i][0] * s + SIZE * 0.1, pts[i][1] * s + SIZE * 0.1 + (Math.random() - .5) * 3), 5, 'black')
+      }
+      void g
+    }
+    if (upto >= 0.9) {
+      for (const f of this.who.design.fills) {
+        const c = document.createElement('canvas'); c.width = c.height = 128; const g = c.getContext('2d')!; g.setTransform(1.28, 0, 0, 1.28, 0, 0); g.fill(new Path2D(f.d), 'evenodd')
+        const px = g.getImageData(0, 0, 128, 128).data
+        for (let y = 0; y < 128; y += 2) for (let x = 0; x < 128; x += 2) if (px[(y * 128 + x) * 4 + 3] > 128) this.art.shade(new THREE.Vector2((x / 1.28) * s + SIZE * 0.1, (y / 1.28) * s + SIZE * 0.1), 22, f.ink, 1.4)
+      }
+      for (let k = 0; k < 40; k++) this.art.wipe(new THREE.Vector2(Math.random() * SIZE, Math.random() * SIZE), 120)
+    }
+    this.art.compose(true)
+    console.log('LOG auto lines ' + this.art.lineCoverage().toFixed(2) + ' wander ' + this.art.wander().toFixed(2) + ' fill ' + this.art.fillCoverage().toFixed(2) + ' bleed ' + this.art.bleed().toFixed(2))
+  }
+
+  private finish() {
+    if (this.finished) return
+    this.finished = true
+    const work = { lines: this.art.lineCoverage(), wander: this.art.wander(), fill: this.art.fillCoverage(), bleed: this.art.bleed(), minutes: (this.app.clock.elapsedTime - this.startTime) / 60 }
+    // the parts of care that happen within the session
+    const reused = !this.hyg.newNeedle
+    const h: Hygiene = { ...this.hyg }
+    const q = quality(work)
+    const infected = infects({ reusedNeedle: reused, dirtyStation: !this.kit.stationClean, lastClientCarrier: this.kit.lastCarrier }, Math.random())
+    if (!this.hyg.stationWiped) this.kit.stationClean = false
+    if (!this.needleBinned && !this.hyg.newNeedle) this.kit.needleFresh = false
+    this.kit.lastCarrier = this.who.carrier
+    sfx.chime()
+    this.done({ q, stars: stars(q), tip: tip(this.who.price, q, h, this.kit.upgrades.includes('chair')), rep: repChange(q, h), hygiene: h, infected, photo: this.art.photo(), lines: work.lines, fill: work.fill })
+    void hygieneScore; void CARRIER_CHANCE
+  }
+
+  exit() {
+    this.hum.stop()
+    this.unsub.forEach(f => f())
+    this.hudBox?.remove()
+    this.app.scene.remove(this.group)
+    this.hidden.forEach(o => o.visible = true)
+    this.app.renderer.domElement.style.cursor = 'default'
+  }
+}
+
+// Points along an SVG path string (M, L, C, Z only), in design units.
+function samplePath(d: string): [number, number][] {
+  const tok = d.match(/[MLCZ]|-?\d*\.?\d+/g) ?? []
+  const out: [number, number][] = []; let i = 0, cmd = '', cx = 0, cy = 0, sx = 0, sy = 0
+  const num = () => parseFloat(tok[i++])
+  while (i < tok.length) {
+    if (/[MLCZ]/.test(tok[i])) cmd = tok[i++]
+    if (cmd === 'M') { cx = num(); cy = num(); sx = cx; sy = cy; out.push([NaN, NaN], [cx, cy]); cmd = 'L' }
+    else if (cmd === 'L') { const x = num(), y = num(); for (let k = 1; k <= 8; k++) out.push([cx + (x - cx) * k / 8, cy + (y - cy) * k / 8]); cx = x; cy = y }
+    else if (cmd === 'C') { const x1 = num(), y1 = num(), x2 = num(), y2 = num(), x = num(), y = num(); for (let k = 1; k <= 16; k++) { const t = k / 16, u = 1 - t; out.push([u*u*u*cx + 3*u*u*t*x1 + 3*u*t*t*x2 + t*t*t*x, u*u*u*cy + 3*u*u*t*y1 + 3*u*t*t*y2 + t*t*t*y]) } cx = x; cy = y }
+    else if (cmd === 'Z') { for (let k = 1; k <= 8; k++) out.push([cx + (sx - cx) * k / 8, cy + (sy - cy) * k / 8]); cx = sx; cy = sy; cmd = '' }
+    else i++
+  }
+  // break the line at every move: NaN pairs split it
+  const res: [number, number][] = []
+  for (const p of out) { if (isNaN(p[0])) { res.push([NaN, NaN]); continue } res.push(p) }
+  return res.filter((p, k) => !(isNaN(p[0]) && k === 0))
+}
+
+function toolName(t: Tool) { return { hand: 'Hands free', machine: 'Machine', spray: 'Spray bottle', towel: 'Paper towel', paper: 'Transfer paper', cream: 'Aftercare cream', wrap: 'Film' }[t] }
+function labelTex(text: string) {
+  const c = document.createElement('canvas'); c.width = 256; c.height = 96
+  const g = c.getContext('2d')!; g.fillStyle = 'rgba(255,255,255,0.0)'; g.fillRect(0, 0, 256, 96)
+  g.fillStyle = '#fff'; g.font = '600 40px Inter, sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(text, 128, 50)
+  const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; return t
+}
