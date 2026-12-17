@@ -469,6 +469,36 @@ export class Ped {
     this.syncExtras()
     return sm
   }
+  // Sleeves pushed up past the elbow on one arm (for work on the forearm): the cloth there is cut away, the skin shown.
+  rollSleeve(side: 'Left' | 'Right') {
+    const el = this.bindPos(side + 'ForeArm'), wr = this.bindPos(side + 'Hand'), sh = this.bindPos(side + 'Arm')
+    const d = wr.clone().sub(el), len2 = d.lengthSq(), p = new THREE.Vector3()
+    const nearArm = (q: THREE.Vector3) => {   // within reach of the upper arm or forearm line
+      const t1 = THREE.MathUtils.clamp(q.clone().sub(sh).dot(el.clone().sub(sh)) / el.distanceToSquared(sh), 0, 1)
+      const t2 = THREE.MathUtils.clamp(q.clone().sub(el).dot(d) / len2, 0, 1.3)
+      return Math.min(sh.clone().lerp(el, t1).distanceTo(q), el.clone().addScaledVector(d, t2).distanceTo(q)) < 0.11
+    }
+    for (const e of this.extras) {
+      if (!e.name.startsWith('cloth-outfit')) continue
+      const m = e as THREE.SkinnedMesh, g = m.geometry, pos = g.attributes.position
+      const A = new Float32Array(pos.count)
+      for (let i = 0; i < pos.count; i++) {
+        p.fromBufferAttribute(pos, i)
+        const t = p.clone().sub(el).dot(d) / len2      // 0 at the elbow, 1 at the wrist
+        A[i] = nearArm(p) ? (-0.06 - t) * Math.sqrt(len2) : 1   // cut a few centimetres above the elbow
+      }
+      g.setAttribute('amount', new THREE.BufferAttribute(A, 1))
+      const mat = m.material as THREE.MeshStandardMaterial
+      mat.onBeforeCompile = sh2 => {
+        sh2.vertexShader = sh2.vertexShader.replace('#include <common>', '#include <common>\nattribute float amount; varying float vAmt;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvAmt = amount;')
+        sh2.fragmentShader = sh2.fragmentShader.replace('#include <common>', '#include <common>\nvarying float vAmt;').replace('void main() {', 'void main() {\n  if (vAmt < 0.0) discard;')
+      }
+      mat.customProgramCacheKey = () => 'rolled'
+      mat.needsUpdate = true
+      e.userData.rolled = A
+    }
+    this.hideUnder()
+  }
   // Skin that a fitted piece covers is not drawn, so it can never poke through when the body bends.
   hideUnder() {
     const geo = this.mesh.geometry, pos = geo.attributes.position, nor = geo.attributes.normal
@@ -480,7 +510,10 @@ export class Ped {
     for (const e of this.extras) {
       if (!e.name.startsWith('cloth')) continue
       const p = ((e as THREE.Mesh).geometry as THREE.BufferGeometry).attributes.position
-      for (let i = 0; i < p.count; i++) { const x = p.getX(i), y = p.getY(i), z = p.getZ(i), k = cloth.length / 3; cloth.push(x, y, z); const kk = key(x, y, z); let a = grid.get(kk); if (!a) grid.set(kk, a = []); a.push(k) }
+      const cut = e.userData.rolled as Float32Array | undefined
+      for (let i = 0; i < p.count; i++) {
+        if (cut && cut[i] < 0) continue
+        const x = p.getX(i), y = p.getY(i), z = p.getZ(i), k = cloth.length / 3; cloth.push(x, y, z); const kk = key(x, y, z); let a = grid.get(kk); if (!a) grid.set(kk, a = []); a.push(k) }
     }
     if (!cloth.length) { H.needsUpdate = true; return }
     for (let i = 0; i < pos.count; i++) {

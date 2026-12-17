@@ -102,6 +102,7 @@ export class Session implements Stage {
     this.layOnBed()
     { const l = this.client.bone('LeftArm').getWorldPosition(new THREE.Vector3()).distanceTo(this.arm.elbow), r = this.client.bone('RightArm').getWorldPosition(new THREE.Vector3()).distanceTo(this.arm.elbow); this.side = l < r ? 'Left' : 'Right' }
     this.fitBooth()
+    this.client.rollSleeve(this.side)
     { const c = this.client; const hp = c.bone('Hips').getWorldPosition(new THREE.Vector3()), hd = c.bone('Head').getWorldPosition(new THREE.Vector3()), ft = c.bone('LeftFoot').getWorldPosition(new THREE.Vector3())
       console.log('LOG client hips ' + hp.toArray().map(v => v.toFixed(2)) + ' head ' + hd.toArray().map(v => v.toFixed(2)) + ' foot ' + ft.toArray().map(v => v.toFixed(2)) + ' bed ' + B(6.62, 0.4, -4.0).toArray().map(v => v.toFixed(2))) }
     // you, on the stool, from your own eyes

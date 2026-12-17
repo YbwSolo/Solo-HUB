@@ -23,7 +23,7 @@ async function boot(): Promise<void> {
   if (q.get('play') === 'session') {
     const shop = await loadShop(app.scene)
     const me = { ...DEFAULT_LOOK, hair: 'fade', beard: 'short', top: 'tee', topColour: '#121214' }
-    const client = { name: 'Jas', look: { ...DEFAULT_LOOK, body: (q.get('cbody') || 'female') as 'female', skin: 0.2, hair: q.get('chair') || 'ponytail01', beard: 'none', outfit: 'none', top: 'tank', topColour: '#c9c2b5', bottom: 'jeans', bottomColour: '#2d3d5c', shoes: 'trainers' }, design: designById(q.get('design') || 'heart'), price: 60, carrier: false, chat: ['First tattoo. Be gentle, yeah?', 'Is it meant to sting like that?', 'My mum is going to lose it.', 'That actually looks sick.'] }
+    const client = { name: 'Jas', look: { ...DEFAULT_LOOK, body: (q.get('cbody') || 'female') as 'female', skin: 0.2, hair: q.get('chair') || 'ponytail01', beard: 'none', outfit: q.get('coutfit') || 'none', top: 'tank', topColour: '#c9c2b5', bottom: 'jeans', bottomColour: '#2d3d5c', shoes: 'trainers' }, design: designById(q.get('design') || 'heart'), price: 60, carrier: false, chat: ['First tattoo. Be gentle, yeah?', 'Is it meant to sting like that?', 'My mum is going to lose it.', 'That actually looks sick.'] }
     const s = new Session(app, shop, me, client, { machine: 'starter', needleFresh: false, stationClean: true, lastCarrier: false, upgrades: [] }, r => console.log('LOG result ' + JSON.stringify({ ...r, photo: 0 })))
     await app.go(s)
     ;(window as unknown as { __ready: boolean; __s: unknown }).__ready = true
