@@ -5,10 +5,15 @@ import { retargetAll } from './retarget'
 
 export type Body = 'male' | 'female'
 export const FACE_SHAPES = [
-  ['head', 'Head size'], ['width', 'Head width'], ['forehead', 'Forehead'], ['brow', 'Brow ridge'],
-  ['cheekbones', 'Cheekbones'], ['cheeks', 'Cheek fullness'], ['nose', 'Nose length'], ['noseWidth', 'Nose width'],
-  ['bridge', 'Nose bridge'], ['lips', 'Lips'], ['jaw', 'Jaw width'], ['chin', 'Chin length'], ['chinWidth', 'Chin width'], ['ears', 'Ears'],
+  ['headWidth', 'Head width', 'Head'], ['headLength', 'Head length', 'Head'], ['headShape', 'Round / square', 'Head'], ['headFat', 'Face fullness', 'Head'], ['age', 'Age', 'Head'],
+  ['forehead', 'Forehead height', 'Brow'], ['foreheadSlope', 'Forehead slope', 'Brow'], ['browHeight', 'Brow height', 'Brow'], ['browAngle', 'Brow angle', 'Brow'],
+  ['eyeSize', 'Eye size', 'Eyes'], ['eyeSpacing', 'Eye spacing', 'Eyes'], ['eyeHeight', 'Eye height', 'Eyes'], ['eyeTilt', 'Eye tilt', 'Eyes'], ['eyeFold', 'Eyelid fold', 'Eyes'], ['eyeBags', 'Under the eyes', 'Eyes'],
+  ['noseWidth', 'Nose width', 'Nose'], ['noseLength', 'Nose length', 'Nose'], ['noseHump', 'Bridge hump', 'Nose'], ['noseTip', 'Tip up / down', 'Nose'], ['nostrils', 'Nostrils', 'Nose'], ['noseDepth', 'Nose depth', 'Nose'],
+  ['mouthWidth', 'Mouth width', 'Mouth'], ['upperLip', 'Upper lip', 'Mouth'], ['lowerLip', 'Lower lip', 'Mouth'], ['mouthHeight', 'Mouth height', 'Mouth'], ['mouthCorners', 'Mouth corners', 'Mouth'],
+  ['cheekbones', 'Cheekbones', 'Jaw'], ['cheeks', 'Cheeks', 'Jaw'], ['jaw', 'Jaw', 'Jaw'], ['chinWidth', 'Chin width', 'Jaw'], ['chinHeight', 'Chin height', 'Jaw'], ['chinOut', 'Chin forward', 'Jaw'],
+  ['ears', 'Ear size', 'Ears'], ['earsOut', 'Ears out', 'Ears'], ['neck', 'Neck', 'Ears'],
 ] as const
+export const EXPRESSIONS = ['blink', 'smile', 'wince', 'talk'] as const
 export type Shape = typeof FACE_SHAPES[number][0]
 
 export type Look = {
@@ -20,13 +25,18 @@ export type Look = {
   hair: string; hairColour: string
   brows: string; beard: string; beardColour: string
   height: number                        // 0.9 .. 1.1
+  outfit?: string                       // a fitted MakeHuman outfit, or 'none' for the separate pieces
+  outfitTint?: string
 }
-export const DEFAULT_LOOK: Look = { body: 'male', face: {}, skin: 0.35, top: 'tee', topColour: '#1c1c22', bottom: 'joggers', bottomColour: '#2a2f3a', shoes: 'trainers', shoesColour: '#e8e4dc', hair: 'short', hairColour: '#1a1410', brows: 'natural', beard: 'stubble', beardColour: '#1a1410', height: 1 }
+export const DEFAULT_LOOK: Look = { body: 'male', face: {}, skin: 0.35, top: 'tee', topColour: '#1c1c22', bottom: 'joggers', bottomColour: '#2a2f3a', shoes: 'shoes05', shoesColour: '#ffffff', hair: 'short02', hairColour: '#1a1410', brows: 'eyebrow001', beard: 'stubble', beardColour: '#1a1410', height: 1, outfit: 'tee', outfitTint: '#ffffff' }
 
 let moves: { clips: THREE.AnimationClip[]; root: THREE.Object3D } | null = null
 const perBody = new Map<string, THREE.AnimationClip[]>()
 export async function clips(): Promise<{ clips: THREE.AnimationClip[]; root: THREE.Object3D }> {
-  if (!moves) { const g = await gltf('assets/moves.glb'); moves = { clips: g.animations, root: g.scene } }
+  if (!moves) { const g = await gltf('assets/moves.glb'); moves = { clips: g.animations, root: g.scene }; g.scene.traverse(o => { o.userData.rest = [o.position.clone(), o.quaternion.clone()] }) }
+  // put the source back at rest: a retarget before this one left it mid-move
+  moves.root.traverse(o => { const r = o.userData.rest; if (r) { o.position.copy(r[0]); o.quaternion.copy(r[1]) } })
+  moves.root.updateMatrixWorld(true)
   return moves
 }
 
@@ -34,7 +44,7 @@ export async function clips(): Promise<{ clips: THREE.AnimationClip[]; root: THR
 type HeadFrame = { centre: THREE.Vector3; size: THREE.Vector3; front: number; verts: number[]; nose: number }
 
 // From fair to deep: a ramp of real-looking skin tones (linear colour).
-const TONES = ['#f3d6c4', '#e8bb9a', '#d29f7a', '#b07a55', '#8a5a3c', '#5e3b27', '#3b2418'].map(h => new THREE.Color(h).convertSRGBToLinear())
+const TONES = ['#f2d8ca', '#e4c0a8', '#cfa184', '#ad7f63', '#865c45', '#5f4030', '#3d2a20'].map(h => new THREE.Color(h).convertSRGBToLinear())
 export function skinColour(s: number) {
   const x = Math.min(0.999, Math.max(0, s)) * (TONES.length - 1), i = Math.floor(x)
   return TONES[i].clone().lerp(TONES[i + 1], x - i)
@@ -49,26 +59,51 @@ export class Ped {
   current: THREE.AnimationAction | null = null
   head!: HeadFrame
   look: Look
-  private shapeIndex: Record<string, number> = {}
   private sculptIdx = -1
   private uniforms = {
     skinTone: { value: new THREE.Color(1, 1, 1) },
     skinRef: { value: 0.2 }, toneOn: { value: 1 },
+    // hair painted onto the skin: stubble, a buzz, a fade, the shadow under styled hair
+    beardType: { value: 0 }, beardCol: { value: new THREE.Color(0.05, 0.04, 0.03) },
+    scalpType: { value: 0 }, scalpCol: { value: new THREE.Color(0.05, 0.04, 0.03) },
+  }
+  paint(beard: number, beardCol: string, scalp: number, scalpCol: string) {
+    const U = this.uniforms
+    U.beardType.value = beard; U.beardCol.value.set(beardCol).convertSRGBToLinear()
+    U.scalpType.value = scalp; U.scalpCol.value.set(scalpCol).convertSRGBToLinear()
   }
   extras: THREE.Object3D[] = []
+  parts: THREE.SkinnedMesh[] = []
+  bindK = 1
   // a second shader change on the body (the tattoo patch), run after the body's own
   extraShader: ((sh: THREE.WebGLProgramParametersWithUniforms) => void) | null = null
 
   constructor(look: Look) { this.look = { ...look, face: { ...look.face } } }
 
   async load() {
-    const g = await gltf(`assets/${this.look.body}.glb`)
+    const g = await gltf(`assets/h-${this.look.body}.glb`)
     const obj = SkeletonUtils.clone(g.scene)
     this.root.add(obj)
+    const skinned: THREE.SkinnedMesh[] = []
     obj.traverse(o => {
-      if ((o as THREE.SkinnedMesh).isSkinnedMesh) this.mesh = o as THREE.SkinnedMesh
+      if ((o as THREE.SkinnedMesh).isSkinnedMesh) skinned.push(o as THREE.SkinnedMesh)
       if ((o as THREE.Bone).isBone) this.bones[o.name.replace(/^mixamorig:?/, '')] = o as THREE.Bone
     })
+    this.mesh = skinned.find(m => /body/i.test((m.material as THREE.Material).name)) ?? skinned[0]
+    for (const m of skinned) if (m !== this.mesh) {
+      m.frustumCulled = false; m.castShadow = true
+      const mat = (m.material as THREE.MeshStandardMaterial).clone(); m.material = mat; mat.alphaHash = false
+      if (/lash/i.test(mat.name)) { mat.alphaTest = 0.4; mat.alphaHash = false; mat.transparent = false; m.castShadow = false }
+      if (/high-poly|eye/i.test(mat.name) && !/lash/i.test(mat.name)) { mat.roughness = 0.12; mat.envMapIntensity = 1.4; mat.alphaTest = 0.5; mat.transparent = false; m.castShadow = false }
+      if (/teeth|tongue/i.test(mat.name)) { mat.roughness = 0.35 }
+      this.parts.push(m)
+    }
+    // stand on the floor: the file's origin is wherever the rig put it
+    obj.updateMatrixWorld(true)
+    const posed = new THREE.Box3().setFromObject(this.mesh)
+    const feet = posed.min.y
+
+    obj.position.y -= feet
     this.mesh.castShadow = true; this.mesh.receiveShadow = true
     this.mesh.frustumCulled = false
     // Each body gets its own geometry: its face is its own.
@@ -78,6 +113,8 @@ export class Ped {
     this.buildShapes()
     this.patchMaterial()
     this.measureSkin()
+    this.measureHands()
+    for (const [n, b] of Object.entries(this.bones)) this.bindQ[n] = b.quaternion.clone()
     this.mixer = new THREE.AnimationMixer(obj)
     let mine = perBody.get(this.look.body)
     if (!mine) { const m = await clips(); mine = retargetAll(this.mesh, m.root, m.clips); perBody.set(this.look.body, mine) }
@@ -87,6 +124,27 @@ export class Ped {
   }
 
   bone(n: string) { return this.bones[n] }
+  // The palm's own direction, in the hand bone's frame, measured at rest: palms face the thighs there.
+  palm: Record<string, THREE.Vector3> = {}
+  bindQ: Record<string, THREE.Quaternion> = {}
+  // Put bones back to their rest turn (before IK, so a limb never has to swing half a circle and twist)
+  rest(...names: string[]) { for (const n of names) { const b = this.bones[n]; if (b && this.bindQ[n]) b.quaternion.copy(this.bindQ[n]) } this.root.updateMatrixWorld(true) }
+  handAxis: Record<string, THREE.Vector3> = {}
+  private measureHands() {
+    this.root.updateMatrixWorld(true)
+    const hips = this.bones.Hips.getWorldPosition(new THREE.Vector3())
+    for (const S of ['Left', 'Right']) {
+      const h = this.bones[S + 'Hand'], m = this.bones[S + 'HandMiddle1']
+      if (!h || !m) continue
+      const hp = h.getWorldPosition(new THREE.Vector3()), mp = m.getWorldPosition(new THREE.Vector3())
+      const along = mp.clone().sub(hp).normalize()
+      const toBody = new THREE.Vector3(hips.x - hp.x, 0, 0)
+      const n = toBody.sub(along.clone().multiplyScalar(toBody.dot(along))).normalize()
+      const inv = h.getWorldQuaternion(new THREE.Quaternion()).invert()
+      this.palm[S] = n.applyQuaternion(inv).normalize()
+      this.handAxis[S] = along.applyQuaternion(inv).normalize()
+    }
+  }
 
   play(name: string, fade = 0.35, loop = true) {
     const a = this.actions[name]; if (!a) return
@@ -122,6 +180,10 @@ export class Ped {
     let best = -Infinity, nv = 0.5
     for (const i of verts) { v.fromBufferAttribute(pos, i); const l = this.hl(v); if (Math.abs(l.u) < 0.15 && l.v > 0.2 && l.v < 0.8 && l.w > best) { best = l.w; nv = l.v } }
     this.head.nose = nv
+    const F = new Float32Array(pos.count * 3).fill(-9)
+    for (let i = 0; i < pos.count; i++) { v.fromBufferAttribute(pos, i); const l = this.hl(v); F[i * 3] = l.u; F[i * 3 + 1] = Math.max(-4, l.v); F[i * 3 + 2] = l.w }
+    geo.setAttribute('faceUVW', new THREE.BufferAttribute(F, 3))
+    geo.setAttribute('hidden', new THREE.BufferAttribute(new Float32Array(pos.count), 1))
   }
 
   // Head-local coordinates of a vertex: u across (-1..1), v up (0..1), w towards the face (-1..1).
@@ -132,46 +194,38 @@ export class Ped {
   }
 
   private buildShapes() {
-    const geo = this.mesh.geometry, pos = geo.attributes.position
-    const n = pos.count, H = this.head
-    const bump = (x: number, c: number, r: number) => { const d = (x - c) / r; return d * d < 1 ? (1 - d * d) * (1 - d * d) : 0 }
-    const sx = H.size.x / 2, sy = H.size.y, sz = H.size.z / 2, f = H.front
-    const p = new THREE.Vector3()
-    const make = (fn: (u: number, v: number, w: number, out: THREE.Vector3) => void) => {
-      const arr = new Float32Array(n * 3), o = new THREE.Vector3()
-      for (const i of H.verts) {
-        p.fromBufferAttribute(pos, i); const { u, v, w } = this.hl(p)
-        o.set(0, 0, 0); fn(u, v, w, o)
-        arr[i * 3] = o.x * sx; arr[i * 3 + 1] = o.y * sy; arr[i * 3 + 2] = o.z * sz * f
-      }
-      return new THREE.BufferAttribute(arr, 3)
-    }
-    const front = (w: number, from = 0.2) => Math.max(0, Math.min(1, (w - from) / (1 - from)))
-    const shapes: Record<Shape, THREE.BufferAttribute> = {
-      head: make((u, v, w, o) => { const k = 0.08 * Math.min(1, v * 3); o.set(u * k, (v - 0.15) * k, w * k) }),
-      width: make((u, v, _w, o) => o.set(u * 0.12 * Math.min(1, v * 2.5), 0, 0)),
-      forehead: make((_u, v, w, o) => { const k = Math.max(0, (v - 0.68) / 0.32); o.set(0, 0.07 * k, 0.03 * k * front(w)) }),
-      brow: make((u, v, w, o) => o.set(0, 0.01 * bump(v, 0.66, 0.08), 0.09 * bump(v, 0.66, 0.08) * bump(u, 0, 0.75) * front(w, 0.4))),
-      cheekbones: make((u, v, w, o) => { const b = bump(v, 0.5, 0.12) * bump(Math.abs(u), 0.62, 0.35) * front(w, -0.2); o.set(Math.sign(u) * 0.1 * b, 0.01 * b, 0.04 * b) }),
-      cheeks: make((u, v, w, o) => { const b = bump(v, 0.36, 0.13) * bump(Math.abs(u), 0.55, 0.4) * front(w, -0.1); o.set(Math.sign(u) * 0.09 * b, 0, 0.05 * b) }),
-      nose: make((u, v, w, o) => { const b = bump(u, 0, 0.28) * bump(v, 0.46, 0.14) * front(w, 0.7); o.set(0, -0.03 * b, 0.12 * b) }),
-      noseWidth: make((u, v, w, o) => { const b = bump(v, 0.42, 0.08) * bump(u, 0, 0.35) * front(w, 0.6); o.set(u * 0.35 * b, 0, 0) }),
-      bridge: make((u, v, w, o) => { const b = bump(u, 0, 0.18) * bump(v, 0.54, 0.08) * front(w, 0.7); o.set(0, 0, 0.1 * b) }),
-      lips: make((u, v, w, o) => { const b = bump(u, 0, 0.42) * bump(v, 0.3, 0.06) * front(w, 0.6); o.set(0, 0, 0.08 * b) }),
-      jaw: make((u, v, w, o) => { const b = Math.max(0, 1 - Math.abs(v - 0.2) / 0.22) * bump(Math.abs(u), 0.75, 0.45) * (0.5 + 0.5 * front(w, -0.6)); o.set(Math.sign(u) * 0.13 * b, 0, 0) }),
-      chin: make((u, v, w, o) => { const b = bump(u, 0, 0.45) * Math.max(0, 1 - v / 0.22) * front(w, 0.2); o.set(0, -0.08 * b, 0.05 * b) }),
-      chinWidth: make((u, v, w, o) => { const b = Math.max(0, 1 - v / 0.22) * bump(u, 0, 0.6) * front(w, 0.2); o.set(u * 0.25 * b, 0, 0) }),
-      ears: make((u, v, w, o) => { const b = Math.max(0, (Math.abs(u) - 0.82) / 0.18) * bump(v, 0.5, 0.18) * bump(w, -0.1, 0.5); o.set(Math.sign(u) * 0.2 * b, 0.04 * b, 0) }),
-    }
-    geo.morphAttributes.position = []
-    for (const [k, attr] of Object.entries(shapes)) { this.shapeIndex[k] = geo.morphAttributes.position.length; geo.morphAttributes.position.push(attr) }
+    const geo = this.mesh.geometry, n = geo.attributes.position.count
+    if (!geo.morphAttributes.position) geo.morphAttributes.position = []
+    geo.morphTargetsRelative = true
     this.sculptIdx = geo.morphAttributes.position.length
     geo.morphAttributes.position.push(new THREE.BufferAttribute(new Float32Array(n * 3), 3))
-    geo.morphTargetsRelative = true
+    const dict = { ...(this.mesh.morphTargetDictionary ?? {}) }
     this.mesh.updateMorphTargets()
+    dict.sculpt = this.sculptIdx
+    this.mesh.morphTargetDictionary = dict
     this.mesh.morphTargetInfluences!.fill(0)
     this.mesh.morphTargetInfluences![this.sculptIdx] = 1
     if (this.look.sculpt) this.setSculpt(this.look.sculpt)
+  }
+  // a pose of the face, 0..1, on top of its shape (a blink, a smile, a wince)
+  expr: Record<string, number> = {}
+  // every mesh that wears the face: the body, its eyes and teeth, hair, brows, beard
+  private faces(): THREE.Mesh[] {
+    const out: THREE.Mesh[] = [this.mesh, ...this.parts]
+    for (const e of this.extras) e.traverse(o => { if ((o as THREE.Mesh).isMesh) out.push(o as THREE.Mesh) })
+    return out
+  }
+  private setKeys(m: THREE.Mesh) {
+    const d = m.morphTargetDictionary, inf = m.morphTargetInfluences
+    if (!d || !inf) return
+    const F = this.look.face as Record<string, number>
+    for (const [name] of FACE_SHAPES) {
+      const v = F[name] ?? 0
+      if (d[name + '-'] !== undefined) inf[d[name + '-']] = Math.max(0, -v)
+      if (d[name + '+'] !== undefined) inf[d[name + '+']] = Math.max(0, v)
+    }
+    for (const x of EXPRESSIONS) if (d['x-' + x] !== undefined) inf[d['x-' + x]] = this.expr[x] ?? 0
+    if (m !== this.mesh && d.sculpt !== undefined) inf[d.sculpt] = 1
   }
 
   // --- the brush: push or pull the face where you press ---
@@ -222,11 +276,53 @@ export class Ped {
     m.customProgramCacheKey = () => 'ped' + (this.extraShader ? 'x' : '')
     m.onBeforeCompile = (sh) => {
       Object.assign(sh.uniforms, U)
-      sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nvarying float vBodyH;')
-        .replace('#include <begin_vertex>', '#include <begin_vertex>\nvBodyH = position.y;')
+      sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nvarying float vBodyH; attribute vec3 faceUVW; varying vec3 vFace; attribute float hidden; varying float vHide;')
+        .replace('#include <begin_vertex>', '#include <begin_vertex>\nvBodyH = position.y; vFace = faceUVW; vHide = hidden;')
       sh.fragmentShader = sh.fragmentShader.replace('#include <common>', `#include <common>
         uniform vec3 skinTone; uniform float skinRef, toneOn; varying float vBodyH;
-        uniform float hipY, kneeY, ankleY, wristY;`)
+        uniform float hipY, kneeY, ankleY, wristY;
+        varying vec3 vFace; varying float vHide;
+        uniform float beardType, scalpType; uniform vec3 beardCol, scalpCol;
+        float hh(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
+        float band(float x, float a, float b, float e) { return smoothstep(a - e, a + e, x) * (1.0 - smoothstep(b - e, b + e, x)); }
+        // short hairs: a dot in most cells of a fine grid, each a little different
+        float hairs(vec2 uv, float density) {
+          vec2 g = uv * 1100.0, c = floor(g), f = fract(g) - 0.5;
+          float blur = smoothstep(0.35, 0.9, max(fwidth(g.x), fwidth(g.y)));
+          float r = hh(c), o = hh(c + 7.1);
+          vec2 d = f - (vec2(r, o) - 0.5) * 0.5;
+          float dot1 = 1.0 - smoothstep(0.12, 0.32, length(d * vec2(1.0, 0.55)));
+          return mix(dot1 * step(1.0 - density, r), density * 0.6, blur);
+        }
+        float beardMask(vec3 f) {
+          float u = abs(f.x), v = f.y, w = f.z;
+          if (v < -5.0) return 0.0;
+          float face = smoothstep(-0.35, -0.1, w);
+          float mouth = 1.0 - band(v, 0.285, 0.335, 0.012) * (1.0 - smoothstep(0.24, 0.3, u)) * smoothstep(0.55, 0.7, w);
+          float lip = 1.0;
+          float t = beardType;
+          if (t < 0.5) return 0.0;
+          if (t < 4.5) { // stubble, short, full, (4) heavy stubble: cheeks down to the neck
+            float top = 0.44 - 0.12 * max(0.0, u - 0.6);
+            float cheek = 1.0 - band(v, 0.34, 0.6, 0.03) * (1.0 - smoothstep(0.5, 0.66, u));
+            return face * mouth * (1.0 - smoothstep(top - 0.03, top + 0.02, v)) * smoothstep(t > 2.5 && t < 3.5 ? -0.22 : 0.03, t > 2.5 && t < 3.5 ? -0.1 : 0.1, v) * cheek;
+          }
+          if (t < 5.5) return face * mouth * (1.0 - smoothstep(0.26, 0.32, u)) * (1.0 - smoothstep(0.34, 0.38, v)) * smoothstep(-0.02, 0.05, v) * smoothstep(0.2, 0.4, w); // goatee
+          if (t < 6.5) return mouth * (1.0 - smoothstep(0.3, 0.36, u)) * band(v, 0.335, 0.385, 0.012) * smoothstep(0.45, 0.6, w); // moustache
+          return face * band(v, 0.0, 0.42, 0.03) * (smoothstep(0.55, 0.66, u) + (1.0 - smoothstep(0.12, 0.17, v))) * smoothstep(-0.2, -0.05, w); // chin strap
+        }
+        float scalpMask(vec3 f) {
+          float u = abs(f.x), v = f.y, w = f.z;
+          if (v < -5.0 || scalpType < 0.5) return 0.0;
+          float frontLine = 0.79 - 0.08 * u;
+          float line = mix(mix(0.42, 0.57, smoothstep(-0.35, -0.1, w)), frontLine, smoothstep(0.15, 0.4, w));
+          float ears = 1.0 - (smoothstep(0.78, 0.86, u) * (1.0 - smoothstep(0.6, 0.66, v)) * smoothstep(-0.5, -0.3, w));
+          if (scalpType > 2.5) line += 0.05 * smoothstep(0.0, 0.4, w);
+          float m = smoothstep(line - 0.015, line + 0.025, v) * ears;
+          if (scalpType > 1.5 && scalpType < 2.5) m *= mix(0.25, 1.0, smoothstep(0.62, 0.8, v)); // fade
+          return m;
+        }`)
+        .replace('void main() {', 'void main() {\n  if (vHide > 0.5) discard;')
         .replace('#include <map_fragment>', `#include <map_fragment>
         {
           vec3 c = diffuseColor.rgb;
@@ -236,6 +332,19 @@ export class Ped {
           float lum = dot(c, vec3(0.299, 0.587, 0.114));
           vec3 toned = skinTone * clamp(lum / skinRef, 0.25, 2.2);
           diffuseColor.rgb = mix(c, toned, skin * toneOn);
+          float bm = beardMask(vFace), sm = scalpMask(vFace);
+          if (bm > 0.0) {
+            float dens = beardType < 1.5 ? 0.55 : beardType < 2.5 ? 0.85 : beardType < 3.5 ? 0.97 : 0.75;
+            float hs = hairs(vMapUv, dens * bm);
+            float shadow = bm * (beardType < 1.5 ? 0.22 : 0.5);
+            diffuseColor.rgb = mix(diffuseColor.rgb, beardCol * 1.4, shadow);
+            diffuseColor.rgb = mix(diffuseColor.rgb, beardCol, hs * 0.85);
+          }
+          if (sm > 0.0) {
+            float hs = hairs(vMapUv * 1.3, sm * (scalpType > 2.5 ? 1.0 : 0.92));
+            diffuseColor.rgb = mix(diffuseColor.rgb, scalpCol * 1.3, sm * (scalpType > 2.5 ? 0.92 : 0.7));
+            diffuseColor.rgb = mix(diffuseColor.rgb, scalpCol, hs * 0.8);
+          }
         }`)
       sh.uniforms.hipY = { value: this.hipY }; sh.uniforms.kneeY = { value: 0 }; sh.uniforms.ankleY = { value: this.ankleY }; sh.uniforms.wristY = { value: 0 }
       this.extraShader?.(sh)
@@ -248,13 +357,13 @@ export class Ped {
   bindPos(name: string) {
     const i = this.mesh.skeleton.bones.findIndex(b => b.name.replace(/^mixamorig:?/, '') === name)
     if (i < 0) return new THREE.Vector3()
-    return new THREE.Vector3().setFromMatrixPosition(this.mesh.skeleton.boneInverses[i].clone().invert())
+    return new THREE.Vector3().setFromMatrixPosition(this.mesh.skeleton.boneInverses[i].clone().invert()).multiplyScalar(this.bindK)
   }
   private bindY(name: string) {
     const i = this.mesh.skeleton.bones.findIndex(b => b.name.replace(/^mixamorig:?/, '') === name)
     if (i < 0) return 0
     const inv = this.mesh.skeleton.boneInverses[i]
-    return new THREE.Vector3().setFromMatrixPosition(inv.clone().invert()).y
+    return new THREE.Vector3().setFromMatrixPosition(inv.clone().invert()).y * this.bindK
   }
 
   private measureSkin() {
@@ -273,19 +382,15 @@ export class Ped {
   }
 
   apply() {
-    const L = this.look, inf = this.mesh.morphTargetInfluences!
-    for (const [k, i] of Object.entries(this.shapeIndex)) inf[i] = (L.face as Record<string, number>)[k] ?? 0
-    // skin: a gentle ramp from fair to deep, relative to how the body was painted
+    const L = this.look
     this.uniforms.skinTone.value.copy(skinColour(L.skin))
     this.root.scale.setScalar(L.height)
     this.syncExtras()
   }
+  setExpr(name: string, v: number) { this.expr[name] = v; for (const m of this.faces()) this.setKeys(m) }
 
-  // Hair, brows and beard follow the face: they copy its shape keys.
-  syncExtras() {
-    const inf = this.mesh.morphTargetInfluences
-    for (const e of this.extras) e.traverse(o => { const m = o as THREE.SkinnedMesh; if (m.isSkinnedMesh && m.morphTargetInfluences && inf) for (let i = 0; i < inf.length; i++) m.morphTargetInfluences[i] = inf[i] })
-  }
+  // Everything on the face copies its shape keys, by name.
+  syncExtras() { for (const m of this.faces()) this.setKeys(m) }
 
   // Shell meshes made from the body's own triangles: they skin, and change shape, with it.
   shell(name: string, pick: (u: number, v: number, w: number) => number, offset: number | ((u: number, v: number, w: number) => number), material: THREE.Material, uv?: (u: number, v: number, w: number) => [number, number]) {
@@ -312,17 +417,23 @@ export class Ped {
   private grow(name: string, cand: number[], keepFn: (i: number) => number, offFn: (i: number) => number, uvFn: (i: number) => [number, number], material: THREE.Material) {
     const geo = this.mesh.geometry
     const pos = geo.attributes.position, nor = geo.attributes.normal, idx = geo.index!
+    // keepFn gives each vertex a margin: above 0 inside the piece, below 0 outside. A triangle across the edge is kept
+    // and cut along the line where the margin is 0, so edges are smooth curves, not the mesh's own stair-steps.
     const keep = new Float32Array(pos.count).fill(-1)
-    for (const i of cand) { const k = keepFn(i); if (k > 0) keep[i] = k }
+    for (const i of cand) keep[i] = keepFn(i)
     const map = new Map<number, number>(), tri: number[] = []
     for (let t = 0; t < idx.count; t += 3) {
       const a = idx.getX(t), b = idx.getX(t + 1), c = idx.getX(t + 2)
-      if (keep[a] < 0 || keep[b] < 0 || keep[c] < 0) continue
+      const hi = Math.max(keep[a], keep[b], keep[c]), lo = Math.min(keep[a], keep[b], keep[c])
+      if (hi <= 0 || lo < -0.5) continue
       for (const vtx of [a, b, c]) { if (!map.has(vtx)) map.set(vtx, map.size); tri.push(map.get(vtx)!) }
     }
     const m = map.size, p = new THREE.Vector3()
     const P = new Float32Array(m * 3), N = new Float32Array(m * 3), UV = new Float32Array(m * 2), SI = new Uint16Array(m * 4), SW = new Float32Array(m * 4), A = new Float32Array(m)
-    const morphs = (geo.morphAttributes.position || []).map(() => new Float32Array(m * 3))
+    const all = geo.morphAttributes.position || [], dict = this.mesh.morphTargetDictionary ?? {}
+    const names = Object.keys(dict).sort((x, y) => dict[x] - dict[y])
+    const used = all.map((at, mi) => { if (mi === this.sculptIdx) return true; for (const src of map.keys()) if (at.getX(src) || at.getY(src) || at.getZ(src)) return true; return false })
+    const morphs = all.map(() => new Float32Array(used.length ? m * 3 : 0))
     for (const [src, dst] of map) {
       p.fromBufferAttribute(pos, src)
       const off = offFn(src)
@@ -332,21 +443,60 @@ export class Ped {
       const t = uvFn(src); UV[dst * 2] = t[0]; UV[dst * 2 + 1] = t[1]
       A[dst] = keep[src]
       for (let k = 0; k < 4; k++) { SI[dst * 4 + k] = geo.attributes.skinIndex.getComponent(src, k); SW[dst * 4 + k] = geo.attributes.skinWeight.getComponent(src, k) }
-      morphs.forEach((arr, mi) => { const at = geo.morphAttributes.position![mi]; arr[dst * 3] = at.getX(src); arr[dst * 3 + 1] = at.getY(src); arr[dst * 3 + 2] = at.getZ(src) })
+      morphs.forEach((arr, mi) => { if (!used[mi]) return; const at = all[mi]; arr[dst * 3] = at.getX(src); arr[dst * 3 + 1] = at.getY(src); arr[dst * 3 + 2] = at.getZ(src) })
     }
     const g = new THREE.BufferGeometry()
     g.setAttribute('position', new THREE.BufferAttribute(P, 3)); g.setAttribute('normal', new THREE.BufferAttribute(N, 3)); g.setAttribute('uv', new THREE.BufferAttribute(UV, 2))
     g.setAttribute('skinIndex', new THREE.Uint16BufferAttribute(SI, 4)); g.setAttribute('skinWeight', new THREE.BufferAttribute(SW, 4)); g.setAttribute('amount', new THREE.BufferAttribute(A, 1))
     g.setIndex(tri)
-    if (morphs.length) { g.morphAttributes.position = morphs.map(a => new THREE.BufferAttribute(a, 3)); g.morphTargetsRelative = true }
-    const sm = new THREE.SkinnedMesh(g, material); sm.name = name
+    const kept = morphs.map((a, i) => [a, i] as const).filter(([, i]) => used[i])
+    if (kept.length) { g.morphAttributes.position = kept.map(([a]) => new THREE.BufferAttribute(a, 3)); g.morphTargetsRelative = true }
+    const cut = material.clone() as THREE.MeshStandardMaterial
+    const before = (material as THREE.MeshStandardMaterial).onBeforeCompile
+    cut.onBeforeCompile = (sh, r) => {
+      before?.call(cut, sh, r)
+      sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nattribute float amount; varying float vAmt;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvAmt = amount;')
+      sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nvarying float vAmt;').replace('void main() {', 'void main() {\n  if (vAmt < 0.0) discard;')
+    }
+    cut.customProgramCacheKey = () => 'shellcut' + ((material as THREE.MeshStandardMaterial).customProgramCacheKey?.() ?? '')
+    const sm = new THREE.SkinnedMesh(g, cut); sm.name = name
     sm.bind(this.mesh.skeleton, this.mesh.bindMatrix)
     sm.frustumCulled = false; sm.castShadow = true; sm.receiveShadow = true
     sm.updateMorphTargets()
+    if (kept.length) { const d: Record<string, number> = {}; kept.forEach(([, i], k) => { d[names[i] ?? 'sculpt'] = k }); sm.morphTargetDictionary = d }
     this.mesh.parent!.add(sm)
     this.extras.push(sm)
     this.syncExtras()
     return sm
+  }
+  // Skin that a fitted piece covers is not drawn, so it can never poke through when the body bends.
+  hideUnder() {
+    const geo = this.mesh.geometry, pos = geo.attributes.position, nor = geo.attributes.normal
+    const H = geo.attributes.hidden as THREE.BufferAttribute, h = H.array as Float32Array
+    h.fill(0)
+    const cell = 0.03, grid = new Map<string, number[]>()
+    const key = (x: number, y: number, z: number) => `${Math.floor(x / cell)},${Math.floor(y / cell)},${Math.floor(z / cell)}`
+    const cloth: number[] = []
+    for (const e of this.extras) {
+      if (!e.name.startsWith('cloth')) continue
+      const p = ((e as THREE.Mesh).geometry as THREE.BufferGeometry).attributes.position
+      for (let i = 0; i < p.count; i++) { const x = p.getX(i), y = p.getY(i), z = p.getZ(i), k = cloth.length / 3; cloth.push(x, y, z); const kk = key(x, y, z); let a = grid.get(kk); if (!a) grid.set(kk, a = []); a.push(k) }
+    }
+    if (!cloth.length) { H.needsUpdate = true; return }
+    for (let i = 0; i < pos.count; i++) {
+      const x = pos.getX(i), y = pos.getY(i), z = pos.getZ(i), nx = nor.getX(i), ny = nor.getY(i), nz = nor.getZ(i)
+      const cx = Math.floor(x / cell), cy = Math.floor(y / cell), cz = Math.floor(z / cell)
+      let best = 1e9, bk = -1
+      for (let a = -1; a <= 1; a++) for (let b = -1; b <= 1; b++) for (let c = -1; c <= 1; c++) {
+        const list = grid.get(`${cx + a},${cy + b},${cz + c}`); if (!list) continue
+        for (const k of list) { const dx = cloth[k * 3] - x, dy = cloth[k * 3 + 1] - y, dz = cloth[k * 3 + 2] - z, d = dx * dx + dy * dy + dz * dz; if (d < best) { best = d; bk = k } }
+      }
+      if (bk < 0) continue
+      const dx = cloth[bk * 3] - x, dy = cloth[bk * 3 + 1] - y, dz = cloth[bk * 3 + 2] - z
+      // covered: a cloth point close by, outside the skin (or right on it)
+      if (best < 0.025 * 0.025 && dx * nx + dy * ny + dz * nz > -0.004) h[i] = 1
+    }
+    H.needsUpdate = true
   }
   dropExtras(prefix: string) {
     this.extras = this.extras.filter(e => { if (e.name.startsWith(prefix)) { e.parent?.remove(e); (e as THREE.Mesh).geometry.dispose(); return false } return true })

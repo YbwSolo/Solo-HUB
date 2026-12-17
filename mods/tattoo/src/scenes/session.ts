@@ -23,10 +23,16 @@ const CAP_INKS = ['black', 'grey', 'red', 'green', 'yellow', 'blue', 'purple', '
 
 // The booth, from the shop file: bed 1 runs along x; you sit to the south of it.
 const BED_TOP = -4.06
-const ARM = { elbow: B(7.14, -0.34, BED_TOP + 0.075), wrist: B(6.87, -0.36, BED_TOP + 0.075) }
+const ARM0 = { elbow: B(7.14, -0.34, BED_TOP + 0.098), wrist: B(6.87, -0.36, BED_TOP + 0.09) }
 
 export class Session implements Stage {
   private group = new THREE.Group()
+  // The working area (arm board, stool, tray, light, camera) is laid out for one reach and moved to fit each client's arm.
+  private shiftV = new THREE.Vector3()
+  private logged = false
+  private restBoard: THREE.Object3D | null = null
+  private arm = { elbow: ARM0.elbow.clone(), wrist: ARM0.wrist.clone() }
+  private W(x: number, y: number, z: number) { return B(x, y, z).add(this.shiftV) }
   private client!: Ped
   private artist!: Ped
   private art!: SkinArt
@@ -86,21 +92,22 @@ export class Session implements Stage {
     this.shop.root.traverse(o => { if (/tattooliege02|tattoowiertischchen/.test(o.name) && !/_b_/.test(o.name) && o.visible) { o.visible = false; this.hidden.push(o) } })
     // the client, lying on the bed
     this.client = await new Ped(this.who.look).load()
-    applyHair(this.client); applyClothes(this.client)
+    await Promise.all([applyHair(this.client), applyClothes(this.client)])
     this.group.add(this.client.root)
     this.client.play('Laying Idle', 0)
     this.client.update(0.01)
     this.layOnBed()
-    { const l = this.client.bone('LeftArm').getWorldPosition(new THREE.Vector3()).distanceTo(ARM.elbow), r = this.client.bone('RightArm').getWorldPosition(new THREE.Vector3()).distanceTo(ARM.elbow); this.side = l < r ? 'Left' : 'Right' }
+    { const l = this.client.bone('LeftArm').getWorldPosition(new THREE.Vector3()).distanceTo(this.arm.elbow), r = this.client.bone('RightArm').getWorldPosition(new THREE.Vector3()).distanceTo(this.arm.elbow); this.side = l < r ? 'Left' : 'Right' }
+    this.fitBooth()
     { const c = this.client; const hp = c.bone('Hips').getWorldPosition(new THREE.Vector3()), hd = c.bone('Head').getWorldPosition(new THREE.Vector3()), ft = c.bone('LeftFoot').getWorldPosition(new THREE.Vector3())
       console.log('LOG client hips ' + hp.toArray().map(v => v.toFixed(2)) + ' head ' + hd.toArray().map(v => v.toFixed(2)) + ' foot ' + ft.toArray().map(v => v.toFixed(2)) + ' bed ' + B(6.62, 0.4, -4.0).toArray().map(v => v.toFixed(2))) }
     // you, on the stool, from your own eyes
     this.artist = await new Ped(this.me).load()
-    applyClothes(this.artist)
+    await applyClothes(this.artist)
     this.group.add(this.artist.root)
     this.artist.play('Sitting', 0)
     this.artist.update(0.01)
-    this.artist.root.position.copy(B(6.98, -1.12, -4.72)); this.artist.root.rotation.y = Math.PI
+    this.artist.root.position.copy(this.W(6.98, -1.12, -4.72)); this.artist.root.rotation.y = Math.PI
     this.artist.root.updateMatrixWorld(true)
     const seat = this.artist.bone('Hips').getWorldPosition(new THREE.Vector3())
     this.artist.root.position.y += (B(0, 0, -4.27).y - seat.y)
@@ -112,13 +119,13 @@ export class Session implements Stage {
     this.client.extraShader = hook
     ;(this.client.mesh.material as THREE.Material).needsUpdate = true
     this.buildProxy()
-    this.camBase.copy(B(6.97, -0.9, -3.52))
+    this.camBase.copy(this.W(6.97, -0.9, -3.52))
     app.camera.fov = 34; app.camera.updateProjectionMatrix()
     this.placeCamera(0)
     this.buildHud()
     this.input()
     this.startTime = app.clock.elapsedTime
-    this.tip.copy(ARM.wrist.clone().lerp(ARM.elbow, 0.5)).add(new THREE.Vector3(0, 0.05, 0))
+    this.tip.copy(this.arm.wrist.clone().lerp(this.arm.elbow, 0.5)).add(new THREE.Vector3(0, 0.05, 0))
     sfx.music(true)
     this.say(this.who.chat[0] ?? 'Hiya. First time getting this done here.')
   }
@@ -135,19 +142,44 @@ export class Session implements Stage {
     const h2 = c.bone('Hips').getWorldPosition(new THREE.Vector3())
     const spot = B(6.62, 0.4, BED_TOP + 0.1)
     c.root.position.add(spot.sub(h2)); c.root.updateMatrixWorld(true)
-    // lying on its back? the chest should face up
-    const fwd = new THREE.Vector3(0, 0, 1).applyQuaternion(c.bone('Spine2').getWorldQuaternion(new THREE.Quaternion()))
-    void fwd
+  }
+  // Move the working area to where this client's arm naturally rests: out from the shoulder, a little towards the feet.
+  private fitBooth() {
+    const c = this.client, S = this.side
+    c.root.updateMatrixWorld(true)
+    const sh = c.bone(S + 'Arm').getWorldPosition(new THREE.Vector3()), el = c.bone(S + 'ForeArm').getWorldPosition(new THREE.Vector3())
+    const upper = sh.distanceTo(el)
+    const out = B(0, -1, 0).sub(B(0, 0, 0)).normalize(), feet = B(-1, 0, 0).sub(B(0, 0, 0)).normalize()
+    const elbow = sh.clone().addScaledVector(out, upper * 0.86).addScaledVector(feet, upper * 0.35)
+    this.shiftV.copy(elbow.sub(ARM0.elbow)).setY(0)
+    const fore = el.distanceTo(c.bone(S + 'Hand').getWorldPosition(new THREE.Vector3()))
+    this.arm.elbow.copy(ARM0.elbow).add(this.shiftV)
+    this.arm.wrist.copy(this.arm.elbow).addScaledVector(ARM0.wrist.clone().sub(ARM0.elbow).normalize(), fore * 0.97)
+  }
+  // Legs out flat along the bed, knees a touch bent: the lying clip lifts them.
+  private flatLegs() {
+    const c = this.client
+    const feet = B(-1, 0, 0).sub(B(0, 0, 0)).normalize()
+    for (const S of ['Left', 'Right']) {
+      const up = c.bone(S + 'UpLeg'), leg = c.bone(S + 'Leg'), foot = c.bone(S + 'Foot')
+      const hip = up.getWorldPosition(new THREE.Vector3()), kn = leg.getWorldPosition(new THREE.Vector3()), an = foot.getWorldPosition(new THREE.Vector3())
+      const l1 = hip.distanceTo(kn), l2 = kn.distanceTo(an)
+      const side = S === 'Left' ? 1 : -1, across = B(0, 1, 0).sub(B(0, 0, 0)).normalize().multiplyScalar(0.03 * side)
+      const target = hip.clone().addScaledVector(feet, (l1 + l2) * 0.985).add(across); target.y = Math.min(target.y, BED_TOP + 0.1)
+      twoBone(up, leg, foot, target, kn.clone().add(new THREE.Vector3(0, 0.5, 0)))
+    }
   }
   private poseClientArm(t: number) {
     const c = this.client
+    this.flatLegs()
     const breathe = Math.sin(t * 1.3) * 0.002
-    const wrist = ARM.wrist.clone(); wrist.y += breathe
+    const wrist = this.arm.wrist.clone(); wrist.y += breathe
     const S = this.side
-    twoBone(c.bone(S + 'Arm'), c.bone(S + 'ForeArm'), c.bone(S + 'Hand'), wrist, B(7.6, -0.9, BED_TOP - 0.2))
+    c.rest(S + 'Arm', S + 'ForeArm', S + 'Hand')
+    twoBone(c.bone(S + 'Arm'), c.bone(S + 'ForeArm'), c.bone(S + 'Hand'), wrist, this.arm.elbow.clone().add(new THREE.Vector3(0, 0.25, 0)).addScaledVector(this.arm.elbow.clone().sub(c.bone(S + 'Arm').getWorldPosition(new THREE.Vector3())).setY(0).normalize(), 0.3))
     // palm up, fingers relaxed along the rest
-    const dir = ARM.wrist.clone().sub(ARM.elbow).normalize()
-    orient(c.bone(S + 'Hand'), new THREE.Vector3(0, 1, 0), dir.clone().add(new THREE.Vector3(0, -0.15, 0)), new THREE.Vector3(0, 0, 1), new THREE.Vector3(0, 1, 0))
+    const dir = this.arm.wrist.clone().sub(this.arm.elbow).normalize()
+    orient(c.bone(S + 'Hand'), c.handAxis[S], dir.clone().add(new THREE.Vector3(0, -0.15, 0)), c.palm[S], new THREE.Vector3(0, 1, 0))
   }
 
   private async buildBooth() {
@@ -158,20 +190,20 @@ export class Session implements Stage {
     const pad = new THREE.Mesh(new THREE.BoxGeometry(0.62, 0.05, 0.2).translate(0, 0, 0), mat(0x111114, 0.5)); rest.add(pad)
     const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.018, 0.018, 0.62), mat(0xb8bcc2, 0.25, 1)); pole.position.y = -0.33; rest.add(pole)
     const foot = new THREE.Mesh(new THREE.CylinderGeometry(0.16, 0.18, 0.03, 24), mat(0x222, 0.4, 0.6)); foot.position.y = -0.64; rest.add(foot)
-    rest.position.copy(ARM.elbow.clone().lerp(ARM.wrist, 0.45)); rest.position.y = BED_TOP + 0.025
-    rest.lookAt(rest.position.clone().add(ARM.wrist.clone().sub(ARM.elbow).setY(0))); rest.rotateY(Math.PI / 2)
-    G.add(rest)
+    rest.position.copy(this.arm.elbow.clone().lerp(this.arm.wrist, 0.45)); rest.position.y = BED_TOP + 0.025
+    rest.lookAt(rest.position.clone().add(this.arm.wrist.clone().sub(this.arm.elbow).setY(0))); rest.rotateY(Math.PI / 2)
+    G.add(rest); this.restBoard = rest
     // the stool
-    const stool = new THREE.Mesh(new THREE.CylinderGeometry(0.2, 0.2, 0.08, 28), mat(0x0d0d0f, 0.45)); stool.position.copy(B(6.98, -1.12, -4.31)); G.add(stool)
+    const stool = new THREE.Mesh(new THREE.CylinderGeometry(0.2, 0.2, 0.08, 28), mat(0x0d0d0f, 0.45)); stool.position.copy(this.W(6.98, -1.12, -4.31)); G.add(stool)
     // the tray: a rolling table at your right
     const table = new THREE.Group()
     const tTop = new THREE.Mesh(new THREE.BoxGeometry(0.62, 0.025, 0.42), mat(0xd9dadc, 0.3, 0.85)); tTop.position.y = 0.84
     const lip = new THREE.Mesh(new THREE.BoxGeometry(0.64, 0.02, 0.44), mat(0x9a9da2, 0.3, 1)); lip.position.y = 0.825
     const leg = new THREE.Mesh(new THREE.CylinderGeometry(0.02, 0.02, 0.8), mat(0xb8bcc2, 0.25, 1)); leg.position.y = 0.42
     const base = new THREE.Mesh(new THREE.CylinderGeometry(0.22, 0.24, 0.025, 5), mat(0x222226, 0.4, 0.6)); base.position.y = 0.04
-    table.add(tTop, lip, leg, base); table.position.copy(B(7.55, -0.48, -4.72)); G.add(table); table.updateMatrixWorld(true)
+    table.add(tTop, lip, leg, base); table.position.copy(this.W(7.55, -0.48, -4.72)); G.add(table); table.updateMatrixWorld(true)
     const top = new THREE.Box3().setFromObject(tTop).max.y + 0.002
-    const at = (bx: number, by: number) => { const p = B(bx - 0.05, by + 0.5, 0); p.y = top; return p }
+    const at = (bx: number, by: number) => { const p = this.W(bx - 0.05, by + 0.5, 0); p.y = top; return p }
     // ink caps in a holder, the rinse cup
     const holder = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.012, 0.09), mat(0x1a1a1c, 0.4, 0.3)); holder.position.copy(at(7.42, -0.86)); G.add(holder)
     CAP_INKS.forEach((ink, i) => {
@@ -212,7 +244,7 @@ export class Session implements Stage {
     box(0.07, 0.045, 0.05, 0xeeeeee, at(7.25, -1.18), 'needles', 'NEEDLES')
     const wrapRoll = new THREE.Mesh(new THREE.CylinderGeometry(0.022, 0.022, 0.12, 20), new THREE.MeshStandardMaterial({ color: 0xbfe6ff, roughness: 0.1, transparent: true, opacity: 0.7 }))
     wrapRoll.rotation.z = Math.PI / 2; wrapRoll.position.copy(at(7.95, -1.18)); wrapRoll.position.y += 0.022; wrapRoll.userData = { item: 'wrap' }; this.group.add(wrapRoll); this.items.set('wrap', wrapRoll)
-    const sharps = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.2, 0.12), mat(0xc4161c, 0.5)); sharps.position.copy(B(7.62, -1.55, -4.62)); sharps.userData = { item: 'sharps' }
+    const sharps = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.2, 0.12), mat(0xc4161c, 0.5)); sharps.position.copy(this.W(7.62, -1.55, -4.62)); sharps.userData = { item: 'sharps' }
     const lid = new THREE.Mesh(new THREE.BoxGeometry(0.17, 0.02, 0.13), mat(0xf2d21b, 0.5)); lid.position.y = 0.1; sharps.add(lid)
     this.group.add(sharps); this.items.set('sharps', sharps)
     // the table top itself, for wiping down
@@ -229,7 +261,7 @@ export class Session implements Stage {
     const holderG = new THREE.Group(); holderG.add(gp); gp.position.y = 0.067
     this.gun = holderG; this.gun.userData = { item: 'machine' }; this.group.add(this.gun); this.items.set('machine', this.gun)
     // a warm light over the arm
-    const lamp = new THREE.SpotLight(0xfff1dc, 5, 3, 0.55, 0.6, 1.2); lamp.position.copy(B(6.95, -0.5, -2.6)); lamp.target.position.copy(ARM.wrist.clone().lerp(ARM.elbow, 0.5)); lamp.castShadow = true; lamp.shadow.mapSize.set(1024, 1024); lamp.shadow.bias = -0.0005
+    const lamp = new THREE.SpotLight(0xfff1dc, 5, 3, 0.55, 0.6, 1.2); lamp.position.copy(this.W(6.95, -0.5, -2.6)); lamp.target.position.copy(this.arm.wrist.clone().lerp(this.arm.elbow, 0.5)); lamp.castShadow = true; lamp.shadow.mapSize.set(1024, 1024); lamp.shadow.bias = -0.0005
     this.group.add(lamp, lamp.target)
   }
 
@@ -257,7 +289,7 @@ export class Session implements Stage {
   // The patch frame: centred at `p` on the skin, x along the forearm, z the skin's normal.
   private setPatch(p: THREE.Vector3, n: THREE.Vector3) {
     const fore = this.client.bone(this.side + 'ForeArm')
-    const along = ARM.wrist.clone().sub(ARM.elbow).normalize()
+    const along = this.arm.wrist.clone().sub(this.arm.elbow).normalize()
     const N = n.clone().normalize()
     const U = along.sub(N.clone().multiplyScalar(along.dot(N))).normalize().applyAxisAngle(N, this.paperAngle)
     const V = new THREE.Vector3().crossVectors(N, U).normalize()
@@ -434,6 +466,10 @@ export class Session implements Stage {
     this.client.update(dt); this.artist.update(dt)
     this.poseClientArm(t)
     this.client.root.updateMatrixWorld(true)
+    if (location.search.includes('noartist')) this.artist.root.visible = false
+    if (location.search.includes('noclient')) this.client.root.visible = false
+    if (!this.logged) { this.logged = true; const c = this.client, S = this.side, f = (v: THREE.Vector3) => v.toArray().map(x => x.toFixed(2)).join(',')
+      console.log('LOG arm side ' + S + ' sh ' + f(c.bone(S + 'Arm').getWorldPosition(new THREE.Vector3())) + ' el ' + f(c.bone(S + 'ForeArm').getWorldPosition(new THREE.Vector3())) + ' hand ' + f(c.bone(S + 'Hand').getWorldPosition(new THREE.Vector3())) + ' wantEl ' + f(this.arm.elbow) + ' wantWr ' + f(this.arm.wrist) + ' shift ' + f(this.shiftV) + ' cam ' + f(this.app.camera.position) + ' rest ' + f(this.restBoard!.position)) }
     if (this.patchSet || this.art.paper.placed) this.updatePatch()
     this.placeCamera(t)
     const hit = this.pick()
@@ -503,7 +539,7 @@ export class Session implements Stage {
     this.refreshHud()
   }
 
-  private restPos = B(7.31, -0.55, 0)
+  private get restPos() { return this.W(7.31, -0.55, 0) }
   private poseArtist(t: number, _dt: number) {
     const a = this.artist
     a.root.updateMatrixWorld(true)
@@ -524,10 +560,11 @@ export class Session implements Stage {
       pen.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), new THREE.Vector3(1, 0, 0))
     }
     pen.updateMatrixWorld(true)
+    a.rest('RightArm', 'RightForeArm', 'RightHand', 'LeftArm', 'LeftForeArm', 'LeftHand')
     const grip = this.tool === 'machine' ? pen.localToWorld(new THREE.Vector3(0, 0.05, 0)) : work.clone().add(new THREE.Vector3(0, 0.05, 0))
     twoBone(a.bone('RightArm'), a.bone('RightForeArm'), a.bone('RightHand'), grip, a.bone('RightArm').getWorldPosition(new THREE.Vector3()).add(new THREE.Vector3(0.4, -0.5, 0.3)))
     // left hand: stretching the skin beside the work
-    const stretch = ARM.wrist.clone().lerp(ARM.elbow, 0.15).add(new THREE.Vector3(0, 0.03, -0.02))
+    const stretch = this.arm.wrist.clone().lerp(this.arm.elbow, 0.15).add(new THREE.Vector3(0, 0.03, -0.02))
     twoBone(a.bone('LeftArm'), a.bone('LeftForeArm'), a.bone('LeftHand'), stretch, a.bone('LeftArm').getWorldPosition(new THREE.Vector3()).add(new THREE.Vector3(-0.4, -0.5, 0.3)))
     // tools other than the machine float in the hand as simple shapes
     for (const k of ['spray', 'towel', 'cream'] as const) {
@@ -542,7 +579,7 @@ export class Session implements Stage {
 
   // For checks: do the whole job without a mouse, `upto` of the way through.
   autoplay(upto = 1) {
-    const mid = ARM.wrist.clone().lerp(ARM.elbow, 0.5)
+    const mid = this.arm.wrist.clone().lerp(this.arm.elbow, 0.5)
     const fore = this.client.bone(this.side + 'ForeArm')
     this.hyg.gloves = this.hyg.newNeedle = this.hyg.wrapped = this.hyg.skinCleaned = true
     const s = SIZE * 0.8 / 100
@@ -553,7 +590,7 @@ export class Session implements Stage {
     // place the paper on the top of the forearm: cast down onto the proxy
     let h: THREE.Intersection | undefined
     for (let k = 0.35; k <= 0.75 && !h; k += 0.05) {
-      const p = ARM.elbow.clone().lerp(ARM.wrist, k)
+      const p = this.arm.elbow.clone().lerp(this.arm.wrist, k)
       const a = this.client.bone(this.side + 'ForeArm').getWorldPosition(new THREE.Vector3()), b = this.client.bone(this.side + 'Hand').getWorldPosition(new THREE.Vector3())
       p.copy(a.lerp(b, k))
       const got = this.pickRay(new THREE.Raycaster(p.clone().add(new THREE.Vector3(0, 0.3, 0)), new THREE.Vector3(0, -1, 0)))

@@ -7,16 +7,22 @@ import { applyHair } from './look/hair'
 import { applyClothes } from './look/clothes'
 import { Session } from './scenes/session'
 import { designById } from './game/designs'
+import { Intro } from './scenes/intro'
+import { Menu, type MenuAction } from './scenes/menu'
+import { Day } from './scenes/day'
+import { load, newCareer, save, type Career } from './game/career'
+import * as sfx from './engine/audio'
+import { el } from './ui/dom'
 
 const app = new App(document.getElementById('view') as HTMLCanvasElement)
 ;(window as unknown as { __tcs: unknown }).__tcs = { app, THREE }
 const q = new URLSearchParams(location.search)
 
-async function boot() {
+async function boot(): Promise<void> {
   if (q.get('play') === 'session') {
     const shop = await loadShop(app.scene)
     const me = { ...DEFAULT_LOOK, hair: 'fade', beard: 'short', top: 'tee', topColour: '#121214' }
-    const client = { name: 'Jas', look: { ...DEFAULT_LOOK, body: 'female' as const, skin: 0.2, hair: 'bun', beard: 'none', top: 'tank', topColour: '#c9c2b5', bottom: 'jeans', bottomColour: '#2d3d5c' }, design: designById(q.get('design') || 'heart'), price: 60, carrier: false, chat: ['First tattoo. Be gentle, yeah?', 'Is it meant to sting like that?', 'My mum is going to lose it.', 'That actually looks sick.'] }
+    const client = { name: 'Jas', look: { ...DEFAULT_LOOK, body: 'female' as const, skin: 0.2, hair: 'ponytail01', beard: 'none', outfit: 'none', top: 'tank', topColour: '#c9c2b5', bottom: 'jeans', bottomColour: '#2d3d5c', shoes: 'trainers' }, design: designById(q.get('design') || 'heart'), price: 60, carrier: false, chat: ['First tattoo. Be gentle, yeah?', 'Is it meant to sting like that?', 'My mum is going to lose it.', 'That actually looks sick.'] }
     const s = new Session(app, shop, me, client, { machine: 'starter', needleFresh: false, stationClean: true, lastCarrier: false, upgrades: [] }, r => console.log('LOG result ' + JSON.stringify({ ...r, photo: 0 })))
     await app.go(s)
     ;(window as unknown as { __ready: boolean; __s: unknown }).__ready = true
@@ -24,14 +30,21 @@ async function boot() {
     return
   }
   if (q.get('view') === 'ped') {
+    (globalThis as { __rtcheck?: boolean }).__rtcheck = true
     const look = { ...DEFAULT_LOOK, body: (q.get('body') || 'male') as 'male', hair: q.get('hair') || 'short', beard: q.get('beard') || 'short', face: JSON.parse(q.get('face') || '{}') }
-    const ped = await new Ped(look).load(); app.scene.add(ped.root); applyHair(ped); applyClothes(ped)
+    const ped = await new Ped(look).load(); app.scene.add(ped.root); if (q.get('brows')) look.brows = ped.look.brows = q.get('brows')!; await applyHair(ped); if (q.get('outfit')) ped.look.outfit = q.get('outfit')!; if (q.get('shoes')) ped.look.shoes = q.get('shoes')!; if (!q.has('bare')) await applyClothes(ped)
+    if (q.get('skin')) { ped.look.skin = Number(q.get('skin')); ped.apply() }
+    if (q.get('anim')) { ped.play(q.get('anim')!, 0); ped.update(Number(q.get('t') || 0.5)) }
+    ;(window as unknown as { __ped: unknown }).__ped = ped
+    if (q.get('turn')) { ped.root.rotation.y = Number(q.get('turn')); ped.root.position.set(3, 1, 2) }
     app.scene.add(new THREE.HemisphereLight(0xffffff, 0x333333, 1.2)); const d = new THREE.DirectionalLight(0xffffff, 2); d.position.set(1, 2, 3); app.scene.add(d)
     app.scene.background = new THREE.Color(0x30333a)
     ped.root.updateMatrixWorld(true)
     const hb = ped.bone('Head'); const hp = hb.getWorldPosition(new THREE.Vector3())
     const box = new THREE.Box3().setFromObject(ped.mesh)
     console.log('LOG head ' + hp.toArray().map(v=>v.toFixed(2)) + ' box ' + box.min.toArray().map(v=>v.toFixed(2)) + ' / ' + box.max.toArray().map(v=>v.toFixed(2)) + ' front ' + ped.head.front + ' headsize ' + ped.head.size.toArray().map(v=>v.toFixed(3)) + ' verts ' + ped.head.verts.length + ' nose ' + ped.head.nose.toFixed(3))
+    ped.mesh.geometry.computeBoundingBox()
+    console.log('LOG k ' + ped.bindK.toFixed(3) + ' centre ' + ped.head.centre.toArray().map(v=>v.toFixed(2)) + ' size ' + ped.head.size.toArray().map(v=>v.toFixed(2)) + ' bind head ' + ped.bindPos('Head').toArray().map(v=>v.toFixed(2)) + ' foot ' + ped.bindPos('LeftFoot').toArray().map(v=>v.toFixed(2)) + ' hips ' + ped.bindPos('Hips').toArray().map(v=>v.toFixed(2)) + ' geo ' + ped.mesh.geometry.boundingBox!.min.toArray().map(v=>v.toFixed(2)) + '/' + ped.mesh.geometry.boundingBox!.max.toArray().map(v=>v.toFixed(2)) + ' bindM ' + ped.mesh.bindMatrix.elements.map(v=>v.toFixed(2)).join(','))
     const close = q.has('close')
     app.camera.position.set(hp.x, hp.y + (close ? 0.02 : -0.4), hp.z + (close ? 0.55 : 2.6) * (q.has('back') ? -1 : 1))
     app.camera.lookAt(hp.x, hp.y - (close ? 0 : 0.5), hp.z)
@@ -47,4 +60,57 @@ async function boot() {
     return
   }
 }
-boot()
+// --- the game's flow: intro, menu, career ---
+let career: Career | null = load()
+let shopP: ReturnType<typeof loadShop> | null = null
+const shop = () => (shopP ??= loadShop(app.scene))
+addEventListener('pointerdown', () => sfx.resume(), { once: true })
+addEventListener('keydown', () => sfx.resume(), { once: true })
+
+function toMenu() {
+  shop().then(s => app.go(new Menu(app, s, !!career, onMenu)))
+}
+function onMenu(a: MenuAction) {
+  if (a === 'continue') { if (career) shop().then(s => app.go(new Day(app, s, career!, toMenu))); else newGame(); return }
+  if (a === 'new') { newGame(); return }
+  if (a === 'character') { (window as unknown as { __creator?: () => void }).__creator?.(); return }
+  if (a === 'settings') { settings(); return }
+  if (a === 'quit') { window.close() }
+}
+function dialog(title: string) {
+  const ov = el('div', 'overlay', document.getElementById('ui')!)
+  const p = el('div', 'panel', ov); const h = el('div', 'panel-h', p); h.innerHTML = `<span>${title}</span>`
+  const x = el('button', 'panel-x', h); x.textContent = '×'; x.onclick = () => ov.remove()
+  return { ov, body: el('div', 'panel-body', p) }
+}
+function newGame() {
+  const { ov, body } = dialog('A new career')
+  const f = el('label', 'field', body); f.textContent = 'Your name, for the shop door'
+  const inp = el('input', '', f); inp.type = 'text'; inp.maxLength = 18; inp.value = career?.name ?? ''
+  inp.placeholder = 'Your name'
+  if (career) el('div', 'hyg-warn', body).textContent = 'This starts again from day one. Your old career will be gone.'
+  const go = el('button', 'pill gold', body); go.textContent = 'Open the shop'
+  go.onclick = () => {
+    const name = inp.value.trim().slice(0, 18) || 'The Artist'
+    career = newCareer(name, career?.look ?? { ...DEFAULT_LOOK, hair: 'fade', beard: 'short' }); save(career); ov.remove()
+    sfx.doorBell()
+    shop().then(s => app.go(new Day(app, s, career!, toMenu)))
+  }
+  setTimeout(() => inp.focus(), 50)
+}
+function settings() {
+  const { body } = dialog('Settings')
+  for (const [k, label] of [['master', 'Volume'], ['music', 'Music'], ['sfx', 'Sounds'], ['amb', 'Rain and room']] as const) {
+    const f = el('label', 'field', body); f.textContent = label
+    const r = el('input', '', f); r.type = 'range'; r.min = '0'; r.max = '1'; r.step = '0.05'; r.value = String(sfx.volumes[k])
+    r.oninput = () => { sfx.volumes[k] = Number(r.value); sfx.setVolumes() }
+  }
+  const f = el('label', 'field', body); f.textContent = 'Glow'
+  const r = el('input', '', f); r.type = 'range'; r.min = '0'; r.max = '1.2'; r.step = '0.05'; r.value = String(app.bloom.strength); r.oninput = () => { app.bloom.strength = Number(r.value) }
+}
+
+boot().then(() => {
+  if (q.has('view') || q.has('play')) return
+  if (q.get('go') === 'menu') { toMenu(); shop().then(() => { (window as unknown as { __ready: boolean }).__ready = true }); return }
+  app.go(new Intro(app, shop(), toMenu)).then(() => { (window as unknown as { __ready: boolean }).__ready = true })
+})

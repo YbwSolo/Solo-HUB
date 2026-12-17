@@ -11,7 +11,12 @@ function byName(root: THREE.Object3D) {
   root.traverse(o => { if (/mixamorig/.test(o.name)) m[clean(o.name)] = o })
   return m
 }
-function firstChildBone(b: THREE.Object3D) { return b.children.find(c => (c as THREE.Bone).isBone || /mixamorig/.test(c.name)) }
+function firstChildBone(b: THREE.Object3D) {
+  const kids = b.children.filter(c => (c as THREE.Bone).isBone || /mixamorig/.test(c.name))
+  // a hand points along its middle finger, whichever child comes first in the file
+  if (/Hand$/.test(b.name)) return kids.find(c => /HandMiddle1$/.test(c.name)) ?? kids[0]
+  return kids[0]
+}
 
 export function retargetAll(targetMesh: THREE.SkinnedMesh, sourceRoot: THREE.Object3D, clips: THREE.AnimationClip[], fps = 30): THREE.AnimationClip[] {
   const src = byName(sourceRoot)
@@ -27,12 +32,13 @@ export function retargetAll(targetMesh: THREE.SkinnedMesh, sourceRoot: THREE.Obj
     const c = firstChildBone(b); if (c) restSDir[n] = c.getWorldPosition(new THREE.Vector3()).sub(b.getWorldPosition(new THREE.Vector3())).normalize()
   }
   // target reference: bind pose, limbs turned to point where the source's rest points
+  // (pose() rebuilds the bones from the bind matrices as if the body stood at the origin: keep what was there to put back)
+  const saved = tgt.map(b => b.quaternion.clone()), savedP = tgt.map(b => b.position.clone())
   targetMesh.skeleton.pose(); root.updateMatrixWorld(true)
-  const saved = tgt.map(b => b.quaternion.clone())
   const order = [...tgt].sort((a, b) => depth(a) - depth(b))
   for (const b of order) {
     const n = clean(b.name), c = firstChildBone(b)
-    if (!c || !restSDir[n] || !/Arm|ForeArm|Hand|Leg|UpLeg|Shoulder/.test(n)) continue
+    if (!c || !restSDir[n] || !/^(Left|Right)(Shoulder|Arm|ForeArm|Hand|UpLeg|Leg)$/.test(n)) continue
     const cur = c.getWorldPosition(new THREE.Vector3()).sub(b.getWorldPosition(new THREE.Vector3())).normalize()
     const q = new THREE.Quaternion().setFromUnitVectors(cur, restSDir[n])
     const w = b.getWorldQuaternion(new THREE.Quaternion()).premultiply(q)
@@ -41,10 +47,12 @@ export function retargetAll(targetMesh: THREE.SkinnedMesh, sourceRoot: THREE.Obj
   }
   const refT: Record<string, THREE.Quaternion> = {}
   for (const b of tgt) refT[clean(b.name)] = b.getWorldQuaternion(new THREE.Quaternion())
+  const refLocal = tgt.map(b => b.quaternion.clone())
+  tgt.forEach((b, i) => { b.quaternion.copy(saved[i]); b.position.copy(savedP[i]) }); root.updateMatrixWorld(true)
   const tgtHipRest = tgtByName.Hips.getWorldPosition(new THREE.Vector3())
-  const scale = tgtHipRest.y / Math.max(1e-4, srcHipRest.y)
+  const floor = new THREE.Box3().setFromObject(targetMesh).min.y
+  const scale = (tgtHipRest.y - floor) / Math.max(1e-4, srcHipRest.y)
   const hipParent = tgtByName.Hips.parent!
-  tgt.forEach((b, i) => b.quaternion.copy(saved[i])); root.updateMatrixWorld(true)
 
   const mixer = new THREE.AnimationMixer(sourceRoot)
   const out: THREE.AnimationClip[] = []
@@ -60,7 +68,8 @@ export function retargetAll(targetMesh: THREE.SkinnedMesh, sourceRoot: THREE.Obj
       const t = Math.min(clip.duration, f / fps); times[f] = t
       mixer.setTime(t); sourceRoot.updateMatrixWorld(true)
       for (const b of order) {
-        const n = clean(b.name), s = src[n]
+        // fingers keep their own rest on the hand (the game curls them itself): the source's fingers do not carry over
+        const n = clean(b.name), s = /Hand(Thumb|Index|Middle|Ring|Pinky)/.test(n) ? undefined : src[n]
         let w: THREE.Quaternion
         if (s && refT[n]) {
           const delta = s.getWorldQuaternion(new THREE.Quaternion()).multiply(restS[n].clone().invert())
@@ -75,6 +84,17 @@ export function retargetAll(targetMesh: THREE.SkinnedMesh, sourceRoot: THREE.Obj
         const local = pw.clone().invert().multiply(w)
         local.toArray(quats[n], f * 4)
       }
+      if ((globalThis as { __rtcheck?: boolean }).__rtcheck && f === Math.floor(frames / 2) && /Walking$|Sitting$/.test(clip.name)) {
+        const bad: string[] = []
+        for (const b of tgt) {
+          const n = clean(b.name), c = firstChildBone(b), s = src[n], sc = s && firstChildBone(s)
+          if (!c || !s || !sc || !/Arm|Leg|Spine|Shoulder/.test(n)) continue
+          const td = c.position.clone().normalize().applyQuaternion(world[n])
+          const sd = sc.getWorldPosition(new THREE.Vector3()).sub(s.getWorldPosition(new THREE.Vector3())).normalize()
+          bad.push(n + ':' + Math.round(THREE.MathUtils.radToDeg(td.angleTo(sd))))
+        }
+        console.log('LOG rt ' + clip.name + ' ' + bad.join(' '))
+      }
       // hips: the source's movement from rest, at our size, into the hips' parent space
       const sp = src.Hips.getWorldPosition(new THREE.Vector3()).sub(srcHipRest).multiplyScalar(scale).add(tgtHipRest)
       hipParent.worldToLocal(sp).toArray(hipPos, f * 3)
@@ -85,6 +105,8 @@ export function retargetAll(targetMesh: THREE.SkinnedMesh, sourceRoot: THREE.Obj
     out.push(new THREE.AnimationClip(clip.name, clip.duration, tracks))
   }
   mixer.stopAllAction()
+  // for checks: the reference pose itself, as a still
+  out.push(new THREE.AnimationClip('_ref', 1, tgt.map((b, i) => new THREE.QuaternionKeyframeTrack(b.name + '.quaternion', [0], refLocal[i].toArray()))))
   return out
 }
 function depth(b: THREE.Object3D) { let d = 0; while (b.parent) { d++; b = b.parent } return d }

@@ -1,7 +1,19 @@
 import * as THREE from 'three'
 import type { Ped } from './ped'
+import { wear } from './hair'
 
 // Clothes grown from the body: each piece is the body's own skin pushed out a little, so it fits every pose.
+// Fitted outfits: MakeHuman's own clothes (CC0), fitted to each body in Blender. 'none' wears the separate pieces below.
+export const OUTFITS = [
+  ['tee', 'White tee & jeans', 'male_casualsuit06'], ['bluetee', 'Blue tee & jeans', 'male_casualsuit04'], ['longtee', 'Long sleeve & jeans', 'male_casualsuit02'],
+  ['denim', 'Denim shirt & dark jeans', 'male_casualsuit01'], ['stripes', 'Striped shirt & jeans', 'male_casualsuit03'], ['jacket', 'Field jacket', 'male_casualsuit05'],
+  ['dungarees', 'Dungarees', 'male_worksuit01'], ['suit', 'Suit', 'male_elegantsuit01'],
+  ['casualf1', 'Casual (cut 1)', 'female_casualsuit01'], ['casualf2', 'Casual (cut 2)', 'female_casualsuit02'], ['dress', 'Smart', 'female_elegantsuit01'], ['sport', 'Sports kit', 'female_sportsuit01'],
+  ['none', 'Mix and match', ''],
+] as const
+export const FITTED_SHOES = [['shoes01', 'Brown boots'], ['shoes02', 'Worn trainers'], ['shoes03', 'Sandals'], ['shoes04', 'Old trainers'], ['shoes05', 'White trainers'], ['shoes06', 'Blue trainers']] as const
+export const outfitFile = (id: string | undefined) => OUTFITS.find(o => o[0] === id)?.[2] ?? ''
+
 export const TOPS = [['none', 'Nothing'], ['tank', 'Vest'], ['tee', 'T-shirt'], ['long', 'Long sleeve'], ['hoodie', 'Hoodie'], ['apron', 'Shop apron']] as const
 export const BOTTOMS = [['shorts', 'Shorts'], ['joggers', 'Joggers'], ['jeans', 'Jeans'], ['cargo', 'Cargos']] as const
 export const SHOES = [['none', 'Bare feet'], ['trainers', 'Trainers'], ['boots', 'Boots'], ['slides', 'Sliders']] as const
@@ -30,8 +42,22 @@ function mat(colour: string, kind: Parameters<typeof fabric>[0], repeat = 8, rou
   return new THREE.MeshStandardMaterial({ color: new THREE.Color(colour), map: t, roughness: rough, metalness: 0 })
 }
 
-export function applyClothes(ped: Ped) {
-  ped.dropExtras('top'); ped.dropExtras('bottom'); ped.dropExtras('shoes')
+export async function applyClothes(ped: Ped) {
+  ped.dropExtras('top'); ped.dropExtras('bottom'); ped.dropExtras('shoes'); ped.dropExtras('cloth')
+  const L = ped.look
+  const file = outfitFile(L.outfit), fittedShoes = /^shoes\d+$/.test(L.shoes)
+  if (file || fittedShoes) {
+    const jobs: Promise<unknown>[] = []
+    if (file) jobs.push(wear(ped, 'cloth-outfit', `assets/people/${L.body}-clothes-${file}.glb`, L.outfitTint ?? '#ffffff', 'cloth'))
+    if (fittedShoes) jobs.push(wear(ped, 'cloth-shoes', `assets/people/${L.body}-clothes-${L.shoes}.glb`, '#ffffff', 'cloth'))
+    await Promise.all(jobs)
+    ped.hideUnder()
+    if (file) return
+  }
+  piecesOn(ped, fittedShoes)
+}
+
+function piecesOn(ped: Ped, noShoes: boolean) {
   const L = ped.look
   const hip = ped.bindPos('Hips'), knee = ped.bindPos('LeftLeg'), ankle = ped.bindPos('LeftFoot')
   const neck = ped.bindPos('Neck')
@@ -39,37 +65,51 @@ export function applyClothes(ped: Ped) {
   const along = (p: THREE.Vector3, a: THREE.Vector3, b: THREE.Vector3) => { const d = b.clone().sub(a); return p.clone().sub(a).dot(d) / d.lengthSq() }
   const side = (bone: string) => bone.startsWith('Left') ? 'L' : 'R'
   const cyl = (_b: string, p: THREE.Vector3): [number, number] => [Math.atan2(p.x, p.z) / (Math.PI * 2) + 0.5, p.y]
-  const torso = (bone: string, p: THREE.Vector3) => /^(Spine|Spine1|Spine2|LeftShoulder|RightShoulder)$/.test(bone) || (bone === 'Hips' && p.y > hip.y - 0.1) || (bone === 'Neck' && p.y < neck.y + 0.01)
-  const sleeve = (bone: string, p: THREE.Vector3, upto: number) => {
-    if (/^(Left|Right)Arm$/.test(bone)) { const s = side(bone) as 'L' | 'R'; return along(p, sh[s], el[s]) < upto }
-    if (/^(Left|Right)ForeArm$/.test(bone)) { const s = side(bone) as 'L' | 'R'; return upto > 1 && along(p, el[s], wr[s]) < upto - 1 }
-    return false
+  // Every piece is a margin in metres: above 0 inside it, below 0 outside; the shell is cut where it is 0.
+  // the neck hole: a ring round the neck, dipping lower at the front
+  const neckHole = (p: THREE.Vector3) => {
+    const f = Math.max(0, Math.min(1, (p.z - neck.z) / 0.08))
+    const out = Math.hypot(p.x, (p.z - neck.z) * 0.9) - (0.066 + 0.012 * f)
+    const below = (neck.y - 0.02 - 0.018 * f) - p.y
+    return Math.min(Math.max(out, below), neck.y + 0.04 - p.y)
+  }
+  const armT = (bone: string, p: THREE.Vector3) => {
+    const s = side(bone) as 'L' | 'R'
+    if (/^(Left|Right)Arm$/.test(bone)) return along(p, sh[s], el[s])
+    if (/^(Left|Right)ForeArm$/.test(bone)) return 1 + along(p, el[s], wr[s])
+    if (/^(Left|Right)Shoulder$/.test(bone)) return -0.2
+    return NaN
+  }
+  const armLen = sh.L.distanceTo(el.L)
+  const topMargin = (bone: string, p: THREE.Vector3, reach: number, tank: boolean) => {
+    if (/Hand|Head|Foot|Toe|Leg/.test(bone)) return -1
+    let m = Math.min(neckHole(p), p.y - (hip.y - 0.1))
+    const t = armT(bone, p)
+    if (!Number.isNaN(t)) m = Math.min(m, (reach - t) * armLen)
+    if (tank) { const s = p.x > 0 ? sh.L : sh.R; m = Math.min(m, p.clone().sub(s).length() - 0.1) }
+    return m
   }
   // tops
   if (L.top !== 'none') {
     const t = L.top
     const kind = t === 'hoodie' ? 'fleece' : t === 'apron' ? 'canvas' : 'cotton'
     const reach = t === 'tank' ? -1 : t === 'tee' ? 0.5 : t === 'apron' ? 0.4 : 1.93
-    ped.bodyShell('top-' + t, (bone, p) => {
-      if (t === 'tank' && /Shoulder$/.test(bone) && Math.abs(p.x) > Math.abs(sh.L.x) * 0.55) return 0
-      return torso(bone, p) || sleeve(bone, p, reach) ? 1 : 0
-    }, (bone, p) => {
+    ped.bodyShell('top-' + t, (bone, p) => topMargin(bone, p, reach, t === 'tank'), (bone, p) => {
       const base = t === 'hoodie' ? 0.014 : t === 'apron' ? 0.01 : 0.006
       const hem = p.y < hip.y ? 0.006 * (hip.y - p.y) / 0.1 : 0
       return base + hem + (/Arm/.test(bone) ? 0.002 : 0)
     }, mat(L.topColour, kind, 10), cyl)
     if (t === 'apron') ped.bodyShell('top-apron', (bone, p) => {
-      const front = p.z > 0.02
-      return front && ((bone === 'Hips') || /^(Spine|Spine1)$/.test(bone) || (/UpLeg$/.test(bone) && p.y > knee.y + 0.12)) ? 1 : 0
+      if (!/^(Hips|Spine|Spine1|LeftUpLeg|RightUpLeg)$/.test(bone)) return -1
+      return Math.min(p.z - 0.03, p.y - (knee.y + 0.12), (hip.y + 0.25) - p.y)
     }, () => 0.02, mat('#2b1d14', 'leather', 6, 0.6), cyl)
   }
   // bottoms
   const b = L.bottom
   const down = b === 'shorts' ? knee.y + 0.05 : ankle.y + 0.03
   ped.bodyShell('bottom-' + b, (bone, p) => {
-    if (bone === 'Hips') return p.y < hip.y + 0.08 ? 1 : 0
-    if (/UpLeg$|Leg$/.test(bone)) return p.y > down ? 1 : 0
-    return 0
+    if (!/^(Hips|Spine|LeftUpLeg|RightUpLeg|LeftLeg|RightLeg)$/.test(bone)) return -1
+    return Math.min((hip.y + 0.08) - p.y, p.y - down)
   }, (bone, p) => {
     let off = b === 'jeans' ? 0.005 : 0.008
     if (b === 'joggers' && p.y < knee.y) off += 0.01 * Math.max(0, Math.min(1, (knee.y - p.y) / (knee.y - ankle.y))) * (p.y < ankle.y + 0.07 ? 0 : 1)
@@ -77,14 +117,13 @@ export function applyClothes(ped: Ped) {
     return off
   }, mat(L.bottomColour, b === 'jeans' ? 'denim' : b === 'cargo' ? 'canvas' : 'cotton', 10), cyl)
   // shoes
-  if (L.shoes !== 'none') {
+  if (L.shoes !== 'none' && !noShoes) {
     const s = L.shoes
     ped.bodyShell('shoes-' + s, (bone, p) => {
-      if (/Foot$|ToeBase$/.test(bone)) return s === 'slides' ? (p.y < ankle.y * 0.45 ? 1 : 0) : 1
-      if (/Leg$/.test(bone)) return p.y < ankle.y + (s === 'boots' ? 0.12 : 0.03) ? 1 : 0
-      return 0
+      if (!/Foot$|ToeBase$|^(Left|Right)Leg$/.test(bone)) return -1
+      return (s === 'slides' ? ankle.y * 0.45 : ankle.y + (s === 'boots' ? 0.12 : 0.03)) - p.y
     }, (_bone, p) => 0.008 + (p.y < 0.035 ? 0.012 : 0), mat(L.shoesColour, s === 'boots' ? 'leather' : 'canvas', 6, s === 'boots' ? 0.5 : 0.75), (_b, p) => [p.x * 4, p.y * 6])
     // a white sole on trainers
-    if (s === 'trainers') ped.bodyShell('shoes-sole', (bone, p) => (/Foot$|ToeBase$/.test(bone) && p.y < 0.03 ? 1 : 0), () => 0.022, mat('#f2f0ea', 'leather', 4, 0.6), (_b, p) => [p.x, p.z])
+    if (s === 'trainers') ped.bodyShell('shoes-sole', (bone, p) => (/Foot$|ToeBase$|^(Left|Right)Leg$/.test(bone) ? 0.03 - p.y : -1), () => 0.022, mat('#f2f0ea', 'leather', 4, 0.6), (_b, p) => [p.x, p.z])
   }
 }
