@@ -10,6 +10,7 @@ import { designById } from './game/designs'
 import { Intro } from './scenes/intro'
 import { Menu, type MenuAction } from './scenes/menu'
 import { Day } from './scenes/day'
+import { Creator } from './scenes/creator'
 import { load, newCareer, save, type Career } from './game/career'
 import * as sfx from './engine/audio'
 import { el } from './ui/dom'
@@ -73,9 +74,12 @@ function toMenu() {
 function onMenu(a: MenuAction) {
   if (a === 'continue') { if (career) shop().then(s => app.go(new Day(app, s, career!, toMenu))); else newGame(); return }
   if (a === 'new') { newGame(); return }
-  if (a === 'character') { (window as unknown as { __creator?: () => void }).__creator?.(); return }
+  if (a === 'character') { openCreator(career?.look ?? { ...DEFAULT_LOOK }, look => { if (look && career) { career.look = look; save(career) } toMenu() }); return }
   if (a === 'settings') { settings(); return }
   if (a === 'quit') { window.close() }
+}
+function openCreator(look: typeof DEFAULT_LOOK, then: (l: typeof DEFAULT_LOOK | null) => void) {
+  shop().then(() => app.go(new Creator(app, look, then)))
 }
 function dialog(title: string) {
   const ov = el('div', 'overlay', document.getElementById('ui')!)
@@ -92,9 +96,14 @@ function newGame() {
   const go = el('button', 'pill gold', body); go.textContent = 'Open the shop'
   go.onclick = () => {
     const name = inp.value.trim().slice(0, 18) || 'The Artist'
-    career = newCareer(name, career?.look ?? { ...DEFAULT_LOOK, hair: 'fade', beard: 'short' }); save(career); ov.remove()
-    sfx.doorBell()
-    shop().then(s => app.go(new Day(app, s, career!, toMenu)))
+    ov.remove()
+    // who you are first, then the shop
+    openCreator(career?.look ?? { ...DEFAULT_LOOK }, look => {
+      if (!look) { toMenu(); return }
+      career = newCareer(name, look); save(career)
+      sfx.doorBell()
+      shop().then(s => app.go(new Day(app, s, career!, toMenu)))
+    })
   }
   setTimeout(() => inp.focus(), 50)
 }
@@ -111,6 +120,7 @@ function settings() {
 
 boot().then(() => {
   if (q.has('view') || q.has('play')) return
+  if (q.get('go') === 'creator') { shop().then(() => app.go(new Creator(app, { ...DEFAULT_LOOK }, () => {}))).then(() => { (window as unknown as { __ready: boolean }).__ready = true }); return }
   if (q.get('go') === 'menu') { toMenu(); shop().then(() => { (window as unknown as { __ready: boolean }).__ready = true }); return }
   app.go(new Intro(app, shop(), toMenu)).then(() => { (window as unknown as { __ready: boolean }).__ready = true })
 })

@@ -401,7 +401,7 @@ export class Session implements Stage {
   }
   private pickRay(ray: THREE.Raycaster): { obj: THREE.Object3D; point: THREE.Vector3; normal: THREE.Vector3 } | null {
     // the body's bounds are measured once, in its lying pose (three keeps the first ones it measures)
-    if (!this.boundsFresh) { const m = this.client.mesh; m.boundingSphere = null; m.boundingBox = null; m.computeBoundingSphere(); m.computeBoundingBox(); this.boundsFresh = true }
+    if (!this.boundsFresh) { const m = this.client.mesh; m.computeBoundingSphere(); m.computeBoundingBox(); this.boundsFresh = true }
     const targets = [this.client.mesh, ...this.items.values()]
     const hits = ray.intersectObjects(targets, true)
     for (const h of hits) {
