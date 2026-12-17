@@ -1660,7 +1660,7 @@ const STILL_AIR = { rain: 0, snow: 0, wind: 1.5, embers: 0, works: 0 }
 arms.onPlay = (name, seconds) => {
   if (name.startsWith('attack')) sound.swish()
   else if (name === 'draw') sound.drawKnife()
-  else if (name.startsWith('inspect') || name.startsWith('trick')) sound.flips(Math.max(2, Math.round(seconds * 2.6)), seconds * 0.9)
+  else if (name.startsWith('inspect') || name.startsWith('trick') || name === 'look') sound.flips(Math.max(2, Math.round(seconds * 2.6)), seconds * 0.9)
 }
 let menu: Menu | null = null, studio: Studio | null = null
 /** The map editor, on its own page (?edit). */

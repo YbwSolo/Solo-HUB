@@ -569,3 +569,7 @@ cut into clips by `fps/arms.json`); textures from Poly Haven and ambientCG and p
   hand opens; the index finger has its own curl. The karambit's spin brings its ring onto the straightened index
   finger and turns about the finger's own line; the tactical is flicked up from the wrist, rises a third of a metre
   over the open hand spinning twice about its middle, and is caught as the fingers close.
+- 0.87.0: the fixed blades use the butterfly's own moves again, on its bone, so the hand and every finger move as
+  they were animated: its draw and slashes, a look (F) cut from the start of `inspect2` before the butterfly is
+  shut, and of its tricks only those that suit each knife (tactical: three spins through the fingers; karambit:
+  two; kukri: one). The moves made in code in 0.85.0 and 0.86.0 are gone.
