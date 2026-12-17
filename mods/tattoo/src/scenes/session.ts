@@ -25,6 +25,8 @@ const CAP_INKS = ['black', 'grey', 'red', 'green', 'yellow', 'blue', 'purple', '
 const BED_TOP = -4.06
 const ARM0 = { elbow: B(7.14, -0.34, BED_TOP + 0.098), wrist: B(6.87, -0.36, BED_TOP + 0.09) }
 
+const OUCH = ['Ooh. That bit stings.', 'Breathe. Breathe.', 'You are doing great, honestly.', 'Is that the outline? Feels like a cat scratching.', 'Keep going, I am fine.', 'That bit is right on the bone, init.', 'Can we have a little break after this line?']
+
 export class Session implements Stage {
   private group = new THREE.Group()
   // The working area (arm board, stool, tray, light, camera) is laid out for one reach and moved to fit each client's arm.
@@ -75,6 +77,61 @@ export class Session implements Stage {
   private stoolAt = new THREE.Vector3()
   private trayShift = new THREE.Vector3()
   private glance = 0
+  // a puff of spray: fine droplets thrown from the nozzle, settling and fading. Made once, reused.
+  private mistPts: THREE.Points | null = null
+  private mistV = new Float32Array(160 * 3)
+  private mistAge = 9
+  private mist(at: THREE.Vector3, colour: number) {
+    if (!this.mistPts) {
+      const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(new Float32Array(160 * 3), 3))
+      const dot = document.createElement('canvas'); dot.width = dot.height = 32
+      const dg = dot.getContext('2d')!, gr = dg.createRadialGradient(16, 16, 0, 16, 16, 16); gr.addColorStop(0, 'rgba(255,255,255,1)'); gr.addColorStop(0.4, 'rgba(255,255,255,0.5)'); gr.addColorStop(1, 'rgba(255,255,255,0)'); dg.fillStyle = gr; dg.fillRect(0, 0, 32, 32)
+      this.mistPts = new THREE.Points(g, new THREE.PointsMaterial({ size: 0.007, map: new THREE.CanvasTexture(dot), transparent: true, opacity: 0.7, depthWrite: false, color: colour, blending: THREE.AdditiveBlending }))
+      this.mistPts.frustumCulled = false; this.group.add(this.mistPts)
+    }
+    ;(this.mistPts.material as THREE.PointsMaterial).color.setHex(colour)
+    const P = this.mistPts.geometry.attributes.position as THREE.BufferAttribute
+    const from = at.clone().add(new THREE.Vector3(0.02, 0.16, 0.1)), dir = at.clone().sub(from).normalize()
+    for (let i = 0; i < 160; i++) {
+      P.setXYZ(i, from.x, from.y, from.z)
+      const spread = new THREE.Vector3(Math.random() - 0.5, Math.random() - 0.5, Math.random() - 0.5).multiplyScalar(0.55)
+      const v = dir.clone().add(spread).normalize().multiplyScalar(0.6 + Math.random() * 0.6)
+      this.mistV.set([v.x, v.y, v.z], i * 3)
+    }
+    P.needsUpdate = true; this.mistAge = 0; this.mistPts.visible = true
+  }
+  private mistStep(dt: number) {
+    if (!this.mistPts || this.mistAge > 1.2) { if (this.mistPts) this.mistPts.visible = false; return }
+    this.mistAge += dt
+    const P = this.mistPts.geometry.attributes.position as THREE.BufferAttribute
+    for (let i = 0; i < 160; i++) {
+      this.mistV[i * 3] *= 1 - dt * 3; this.mistV[i * 3 + 2] *= 1 - dt * 3; this.mistV[i * 3 + 1] = this.mistV[i * 3 + 1] * (1 - dt * 3) - dt * 0.6
+      P.setXYZ(i, P.getX(i) + this.mistV[i * 3] * dt, Math.max(P.getY(i) + this.mistV[i * 3 + 1] * dt, BED_TOP + 0.05), P.getZ(i) + this.mistV[i * 3 + 2] * dt)
+    }
+    P.needsUpdate = true
+    ;(this.mistPts.material as THREE.PointsMaterial).opacity = 0.8 * Math.max(0, 1 - this.mistAge / 1.2)
+  }
+  // the client's face: blinking, talking, wincing while the needle is in
+  private inSkin = false
+  private pain = 0
+  private talkLeft = 0
+  private blinkIn = 2
+  private ouchIn = 6
+  private face(dt: number, t: number) {
+    const c = this.client
+    this.pain += ((this.inSkin ? 1 : 0) - this.pain) * Math.min(1, dt * (this.inSkin ? 1.2 : 2.5))
+    this.inSkin = false
+    this.blinkIn -= dt
+    let blink = 0
+    if (this.blinkIn < 0) { blink = Math.sin(Math.min(1, -this.blinkIn / 0.15) * Math.PI); if (this.blinkIn < -0.15) this.blinkIn = 1.5 + Math.random() * 3.5 }
+    c.setExpr('blink', Math.max(blink, this.pain * 0.35))
+    c.setExpr('wince', this.pain * (0.45 + 0.1 * Math.sin(t * 7)))
+    this.talkLeft -= dt
+    c.setExpr('talk', this.talkLeft > 0 ? 0.25 + 0.25 * Math.abs(Math.sin(t * 13)) * Math.abs(Math.sin(t * 3.1)) : 0)
+    c.setExpr('smile', this.talkLeft > 0 && this.pain < 0.2 ? 0.25 : 0)
+    // now and then, a word about it
+    if (this.pain > 0.7) { this.ouchIn -= dt; if (this.ouchIn < 0) { this.ouchIn = 14 + Math.random() * 12; this.say(OUCH[Math.floor(Math.random() * OUCH.length)]) } }
+  }
   private look = new THREE.Vector2()
   private startTime = 0
   private chatAt = 8
@@ -388,7 +445,7 @@ export class Session implements Stage {
       <div class="prog">Lines ${lc}% · Shading ${fc}%</div>`
   }
   private hint(t: string) { this.hintEl.textContent = t }
-  private say(t: string) { this.chatEl.textContent = t; this.chatEl.classList.remove('show'); void this.chatEl.offsetWidth; this.chatEl.classList.add('show') }
+  private say(t: string) { this.talkLeft = Math.min(3, 0.5 + t.length * 0.055); this.chatEl.textContent = t; this.chatEl.classList.remove('show'); void this.chatEl.offsetWidth; this.chatEl.classList.add('show') }
 
   // --- input ---
   private input() {
@@ -463,11 +520,11 @@ export class Session implements Stage {
       case 'cap': if (this.tool === 'machine') this.dip(hit.obj.userData.ink); return
       case 'rinse': if (this.tool === 'machine') { this.ink = { colour: '', load: 0, mud: 0 }; sfx.plip(0.6); this.dipping = 1; this.hint('Rinsed clean.') } return
       case 'table':
-        if (this.tool === 'spray' && this.needleBinned) { this.stationSprayed = true; sfx.spray(); this.hint('Now wipe it down with a towel.') }
+        if (this.tool === 'spray' && this.needleBinned) { this.stationSprayed = true; sfx.spray(); this.mist(hit.point, 0x9fe0b0); this.hint('Now wipe it down with a towel.') }
         return
       case 'skin':
         if (this.tool === 'paper' && !this.art.paper.placed) { this.setPatch(hit.point, hit.normal); this.patchSet = true; this.updatePatch(); this.art.place(); sfx.tap(0.4); this.tool = 'hand'; this.hint('Now spray the paper to set the stencil.') }
-        if (this.tool === 'spray') { sfx.spray(); if (!this.art.paper.placed) { this.soapOnSkin = 1; this.hint('Soap on. Wipe it with a towel.') } else if (this.art.paper.peel < 1) { this.art.spray(0.35); this.hint(this.art.paper.wet > 0.6 ? 'Wet through. Peel it from the corner: drag across it.' : 'A bit more.') } else this.hint('Spray as you go keeps it clean.') }
+        if (this.tool === 'spray') { sfx.spray(); this.mist(hit.point, this.art.paper.placed ? 0xdfeeff : 0x9fe0b0); if (!this.art.paper.placed) { this.soapOnSkin = 1; this.hint('Soap on. Wipe it with a towel.') } else if (this.art.paper.peel < 1) { this.art.spray(0.35); this.hint(this.art.paper.wet > 0.6 ? 'Wet through. Peel it from the corner: drag across it.' : 'A bit more.') } else this.hint('Spray as you go keeps it clean.') }
         if (this.tool === 'cream' && this.art.fillCoverage() > 0.85) { this.creamed = true; sfx.tap(0.3); this.hint('A thin layer. Then wrap it: the film roll.') }
         return
     }
@@ -491,6 +548,8 @@ export class Session implements Stage {
   update(dt: number, t: number) {
     this.client.update(dt); this.artist.update(dt)
     this.poseClientArm(t)
+    this.face(dt, t)
+    this.mistStep(dt)
     this.client.root.updateMatrixWorld(true)
     if (location.search.includes('noartist')) this.artist.root.visible = false
     if (location.search.includes('noclient')) this.client.root.visible = false
@@ -525,7 +584,7 @@ export class Session implements Stage {
     const onSkin = hit?.obj.userData.item === 'skin' && this.tip.distanceTo(this.tipTarget) < 0.03
     if (this.tool === 'machine') {
       if (this.down && this.ink.load > 0 && onSkin && this.art.paper.placed) {
-        this.hum.start(); this.hum.set(1)
+        this.hum.start(); this.hum.set(1); this.inSkin = true
         const px = this.toPatchPx(this.tip)
         if (this.lastPatchPx && px.distanceTo(this.lastPatchPx) > 0.6) {
           let used: number

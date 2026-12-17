@@ -36,6 +36,7 @@ async function boot(): Promise<void> {
     const look = { ...DEFAULT_LOOK, body: (q.get('body') || 'male') as 'male', hair: q.get('hair') || 'short', beard: q.get('beard') || 'short', face: JSON.parse(q.get('face') || '{}') }
     const ped = await new Ped(look).load(); app.scene.add(ped.root); if (q.get('brows')) look.brows = ped.look.brows = q.get('brows')!; await applyHair(ped); if (q.get('outfit')) ped.look.outfit = q.get('outfit')!; if (q.get('shoes')) ped.look.shoes = q.get('shoes')!; if (!q.has('bare')) await applyClothes(ped)
     if (q.get('skin')) { ped.look.skin = Number(q.get('skin')); ped.apply() }
+    if (q.get('expr')) for (const e of q.get('expr')!.split(',')) { const [k, v] = e.split(':'); ped.setExpr(k, Number(v)) }
     if (q.get('anim')) { ped.play(q.get('anim')!, 0); ped.update(Number(q.get('t') || 0.5)) }
     ;(window as unknown as { __ped: unknown }).__ped = ped
     if (q.has('handcam')) { const h = ped.bone('LeftHand').getWorldPosition(new THREE.Vector3()); app.camera.position.set(h.x + 0.25, h.y + 0.1, h.z + 0.35); app.camera.lookAt(h) }
