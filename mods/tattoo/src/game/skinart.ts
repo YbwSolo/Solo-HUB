@@ -264,7 +264,7 @@ export function skinPatch(art: SkinArt, project: THREE.Matrix4) {
         float r = texture2D(redMap, st).a;
         diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * vec3(1.22, 0.74, 0.72), clamp(r * 1.6, 0.0, 0.75));
         vec4 a = texture2D(artMap, st);
-        diffuseColor.rgb = mix(diffuseColor.rgb, a.rgb, a.a);
+        diffuseColor.rgb = mix(diffuseColor.rgb, a.rgb * 0.92, min(1.0, a.a * 1.2));
         roughnessFactor = mix(roughnessFactor, 0.35, r * 0.6);
       }`)
   }

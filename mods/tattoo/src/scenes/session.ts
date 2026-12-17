@@ -30,6 +30,7 @@ export class Session implements Stage {
   // The working area (arm board, stool, tray, light, camera) is laid out for one reach and moved to fit each client's arm.
   private shiftV = new THREE.Vector3()
   private logged = false
+  private boundsFresh = false
   private restBoard: THREE.Object3D | null = null
   private arm = { elbow: ARM0.elbow.clone(), wrist: ARM0.wrist.clone() }
   private W(x: number, y: number, z: number) { return B(x, y, z).add(this.shiftV) }
@@ -85,6 +86,8 @@ export class Session implements Stage {
 
   async enter() {
     const app = this.app
+    // close work under a bright lamp: a little less exposure and glow, so skin and ink read true
+    app.renderer.toneMappingExposure = 0.82; app.bloom.strength = 0.25
     this.machine = MACHINES.find(m => m.id === this.kit.machine) ?? MACHINES[0]
     app.scene.add(this.group)
     this.shop.night(false)
@@ -176,7 +179,7 @@ export class Session implements Stage {
     const wrist = this.arm.wrist.clone(); wrist.y += breathe
     const S = this.side
     c.rest(S + 'Arm', S + 'ForeArm', S + 'Hand')
-    twoBone(c.bone(S + 'Arm'), c.bone(S + 'ForeArm'), c.bone(S + 'Hand'), wrist, this.arm.elbow.clone().add(new THREE.Vector3(0, 0.25, 0)).addScaledVector(this.arm.elbow.clone().sub(c.bone(S + 'Arm').getWorldPosition(new THREE.Vector3())).setY(0).normalize(), 0.3))
+    twoBone(c.bone(S + 'Arm'), c.bone(S + 'ForeArm'), c.bone(S + 'Hand'), wrist, this.arm.elbow.clone().add(new THREE.Vector3(0, 0.06, 0)).addScaledVector(this.arm.elbow.clone().sub(c.bone(S + 'Arm').getWorldPosition(new THREE.Vector3())).setY(0).normalize(), 0.3))
     // palm up, fingers relaxed along the rest
     const dir = this.arm.wrist.clone().sub(this.arm.elbow).normalize()
     orient(c.bone(S + 'Hand'), c.handAxis[S], dir.clone().add(new THREE.Vector3(0, -0.15, 0)), c.palm[S], new THREE.Vector3(0, 1, 0))
@@ -261,7 +264,7 @@ export class Session implements Stage {
     const holderG = new THREE.Group(); holderG.add(gp); gp.position.y = 0.067
     this.gun = holderG; this.gun.userData = { item: 'machine' }; this.group.add(this.gun); this.items.set('machine', this.gun)
     // a warm light over the arm
-    const lamp = new THREE.SpotLight(0xfff1dc, 5, 3, 0.55, 0.6, 1.2); lamp.position.copy(this.W(6.95, -0.5, -2.6)); lamp.target.position.copy(this.arm.wrist.clone().lerp(this.arm.elbow, 0.5)); lamp.castShadow = true; lamp.shadow.mapSize.set(1024, 1024); lamp.shadow.bias = -0.0005
+    const lamp = new THREE.SpotLight(0xfff1dc, 3.6, 3, 0.55, 0.6, 1.2); lamp.position.copy(this.W(6.95, -0.5, -2.6)); lamp.target.position.copy(this.arm.wrist.clone().lerp(this.arm.elbow, 0.5)); lamp.castShadow = true; lamp.shadow.mapSize.set(1024, 1024); lamp.shadow.bias = -0.0005
     this.group.add(lamp, lamp.target)
   }
 
@@ -397,6 +400,8 @@ export class Session implements Stage {
     return a.addScaledVector(ab, t).distanceTo(p) < 0.07
   }
   private pickRay(ray: THREE.Raycaster): { obj: THREE.Object3D; point: THREE.Vector3; normal: THREE.Vector3 } | null {
+    // the body's bounds are measured once, in its lying pose (three keeps the first ones it measures)
+    if (!this.boundsFresh) { const m = this.client.mesh; m.boundingSphere = null; m.boundingBox = null; m.computeBoundingSphere(); m.computeBoundingBox(); this.boundsFresh = true }
     const targets = [this.client.mesh, ...this.items.values()]
     const hits = ray.intersectObjects(targets, true)
     for (const h of hits) {
@@ -640,6 +645,7 @@ export class Session implements Stage {
   }
 
   exit() {
+    this.app.renderer.toneMappingExposure = 1.0; this.app.bloom.strength = 0.5
     this.hum.stop()
     this.unsub.forEach(f => f())
     this.hudBox?.remove()

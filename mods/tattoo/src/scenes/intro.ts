@@ -4,6 +4,7 @@ import { B, progress } from '../engine/assets'
 import * as sfx from '../engine/audio'
 import type { Shop } from './shop'
 import { el, hud } from '../ui/dom'
+import { buildStreet, nightSky } from './street'
 
 // The neon over the door: our own lettering, drawn here.
 export function neonSign(text: string, sub = ''): THREE.Mesh {
@@ -52,9 +53,9 @@ export class Intro implements Stage {
   private rain = new Rain()
   private sign!: THREE.Mesh
   private t = 0
+  private t0 = 0
   private started = false
   private ready = false
-  private flicker = 0
   private keys: Key[] = [
     { at: 0, pos: B(46, -34, 14), look: B(6, -8, -1) },
     { at: 6, pos: B(30, -20, 4), look: B(6, -8, -2) },
@@ -73,7 +74,8 @@ export class Intro implements Stage {
     el('div', 'intro-skip', this.box).textContent = 'Any key to skip'
     this.app.scene.add(this.group)
     this.group.add(this.rain.mesh)
-    this.app.scene.fog = new THREE.FogExp2(0x0a0d16, 0.018)
+    this.app.scene.fog = new THREE.FogExp2(0x0d0c12, 0.012)
+    this.group.add(buildStreet(), nightSky())
     this.app.scene.background = new THREE.Color(0x070910)
     this.say(['A small shop, a long road.', 'Every line you lay down, somebody carries for life.', 'Steady hands.'])
     addEventListener('keydown', this.skipKey); addEventListener('pointerdown', this.skipKey)
@@ -106,8 +108,8 @@ export class Intro implements Stage {
   update(dt: number) {
     const loaded = progress.total ? progress.done / progress.total : 0
     this.bar.style.width = `${Math.round((this.ready ? 1 : loaded * 0.9) * 100)}%`
-    if (this.ready && !this.started) { this.started = true; this.t = 0; this.box.querySelector('.intro-black')!.classList.add('gone') }
-    if (this.started) this.t += dt
+    if (this.ready && !this.started) { this.started = true; this.t0 = performance.now(); this.box.querySelector('.intro-black')!.classList.add('gone') }
+    if (this.started) this.t = (performance.now() - this.t0) / 1000
     const k = this.keys, t = this.t
     let i = 0; while (i < k.length - 2 && t > k[i + 1].at) i++
     const a = k[i], b = k[i + 1], u = THREE.MathUtils.clamp((t - a.at) / (b.at - a.at), 0, 1)
@@ -121,8 +123,7 @@ export class Intro implements Stage {
     this.rain.update(dt, cam)
     // the sign: dead, a stutter, then on
     if (this.sign && t > 9) {
-      this.flicker += dt
-      const f = this.flicker
+      const f = t - 9
       const on = f < 1.2 ? (Math.sin(f * 37) > 0.4 && Math.random() > 0.3 ? 1 : 0.1) : 1
       ;(this.sign.material as THREE.MeshBasicMaterial).opacity = on * Math.min(1, f * 2)
       if (f > 0.2 && f < 0.25) sfx.tap(0.15)

@@ -43,7 +43,7 @@ export async function wear(ped: Ped, tag: string, file: string, colour: string, 
   const g = src.geometry
   const bones = src.skeleton.bones.map(b => ped.bones[b.name.replace(/^mixamorig:?/, '')] ?? ped.mesh.skeleton.bones[0])
   let mat: THREE.Material
-  if (kind === 'cloth') { const c = (src.material as THREE.MeshStandardMaterial).clone(); c.color.set(colour).multiplyScalar(0.88); c.roughness = 0.85; c.metalness = 0; c.alphaTest = c.alphaTest || 0; mat = c }
+  if (kind === 'cloth') { const c = (src.material as THREE.MeshStandardMaterial).clone(); c.color.set(colour).multiplyScalar(0.8); c.roughness = 0.85; c.metalness = 0; c.alphaTest = c.alphaTest || 0; mat = c }
   else mat = dyed(src.material as THREE.MeshStandardMaterial, colour, kind)
   const m = new THREE.SkinnedMesh(g, mat)
   m.name = tag

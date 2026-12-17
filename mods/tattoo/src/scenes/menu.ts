@@ -4,7 +4,8 @@ import { gltf, B } from '../engine/assets'
 import * as sfx from '../engine/audio'
 import type { Shop } from './shop'
 import { el, hud } from '../ui/dom'
-import { neonSign, Rain } from './intro'
+import { neonSign } from './intro'
+import { buildStreet, nightSky } from './street'
 
 export type MenuAction = 'continue' | 'new' | 'character' | 'settings' | 'quit'
 type Item = { id: MenuAction; label: string; sub: string; obj: THREE.Object3D; base: THREE.Vector3; lift: number; tag: HTMLElement }
@@ -13,15 +14,14 @@ export class Menu implements Stage {
   private group = new THREE.Group()
   private items: Item[] = []
   private box!: HTMLElement
-  private mouse = new THREE.Vector2(9, 9)
+  private mouse = new THREE.Vector2(0, -0.2)
   private ray = new THREE.Raycaster()
   private hover: Item | null = null
   private t = 0
   private glow = new THREE.PointLight(0xffb070, 0, 1.2, 2)
-  private camFrom = B(1.25, -10.05, -3.02)
-  private lookAt = B(1.2, -8.75, -3.98)
+  private camFrom = B(6.3, -2.95, -3.32)
+  private lookAt = B(6.3, -1.45, -3.9)
   private push = 0
-  private rain = new Rain(900, 14)
   private onMove = (e: PointerEvent) => this.mouse.set(e.clientX / innerWidth * 2 - 1, -(e.clientY / innerHeight) * 2 + 1)
   private onDown = (e: PointerEvent) => { if (e.button === 0 && this.hover) { sfx.tap(0.4); this.pick(this.hover.id) } }
 
@@ -33,12 +33,12 @@ export class Menu implements Stage {
     this.app.camera.fov = 50; this.app.camera.updateProjectionMatrix()
     this.app.scene.add(this.group)
     const wood = new THREE.MeshStandardMaterial({ color: 0x3b2618, roughness: 0.55 })
-    const table = new THREE.Mesh(new THREE.BoxGeometry(1.5, 0.05, 0.7), wood); table.position.copy(B(1.2, -8.75, -4.0)); table.castShadow = table.receiveShadow = true; this.group.add(table)
-    for (const [dx, dy] of [[-0.68, -0.3], [0.68, -0.3], [-0.68, 0.3], [0.68, 0.3]]) { const leg = new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.78, 0.05), wood); leg.position.copy(B(1.2 + dx, -8.75 + dy, -4.41)); this.group.add(leg) }
+    const table = new THREE.Mesh(new THREE.BoxGeometry(1.5, 0.05, 0.7), wood); table.position.copy(B(6.3, -1.95, -4.0)); table.castShadow = table.receiveShadow = true; this.group.add(table)
+    for (const [dx, dy] of [[-0.68, -0.3], [0.68, -0.3], [-0.68, 0.3], [0.68, 0.3]]) { const leg = new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.78, 0.05), wood); leg.position.copy(B(6.3 + dx, -1.95 + dy, -4.41)); this.group.add(leg) }
     const top = table.position.y + 0.025
-    const lamp = new THREE.SpotLight(0xffd7a8, 14, 4, 0.7, 0.7, 1.4); lamp.position.copy(B(1.3, -9.0, -2.5)); lamp.target = table; lamp.castShadow = true; lamp.shadow.mapSize.set(1024, 1024); this.group.add(lamp)
+    const lamp = new THREE.SpotLight(0xffd7a8, 14, 4, 0.7, 0.7, 1.4); lamp.position.copy(B(6.4, -2.2, -2.5)); lamp.target = table; lamp.castShadow = true; lamp.shadow.mapSize.set(1024, 1024); this.group.add(lamp)
     this.group.add(this.glow)
-    const at = (dx: number, dy: number) => { const p = B(1.2 + dx, -8.75 + dy, 0); p.y = top; return p }
+    const at = (dx: number, dy: number) => { const p = B(6.3 + dx, -1.95 + dy, 0); p.y = top; return p }
     const label = (text: string, sub: string) => { const t = el('div', 'menu-tag', this.box); t.innerHTML = `<b>${text}</b><span>${sub}</span>`; return t }
     this.box = hud('menu')
     const title = el('div', 'menu-title', this.box); title.innerHTML = 'TATTOO CAREER<br>SIMULATOR'
@@ -60,9 +60,9 @@ export class Menu implements Stage {
     add('character', 'Character', 'who you are', mirror, at(0.14, 0.04))
     add('settings', 'Settings', 'sound, picture', ink, at(0.4, -0.04))
     add('quit', 'Lock up', 'close the shop', keys, at(0.6, 0.12))
-    const sign = neonSign('TATTOO CAREER SIMULATOR', 'walk-ins welcome'); sign.position.copy(B(0.6, -6.2, -1.6)); sign.scale.setScalar(0.62); this.group.add(sign)
-    const signGlow = new THREE.PointLight(0xff3d6e, 6, 6, 2); signGlow.position.copy(B(0.6, -6.4, -1.6)); this.group.add(signGlow)
-    this.group.add(this.rain.mesh)
+    const sign = neonSign('TATTOO CAREER SIMULATOR', 'walk-ins welcome'); sign.position.copy(B(6.3, 5.5, -2.7)); sign.scale.setScalar(0.85); this.group.add(sign)
+    const signGlow = new THREE.PointLight(0xff3d6e, 6, 6, 2); signGlow.position.copy(B(6.3, 5.2, -2.7)); this.group.add(signGlow)
+    this.group.add(buildStreet(), nightSky())
     addEventListener('pointermove', this.onMove); addEventListener('pointerdown', this.onDown)
     sfx.music(true); sfx.rain(true, 0.35)
   }
@@ -93,7 +93,6 @@ export class Menu implements Stage {
       it.tag.classList.toggle('on', it === h)
     }
     if (h) { this.glow.position.copy(h.base).add(new THREE.Vector3(0, 0.2, 0.15)); this.glow.intensity += (3 - this.glow.intensity) * dt * 6 } else this.glow.intensity *= 0.9
-    this.rain.update(dt, cam)
   }
   exit() {
     removeEventListener('pointermove', this.onMove); removeEventListener('pointerdown', this.onDown)
