@@ -565,3 +565,7 @@ cut into clips by `fps/arms.json`); textures from Poly Haven and ambientCG and p
   (`src/look/knifemoves.ts`): a draw, two or three slashes each, a look (F) and a trick, each moving the arm at the
   shoulder and elbow, the wrist and the fingers, with the knife's toss, spin round the finger or twirl in them. The
   butterfly is as it was. The animation files sent for these knives are not used (they are another game's).
+- 0.86.0: the fixed blades' fingers. Each finger opens and closes a moment after the one before and spreads as the
+  hand opens; the index finger has its own curl. The karambit's spin brings its ring onto the straightened index
+  finger and turns about the finger's own line; the tactical is flicked up from the wrist, rises a third of a metre
+  over the open hand spinning twice about its middle, and is caught as the fingers close.

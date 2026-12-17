@@ -19,6 +19,8 @@ const n1 = new THREE.Vector3(), n2 = new THREE.Vector3(), n3 = new THREE.Vector3
 const mA = new THREE.Matrix4(), mB = new THREE.Matrix4()
 /** How much of a finger's curl each of its three joints takes. */
 const CURL = [0.55, 0.7, 0.5]
+/** How far each finger fans out as the hand opens (index, middle, ring, little; per unit opened). */
+const SPREAD = [0.12, 0.02, -0.08, -0.16]
 /** Turn bone `o` (and so what hangs on it) by `q` about the point `pivot`, then move it by `by`: all in the scene's own space. */
 function about(o: THREE.Object3D, pivot: THREE.Vector3, q: THREE.Quaternion | null, by?: THREE.Vector3) {
   o.updateWorldMatrix(true, false)
@@ -504,18 +506,38 @@ export class Viewmodel {
     const spin = h.spin
     spin.position.set(0, 0, 0); spin.rotation.set(0, 0, 0)
     if (mv && !mv.still) mv.t += dt
+    // Each finger a little behind the one before it (index to little finger), as a hand does when it opens and closes.
+    if (mv) for (let j = 0; j < 4; j++) { const f = poseAt(mv.m, Math.max(0, mv.t - j * 0.035), this.lagPose); this.fingerG[j] = f.g + (j === 0 ? f.gi : 0) }
     this.poseArm(mv ? poseAt(mv.m, mv.t, this.pose) : REST)
     const sp = mv?.m.spin
     if (mv && sp && mv.t > sp.at && mv.t < sp.at + sp.dur) {
       const u = (mv.t - sp.at) / sp.dur, ease = u * u * (3 - 2 * u), off = spin.children[0]?.position, sz = h.k.size ?? 1
-      const px = h.k.pivot[0] * sz + (off?.x ?? 0), py = h.k.pivot[1] * sz + (off?.y ?? 0)
+      const px = h.k.pivot[0] * sz + (off?.x ?? 0), py = h.k.pivot[1] * sz + (off?.y ?? 0), pz = h.k.pivot[2] * sz + (off?.z ?? 0)
+      h.holder.updateWorldMatrix(true, false)
+      h.holder.getWorldQuaternion(q3).invert()
       if (sp.kind === 'toss') {
-        // Out of the top of the fist, once end over end, and caught.
-        spin.position.x = 0.17 * 4 * u * (1 - u); spin.rotation.z = -Math.PI * 2 * ease
-      } else if (sp.kind === 'ring') {
-        // Round the finger in its ring, twice.
-        const a = -Math.PI * 4 * (1 - Math.pow(1 - u, 2)), c = Math.cos(a), sn = Math.sin(a)
-        spin.rotation.z = a; spin.position.set(px - (px * c - py * sn), py - (px * sn + py * c), 0)
+        // Thrown straight up over the hand (up as you see it), end over end, and back into it.
+        this.camera.getWorldQuaternion(cq)
+        n1.set(0, 1, 0).applyQuaternion(cq).applyQuaternion(q3).normalize()
+        n2.set(0, 0, 1).applyQuaternion(cq).applyQuaternion(q3).normalize()
+        const rise = (sp.height ?? 0.17) * 4 * u * (1 - u)
+        q1.setFromAxisAngle(n3.set(0, 0, 1), -Math.PI * 2 * (sp.turns ?? 1) * ease)
+        // Turned about its own middle, not the fist.
+        n3.set(-0.06 * sz, 0, 0); wri.copy(n3).applyQuaternion(q1)
+        spin.quaternion.copy(q1)
+        spin.position.copy(n3).sub(wri).addScaledVector(n1, rise).addScaledVector(n2, rise * 0.25)
+      } else if (sp.kind === 'ring' && this.bones) {
+        // Round the index finger, through the ring: the ring is brought onto the finger, and the knife turns about
+        // the finger's own line, as many times as the move says, and is let back into the fist.
+        const f = this.bones.fingers[0]
+        f[1].getWorldPosition(elb); h.holder.worldToLocal(elb)
+        f[0].getWorldPosition(sho); f[f.length - 1].getWorldPosition(wri); h.holder.worldToLocal(sho); h.holder.worldToLocal(wri)
+        n1.subVectors(wri, sho).normalize()
+        const b = Math.min(1, u / 0.12, (1 - u) / 0.12), on = b * b * (3 - 2 * b)
+        q1.setFromAxisAngle(n1, -Math.PI * 2 * (sp.turns ?? 2) * (1 - Math.pow(1 - u, 1.6)))
+        // x' = R(x + on·(F - ring) - F) + F
+        n2.set(elb.x - px, elb.y - py, elb.z - pz).multiplyScalar(on).sub(elb).applyQuaternion(q1).add(elb)
+        spin.quaternion.copy(q1); spin.position.copy(n2)
       } else if (sp.kind === 'twirl') {
         // Lifted, and turned over along its length: the heavy blade on both sides.
         spin.position.x = 0.06 * Math.sin(u * Math.PI); spin.rotation.x = Math.PI * 2 * ease
@@ -530,6 +552,9 @@ export class Viewmodel {
   private grip: THREE.Group | null = null
   private bones: { upper: THREE.Object3D; fore: THREE.Object3D; ik: THREE.Object3D; hand: THREE.Object3D; fingers: THREE.Object3D[][]; index: THREE.Object3D; pinky: THREE.Object3D } | null = null
   private pose: Pose = { ...REST }
+  private lagPose: Pose = { ...REST }
+  /** Each finger's own curl this frame (index, middle, ring, little). */
+  private fingerG = [0, 0, 0, 0]
   /** What the moves change, as the clip left it: put back before the clip poses the arm again (a bone it has no track for would drift). */
   private saved: { o: THREE.Object3D; p: THREE.Vector3; q: THREE.Quaternion; s: THREE.Vector3 }[] = []
   private unpose() { for (const v of this.saved) { v.o.position.copy(v.p); v.o.quaternion.copy(v.q); v.o.scale.copy(v.s) } this.saved.length = 0 }
@@ -571,9 +596,15 @@ export class Viewmodel {
       about(b.upper, sho, null, shift); about(b.ik, sho, null, shift)
     }
     // The fingers, about the line across the knuckles.
-    if (p.g) {
+    if (p.g || p.gi) {
       b.index.getWorldPosition(n1); b.pinky.getWorldPosition(n2); n1.sub(n2).normalize()
-      for (const f of b.fingers) f.forEach((o, i) => { o.getWorldPosition(n2); about(o, n2, q1.setFromAxisAngle(n1, p.g * CURL[i])) })
+      for (const [j, f] of b.fingers.entries()) {
+        const g = this.move ? this.fingerG[j] : p.g + (j === 0 ? p.gi : 0)
+        if (!g || !f.length) continue
+        // An open hand spreads its fingers a little (about the palm's own line), the little finger most.
+        if (g < 0) { f[0].getWorldPosition(n2); f[f.length - 1].getWorldPosition(n3); n3.sub(n2).cross(n1).normalize(); about(f[0], n2, q1.setFromAxisAngle(n3, -g * SPREAD[j])) }
+        f.forEach((o, i) => { o.getWorldPosition(n2); about(o, n2, q1.setFromAxisAngle(n1, g * CURL[i])) })
+      }
     }
   }
 
