@@ -1,0 +1,21 @@
+# Tattoo Career Simulator in Solo Hub
+
+Our own game. Its source is `mods/tattoo/` (three.js, Vite); `mods/tattoo/solo-build.sh` builds it into this
+folder. `mods/tattoo/ROADMAP.md` says what it is to become and what is done.
+
+Not on `main` yet: it is built on the `tattoo` branch. Before it goes to everyone, Shay is to confirm three things
+are his to ship: the tattoo machine model (its mesh is named "VictorPortugal_Arte"), the chairs and side table
+(their mesh and material names look like GTA's tattoo props), and the ink bottle, pump bottle and cream jar
+(they look like stock mockups).
+
+Third-party pieces: bodies, eyes, teeth, hair, brows, clothes, shoes and skin textures from MakeHuman's system
+assets through MPFB 2 (CC0, `assets/people/CREDITS.txt`; the MakeHuman logo printed on three tees and a word on a
+pair of jeans were painted out); plants and seating in the shop from BlenderKit and Poly Haven (listed in the shop
+file's `CREDITS_tattoo_shop` text); fonts Bebas Neue, Inter and Caveat (OFL).
+
+- 0.1.0: the first build. A night-time intro over the street, a 3D menu on a table in the shop, a character
+  creator (MakeHuman's own face controls, a brush that moulds the face, hair, brows, painted beards, fitted
+  outfits), career days with walk-in clients, the full ritual on the client's arm (gloves, a fresh needle, wrap
+  the machine, clean the skin, place, spray and peel the stencil, line, shade, wipe, cream and wrap, sharps,
+  wipe the station), tips and reputation, a laptop shop for machines and upgrades, letters, a portfolio of
+  Polaroids, and the risk of passing on an illness with a used needle.

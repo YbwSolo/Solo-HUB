@@ -1,0 +1,5 @@
+Bodies, eyes, eyelashes, teeth, tongue, skin textures, hair, eyebrows, clothes and shoes:
+MakeHuman system assets (https://www.makehuman.org), CC0 1.0, fitted to two bodies in Blender with MPFB 2
+(https://static.makehumancommunity.org/mpfb.html). The MakeHuman logo printed on the male_casualsuit02, 04 and
+06 tees, and the word on the jeans' back patch, were painted out of their textures.
+Face shape keys, the Mixamo-named rig and the exports were made by build_humans.py in this game's tools.

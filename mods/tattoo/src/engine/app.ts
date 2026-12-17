@@ -71,7 +71,10 @@ export class App {
     await next.enter()
     this.stage = next
   }
+  // For checks on a machine that draws in software: nothing is drawn or moved, so loading is not starved.
+  paused = false
   private frame() {
+    if (this.paused) { this.clock.getDelta(); return }
     const dt = Math.min(this.clock.getDelta(), 0.05), t = this.clock.elapsedTime
     this.stage?.update(dt, t)
     for (const h of this.hooks) h(dt)

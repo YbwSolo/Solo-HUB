@@ -16,6 +16,7 @@ import * as sfx from './engine/audio'
 import { el } from './ui/dom'
 
 const app = new App(document.getElementById('view') as HTMLCanvasElement)
+;(window as unknown as { __app: unknown }).__app = app
 ;(window as unknown as { __tcs: unknown }).__tcs = { app, THREE }
 const q = new URLSearchParams(location.search)
 
@@ -63,6 +64,8 @@ async function boot(): Promise<void> {
 }
 // --- the game's flow: intro, menu, career ---
 let career: Career | null = load()
+// once the player has gone somewhere, the intro ending must not pull them back to the menu
+let movedOn = false
 let shopP: ReturnType<typeof loadShop> | null = null
 const shop = () => (shopP ??= loadShop(app.scene))
 addEventListener('pointerdown', () => sfx.resume(), { once: true })
@@ -72,13 +75,16 @@ function toMenu() {
   shop().then(s => app.go(new Menu(app, s, !!career, onMenu)))
 }
 function onMenu(a: MenuAction) {
+  movedOn = true
   if (a === 'continue') { if (career) shop().then(s => app.go(new Day(app, s, career!, toMenu))); else newGame(); return }
   if (a === 'new') { newGame(); return }
   if (a === 'character') { openCreator(career?.look ?? { ...DEFAULT_LOOK }, look => { if (look && career) { career.look = look; save(career) } toMenu() }); return }
   if (a === 'settings') { settings(); return }
   if (a === 'quit') { window.close() }
 }
+(window as unknown as { __menu: (a: MenuAction) => void }).__menu = (a: MenuAction) => onMenu(a)
 function openCreator(look: typeof DEFAULT_LOOK, then: (l: typeof DEFAULT_LOOK | null) => void) {
+  movedOn = true
   shop().then(() => app.go(new Creator(app, look, then)))
 }
 function dialog(title: string) {
@@ -122,5 +128,5 @@ boot().then(() => {
   if (q.has('view') || q.has('play')) return
   if (q.get('go') === 'creator') { shop().then(() => app.go(new Creator(app, { ...DEFAULT_LOOK }, () => {}))).then(() => { (window as unknown as { __ready: boolean }).__ready = true }); return }
   if (q.get('go') === 'menu') { toMenu(); shop().then(() => { (window as unknown as { __ready: boolean }).__ready = true }); return }
-  app.go(new Intro(app, shop(), toMenu)).then(() => { (window as unknown as { __ready: boolean }).__ready = true })
+  app.go(new Intro(app, shop(), () => { if (!movedOn) toMenu() })).then(() => { (window as unknown as { __ready: boolean }).__ready = true })
 })

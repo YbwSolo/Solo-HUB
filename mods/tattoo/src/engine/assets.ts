@@ -1,8 +1,9 @@
 import * as THREE from 'three'
 import { GLTFLoader, type GLTF } from 'three/addons/loaders/GLTFLoader.js'
-import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js'
+// The hub's game windows run no WebAssembly: meshopt is decoded in plain JavaScript (the library's reference decoder, MIT)
+import { MeshoptDecoder } from './meshopt-decoder.js'
 
-const loader = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder)
+const loader = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder as never)
 const cache = new Map<string, Promise<GLTF>>()
 export const progress = { done: 0, total: 0 }
 

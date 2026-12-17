@@ -1,0 +1,13 @@
+{
+  "name": "Tattoo Career Simulator",
+  "description": "Start with one chair and a starter machine and work up to the best shop in town: stencil, line, shade and look after every client, one relaxing piece at a time.",
+  "minPlayers": 1,
+  "maxPlayers": 1,
+  "controls": "Mouse: pick things up from the tray and work on the arm; hold left mouse to run the machine, 1 liner, 2 shader, Tab shows the lines still to do, scroll turns the stencil, Esc menu",
+  "thumb": "thumb.svg",
+  "window": true,
+  "entry": "index.html",
+  "credit": "Bodies, hair and clothes: MakeHuman and MPFB (CC0); plants and chairs from BlenderKit and Poly Haven; tattoo shop, characters' moves and everything else by Shay and Claude",
+  "order": 2,
+  "version": "0.1.0"
+}
