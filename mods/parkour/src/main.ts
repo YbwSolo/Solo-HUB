@@ -82,6 +82,8 @@ import { RacePage, racerName } from './ui/racePage'
 import { boardsHere, giveSurf, giveTime, readBoard, readSurf } from './game/board'
 import { Earned } from './game/earned'
 import { DEFAULT_KNIFE } from './game/knives'
+import { camoLevel, OLD_SKIN } from './game/earn'
+const CAMOS_KEPT = 'runaway-camos-kept'
 import { FEATS, LEVELS, featId, featsOf, ledger, pointsFor } from './game/earn'
 import { JOOKA_GIFT } from './movement/tuning'
 import { BOOST_KEY, boostOf as boostNamed, cleanBoosts, held as heldBoosts, nextBoost, type Boost as Upgrade } from './game/boosts'
@@ -1396,6 +1398,8 @@ function together(...what: FriendEvent[]) { if (EDIT) return; turn(book, Date.no
 // The first time earning is met: what a player who was here before it has on is theirs for good (their runner's
 // clothes and hair, their saved outfits, their knife's camo and finish, their sleeve, what they are made of,
 // their trail). A new player starts with the starter set and nothing owned.
+/** Had this player met earning before this visit (so what they had can be kept when the rules change)? */
+const wasEarning = Earned.begun
 if (!Earned.begun) {
   const r = prefs.runner, had = prefs.made ? [
     ...Object.entries(r.wear).filter(([, key]) => key).map(([slot, key]) => `wear:${slot}-${key}`),
@@ -1998,6 +2002,17 @@ addEventListener('resize', () => {
   }
   fetch(`${import.meta.env.BASE_URL}camos/camos.json`).then(r => r.ok ? r.json() : []).catch(() => []).then((camos: { key: string; name: string }[]) => {
     Earned.camos(camos)
+    // From 0.90.0 every camo and special skin comes only from a case: what a player had already earned by levels
+    // is kept for good, once. A new player starts with Factory red alone.
+    try {
+      if (!localStorage.getItem(CAMOS_KEPT)) {
+        if (wasEarning) {
+          const lvl = Earned.standing.level, keep = ['camo:steel', ...camos.filter((_, i) => lvl >= camoLevel(i)).map(c => `camo:${c.key}`), ...Object.entries(OLD_SKIN).filter(([, l]) => lvl >= l).map(([k]) => `skin:${k}`)]
+          Earned.own(keep)
+        }
+        localStorage.setItem(CAMOS_KEPT, '1')
+      }
+    } catch { /* not kept: tried again next time */ }
     const m = new Menu({
       prefs, camos, base: import.meta.env.BASE_URL, version: __VERSION__, boards: stage.boards, board: stage.board, surf: SURF ? () => stage.picked?.() ?? '' : undefined,
       onPlay: () => { if (stage.over?.()) restart(); lock() }, onPlace: i => { stage.startAt?.(i); lock() }, onPrefs: applyPrefs, onAgain: () => { restart(); lock() }, onSkin: colour => { runnerPage.skin(colour); runnerStage?.apply(prefs.runner) },

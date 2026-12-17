@@ -14,8 +14,8 @@ export type Knife = { key: string; name: string; line: string; file: string | nu
 
 export const KNIVES: Knife[] = [
   { key: 'butterfly', name: 'Butterfly', line: 'Flips open and shut', file: null, tricks: ['trick1', 'trick2', 'trick3', 'trick4'], grip: 0, pivot: [0, 0, 0] },
-  { key: 'tactical', name: 'Tactical', line: 'Spun through the fingers', file: 'fps/knives/tactical.glb', tricks: ['trick2', 'trick4'], grip: 0, pivot: [0, 0, 0], hilt: [0.055, 0.14] },
-  { key: 'karambit', name: 'Karambit', line: 'Spun round the finger', file: 'fps/knives/karambit.glb', tricks: ['trick4', 'trick2'], grip: 0, pivot: [0.088, 0.012, 0], hilt: [0.012, 0.07], seat: [0.004, -0.013] },
+  { key: 'tactical', name: 'Tactical', line: 'Spun through the fingers', file: 'fps/knives/tactical.glb', tricks: ['trick2', 'trick4'], grip: 0, pivot: [0, 0, 0], hilt: [0.055, 0.14], seat: [0, 0.013] },
+  { key: 'karambit', name: 'Karambit', line: 'Spun round the finger', file: 'fps/knives/karambit.glb', tricks: ['trick4', 'trick2'], grip: 0, pivot: [0.088, 0.012, 0], hilt: [0.012, 0.07], seat: [0.008, -0.037] },
   { key: 'kukri', name: 'Kukri', line: 'A machete: heavy, turned over', file: 'fps/knives/kukri.glb', tricks: ['trick2', 'trick4'], turn: 0.7, grip: 0, pivot: [0.125, 0, 0], size: 1.25, hilt: [0.075, 0.185] },
 ]
 /** The knife everyone has (from 0.88.0; the butterfly is now the rarest thing in the cases). */

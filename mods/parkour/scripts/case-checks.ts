@@ -1,5 +1,5 @@
 /** Checks for game/cases.ts: how many are earned, what a case may give, and how often each rarity comes. */
-import { casesEarned, casesLeft, cleanBook, open, pick, rarityOf, RARITY, type Prize } from '../src/game/cases'
+import { CRATES, crateOf, inCrate, openCrate, casesEarned, casesLeft, cleanBook, open, pick, rarityOf, RARITY, type Prize } from '../src/game/cases'
 import { BOOSTS, BOOST_SHARE, cleanBoosts, nextBoost } from '../src/game/boosts'
 
 let fails = 0
@@ -37,5 +37,12 @@ check(open([], boosts, BOOST_SHARE, 0.9, 0.5, 0.5)?.kind === 'boost', 'nothing l
 }
 check(JSON.stringify(cleanBoosts({ rush: 2, perfect: '1', nope: 4, magnet: -3 })) === '{"rush":2,"perfect":1}', 'the boosts book is cleaned')
 check(nextBoost({ rush: 1, reaper: 2 }, 'rush') === 'reaper' && nextBoost({ rush: 1, reaper: 2 }, 'reaper') === 'rush' && nextBoost({}, 'rush') === '', 'B goes round the boosts held')
+{
+  const mixed: Prize[] = [{ kind: 'camo', key: 'a', name: 'A', level: 5 }, { kind: 'wear', key: 'top-x', name: 'X', level: 3 }, { kind: 'runner', key: 'shory', name: 'S Hory', level: 20, odds: 0.12 }, { kind: 'skin', key: 'aurora', name: 'Aurora', level: 24 }]
+  check(inCrate(crateOf('weapon'), mixed).map(p => p.key).join() === 'a,aurora' && inCrate(crateOf('clothing'), mixed).length === 1 && inCrate(crateOf('cosmetic'), mixed)[0].key === 'shory', 'each crate holds its own kinds')
+  let wrong = 0; for (let i = 0; i < 2000; i++) { for (const c of CRATES) { const w = openCrate(c, mixed, boosts, rnd(), rnd(), rnd(), rnd())!; if (c.key === 'boost' ? w.kind !== 'boost' : !(c.kinds as readonly string[]).includes(w.kind)) wrong++ } }
+  check(wrong === 0, `a crate gives only its own kinds (${wrong} wrong)`)
+  check(openCrate(crateOf('clothing'), [], boosts, 0.5, 0.5, 0.5, 0.5)?.kind === 'boost', 'an empty crate gives a boost')
+}
 console.log(fails ? `case checks: ${fails} failed` : 'case checks: ok')
 if (fails) process.exit(1)

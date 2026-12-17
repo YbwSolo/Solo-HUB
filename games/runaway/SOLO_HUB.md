@@ -582,3 +582,8 @@ cut into clips by `fps/arms.json`); textures from Poly Haven and ambientCG and p
   won. The fixed blades are held in the fist and only turn there as the butterfly's bone turns (no more floating),
   with only the butterfly's closed-fist tricks; Flip it and F go through every move in turn. The lobby's name tag is
   over your head on any window size, and restyled.
+- 0.90.0: crates. A case earned opens one of four crates: Weapon (camos, special skins, finishes, knives),
+  Clothing, Cosmetic (runners, emotes, trails, sleeves, styles) and Boost. Every camo and special skin now comes
+  only from crates; Factory red is everyone's, and what a player had already unlocked is kept. 62 new camos
+  (chromes, emo and scene patterns, checkers, plaids, camouflage, flames, crackles) and 13 new animated special
+  skins. The tactical and karambit sit deeper in the fist.

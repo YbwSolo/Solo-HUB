@@ -3,7 +3,7 @@
  * asked against (what the player has done, given by main.ts; the things that are theirs for good, kept on this
  * computer) and the names of things, for telling a player what a new level opened.
  */
-import { earned, need, standing, wants, NOTHING, type Kind, type Progress } from './earn'
+import { camoLevels, earned, need, standing, wants, NOTHING, type Kind, type Progress } from './earn'
 import { CLOTHES, SLOT_NAMES, type Slot } from '../look/clothes'
 import { FINISHES } from './prefs'
 import { TATTOOS } from '../look/tattoos'
@@ -28,7 +28,7 @@ export const Earned = {
   /** Where what the player has done comes from. */
   from(progress: () => Progress) { source = progress },
   /** The camos as the game lists them (a camo's level goes by its place in the list). */
-  camos(list: { key: string; name: string }[]) { camos = list },
+  camos(list: { key: string; name: string; level?: number }[]) { camos = list; camoLevels(list) },
   get progress() { return source() },
   get standing() { return standing(source()) },
   /** Has the list of things owned for good ever been written? (It has not, the first time earning is met.) */

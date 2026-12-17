@@ -100,10 +100,20 @@ export const CASE_ONLY_LEVEL = 100
 /** S Hory (from 0.89.0): only from a case, Epic (purple), and easy to win there (game/cases.ts `odds`). */
 export const SHORY_LEVEL = 20
 /** Special skins (look/specials.ts; from 0.81.0). */
-const SKIN: Record<string, number> = { damascus: 5, molten: 8, circuit: 10, hologram: 14, nebula: 17, bloodline: 20 }
-/** Camos are free for the first few in the list, then a level every four of them. `index`: its place in camos.json. */
+const SKIN: Record<string, number> = { damascus: 5, molten: 8, circuit: 10, hologram: 14, nebula: 17, bloodline: 20, aurora: 24, plasma: 22, static: 12, prism: 28, frostfire: 18, venom: 16, 'violet-circuit': 14, redline: 18, 'gold-scan': 24, abyss: 20, 'ember-sky': 20, coldblood: 22, 'toxic-veins': 18 }
+/**
+ * Camos (from 0.90.0): every one is only ever won from a case; the knife as it comes (Factory red, '') is
+ * everybody's. A camo's level is only its rarity in a case: given in camos.json (`level`), or else by its place in
+ * the list as it was when camos were earned by levels (the first eight free, then a level every four), so that
+ * what a player had then can be kept (main.ts, once).
+ */
 export const CAMOS_FREE = 8
-const camoLevel = (index: number) => index < CAMOS_FREE ? 0 : Math.min(LEVELS - 2, 1 + Math.floor((index - CAMOS_FREE) / 4))
+export const camoLevel = (index: number) => index < CAMOS_FREE ? 0 : Math.min(LEVELS - 2, 1 + Math.floor((index - CAMOS_FREE) / 4))
+const CAMO_LEVEL = new Map<string, number>()
+/** The camos as listed (camos.json): their rarities. */
+export function camoLevels(list: { key: string; level?: number }[]) { CAMO_LEVEL.clear(); list.forEach((c, i) => CAMO_LEVEL.set(c.key, Math.max(1, Math.floor(Number(c.level) || camoLevel(i) || 3)))) }
+/** The special skins' levels when they were earned by levels (before 0.90.0), kept for keeping what was had. */
+export const OLD_SKIN: Record<string, number> = { damascus: 5, molten: 8, circuit: 10, hologram: 14, nebula: 17, bloodline: 20 }
 /** Ready-made sleeves: the first two are free, then one every three levels. `index`: its place in TATTOOS. */
 const tattooLevel = (index: number) => index < 2 ? 0 : 2 + (index - 2) * 3
 /** Jooka: the rarest thing in the game. Gold or better on nine places (the first nine there were; from 0.84.0 any nine of ten), and level 20. */
@@ -122,8 +132,8 @@ export function need(kind: Kind, key: string, index = -1): Need | null {
     case 'trail': return at(TRAIL[key])
     case 'emote': return at(EMOTE[key])
     case 'knife': return key === 'butterfly' ? { level: CASE_ONLY_LEVEL, caseOnly: true } : at(KNIFE[key])
-    case 'skin': return at(SKIN[key])
-    case 'camo': return key === '' || key === 'steel' || index < 0 ? null : at(camoLevel(index))
+    case 'skin': return SKIN[key] ? { level: SKIN[key], caseOnly: true } : null
+    case 'camo': return key === '' ? null : { level: key === 'steel' ? 2 : CAMO_LEVEL.get(key) ?? Math.max(1, index >= 0 ? camoLevel(index) : 5), caseOnly: true }
     case 'tattoo': return key === '' || index < 0 ? null : at(tattooLevel(index))
     case 'runner': return key === 'jooka' ? JOOKA : key === 'shory' ? { level: SHORY_LEVEL, caseOnly: true } : null
   }

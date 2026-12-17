@@ -305,6 +305,173 @@ def sonar(seed, ground, line, rows=44.0, lift=3.4):
     return mix(flat(ground), flat(line), lines)
 
 
+
+
+# --- more kinds (0.90.0) -----------------------------------------------------------------------
+
+def stripes(colours, n=12, a=1, b=1, soft=0.04, wobble=0.0, seed=1):
+    """Bands across at a slant that tiles (a, b whole numbers), in turn through the colours."""
+    v = (a * X + b * Y) / N * n
+    if wobble:
+        v = v + (fbm(seed, 3, 3) - 0.5) * wobble
+    k = len(colours)
+    i = np.floor(v) % k
+    img = np.zeros((N, N, 3), np.float32)
+    for j, c in enumerate(colours):
+        img[i == j] = c
+    edge = ss(0.5 - soft, 0.5, np.abs((v % 1) - 0.5))
+    return img * (0.82 + 0.18 * edge[..., None])
+
+
+def checker(a_, b_, n=8, warp=0.0, seed=1, shine=0.0):
+    x, y = X / N * n, Y / N * n
+    if warp:
+        x = x + (fbm(seed, 2.5, 3) - 0.5) * warp
+        y = y + (fbm(seed + 5, 2.5, 3) - 0.5) * warp
+    t = ((np.floor(x) + np.floor(y)) % 2).astype(np.float32)
+    img = mix(flat(a_), flat(b_), t)
+    if shine:
+        img = img + (glitter(seed + 3, 9) * shine * 255)[..., None]
+    return img
+
+
+def plaid(ground, lines, n=4):
+    img = flat(ground)
+    for colour, width, at, alpha in lines:
+        for v in (X / N * n, Y / N * n):
+            d = np.abs(((v - at) % 1) - 0.5)
+            m = (1 - ss(width * 0.5, width * 0.5 + 0.01, 0.5 - d)) * 0
+            m = (d > 0.5 - width).astype(np.float32) * alpha
+            img = mix(img, flat(colour), m)
+    weave = 0.92 + 0.08 * ((np.floor(X / 2) + np.floor(Y / 2)) % 2)
+    return img * weave[..., None]
+
+
+def zebra(seed, ground, stripe, k=2.2, turns=7.0):
+    a = warped(seed, k, 160, 3, twice=False)
+    v = tri(a * turns + X / N * 2)
+    return mix(flat(ground), flat(stripe), ss(0.48, 0.56, v))
+
+
+def tiger(seed, ground, stripe, edge, turns=9.0):
+    a = even(raw(seed, 3.0, 0.35, 1.6) + 0.35 * raw(seed + 4, 9))
+    v = tri(a * turns)
+    s = ss(0.62, 0.7, v) * ss(0.25, 0.55, field(seed + 8, 4))
+    img = mix(flat(ground), flat(edge), ss(0.3, 0.9, field(seed + 2, 3)) * 0.35)
+    return mix(img, flat(stripe), s)
+
+
+def hexgrid(ground, line, n=10, width=0.06, glow=0.0, seed=1, fill=None):
+    x, y = X / N * n, Y / N * n * 2 / np.sqrt(3)
+    x = x - (np.floor(y) % 2) * 0.5
+    fx, fy = (x % 1) - 0.5, (y % 1) - 0.5
+    d = np.maximum(np.abs(fx), np.abs(fy) * 0.75 + np.abs(fx) * 0.5)
+    e = 1 - ss(0.5 - width, 0.5 - width * 0.4, d)
+    img = flat(ground)
+    if fill is not None:
+        img = ramp(field(seed, n / 2), fill)
+    img = mix(img, flat(line), 1 - e)
+    if glow:
+        img = img + (np.exp(-((0.5 - d) / 0.05) ** 2) * glow * 255)[..., None] * np.array(line, np.float32) / 255
+    return img
+
+
+def dots(ground, dot, n=14, r=0.28, stagger=True, ring=None):
+    x, y = X / N * n, Y / N * n
+    if stagger:
+        x = x + (np.floor(y) % 2) * 0.5
+    d = np.hypot((x % 1) - 0.5, (y % 1) - 0.5)
+    img = mix(flat(ground), flat(dot), 1 - ss(r - 0.02, r, d))
+    if ring is not None:
+        img = mix(img, flat(ring), (1 - ss(0.02, 0.04, np.abs(d - r - 0.06))))
+    return img
+
+
+def blobs(seed, palette, k=3.2, sharp=0.012):
+    """Classic camouflage: layers of blots, each over the last."""
+    img = flat(palette[0])
+    for i, c in enumerate(palette[1:]):
+        f = fbm(seed + i * 31, k * (1 + i * 0.25), 3)
+        img = mix(img, flat(c), ss(0.55 - sharp, 0.55 + sharp, f))
+    return img
+
+
+def digital(seed, palette, k=3.0, px=16):
+    img = blobs(seed, palette, k, 0.001)
+    small = img[::px, ::px]
+    return np.kron(small, np.ones((px, px, 1), np.float32))
+
+
+def carbon(a_, b_, n=32, shine=0.35):
+    x, y = X / N * n, Y / N * n
+    cell = (np.floor(x) + np.floor(y)) % 2
+    u = np.where(cell > 0, x % 1, y % 1)
+    v = 0.5 + 0.5 * np.cos((u - 0.5) * np.pi * 2)
+    img = mix(flat(a_), flat(b_), v * 0.8)
+    return img + (v ** 12 * shine * 255)[..., None]
+
+
+def brushed(seed, stops, shine=0.4):
+    a = even(raw(seed, 60, 0.04, 1.0) + 0.6 * raw(seed + 1, 3))
+    img = ramp(a, stops)
+    band = 0.5 + 0.5 * np.sin(Y / N * np.pi * 4 + raw(seed + 2, 2) * 0.6)
+    return img + (band ** 6 * shine * 255)[..., None]
+
+
+def web(ground, line, n=2, spokes=12, rings=9, width=0.012):
+    """A spider's web to a cell, tiling."""
+    x, y = (X / N * n) % 1 - 0.5, (Y / N * n) % 1 - 0.5
+    r, a = np.hypot(x, y), np.arctan2(y, x)
+    sector = (a / (2 * np.pi) * spokes) % 1
+    sag = 1 - 0.18 * np.cos((sector - 0.5) * np.pi * 2)
+    ringd = np.abs(((r / sag) * rings * 2) % 1 - 0.5) / (rings * 2)
+    spoke = np.abs(sector - 0.5) / spokes * 2 * np.pi * r
+    m = np.maximum(1 - ss(width * 0.4, width, ringd), 1 - ss(width * 0.4, width, np.abs(0.5 / spokes * 2 * np.pi * r - spoke)))
+    m = m * (r < 0.48)
+    return mix(flat(ground), flat(line), m)
+
+
+def hearts(ground, heart, n=6, size=0.32, outline=None, broken=False):
+    x, y = X / N * n, Y / N * n
+    x = x + (np.floor(y) % 2) * 0.5
+    u, v = ((x % 1) - 0.5) / size, -((y % 1) - 0.52) / size
+    f = (u * u + v * v - 1) ** 3 - u * u * v ** 3
+    inside = (f < 0).astype(np.float32)
+    if broken:
+        crack = np.abs(u - 0.18 * np.sin(v * 9)) < 0.07
+        inside = inside * (1 - crack)
+    img = mix(flat(ground), flat(heart), inside)
+    if outline is not None:
+        img = mix(img, flat(outline), ((np.abs(f) < 0.05) & (f > -0.05)).astype(np.float32))
+    return img
+
+
+def flames(seed, ground, stops, rows=2.0):
+    a = warped(seed, 3, 180, 3)
+    h = (Y / N * rows + a * 1.3) % 1
+    t = ss(0.15, 0.95, h) * ss(0.3, 0.8, a)
+    return mix(flat(ground), ramp(h, stops), t)
+
+
+def scales(seed, ground, stops, n=14):
+    x, y = X / N * n, Y / N * n
+    x = x + (np.floor(y) % 2) * 0.5
+    fx, fy = (x % 1) - 0.5, (y % 1)
+    d = np.hypot(fx, fy)
+    shade = ss(0.0, 0.6, d)
+    img = ramp(np.clip(shade, 0, 1), stops)
+    rim = (1 - ss(0.0, 0.05, np.abs(d - 0.55)))
+    return mix(img, flat(ground), rim * 0.8)
+
+
+def crackle(seed, ground, glow, count=260, width=0.006, heat_=1.0):
+    d1, d2, _i, _p = cells(seed, count, warp=0.04)
+    e = d2 - d1
+    m = 1 - ss(width * 0.4, width, e)
+    halo = np.exp(-(e / (width * 4)) ** 2) * 0.6 * heat_
+    return mix(flat(ground), flat(glow), np.clip(m + halo, 0, 1))
+
+
 # --- the camos ---------------------------------------------------------------------------------
 
 SILVER = [(0, hexc(0x07080b)), (0.3, hexc(0x4b5058)), (0.55, hexc(0xb9bec8)), (0.75, hexc(0xffffff)), (0.9, hexc(0x7b8290)), (1, hexc(0x15171c))]
@@ -339,6 +506,80 @@ MADE = [
     ('glitch', 'Glitch', lambda: glitch(151)),
     ('sonar', 'Sonar', lambda: sonar(161, hexc(0x030304), hexc(0xb9bcc4))),
 ]
+
+
+# --- more camos (0.90.0): only from cases ------------------------------------------------------
+MORE = [
+    # Chromes
+    ('gold-chrome', 'Gold Chrome', lambda: chrome(201, [(0, hexc(0x1a0e00)), (0.3, hexc(0x9a6a00)), (0.55, hexc(0xffd46b)), (0.78, hexc(0xfffbe6)), (1, hexc(0x5a3a00))])),
+    ('black-chrome', 'Black Chrome', lambda: chrome(202, [(0, hexc(0x000000)), (0.35, hexc(0x15171c)), (0.6, hexc(0x5a606a)), (0.8, hexc(0xd8dde6)), (1, hexc(0x050506))], 2.4, 4.0)),
+    ('emerald-chrome', 'Emerald Chrome', lambda: chrome(203, [(0, hexc(0x001a0c)), (0.3, hexc(0x007a3d)), (0.55, hexc(0x7dffc0)), (0.8, hexc(0xf0fff7)), (1, hexc(0x00351a))])),
+    ('ruby-chrome', 'Ruby Chrome', lambda: chrome(204, [(0, hexc(0x1a0003)), (0.3, hexc(0x9a0018)), (0.55, hexc(0xff4a62)), (0.8, hexc(0xffe6ea)), (1, hexc(0x4a0008))], 2.2, 3.8)),
+    ('prism-chrome', 'Prism Chrome', lambda: chrome(205, [(0, hexc(0xff2a6a)), (0.2, hexc(0xffb02a)), (0.4, hexc(0xf6ff4a)), (0.6, hexc(0x2affc8)), (0.8, hexc(0x3a6bff)), (1, hexc(0xc04aff))], 1.8, 3.0, 240, 0.45)),
+    ('ice-chrome', 'Ice Chrome', lambda: chrome(206, [(0, hexc(0x06203a)), (0.3, hexc(0x4aa0d8)), (0.55, hexc(0xd6f2ff)), (0.8, hexc(0xffffff)), (1, hexc(0x1a5a8a))], 2.8, 4.6)),
+    ('violet-chrome', 'Violet Chrome', lambda: chrome(207, [(0, hexc(0x0a0014)), (0.3, hexc(0x5a12b0)), (0.55, hexc(0xc89aff)), (0.8, hexc(0xfaf2ff)), (1, hexc(0x23004a))])),
+    ('liquid-mercury', 'Liquid Mercury', lambda: chrome(208, SILVER, 1.4, 2.2, 300, 0.7)),
+    ('rose-gold-chrome', 'Rose Gold', lambda: chrome(209, [(0, hexc(0x2a0c08)), (0.3, hexc(0xb0604a)), (0.55, hexc(0xffc4a8)), (0.8, hexc(0xfff2ea)), (1, hexc(0x6a2a1a))], 2.0, 3.2)),
+    # Emo and scene
+    ('scene-stripes', 'Scene Stripes', lambda: stripes([hexc(0x0a0a0c), hexc(0xff2aa8), hexc(0x0a0a0c), hexc(0x1affd8)], 16, 1, 1)),
+    ('emo-checker', 'Emo Checker', lambda: checker(hexc(0x0b0b0d), hexc(0xff3aa0), 10)),
+    ('warped-checker', 'Warped Checker', lambda: checker(hexc(0x0a0a0a), hexc(0xf2f2f2), 9, 1.6, 7)),
+    ('broken-hearts', 'Broken Hearts', lambda: hearts(hexc(0x0b0a0d), hexc(0xd8123c), 6, 0.3, None, True)),
+    ('black-hearts', 'Black Hearts', lambda: hearts(hexc(0xff4fa8), hexc(0x0a0a0c), 7, 0.3)),
+    ('spider-web', 'Spider Web', lambda: web(hexc(0x050506), hexc(0xd8d8e0))),
+    ('pink-web', 'Pink Web', lambda: web(hexc(0x0b0108), hexc(0xff3aa8), 3, 14, 8)),
+    ('black-glitter', 'Black Glitter', lambda: flat(hexc(0x0b0b10)) + (glitter(211, 5) * 255)[..., None] * np.array([1, 0.4, 0.8], np.float32)),
+    ('scene-zebra', 'Scene Zebra', lambda: zebra(212, hexc(0x0b0b0d), hexc(0xff2aa8))),
+    ('bleeding-black', 'Bleeding Black', lambda: flames(213, hexc(0x050506), [(0, hexc(0x2a0004)), (0.5, hexc(0xb0001a)), (1, hexc(0xff3a4a))], 3)),
+    # Patterns
+    ('racing-checker', 'Racing Checker', lambda: checker(hexc(0x0a0a0a), hexc(0xf4f4f4), 14)),
+    ('candy-stripe', 'Candy Stripe', lambda: stripes([hexc(0xf6f2f2), hexc(0xe0182a)], 14, 1, 1)),
+    ('hazard', 'Hazard', lambda: stripes([hexc(0x101010), hexc(0xffd21a)], 10, 1, -1)),
+    ('neon-hazard', 'Neon Hazard', lambda: stripes([hexc(0x07070a), hexc(0x3dff8a)], 10, 1, -1)),
+    ('tartan', 'Tartan', lambda: plaid(hexc(0x8a0a12), [(hexc(0x0a1a3a), 0.22, 0.0, 0.85), (hexc(0x0b2a12), 0.1, 0.5, 0.8), (hexc(0xf0d040), 0.02, 0.32, 1.0)], 4)),
+    ('grunge-plaid', 'Grunge Plaid', lambda: plaid(hexc(0x1a1a1e), [(hexc(0x6a0a10), 0.24, 0.0, 0.8), (hexc(0x050506), 0.12, 0.5, 0.9), (hexc(0xc8c8cc), 0.02, 0.28, 0.9)], 4)),
+    ('zebra', 'Zebra', lambda: zebra(221, hexc(0xf2f0ea), hexc(0x0a0a0b))),
+    ('ice-zebra', 'Ice Zebra', lambda: zebra(222, hexc(0xdaf4ff), hexc(0x0a3a8a))),
+    ('amber-swirl', 'Amber Swirl', lambda: tiger(223, hexc(0xe07a14), hexc(0x0b0603), hexc(0xffd08a))),
+    ('frost-swirl', 'Frost Swirl', lambda: tiger(224, hexc(0xeef0f4), hexc(0x101216), hexc(0xb8c0cc))),
+    ('neon-swirl', 'Neon Swirl', lambda: tiger(225, hexc(0x0a0a10), hexc(0xff2a8a), hexc(0x2a1a40))),
+    ('honeycomb', 'Honeycomb', lambda: hexgrid(hexc(0x2a1800), hexc(0x0a0600), 10, 0.07, 0, 226, [(0, hexc(0xb06a00)), (0.6, hexc(0xffb21a)), (1, hexc(0xffe38a))])),
+    ('neon-hex', 'Neon Hex', lambda: hexgrid(hexc(0x05070a), hexc(0x1affd8), 12, 0.05, 0.6)),
+    ('polka', 'Polka', lambda: dots(hexc(0xf6f2ee), hexc(0x0a0a0c), 12, 0.26)),
+    ('pop-dots', 'Pop Dots', lambda: dots(hexc(0xffd21a), hexc(0xe0182a), 16, 0.22, True, hexc(0x0a0a0c))),
+    ('carbon-red', 'Red Carbon Weave', lambda: carbon(hexc(0x0a0a0c), hexc(0x9a1020))),
+    ('carbon-blue', 'Blue Carbon Weave', lambda: carbon(hexc(0x06080c), hexc(0x1a4aa0))),
+    ('brushed-steel', 'Brushed Steel', lambda: brushed(227, [(0, hexc(0x6a6e76)), (0.5, hexc(0xb8bcc4)), (1, hexc(0xe8ebf0))])),
+    ('brushed-gold', 'Brushed Gold', lambda: brushed(228, [(0, hexc(0x7a5200)), (0.5, hexc(0xd8a83a)), (1, hexc(0xfff0b0))])),
+    ('dragon-scale', 'Dragon Scale', lambda: scales(229, hexc(0x050a06), [(0, hexc(0x3dff8a)), (0.5, hexc(0x0a6a3a)), (1, hexc(0x02140a))])),
+    ('gold-scale', 'Gold Scale', lambda: scales(230, hexc(0x140a00), [(0, hexc(0xfff0b0)), (0.5, hexc(0xc88a1a)), (1, hexc(0x3a2000))], 16)),
+    # Camouflage
+    ('woodland-camo', 'Woodland', lambda: blobs(231, [hexc(0x4a5a2a), hexc(0x2a3a1a), hexc(0x6a5030), hexc(0x101208)])),
+    ('urban-camo', 'Urban', lambda: blobs(232, [hexc(0x8a8e94), hexc(0x5a5e66), hexc(0xc8ccd2), hexc(0x1e2024)])),
+    ('desert-digital', 'Desert Digital', lambda: digital(233, [hexc(0xc8a878), hexc(0x9a7a4a), hexc(0xe8d4a8), hexc(0x5a4428)])),
+    ('night-digital', 'Night Digital', lambda: digital(234, [hexc(0x0a0c14), hexc(0x1a2a4a), hexc(0x050608), hexc(0x3a4a6a)], 3.0, 12)),
+    ('pink-camo', 'Pink Camo', lambda: blobs(235, [hexc(0xffb8d6), hexc(0xff5aa0), hexc(0xffe6f0), hexc(0xb0105a)])),
+    ('arctic-camo', 'Arctic', lambda: blobs(236, [hexc(0xf2f6fa), hexc(0xb8c8d8), hexc(0xffffff), hexc(0x6a7a8a)])),
+    ('toxic-digital', 'Toxic Digital', lambda: digital(237, [hexc(0x0a1a05), hexc(0x3dff2a), hexc(0x051005), hexc(0x9aff6a)], 3.2, 16)),
+    # Fire and stone
+    ('hellfire', 'Hellfire', lambda: flames(241, hexc(0x0a0200), [(0, hexc(0x6a0a00)), (0.5, hexc(0xff4a00)), (0.85, hexc(0xffd24a)), (1, hexc(0xffffff))])),
+    ('blue-flame', 'Blue Flame', lambda: flames(242, hexc(0x01030a), [(0, hexc(0x001a6a)), (0.5, hexc(0x1a6aff)), (0.85, hexc(0x8ad8ff)), (1, hexc(0xffffff))])),
+    ('green-flame', 'Ghost Flame', lambda: flames(243, hexc(0x020a04), [(0, hexc(0x003a10)), (0.5, hexc(0x1aff5a)), (1, hexc(0xe6ffe6))])),
+    ('lava-crackle', 'Lava Crackle', lambda: crackle(244, hexc(0x120806), hexc(0xff5a10))),
+    ('ice-crackle', 'Ice Crackle', lambda: crackle(245, hexc(0x0a1a2a), hexc(0x8ae8ff))),
+    ('void-crackle', 'Void Crackle', lambda: crackle(246, hexc(0x05020a), hexc(0xb04aff), 320)),
+    # More of the old kinds, new colours
+    ('ruby-leopard', 'Ruby Leopard', lambda: leopard(251, [(0, hexc(0x3a0008)), (1, hexc(0x8a0018))], hexc(0x1a0004), hexc(0xff4a62), sparkle=0.9)),
+    ('snow-leopard', 'Snow Leopard', lambda: leopard(252, [(0, hexc(0xe8ecf0)), (1, hexc(0xffffff))], hexc(0xb8c0c8), hexc(0x2a2e34), fur=True, grid=8)),
+    ('sunset-pour', 'Sunset Pour', lambda: marble(253, [(0, hexc(0x2a0014)), (0.3, hexc(0xff2a5a)), (0.5, hexc(0xffa02a)), (0.65, hexc(0xffe6a0)), (0.8, hexc(0x6a1aa0)), (1, hexc(0x14002a))], 2.2, 3.6)),
+    ('mint-marble', 'Mint Marble', lambda: marble(254, [(0, hexc(0xe6fff4)), (0.4, hexc(0xa0ffd8)), (0.5, hexc(0x0a6a4a)), (0.58, hexc(0x3dffb0)), (1, hexc(0xe6fff4))], 1.8, 3.0)),
+    ('aqua-julia', 'Aqua Julia', lambda: julia(255, [(0, hexc(0x00060a)), (0.3, hexc(0x003a5a)), (0.55, hexc(0x1affd8)), (0.72, hexc(0xe6fffa)), (0.85, hexc(0x2a6aff)), (1, hexc(0x00101a))], 0.285 + 0.01j, 1.5, 2.4)),
+    ('acid-tie-dye', 'Acid Tie-Dye', lambda: tiedye(256, [(0, hexc(0x0a0a0c)), (0.2, hexc(0x3dff2a)), (0.4, hexc(0xfff21a)), (0.55, hexc(0xff2aa8)), (0.7, hexc(0x1a6aff)), (0.85, hexc(0x3dff2a)), (1, hexc(0x0a0a0c))])),
+    ('gold-foil', 'Gold Leaf', lambda: foil(257, [(0, hexc(0x2a1800)), (0.35, hexc(0x8a6000)), (0.65, hexc(0xe8b83a)), (0.88, hexc(0xfff6d0)), (1, hexc(0xffffff))])),
+    ('ice-veins', 'Ice Veins', lambda: veins(258, [(0, hexc(0x04060c)), (1, hexc(0x0c1424))], hexc(0x6ad8ff))),
+    ('toxic-ink', 'Toxic Ink', lambda: ink(259, hexc(0x030503), [(0, hexc(0x9aff2a)), (0.5, hexc(0x3dff8a)), (0.8, hexc(0xfff21a)), (1, hexc(0x9aff2a))])),
+]
+MADE = MADE + MORE
 
 
 def main():

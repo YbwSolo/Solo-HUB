@@ -2,5 +2,6 @@ The knife camos are Shay's own textures (from his A-SolosWeapon folders), resize
 Six more are textures Shay made and added on 14 December 2026 (Neon Circuit, Molten Obsidian, Arctic Digital,
 Toxic Grunge, Violet Nebula, Desert Marble), cropped square and resized the same way.
 Twenty-eight are made by scripts/make-camos.py from noise and geometry alone (the leopards, chromes, pours,
-swirls, Julia sets and the rest of its list); no picture goes into them.
+swirls, Julia sets and the rest of its list); no picture goes into them. Sixty-two more were added to it on
+17 December 2026 (chromes, emo and scene patterns, checkers, stripes, plaids, camouflage, flames, crackles and more).
 The menu's cover (menu/cover.jpg) is Shay's own artwork for the game.

@@ -36,6 +36,26 @@ export function caseSources(level: number, p: Progress | null) {
     { name: 'Tag', how: 'One for every eight rounds of tag', count: n(p?.tag?.rounds, 8) },
   ]
 }
+/**
+ * The crates (from 0.90.0): a case earned opens whichever the player picks. Each holds things of its kinds only
+ * (the Boost crate nothing but boosts); one with nothing left of its kinds gives a boost.
+ */
+export const CRATES = [
+  { key: 'weapon', name: 'Weapon crate', line: 'Camos, special skins, finishes and knives', kinds: ['camo', 'skin', 'finish', 'knife'], colour: 0xff2d46 },
+  { key: 'clothing', name: 'Clothing crate', line: 'Tops, trousers, shoes, hair and more', kinds: ['wear'], colour: 0x8fe6ff },
+  { key: 'cosmetic', name: 'Cosmetic crate', line: 'Runners, emotes, trails, sleeves and styles', kinds: ['runner', 'emote', 'trail', 'tattoo', 'style'], colour: 0xb26bff },
+  { key: 'boost', name: 'Boost crate', line: 'Boosts to use in a run', kinds: [], colour: 0x3dff8a },
+] as const
+export type Crate = (typeof CRATES)[number]
+export const crateOf = (key: unknown) => CRATES.find(c => c.key === key) ?? CRATES[0]
+/** What a crate can give of `prizes` (everything not yet earned). */
+export const inCrate = (crate: Crate, prizes: Prize[]) => prizes.filter(p => (crate.kinds as readonly string[]).includes(p.kind))
+/** Open crate `crate`: one of its things (S Hory's own odds first), or a boost. */
+export function openCrate(crate: Crate, prizes: Prize[], boosts: Prize[], a: number, b: number, c: number, d: number): Prize | null {
+  if (crate.key === 'boost') return pick(boosts, b, c)
+  return open(inCrate(crate, prizes), boosts, 0, a, b, c, d)
+}
+
 /** How many cases a player has earned in all. */
 export const casesEarned = (level: number, p: Progress | null = null) => caseSources(level, p).reduce((s, x) => s + x.count, 0)
 /** How many are waiting to be opened. */

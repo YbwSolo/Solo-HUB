@@ -434,5 +434,305 @@
  {
   "key": "white-sparkle",
   "name": "White Sparkle"
+ },
+ {
+  "key": "gold-chrome",
+  "name": "Gold Chrome",
+  "level": 24
+ },
+ {
+  "key": "black-chrome",
+  "name": "Black Chrome",
+  "level": 24
+ },
+ {
+  "key": "emerald-chrome",
+  "name": "Emerald Chrome",
+  "level": 20
+ },
+ {
+  "key": "ruby-chrome",
+  "name": "Ruby Chrome",
+  "level": 20
+ },
+ {
+  "key": "prism-chrome",
+  "name": "Prism Chrome",
+  "level": 26
+ },
+ {
+  "key": "ice-chrome",
+  "name": "Ice Chrome",
+  "level": 20
+ },
+ {
+  "key": "violet-chrome",
+  "name": "Violet Chrome",
+  "level": 20
+ },
+ {
+  "key": "liquid-mercury",
+  "name": "Liquid Mercury",
+  "level": 26
+ },
+ {
+  "key": "rose-gold-chrome",
+  "name": "Rose Gold",
+  "level": 20
+ },
+ {
+  "key": "scene-stripes",
+  "name": "Scene Stripes",
+  "level": 14
+ },
+ {
+  "key": "emo-checker",
+  "name": "Emo Checker",
+  "level": 14
+ },
+ {
+  "key": "warped-checker",
+  "name": "Warped Checker",
+  "level": 14
+ },
+ {
+  "key": "broken-hearts",
+  "name": "Broken Hearts",
+  "level": 18
+ },
+ {
+  "key": "black-hearts",
+  "name": "Black Hearts",
+  "level": 14
+ },
+ {
+  "key": "spider-web",
+  "name": "Spider Web",
+  "level": 14
+ },
+ {
+  "key": "pink-web",
+  "name": "Pink Web",
+  "level": 18
+ },
+ {
+  "key": "black-glitter",
+  "name": "Black Glitter",
+  "level": 14
+ },
+ {
+  "key": "scene-zebra",
+  "name": "Scene Zebra",
+  "level": 14
+ },
+ {
+  "key": "bleeding-black",
+  "name": "Bleeding Black",
+  "level": 18
+ },
+ {
+  "key": "racing-checker",
+  "name": "Racing Checker",
+  "level": 5
+ },
+ {
+  "key": "candy-stripe",
+  "name": "Candy Stripe",
+  "level": 5
+ },
+ {
+  "key": "hazard",
+  "name": "Hazard",
+  "level": 5
+ },
+ {
+  "key": "neon-hazard",
+  "name": "Neon Hazard",
+  "level": 10
+ },
+ {
+  "key": "tartan",
+  "name": "Tartan",
+  "level": 5
+ },
+ {
+  "key": "grunge-plaid",
+  "name": "Grunge Plaid",
+  "level": 10
+ },
+ {
+  "key": "zebra",
+  "name": "Zebra",
+  "level": 5
+ },
+ {
+  "key": "ice-zebra",
+  "name": "Ice Zebra",
+  "level": 10
+ },
+ {
+  "key": "amber-swirl",
+  "name": "Amber Swirl",
+  "level": 10
+ },
+ {
+  "key": "frost-swirl",
+  "name": "Frost Swirl",
+  "level": 10
+ },
+ {
+  "key": "neon-swirl",
+  "name": "Neon Swirl",
+  "level": 16
+ },
+ {
+  "key": "honeycomb",
+  "name": "Honeycomb",
+  "level": 10
+ },
+ {
+  "key": "neon-hex",
+  "name": "Neon Hex",
+  "level": 16
+ },
+ {
+  "key": "polka",
+  "name": "Polka",
+  "level": 5
+ },
+ {
+  "key": "pop-dots",
+  "name": "Pop Dots",
+  "level": 10
+ },
+ {
+  "key": "carbon-red",
+  "name": "Red Carbon Weave",
+  "level": 5
+ },
+ {
+  "key": "carbon-blue",
+  "name": "Blue Carbon Weave",
+  "level": 5
+ },
+ {
+  "key": "brushed-gold",
+  "name": "Brushed Gold",
+  "level": 10
+ },
+ {
+  "key": "dragon-scale",
+  "name": "Dragon Scale",
+  "level": 16
+ },
+ {
+  "key": "gold-scale",
+  "name": "Gold Scale",
+  "level": 16
+ },
+ {
+  "key": "woodland-camo",
+  "name": "Woodland",
+  "level": 5
+ },
+ {
+  "key": "urban-camo",
+  "name": "Urban",
+  "level": 5
+ },
+ {
+  "key": "desert-digital",
+  "name": "Desert Digital",
+  "level": 5
+ },
+ {
+  "key": "night-digital",
+  "name": "Night Digital",
+  "level": 10
+ },
+ {
+  "key": "pink-camo",
+  "name": "Pink Camo",
+  "level": 10
+ },
+ {
+  "key": "arctic-camo",
+  "name": "Arctic",
+  "level": 5
+ },
+ {
+  "key": "toxic-digital",
+  "name": "Toxic Digital",
+  "level": 10
+ },
+ {
+  "key": "hellfire",
+  "name": "Hellfire",
+  "level": 16
+ },
+ {
+  "key": "blue-flame",
+  "name": "Blue Flame",
+  "level": 16
+ },
+ {
+  "key": "green-flame",
+  "name": "Ghost Flame",
+  "level": 16
+ },
+ {
+  "key": "lava-crackle",
+  "name": "Lava Crackle",
+  "level": 16
+ },
+ {
+  "key": "ice-crackle",
+  "name": "Ice Crackle",
+  "level": 16
+ },
+ {
+  "key": "void-crackle",
+  "name": "Void Crackle",
+  "level": 22
+ },
+ {
+  "key": "ruby-leopard",
+  "name": "Ruby Leopard",
+  "level": 12
+ },
+ {
+  "key": "snow-leopard",
+  "name": "Snow Leopard",
+  "level": 12
+ },
+ {
+  "key": "sunset-pour",
+  "name": "Sunset Pour",
+  "level": 12
+ },
+ {
+  "key": "mint-marble",
+  "name": "Mint Marble",
+  "level": 12
+ },
+ {
+  "key": "aqua-julia",
+  "name": "Aqua Julia",
+  "level": 22
+ },
+ {
+  "key": "acid-tie-dye",
+  "name": "Acid Tie-Dye",
+  "level": 12
+ },
+ {
+  "key": "ice-veins",
+  "name": "Ice Veins",
+  "level": 12
+ },
+ {
+  "key": "toxic-ink",
+  "name": "Toxic Ink",
+  "level": 12
  }
 ]
