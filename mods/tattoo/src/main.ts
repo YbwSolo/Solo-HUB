@@ -30,6 +30,32 @@ async function boot(): Promise<void> {
     await app.go(s)
     ;(window as unknown as { __ready: boolean; __s: unknown }).__ready = true
     ;(window as unknown as { __s: unknown }).__s = s
+    // the pose kit: the artist as he sits now, the machine on his right hand bone, the client's forearm as a
+    // guide, all about the artist's own origin; returned as a .glb (base64) for Blender
+    ;(window as unknown as { __kit: () => Promise<string> }).__kit = async () => {
+      const { GLTFExporter } = await import('three/examples/jsm/exporters/GLTFExporter.js')
+      const ss = s as unknown as { artist: Ped; gun: THREE.Object3D; arm: { elbow: THREE.Vector3; wrist: THREE.Vector3 } }
+      const a = ss.artist, root = a.root
+      root.updateMatrixWorld(true)
+      const rootInv = root.matrixWorld.clone().invert()
+      const hand = a.bone('RightHand')
+      const machine = ss.gun.clone(true); machine.name = 'Machine'
+      const local = hand.matrixWorld.clone().invert().multiply(ss.gun.matrixWorld)
+      local.decompose(machine.position, machine.quaternion, machine.scale)
+      hand.add(machine)
+      // the client's forearm, as a plain tube
+      const el = ss.arm.elbow.clone().applyMatrix4(rootInv), wr = ss.arm.wrist.clone().applyMatrix4(rootInv)
+      const len = el.distanceTo(wr)
+      const fore = new THREE.Mesh(new THREE.CylinderGeometry(0.034, 0.03, len, 20), new THREE.MeshStandardMaterial({ color: 0xd9a585 }))
+      fore.name = 'ClientForearm'; fore.position.copy(el).lerp(wr, 0.5); fore.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), wr.clone().sub(el).normalize())
+      const keep = { p: root.position.clone(), q: root.quaternion.clone(), parent: root.parent }
+      const holder = new THREE.Group(); holder.name = 'TattooPoseKit'
+      root.position.set(0, 0, 0); root.quaternion.identity(); holder.add(root, fore); holder.updateMatrixWorld(true)
+      const glb = await new GLTFExporter().parseAsync(holder, { binary: true, onlyVisible: true }) as ArrayBuffer
+      hand.remove(machine); keep.parent!.add(root); root.position.copy(keep.p); root.quaternion.copy(keep.q); root.updateMatrixWorld(true)
+      let bin = ''; const u8 = new Uint8Array(glb); for (let i = 0; i < u8.length; i += 0x8000) bin += String.fromCharCode(...u8.subarray(i, i + 0x8000))
+      return btoa(bin)
+    }
     return
   }
   if (q.get('lab') === 'grip') {

@@ -12,6 +12,7 @@ import { MACHINES, quality, stars, tip, repChange, hygieneScore, type Hygiene, i
 import type { Shop } from './shop'
 import { el, hud } from '../ui/dom'
 import { penMachine } from '../look/machine'
+import { readPose, setFingers, type HandPoses, type PoseFile } from '../look/posefile'
 
 // The machine hand's grip, found on the bench page (?lab=grip): the fingers' pose ([bend1, bend2, bend3,
 // spread, roll]), where the machine's grip sits in the hand's frame (x to the fingers, y out of the palm, z to
@@ -201,6 +202,7 @@ export class Session implements Stage {
   // a dip: the machine goes over to the cap, the needle down into the ink, and back (t runs 0 to 1)
   // putting gloves on: -1 not doing it, else 0 to 1 through it
   private gloving = -1
+  private poses: HandPoses | null = null
   private dipAnim: { t: number, at: THREE.Vector3, ink: string | null, done: boolean } | null = null
   private side: 'Left' | 'Right' = 'Right'
   private hidden: THREE.Object3D[] = []
@@ -230,6 +232,8 @@ export class Session implements Stage {
       console.log('LOG client hips ' + hp.toArray().map(v => v.toFixed(2)) + ' head ' + hd.toArray().map(v => v.toFixed(2)) + ' foot ' + ft.toArray().map(v => v.toFixed(2)) + ' bed ' + B(6.62, 0.4, -4.0).toArray().map(v => v.toFixed(2))) }
     // you, on the stool, from your own eyes
     this.artist = await new Ped(this.me).load()
+    // the hands as posed in Blender, when there is a pose (assets/poses/grip_pose.json)
+    try { const r = await fetch('assets/poses/grip_pose.json'); if (r.ok) this.poses = readPose(this.artist, await r.json() as PoseFile) } catch { this.poses = null }
     await applyClothes(this.artist)
     this.group.add(this.artist.root)
     this.artist.play('Sitting', 0)
@@ -741,7 +745,19 @@ export class Session implements Stage {
     const rsh = a.bone('RightArm').getWorldPosition(new THREE.Vector3())
     const pole = rsh.clone().add(new THREE.Vector3(0.45, -0.4, 0.1))
     const hand = a.bone('RightHand')
-    if (this.tool === 'machine') {
+    if (this.tool === 'machine' && this.poses) {
+      // the grip as Shay posed it in Blender (TattooPoseKit.blend): the hand is where it sits round the machine
+      const hw = pen.matrixWorld.clone().multiply(this.poses.handInMachine)
+      const hp = new THREE.Vector3().setFromMatrixPosition(hw), hq = new THREE.Quaternion().setFromRotationMatrix(hw)
+      let elbowPole = pole.clone()
+      for (let it = 0; it < 4; it++) {
+        twoBone(a.bone('RightArm'), a.bone('RightForeArm'), hand, hp, elbowPole)
+        hand.quaternion.copy(hand.parent!.getWorldQuaternion(new THREE.Quaternion()).invert().multiply(hq)); hand.updateMatrixWorld(true)
+        elbowPole = hp.clone().addScaledVector(a.handAxisWorld('Right'), -0.3).add(new THREE.Vector3(0, -0.12, 0))
+      }
+      spreadTwist(a.bone('RightForeArm'), hand)
+      setFingers(a, this.poses, 'Right')
+    } else if (this.tool === 'machine') {
       // the pen grip, as posed on the bench (?lab=grip): the hand's fingers set first, the machine sitting
       // under the index finger's pad and back across the web of the thumb; then the arm brings that hand to
       // where the needle is
@@ -788,7 +804,8 @@ export class Session implements Stage {
     orient(a.bone('LeftHand'), a.handAxis.Left, LH, a.palm.Left, up.clone().negate())
     spreadTwist(a.bone('LeftForeArm'), a.bone('LeftHand'))
     // flat, fingers spread round the spot, the thumb opened wide: stretching it
-    a.handPose('Left', { Thumb: [0, 0.05, 0, 0.65, 0], Index: [0.1, 0.12, 0.06, 0.22], Middle: [0.1, 0.12, 0.06, 0.05], Ring: [0.14, 0.12, 0.06, -0.1], Pinky: [0.18, 0.12, 0.06, -0.26] })
+    if (this.poses) setFingers(a, this.poses, 'Left')
+    else a.handPose('Left', { Thumb: [0, 0.05, 0, 0.65, 0], Index: [0.1, 0.12, 0.06, 0.22], Middle: [0.1, 0.12, 0.06, 0.05], Ring: [0.14, 0.12, 0.06, -0.1], Pinky: [0.18, 0.12, 0.06, -0.26] })
     if (this.gloving >= 0) this.poseGloving(this.gloving)
     a.gloves(this.gloving >= 0 ? THREE.MathUtils.smoothstep(this.gloving, 0.12, 0.8) : this.hyg.gloves)
     // tools other than the machine float in the hand as simple shapes

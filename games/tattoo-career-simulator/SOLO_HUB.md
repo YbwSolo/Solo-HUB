@@ -30,3 +30,4 @@ file's `CREDITS_tattoo_shop` text); fonts Bebas Neue, Inter and Caveat (OFL).
 - 0.1.9: the machine turned back a little and drawn into the hand, so it sits in the curl of the fingers with no gap (still clear of the hand).
 - 0.1.10: the grip hand's fingers re-solved for where the machine now sits: thumb, index and middle each bent until they rest on the grip, ring and little finger tucked.
 - 0.1.11: the hands put back as they were in 0.1.6 (Shay's pick), to be adjusted by hand from here.
+- 0.1.12: the hands can be posed in Blender: the game reads assets/poses/grip_pose.json, made with TattooPoseKit.blend's "Export to game" (scripts/posekit). The pose shipped is 0.1.6's, round-tripped through the kit.

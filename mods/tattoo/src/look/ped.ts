@@ -157,8 +157,12 @@ export class Ped {
   // Each finger joint's hinge, measured at rest, in its parent's frame: so a pose is the same numbers whatever
   // the hand is doing. bend folds the finger towards the palm, spread opens it sideways, roll turns it about itself.
   private hinges: Record<string, { bend: THREE.Vector3; spread: THREE.Vector3; roll: THREE.Vector3 }> = {}
+  // every bone's turn in the body's own space at rest, for poses made in Blender (look/posefile)
+  bindWQ: Record<string, THREE.Quaternion> = {}
   private measureHinges() {
     this.root.updateMatrixWorld(true)
+    const rq = this.root.getWorldQuaternion(new THREE.Quaternion()).invert()
+    for (const [n, b] of Object.entries(this.bones)) this.bindWQ[n] = rq.clone().multiply(b.getWorldQuaternion(new THREE.Quaternion()))
     for (const S of ['Left', 'Right'] as const) {
       const hand = this.bones[S + 'Hand']; if (!hand || !this.palm[S]) continue
       const hq = hand.getWorldQuaternion(new THREE.Quaternion())
