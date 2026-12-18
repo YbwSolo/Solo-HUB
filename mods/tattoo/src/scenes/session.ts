@@ -251,7 +251,7 @@ export class Session implements Stage {
     ;(this.client.mesh.material as THREE.Material).needsUpdate = true
     this.buildProxy()
     // your eyes: above the hips, leaning in over the work
-    this.camBase.copy(this.stoolAt).add(new THREE.Vector3(-0.13, 0.74, -0.1))
+    this.camBase.copy(this.stoolAt).add(new THREE.Vector3(-0.17, 0.8, 0.0))
     app.camera.fov = 34; app.camera.updateProjectionMatrix()
     this.placeCamera(0)
     this.buildHud()
@@ -751,11 +751,15 @@ export class Session implements Stage {
       const palmW = this.viewFrame(GRIP.palm)
       const hold = pen.localToWorld(new THREE.Vector3(0, GRIP.at, 0))
       const target = hold.clone()
-      for (let it = 0; it < 4; it++) {
-        twoBone(a.bone('RightArm'), a.bone('RightForeArm'), hand, target, pole)
+      // the elbow goes where the forearm can run straight on into the hand, so the wrist isn't bent hard
+      let elbowPole = pole.clone()
+      for (let it = 0; it < 5; it++) {
+        twoBone(a.bone('RightArm'), a.bone('RightForeArm'), hand, target, elbowPole)
         orient(hand, dB, along, hy, palmW); hand.updateMatrixWorld(true)
         const f = a.handFrame('Right'), gW = GRIP.g.clone().applyMatrix4(f.m).add(f.o)
         target.add(hold.clone().sub(gW))
+        const hdir = new THREE.Vector3().setFromMatrixColumn(f.m, 0)
+        elbowPole = f.o.clone().addScaledVector(hdir, -0.3).add(new THREE.Vector3(0, -0.12, 0))
       }
       spreadTwist(a.bone('RightForeArm'), hand)
     } else {

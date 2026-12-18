@@ -70,7 +70,7 @@ export class Ped {
     scalpType: { value: 0 }, scalpCol: { value: new THREE.Color(0.05, 0.04, 0.03) },
   }
   // on: true / false, or how far on (0 to 1) while they are being pulled on
-  gloves(on: boolean | number, colour = '#0b0b0d') { this.uniforms.gloveOn.value = typeof on === 'number' ? on : on ? 1 : 0; this.uniforms.gloveCol.value.set(colour).convertSRGBToLinear() }
+  gloves(on: boolean | number, colour = '#141417') { this.uniforms.gloveOn.value = typeof on === 'number' ? on : on ? 1 : 0; this.uniforms.gloveCol.value.set(colour).convertSRGBToLinear() }
   paint(beard: number, beardCol: string, scalp: number, scalpCol: string) {
     const U = this.uniforms
     U.beardType.value = beard; U.beardCol.value.set(beardCol).convertSRGBToLinear()
@@ -283,7 +283,7 @@ export class Ped {
       for (let k = 0; k < 4; k++) if (handBones.has(si.getComponent(i, k))) w += sw.getComponent(i, k)
       // the cuff: a few centimetres up the forearm
       v.fromBufferAttribute(pos, i)
-      for (const [wr, el] of [[wristL, elL], [wristR, elR]] as const) { const d = wr.clone().sub(el), t = v.clone().sub(el).dot(d) / d.lengthSq(); if (t > 0.82 && v.distanceTo(wr) < 0.12) w = Math.max(w, 1) }
+      for (const [wr, el] of [[wristL, elL], [wristR, elR]] as const) { const d = wr.clone().sub(el), t = v.clone().sub(el).dot(d) / d.lengthSq(); if (t > 0.87 && v.distanceTo(wr) < 0.12) w = Math.max(w, 1) }
       G[i] = w
     }
     geo.setAttribute('gloveW', new THREE.BufferAttribute(G, 1))
@@ -426,7 +426,7 @@ export class Ped {
           return m;
         }`)
         .replace('void main() {', 'void main() {\n  if (vHide > 0.5) discard;')
-        .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\n  roughnessFactor = mix(roughnessFactor, 0.3, smoothstep(0.35, 0.6, vGlove) * gloveOn);')
+        .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\n  roughnessFactor = mix(roughnessFactor, 0.62, smoothstep(0.5, 0.72, vGlove) * gloveOn);')
         .replace('#include <map_fragment>', `#include <map_fragment>
         {
           vec3 c = diffuseColor.rgb;
@@ -444,7 +444,7 @@ export class Ped {
             diffuseColor.rgb = mix(diffuseColor.rgb, beardCol * 1.4, shadow);
             diffuseColor.rgb = mix(diffuseColor.rgb, beardCol, hs * 0.85);
           }
-          { float g = smoothstep(0.35, 0.6, vGlove) * gloveOn; diffuseColor.rgb = mix(diffuseColor.rgb, gloveCol, g); }
+          { float g = smoothstep(0.5, 0.72, vGlove) * gloveOn; diffuseColor.rgb = mix(diffuseColor.rgb, gloveCol, g); }
           if (sm > 0.0) {
             float hs = hairs(vMapUv * 1.3, sm * (scalpType > 2.5 ? 1.0 : 0.92));
             diffuseColor.rgb = mix(diffuseColor.rgb, scalpCol * 1.3, sm * (scalpType > 2.5 ? 0.92 : 0.7));
