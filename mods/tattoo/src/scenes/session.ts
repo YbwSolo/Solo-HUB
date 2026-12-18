@@ -18,8 +18,8 @@ import { penMachine } from '../look/machine'
 // the thumb) and which way its barrel runs there, how far up the machine that point is, and how the machine
 // leans and the palm faces, as seen from the artist's eyes (right, up, back towards you).
 const GRIP = {
-  pose: { Thumb: [-0.051, 0.537, 0.543, -0.64, 2.035], Index: [0.443, 0.746, 0.486, 0.591, 0], Middle: [0.343, 0.489, 0.317, 0.904, 0], Ring: [1.25, 1.2, 0.85, -0.1], Pinky: [1.35, 1.15, 0.85, -0.15] },
-  g: new THREE.Vector3(0.1409, 0.045, 0.0326), dir: new THREE.Vector3(-0.68, -0.45, 0.5).normalize(), at: 0.035,
+  pose: { Thumb: [0.291, 0.128, 0.543, -0.639, 1.947], Index: [0.35, 0.45, 0.25, 0], Middle: [0.614, 0.559, 0.363, 0.31, 0], Ring: [1.25, 1.2, 0.85, -0.1], Pinky: [1.35, 1.15, 0.85, -0.15] },
+  g: new THREE.Vector3(0.1409, 0.0679, 0.0326), dir: new THREE.Vector3(-0.618, -0.785, -0.047).normalize(), at: 0.05,
   lean: new THREE.Vector3(0.6, 0.5, 0.6), palm: new THREE.Vector3(-0.5, -0.8, 0.3),
 }
 ;(globalThis as { __grip?: unknown }).__grip = GRIP
@@ -201,7 +201,6 @@ export class Session implements Stage {
   // a dip: the machine goes over to the cap, the needle down into the ink, and back (t runs 0 to 1)
   // putting gloves on: -1 not doing it, else 0 to 1 through it
   private gloving = -1
-  private lray = new THREE.Raycaster()
   private dipAnim: { t: number, at: THREE.Vector3, ink: string | null, done: boolean } | null = null
   private side: 'Left' | 'Right' = 'Right'
   private hidden: THREE.Object3D[] = []
@@ -771,32 +770,25 @@ export class Session implements Stage {
       if (holding) a.curl('Right', { Thumb: [0.5, 0.5, 0.35], Index: [0.7, 0.9, 0.6], Middle: [1.0, 1.1, 0.7], Ring: [1.25, 1.2, 0.8], Pinky: [1.35, 1.2, 0.8] })
       else a.curl('Right', { Thumb: [0.1, 0.1, 0.05], Index: [0.2, 0.15, 0.1], Middle: [0.25, 0.2, 0.1], Ring: [0.3, 0.25, 0.12], Pinky: [0.35, 0.25, 0.12] })
     }
-    // left hand: lying across the top of the forearm just to the wrist side of the needle, palm down on the
-    // skin, fingers draped over the far side and spread in a V, the thumb open: stretching the skin round the work
+    // left hand: flat on the forearm just to the wrist side of the needle (the machine's hand is on the elbow side), fingers spread across the arm,
+    // stretching the skin; it follows the work, and keeps off the spot being worked on
     const foreDir = this.arm.wrist.clone().sub(this.arm.elbow).normalize()
     const across = new THREE.Vector3().crossVectors(foreDir, up).normalize()            // across the arm, flat
     if (across.dot(toMe) > 0) across.negate()                                         // pointing away from you
     const spot = this.tool === 'machine' && !this.dipAnim ? this.tip.clone() : this.arm.wrist.clone().lerp(this.arm.elbow, 0.45)
     const onArm = spot.clone().sub(this.arm.elbow).dot(foreDir)
     const len = this.arm.wrist.distanceTo(this.arm.elbow)
-    const lAlong = THREE.MathUtils.clamp(onArm + 0.05, 0.07, len - 0.04)
-    // the palm sits on the top of the arm there: found by dropping onto the skin
-    const over = this.arm.elbow.clone().addScaledVector(foreDir, lAlong).addScaledVector(across, -0.015)
-    this.proxy.updateMatrixWorld(true)
-    this.lray.set(over.clone().add(new THREE.Vector3(0, 0.25, 0)), new THREE.Vector3(0, -1, 0))
-    const hit = this.lray.intersectObject(this.proxy, false)[0]
-    const palmAt = (hit ? hit.point : over).clone().add(new THREE.Vector3(0, 0.016, 0))
-    const LH = across.clone().addScaledVector(up, -0.12).addScaledVector(foreDir, -0.2).normalize()
-    const lwrist = palmAt.clone().addScaledVector(LH, -0.055)
+    const at = this.arm.elbow.clone().addScaledVector(foreDir, THREE.MathUtils.clamp(onArm + 0.055, 0.06, len - 0.03))
+    at.y = Math.max(at.y, spot.y - 0.01) + 0.03
+    at.addScaledVector(across, -0.01)
+    const LH = across.clone().addScaledVector(foreDir, -0.35).addScaledVector(up, -0.12).normalize()
+    const lwrist = at.clone().addScaledVector(LH, -0.07)
     const lsh = a.bone('LeftArm').getWorldPosition(new THREE.Vector3())
-    let lpole = lsh.clone().add(new THREE.Vector3(-0.45, -0.4, 0.1))
-    for (let it = 0; it < 2; it++) {
-      twoBone(a.bone('LeftArm'), a.bone('LeftForeArm'), a.bone('LeftHand'), lwrist, lpole)
-      orient(a.bone('LeftHand'), a.handAxis.Left, LH, a.palm.Left, up.clone().negate())
-      lpole = lwrist.clone().addScaledVector(LH, -0.3).add(new THREE.Vector3(0, -0.1, 0))
-    }
+    twoBone(a.bone('LeftArm'), a.bone('LeftForeArm'), a.bone('LeftHand'), lwrist, lsh.clone().add(new THREE.Vector3(-0.45, -0.4, 0.1)))
+    orient(a.bone('LeftHand'), a.handAxis.Left, LH, a.palm.Left, up.clone().negate())
     spreadTwist(a.bone('LeftForeArm'), a.bone('LeftHand'))
-    a.handPose('Left', { Thumb: [0.05, 0.1, 0.05, 0.7, 0.2], Index: [0.18, 0.14, 0.06, 0.36], Middle: [0.2, 0.15, 0.06, 0.0], Ring: [0.24, 0.16, 0.08, -0.2], Pinky: [0.28, 0.18, 0.08, -0.38] })
+    // flat, fingers spread round the spot, the thumb opened wide: stretching it
+    a.handPose('Left', { Thumb: [0, 0.05, 0, 0.65, 0], Index: [0.1, 0.12, 0.06, 0.22], Middle: [0.1, 0.12, 0.06, 0.05], Ring: [0.14, 0.12, 0.06, -0.1], Pinky: [0.18, 0.12, 0.06, -0.26] })
     if (this.gloving >= 0) this.poseGloving(this.gloving)
     a.gloves(this.gloving >= 0 ? THREE.MathUtils.smoothstep(this.gloving, 0.12, 0.8) : this.hyg.gloves)
     // tools other than the machine float in the hand as simple shapes

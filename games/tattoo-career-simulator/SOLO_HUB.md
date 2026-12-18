@@ -29,3 +29,4 @@ file's `CREDITS_tattoo_shop` text); fonts Bebas Neue, Inter and Caveat (OFL).
 - 0.1.8: the machine turned in the grip hand so its body runs out over the web of the thumb, clear of the hand (checked: no skin of the hand inside the motor).
 - 0.1.9: the machine turned back a little and drawn into the hand, so it sits in the curl of the fingers with no gap (still clear of the hand).
 - 0.1.10: the grip hand's fingers re-solved for where the machine now sits: thumb, index and middle each bent until they rest on the grip, ring and little finger tucked.
+- 0.1.11: the hands put back as they were in 0.1.6 (Shay's pick), to be adjusted by hand from here.
