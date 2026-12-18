@@ -11,7 +11,14 @@ for pb in arm.pose.bones:
     start[pb.name] = list(pb.rotation_quaternion)
 arm['kit_start'] = json.dumps(start)
 arm.show_in_front = True
-arm.data.display_type = 'STICK'
+arm.data.display_type = 'OCTAHEDRAL'
+# only the hands' bones show, as plain bones (the importer's round shapes hide the fingers)
+for pb in arm.pose.bones:
+    pb.custom_shape = None
+    n = pb.name.replace('mixamorig:', '').replace('mixamorig', '')
+    pb.hide = pb.bone.hide = not n.startswith(('LeftHand', 'RightHand'))
+for o in bpy.data.objects:
+    if o.name.startswith('Icosphere'): o.hide_set(True)
 # a light and a view from the artist's eyes
 sun = bpy.data.objects.new('Key', bpy.data.lights.new('Key', 'SUN')); sun.data.energy = 3; sun.rotation_euler = (0.7, 0.2, 0.5); bpy.context.scene.collection.objects.link(sun)
 m = bpy.data.objects.get('Machine')
