@@ -109,9 +109,9 @@
     {
       "id": "tattoo-career-simulator",
       "name": "Tattoo Career Simulator",
-      "version": "0.1.0",
+      "version": "0.1.1",
       "order": 2,
-      "hash": "e93ac3f5ea732ab2",
+      "hash": "262a7d5cc402f8fd",
       "files": [
         "SOLO_HUB.md",
         "assets/bebas-neue-latin-400-normal-9mHNbWWO.woff2",
@@ -132,7 +132,7 @@
         "assets/h-female.glb",
         "assets/h-male.glb",
         "assets/index-BN1C4Kbl.css",
-        "assets/index-Cl8tKdMt.js",
+        "assets/index-C2efro8S.js",
         "assets/inkbottle.glb",
         "assets/inter-cyrillic-400-normal-HOLc17fK.woff",
         "assets/inter-cyrillic-400-normal-obahsSVq.woff2",

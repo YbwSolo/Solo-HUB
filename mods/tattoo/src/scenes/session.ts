@@ -635,7 +635,7 @@ export class Session implements Stage {
     const pen = this.gun
     if (this.tool === 'machine') {
       // the pen leans back towards you, needle on the skin; a dip lowers it into the cap
-      const lean = new THREE.Vector3(0.0, 0.85, -0.55).normalize().applyAxisAngle(new THREE.Vector3(0, 1, 0), Math.PI)
+      const lean = new THREE.Vector3(0.6, 0.72, 0.34).normalize()
       const dip = this.dipping > 0 ? Math.sin(this.dipping * Math.PI) * -0.012 : 0
       pen.position.copy(work).add(new THREE.Vector3(0, dip, 0))
       pen.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), lean)
@@ -651,18 +651,18 @@ export class Session implements Stage {
     // right hand: wrapped round whatever it holds. The hand lies across the tool, palm to it, fingers round it.
     const right = new THREE.Vector3(1, 0, 0), up = new THREE.Vector3(0, 1, 0), toMe = new THREE.Vector3(0, 0, 1)
     const holding = this.tool !== 'hand'
-    const grip = this.tool === 'machine' ? pen.localToWorld(new THREE.Vector3(0, 0.045, 0)) : work.clone().add(new THREE.Vector3(0, 0.04, 0))
+    const grip = this.tool === 'machine' ? pen.localToWorld(new THREE.Vector3(0, 0.06, 0)) : work.clone().add(new THREE.Vector3(0, 0.04, 0))
     const along = this.tool === 'machine' ? new THREE.Vector3(0, 1, 0).applyQuaternion(pen.quaternion).normalize() : up.clone()
-    // a pen grip: the hand comes down the tool from behind it towards the tip, palm turned down and in, so the
-    // needle and the skin stay in view past the fingers
-    const H = along.clone().multiplyScalar(-0.75).addScaledVector(right, -0.45).normalize()
-    const P0 = up.clone().multiplyScalar(-0.3).addScaledVector(right, -0.5).addScaledVector(toMe, -0.8)
+    // a pen grip: the hand sits back up the tool, palm turned in to it and fingers wrapped under, so the
+    // needle and the skin stay in view past the fingertips
+    const H = along.clone().multiplyScalar(-0.85).addScaledVector(right, -0.15).addScaledVector(toMe, -0.25).normalize()
+    const P0 = right.clone().negate().addScaledVector(up, -0.6).addScaledVector(toMe, -0.6)
     const P = P0.sub(H.clone().multiplyScalar(P0.dot(H))).normalize()
-    const wrist = grip.clone().addScaledVector(H, -0.085).addScaledVector(P, -0.02)
+    const wrist = grip.clone().addScaledVector(H, -0.125).addScaledVector(P, -0.04)
     const rsh = a.bone('RightArm').getWorldPosition(new THREE.Vector3())
     twoBone(a.bone('RightArm'), a.bone('RightForeArm'), a.bone('RightHand'), wrist, rsh.clone().add(new THREE.Vector3(0.45, -0.4, 0.1)))
     orient(a.bone('RightHand'), a.handAxis.Right, H, a.palm.Right, P)
-    if (holding) a.curl('Right', { Thumb: [0.45, 0.45, 0.3], Index: [0.95, 0.8, 0.5], Middle: [1.15, 0.9, 0.5], Ring: [1.1, 0.9, 0.55], Pinky: [1.2, 0.9, 0.5] })
+    if (holding) a.curl('Right', { Thumb: [0.5, 0.5, 0.35], Index: [0.7, 0.9, 0.6], Middle: [1.0, 1.1, 0.7], Ring: [1.25, 1.2, 0.8], Pinky: [1.35, 1.2, 0.8] })
     else a.curl('Right', { Thumb: [0.1, 0.1, 0.05], Index: [0.2, 0.15, 0.1], Middle: [0.25, 0.2, 0.1], Ring: [0.3, 0.25, 0.12], Pinky: [0.35, 0.25, 0.12] })
     // left hand: flat on the skin beside the work, fingers spread a little, stretching it
     const foreDir = this.arm.wrist.clone().sub(this.arm.elbow).normalize()

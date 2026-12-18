@@ -19,3 +19,4 @@ file's `CREDITS_tattoo_shop` text); fonts Bebas Neue, Inter and Caveat (OFL).
   the machine, clean the skin, place, spray and peel the stencil, line, shade, wipe, cream and wrap, sharps,
   wipe the station), tips and reputation, a laptop shop for machines and upgrades, letters, a portfolio of
   Polaroids, and the risk of passing on an illness with a used needle.
+- 0.1.1: the machine is held in a proper pen grip, back up the barrel with the fingers wrapped under, so the needle and the lines stay in view.
