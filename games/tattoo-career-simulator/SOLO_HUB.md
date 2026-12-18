@@ -22,3 +22,4 @@ file's `CREDITS_tattoo_shop` text); fonts Bebas Neue, Inter and Caveat (OFL).
 - 0.1.1: the machine is held in a proper pen grip, back up the barrel with the fingers wrapped under, so the needle and the lines stay in view.
 - 0.1.2: the mouse reaches the game again in a session (the screen's overlay was catching it); dipping takes the machine over to the cap and the needle into the ink; looking at the tray stays put until you move to the left edge or finish a dip.
 - 0.1.3: the transfer paper peels off in 3D, rolling up from the corner and back over itself with the stencil showing through.
+- 0.1.4: the machine sits in a real pen grip (hand posed first, the machine placed in its pinch); the free hand rests on the forearm beside the work, not on the client's hand; gloves are pulled on, hand by hand; forearms take part of a hand's turn so wrists no longer wring; skin under clothes is only hidden where cloth is right over it, so a pushed-up sleeve leaves no holes.

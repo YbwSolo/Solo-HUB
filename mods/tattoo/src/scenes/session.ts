@@ -5,7 +5,7 @@ import * as sfx from '../engine/audio'
 import { Ped, type Look } from '../look/ped'
 import { applyHair } from '../look/hair'
 import { applyClothes } from '../look/clothes'
-import { twoBone, orient, turn } from '../look/ik'
+import { twoBone, orient, turn, spreadTwist } from '../look/ik'
 import { SkinArt, SIZE, skinPatch } from '../game/skinart'
 import { INKS, type Design } from '../game/designs'
 import { MACHINES, quality, stars, tip, repChange, hygieneScore, type Hygiene, infects, CARRIER_CHANCE } from '../game/rules'
@@ -187,6 +187,8 @@ export class Session implements Stage {
   private unsub: (() => void)[] = []
   private machine = MACHINES[0]
   // a dip: the machine goes over to the cap, the needle down into the ink, and back (t runs 0 to 1)
+  // putting gloves on: -1 not doing it, else 0 to 1 through it
+  private gloving = -1
   private dipAnim: { t: number, at: THREE.Vector3, ink: string | null, done: boolean } | null = null
   private side: 'Left' | 'Right' = 'Right'
   private hidden: THREE.Object3D[] = []
@@ -298,6 +300,7 @@ export class Session implements Stage {
     // palm up, fingers relaxed along the rest
     const dir = this.arm.wrist.clone().sub(this.arm.elbow).normalize()
     orient(c.bone(S + 'Hand'), c.handAxis[S], dir.clone().add(new THREE.Vector3(0, -0.15, 0)), c.palm[S], new THREE.Vector3(0, 1, 0))
+    spreadTwist(c.bone(S + 'ForeArm'), c.bone(S + 'Hand'))
   }
 
   private async buildBooth() {
@@ -557,7 +560,7 @@ export class Session implements Stage {
     const item = hit?.obj.userData.item as string | undefined
     if (!hit || !item) return
     switch (item) {
-      case 'gloves': if (!this.hyg.gloves) { this.hyg.gloves = true; sfx.tap(0.4); this.hint('Gloves on. Fresh pair for every client.') } return
+      case 'gloves': if (!this.hyg.gloves && this.gloving < 0) { this.gloving = 0; this.putDown(); sfx.peel(0.35); this.hint('Pulling on a fresh pair.') } return
       case 'needles':
         this.hyg.newNeedle = true; this.kit.needleFresh = true; sfx.peel(0.5); this.hint('A new sealed cartridge, clicked into the machine.'); return
       case 'wrap': if (this.tool === 'hand' && !this.wrapped && this.art.fillCoverage() > 0.85) { this.wrapped = true; sfx.peel(0.6); this.hint('Wrapped. Keep it on for a few hours.'); return }
@@ -671,6 +674,12 @@ export class Session implements Stage {
     this.art.compose()
     // the machine: in your hand, or resting on the tray
     this.poseArtist(t, dt)
+    if (this.gloving >= 0) {
+      const was = this.gloving; this.gloving += dt / 2.2
+      if (was < 0.42 && this.gloving >= 0.42) sfx.tap(0.5)        // the snap at the right wrist
+      if (was < 0.8 && this.gloving >= 0.8) sfx.tap(0.55)         // and the left
+      if (this.gloving >= 1) { this.gloving = -1; this.hyg.gloves = true; this.hint('Gloves on. Fresh pair for every client.') }
+    }
     if (this.dipAnim) {
       const d = this.dipAnim; d.t += dt / 1.1
       if (!d.done && d.t > 0.5) { d.done = true; if (d.ink) this.dip(d.ink); else { this.ink = { colour: '', load: 0, mud: 0 }; sfx.plip(0.6); this.hint('Rinsed clean.') } }
@@ -724,21 +733,63 @@ export class Session implements Stage {
     const H = along.clone().multiplyScalar(-0.85).addScaledVector(right, -0.15).addScaledVector(toMe, -0.25).normalize()
     const P0 = right.clone().negate().addScaledVector(up, -0.6).addScaledVector(toMe, -0.6)
     const P = P0.sub(H.clone().multiplyScalar(P0.dot(H))).normalize()
-    const wrist = grip.clone().addScaledVector(H, -0.125).addScaledVector(P, -0.04)
     const rsh = a.bone('RightArm').getWorldPosition(new THREE.Vector3())
-    twoBone(a.bone('RightArm'), a.bone('RightForeArm'), a.bone('RightHand'), wrist, rsh.clone().add(new THREE.Vector3(0.45, -0.4, 0.1)))
-    orient(a.bone('RightHand'), a.handAxis.Right, H, a.palm.Right, P)
-    if (holding) a.curl('Right', { Thumb: [0.5, 0.5, 0.35], Index: [0.7, 0.9, 0.6], Middle: [1.0, 1.1, 0.7], Ring: [1.25, 1.2, 0.8], Pinky: [1.35, 1.2, 0.8] })
-    else a.curl('Right', { Thumb: [0.1, 0.1, 0.05], Index: [0.2, 0.15, 0.1], Middle: [0.25, 0.2, 0.1], Ring: [0.3, 0.25, 0.12], Pinky: [0.35, 0.25, 0.12] })
-    // left hand: flat on the skin beside the work, fingers spread a little, stretching it
+    const pole = rsh.clone().add(new THREE.Vector3(0.45, -0.4, 0.1))
+    const hand = a.bone('RightHand')
+    if (this.tool === 'machine') {
+      // a pen grip, posed hand first: thumb and index pinch the machine, the middle finger under it, ring and
+      // little finger tucked. Where that pinch is in the hand is measured, and the hand is placed so the
+      // machine sits in it, running back over the web of the thumb.
+      a.curl('Right', { Thumb: [0.25, 0.35, 0.3], Index: [0.5, 0.55, 0.35], Middle: [0.75, 0.75, 0.45], Ring: [1.15, 1.1, 0.7], Pinky: [1.25, 1.1, 0.7] })
+      hand.updateMatrixWorld(true)
+      const tipOf = (f: string) => {
+        const b3 = a.bone('RightHand' + f + '3'), b2 = a.bone('RightHand' + f + '2')
+        const p3 = b3.getWorldPosition(new THREE.Vector3()), p2 = b2.getWorldPosition(new THREE.Vector3())
+        return hand.worldToLocal(p3.clone().addScaledVector(p3.clone().sub(p2), 0.75))
+      }
+      const thumb = tipOf('Thumb'), index = tipOf('Index'), middle = tipOf('Middle')
+      const pinch = thumb.clone().add(index).add(middle.clone().multiplyScalar(0.5)).multiplyScalar(1 / 2.5)
+      const web = hand.worldToLocal(a.bone('RightHandThumb1').getWorldPosition(new THREE.Vector3()).lerp(a.bone('RightHandIndex1').getWorldPosition(new THREE.Vector3()), 0.5))
+      const axisL = web.clone().sub(pinch).normalize()                   // up the machine, in the hand
+      const palmL = a.palm.Right.clone().sub(axisL.clone().multiplyScalar(a.palm.Right.dot(axisL))).normalize()
+      const Pw = P0.clone().sub(along.clone().multiplyScalar(P0.dot(along))).normalize()
+      let target = grip.clone()
+      for (let it = 0; it < 3; it++) {
+        twoBone(a.bone('RightArm'), a.bone('RightForeArm'), hand, target, pole)
+        orient(hand, axisL, along, palmL, Pw)
+        hand.updateMatrixWorld(true)
+        const at = hand.localToWorld(pinch.clone())
+        target.add(grip.clone().sub(at))
+      }
+      spreadTwist(a.bone('RightForeArm'), hand)
+    } else {
+      const wrist = grip.clone().addScaledVector(H, -0.125).addScaledVector(P, -0.04)
+      twoBone(a.bone('RightArm'), a.bone('RightForeArm'), hand, wrist, pole)
+      orient(hand, a.handAxis.Right, H, a.palm.Right, P)
+      spreadTwist(a.bone('RightForeArm'), hand)
+      if (holding) a.curl('Right', { Thumb: [0.5, 0.5, 0.35], Index: [0.7, 0.9, 0.6], Middle: [1.0, 1.1, 0.7], Ring: [1.25, 1.2, 0.8], Pinky: [1.35, 1.2, 0.8] })
+      else a.curl('Right', { Thumb: [0.1, 0.1, 0.05], Index: [0.2, 0.15, 0.1], Middle: [0.25, 0.2, 0.1], Ring: [0.3, 0.25, 0.12], Pinky: [0.35, 0.25, 0.12] })
+    }
+    // left hand: flat on the forearm just to the wrist side of the needle (the machine's hand is on the elbow side), fingers spread across the arm,
+    // stretching the skin; it follows the work, and keeps off the spot being worked on
     const foreDir = this.arm.wrist.clone().sub(this.arm.elbow).normalize()
-    const stretch = this.arm.wrist.clone().lerp(this.arm.elbow, 0.12).add(new THREE.Vector3(0, 0.055, 0)).addScaledVector(toMe, 0.03)
+    const across = new THREE.Vector3().crossVectors(foreDir, up).normalize()            // across the arm, flat
+    if (across.dot(toMe) > 0) across.negate()                                         // pointing away from you
+    const spot = this.tool === 'machine' && !this.dipAnim ? this.tip.clone() : this.arm.wrist.clone().lerp(this.arm.elbow, 0.45)
+    const onArm = spot.clone().sub(this.arm.elbow).dot(foreDir)
+    const len = this.arm.wrist.distanceTo(this.arm.elbow)
+    const at = this.arm.elbow.clone().addScaledVector(foreDir, THREE.MathUtils.clamp(onArm + 0.055, 0.06, len - 0.03))
+    at.y = Math.max(at.y, spot.y - 0.01) + 0.035
+    at.addScaledVector(across, 0.02)
+    const LH = across.clone().addScaledVector(foreDir, 0.55).addScaledVector(up, -0.35).normalize()
+    const lwrist = at.clone().addScaledVector(LH, -0.07)
     const lsh = a.bone('LeftArm').getWorldPosition(new THREE.Vector3())
-    twoBone(a.bone('LeftArm'), a.bone('LeftForeArm'), a.bone('LeftHand'), stretch, lsh.clone().add(new THREE.Vector3(-0.45, -0.4, 0.1)))
-    const LH = foreDir.clone().addScaledVector(toMe, -0.6).normalize()
+    twoBone(a.bone('LeftArm'), a.bone('LeftForeArm'), a.bone('LeftHand'), lwrist, lsh.clone().add(new THREE.Vector3(-0.45, -0.4, 0.1)))
     orient(a.bone('LeftHand'), a.handAxis.Left, LH, a.palm.Left, up.clone().negate())
-    a.curl('Left', { Thumb: [0.05, 0.05, 0.0], Index: [0.12, 0.08, 0.05], Middle: [0.12, 0.08, 0.05], Ring: [0.15, 0.1, 0.05], Pinky: [0.18, 0.1, 0.05] }, 0.06)
-    a.gloves(this.hyg.gloves)
+    spreadTwist(a.bone('LeftForeArm'), a.bone('LeftHand'))
+    a.curl('Left', { Thumb: [0.0, 0.05, 0.0], Index: [0.3, 0.3, 0.15], Middle: [0.35, 0.3, 0.15], Ring: [0.4, 0.32, 0.15], Pinky: [0.45, 0.32, 0.15] }, 0.14)
+    if (this.gloving >= 0) this.poseGloving(this.gloving)
+    a.gloves(this.gloving >= 0 ? THREE.MathUtils.smoothstep(this.gloving, 0.12, 0.8) : this.hyg.gloves)
     // tools other than the machine float in the hand as simple shapes
     for (const k of ['spray', 'towel', 'cream'] as const) {
       const o = this.items.get(k)!
@@ -748,6 +799,41 @@ export class Session implements Stage {
     }
     // gloves: black hands
     void t
+  }
+
+  // Pulling gloves on: both hands up in front of you, the left tugs the right glove on at the wrist, then the
+  // right does the left, and they go back down.
+  private poseGloving(k: number) {
+    const a = this.artist, c = this.app.camera, ss = THREE.MathUtils.smoothstep
+    const fwd = c.getWorldDirection(new THREE.Vector3()), cr = new THREE.Vector3().crossVectors(fwd, new THREE.Vector3(0, 1, 0)).normalize(), cu = new THREE.Vector3().crossVectors(cr, fwd)
+    const lift = ss(k, 0, 0.15) * (1 - ss(k, 0.88, 1))
+    const centre = c.position.clone().addScaledVector(fwd, 0.36).addScaledVector(cu, -0.13)
+    const first = k < 0.5, tug = Math.sin(((first ? k - 0.15 : k - 0.5) / 0.33) * Math.PI * 2) * 0.012 * (k > 0.15 ? 1 : 0)
+    const pose = (held: 'Left' | 'Right', side: number) => {
+      const other = held === 'Right' ? 'Left' : 'Right'
+      // the hand being gloved: fingers up and in, palm to the other hand
+      const wH = centre.clone().addScaledVector(cr, 0.05 * side).addScaledVector(cu, -0.03)
+      const Hh = cu.clone().multiplyScalar(0.8).addScaledVector(fwd, 0.4).addScaledVector(cr, -0.25 * side).normalize()
+      const sh = a.bone(held + 'Arm').getWorldPosition(new THREE.Vector3())
+      const handNow = a.bone(held + 'Hand').getWorldPosition(new THREE.Vector3())
+      const want = handNow.clone().lerp(wH, lift)
+      twoBone(a.bone(held + 'Arm'), a.bone(held + 'ForeArm'), a.bone(held + 'Hand'), want, sh.clone().add(new THREE.Vector3(0.4 * side, -0.4, 0)))
+      orient(a.bone(held + 'Hand'), a.handAxis[held], Hh, a.palm[held], cr.clone().multiplyScalar(-side))
+      spreadTwist(a.bone(held + 'ForeArm'), a.bone(held + 'Hand'))
+      a.curl(held, { Thumb: [0.1, 0.1, 0.05], Index: [0.1, 0.1, 0.05], Middle: [0.1, 0.1, 0.05], Ring: [0.12, 0.1, 0.05], Pinky: [0.15, 0.1, 0.05] }, 0.1)
+      // the other pinches the cuff at that wrist and pulls it down the arm
+      const wrist = a.bone(held + 'Hand').getWorldPosition(new THREE.Vector3())
+      const pinch = wrist.clone().addScaledVector(cr, -0.02 * side).addScaledVector(Hh, -0.02 - tug)
+      const Ho = cr.clone().multiplyScalar(side).addScaledVector(cu, 0.3).normalize()
+      const oWrist = pinch.clone().addScaledVector(Ho, -0.075)
+      const osh = a.bone(other + 'Arm').getWorldPosition(new THREE.Vector3())
+      const oNow = a.bone(other + 'Hand').getWorldPosition(new THREE.Vector3())
+      twoBone(a.bone(other + 'Arm'), a.bone(other + 'ForeArm'), a.bone(other + 'Hand'), oNow.clone().lerp(oWrist, lift), osh.clone().add(new THREE.Vector3(-0.4 * side, -0.4, 0)))
+      orient(a.bone(other + 'Hand'), a.handAxis[other], Ho, a.palm[other], cu.clone().negate())
+      spreadTwist(a.bone(other + 'ForeArm'), a.bone(other + 'Hand'))
+      a.curl(other, { Thumb: [0.4, 0.4, 0.3], Index: [0.6, 0.7, 0.5], Middle: [1.0, 1.1, 0.7], Ring: [1.2, 1.2, 0.8], Pinky: [1.3, 1.2, 0.8] })
+    }
+    if (first) pose('Right', 1); else pose('Left', -1)
   }
 
   // For checks: do the whole job without a mouse, `upto` of the way through.

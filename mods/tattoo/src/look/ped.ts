@@ -69,7 +69,8 @@ export class Ped {
     gloveOn: { value: 0 }, gloveCol: { value: new THREE.Color(0.012, 0.012, 0.014) },
     scalpType: { value: 0 }, scalpCol: { value: new THREE.Color(0.05, 0.04, 0.03) },
   }
-  gloves(on: boolean, colour = '#0b0b0d') { this.uniforms.gloveOn.value = on ? 1 : 0; this.uniforms.gloveCol.value.set(colour).convertSRGBToLinear() }
+  // on: true / false, or how far on (0 to 1) while they are being pulled on
+  gloves(on: boolean | number, colour = '#0b0b0d') { this.uniforms.gloveOn.value = typeof on === 'number' ? on : on ? 1 : 0; this.uniforms.gloveCol.value.set(colour).convertSRGBToLinear() }
   paint(beard: number, beardCol: string, scalp: number, scalpCol: string) {
     const U = this.uniforms
     U.beardType.value = beard; U.beardCol.value.set(beardCol).convertSRGBToLinear()
@@ -380,7 +381,7 @@ export class Ped {
           return m;
         }`)
         .replace('void main() {', 'void main() {\n  if (vHide > 0.5) discard;')
-        .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\n  if (gloveOn > 0.5) roughnessFactor = mix(roughnessFactor, 0.3, smoothstep(0.35, 0.6, vGlove));')
+        .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\n  roughnessFactor = mix(roughnessFactor, 0.3, smoothstep(0.35, 0.6, vGlove) * gloveOn);')
         .replace('#include <map_fragment>', `#include <map_fragment>
         {
           vec3 c = diffuseColor.rgb;
@@ -398,7 +399,7 @@ export class Ped {
             diffuseColor.rgb = mix(diffuseColor.rgb, beardCol * 1.4, shadow);
             diffuseColor.rgb = mix(diffuseColor.rgb, beardCol, hs * 0.85);
           }
-          if (gloveOn > 0.5) { float g = smoothstep(0.35, 0.6, vGlove); diffuseColor.rgb = mix(diffuseColor.rgb, gloveCol, g); }
+          { float g = smoothstep(0.35, 0.6, vGlove) * gloveOn; diffuseColor.rgb = mix(diffuseColor.rgb, gloveCol, g); }
           if (sm > 0.0) {
             float hs = hairs(vMapUv * 1.3, sm * (scalpType > 2.5 ? 1.0 : 0.92));
             diffuseColor.rgb = mix(diffuseColor.rgb, scalpCol * 1.3, sm * (scalpType > 2.5 ? 0.92 : 0.7));
@@ -571,7 +572,7 @@ export class Ped {
       const p = ((e as THREE.Mesh).geometry as THREE.BufferGeometry).attributes.position
       const cut = e.userData.rolled as Float32Array | undefined
       for (let i = 0; i < p.count; i++) {
-        if (cut && cut[i] < 0) continue
+        if (cut && cut[i] < 0.003) continue   // cut away, or right at the cut: the skin there stays
         const x = p.getX(i), y = p.getY(i), z = p.getZ(i), k = cloth.length / 3; cloth.push(x, y, z); const kk = key(x, y, z); let a = grid.get(kk); if (!a) grid.set(kk, a = []); a.push(k) }
     }
     if (!cloth.length) { H.needsUpdate = true; return }
@@ -585,8 +586,10 @@ export class Ped {
       }
       if (bk < 0) continue
       const dx = cloth[bk * 3] - x, dy = cloth[bk * 3 + 1] - y, dz = cloth[bk * 3 + 2] - z
-      // covered: a cloth point close by, outside the skin (or right on it)
-      if (best < 0.025 * 0.025 && dx * nx + dy * ny + dz * nz > -0.004) h[i] = 1
+      // covered: a cloth point right over this one, just outside the skin (not off to one side of it, as the
+      // edge of a sleeve or a hem is: the skin beyond an edge stays)
+      const out = dx * nx + dy * ny + dz * nz, side = Math.sqrt(Math.max(0, best - out * out))
+      if (best < 0.025 * 0.025 && out > -0.004 && side < 0.012) h[i] = 1
     }
     H.needsUpdate = true
   }

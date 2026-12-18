@@ -53,3 +53,19 @@ export function orient(bone: THREE.Bone, axis: THREE.Vector3, dir: THREE.Vector3
 export function turn(bone: THREE.Bone, axisWorld: THREE.Vector3, angle: number) {
   turnWorld(bone, new THREE.Quaternion().setFromAxisAngle(axisWorld.clone().normalize(), angle))
 }
+
+// Share a hand's roll with its forearm. The rig has no twist bones, so a hand turned far round its forearm wrings
+// the wrist's skin like a sweet wrapper; giving the forearm part of the turn spreads it along the arm, as a real
+// forearm does. Leaves the hand where it is in the world.
+export function spreadTwist(fore: THREE.Bone, hand: THREE.Bone, share = 0.55) {
+  const axis = hand.position.clone().normalize()             // the forearm's own length, in its space
+  const q = hand.quaternion
+  const p = new THREE.Vector3(q.x, q.y, q.z), d = p.dot(axis)
+  const twist = new THREE.Quaternion(axis.x * d, axis.y * d, axis.z * d, q.w)
+  if (twist.lengthSq() < 1e-9) return
+  twist.normalize()
+  const part = new THREE.Quaternion().slerp(twist, share)
+  fore.quaternion.multiply(part)
+  hand.quaternion.premultiply(part.invert())
+  fore.updateMatrixWorld(true)
+}
