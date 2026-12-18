@@ -77,6 +77,7 @@ export class Session implements Stage {
   private stoolAt = new THREE.Vector3()
   private trayShift = new THREE.Vector3()
   private glance = 0
+  private glanceOn = false
   // a puff of spray: fine droplets thrown from the nozzle, settling and fading. Made once, reused.
   private mistPts: THREE.Points | null = null
   private mistV = new Float32Array(160 * 3)
@@ -138,7 +139,8 @@ export class Session implements Stage {
   private highlightKey = false
   private unsub: (() => void)[] = []
   private machine = MACHINES[0]
-  private dipping = 0
+  // a dip: the machine goes over to the cap, the needle down into the ink, and back (t runs 0 to 1)
+  private dipAnim: { t: number, at: THREE.Vector3, ink: string | null, done: boolean } | null = null
   private side: 'Left' | 'Right' = 'Right'
   private hidden: THREE.Object3D[] = []
 
@@ -387,13 +389,17 @@ export class Session implements Stage {
     // the view follows the mouse a little, easing
     this.look.lerp(this.mouse, 0.08)
     c.position.copy(this.camBase)
-    c.position.x += Math.sin(t * 0.4) * 0.003 + this.look.x * 0.06
-    c.position.y += Math.sin(t * 0.55) * 0.002 + this.look.y * 0.03
+    // (held still while you look at the tray, so what you reach for stays under the cursor)
+    const sway = 1 - this.glance
+    c.position.x += Math.sin(t * 0.4) * 0.003 + this.look.x * 0.06 * sway
+    c.position.y += Math.sin(t * 0.55) * 0.002 + this.look.y * 0.03 * sway
     const a = this.client.bone(this.side + 'ForeArm').getWorldPosition(new THREE.Vector3()), b = this.client.bone(this.side + 'Hand').getWorldPosition(new THREE.Vector3())
     const focus = a.lerp(b, 0.45)
-    focus.x += this.look.x * 0.12; focus.y += this.look.y * 0.08
-    // glance at the tray: the mouse near the right edge turns your head to it, smoothly
-    const want = THREE.MathUtils.smoothstep(this.look.x, 0.5, 0.92)
+    focus.x += this.look.x * 0.12 * sway; focus.y += this.look.y * 0.08 * sway
+    // glance at the tray: the mouse at the right edge turns your head to it and it stays there while you pick
+    // things up; the left edge (or a finished dip) brings you back to the arm
+    if (this.mouse.x > 0.88) this.glanceOn = true; else if (this.mouse.x < -0.7) this.glanceOn = false
+    const want = this.glanceOn ? 1 : 0
     this.glance += (want - this.glance) * 0.12
     const tray = this.items.get('table')?.position
     if (tray) focus.lerp(tray.clone().add(new THREE.Vector3(0, 0.06, 0)), this.glance * 0.9)
@@ -517,8 +523,8 @@ export class Session implements Stage {
       case 'towel': this.take('towel'); return
       case 'cream': this.take('cream'); return
       case 'paper': if (!this.art.paper.placed) this.take('paper'); return
-      case 'cap': if (this.tool === 'machine') this.dip(hit.obj.userData.ink); return
-      case 'rinse': if (this.tool === 'machine') { this.ink = { colour: '', load: 0, mud: 0 }; sfx.plip(0.6); this.dipping = 1; this.hint('Rinsed clean.') } return
+      case 'cap': if (this.tool === 'machine' && !this.dipAnim) { let o: THREE.Object3D | null = hit.obj; while (o && o.userData.item !== 'cap') o = o.parent; const at = (o ?? hit.obj).getWorldPosition(new THREE.Vector3()); at.y += 0.003; this.dipAnim = { t: 0, at, ink: hit.obj.userData.ink ?? o?.userData.ink, done: false } } return
+      case 'rinse': if (this.tool === 'machine' && !this.dipAnim) { const at = hit.obj.getWorldPosition(new THREE.Vector3()); at.y -= 0.02; this.dipAnim = { t: 0, at, ink: null, done: false } } return
       case 'table':
         if (this.tool === 'spray' && this.needleBinned) { this.stationSprayed = true; sfx.spray(); this.mist(hit.point, 0x9fe0b0); this.hint('Now wipe it down with a towel.') }
         return
@@ -533,7 +539,7 @@ export class Session implements Stage {
     if (this.tool === t) { this.putDown(); return }
     if (t === 'machine' && !this.hyg.gloves) this.hint('No gloves on. Your call.')
     this.tool = t; sfx.tap(0.25)
-    const hints: Record<string, string> = { machine: '1 liner, 2 shader. Dip in a cap, hold left mouse to run it. Tab shows lines still to do.', spray: 'Click the skin, or the paper, to spray.', towel: 'Hold and drag to wipe.', paper: 'Click the forearm to place it. Scroll to turn it.', cream: 'Click the piece to put cream on.' }
+    const hints: Record<string, string> = { machine: 'Right edge to look at the tray, dip in a cap. 1 liner, 2 shader, hold left mouse to run it. Tab shows the lines.', spray: 'Click the skin, or the paper, to spray.', towel: 'Hold and drag to wipe.', paper: 'Click the forearm to place it. Scroll to turn it.', cream: 'Click the piece to put cream on.' }
     this.hint(hints[t] ?? '')
   }
   private putDown() { if (this.tool !== 'hand') { this.tool = 'hand'; this.hum.stop(); sfx.tap(0.2) } }
@@ -541,7 +547,8 @@ export class Session implements Stage {
     const prev = this.ink.colour
     const mud = prev && prev !== ink && this.ink.load > 0.1 ? 0.6 : prev && prev !== ink ? 0.35 : 0
     this.ink = { colour: ink, load: this.machine.load, mud }
-    this.dipping = 1; sfx.plip(1 + CAP_INKS.indexOf(ink) * 0.04)
+    sfx.plip(1 + CAP_INKS.indexOf(ink) * 0.04)
+    const fill = this.items.get('cap-' + ink)?.children[1]; if (fill && fill.position.y > 0.0015) fill.position.y -= 0.00025
     this.hint(mud ? `${INKS[ink].name} — muddied with ${INKS[prev].name}. Rinse between colours.` : `${INKS[ink].name} loaded.`)
   }
 
@@ -583,7 +590,7 @@ export class Session implements Stage {
     // the tools
     const onSkin = hit?.obj.userData.item === 'skin' && this.tip.distanceTo(this.tipTarget) < 0.03
     if (this.tool === 'machine') {
-      if (this.down && this.ink.load > 0 && onSkin && this.art.paper.placed) {
+      if (this.down && this.ink.load > 0 && onSkin && this.art.paper.placed && !this.dipAnim) {
         this.hum.start(); this.hum.set(1); this.inSkin = true
         const px = this.toPatchPx(this.tip)
         if (this.lastPatchPx && px.distanceTo(this.lastPatchPx) > 0.6) {
@@ -616,7 +623,11 @@ export class Session implements Stage {
     this.art.compose()
     // the machine: in your hand, or resting on the tray
     this.poseArtist(t, dt)
-    this.dipping = Math.max(0, this.dipping - dt * 2.5)
+    if (this.dipAnim) {
+      const d = this.dipAnim; d.t += dt / 1.1
+      if (!d.done && d.t > 0.5) { d.done = true; if (d.ink) this.dip(d.ink); else { this.ink = { colour: '', load: 0, mud: 0 }; sfx.plip(0.6); this.hint('Rinsed clean.') } }
+      if (d.t >= 1 || this.tool !== 'machine') { this.dipAnim = null; if (d.ink) this.glanceOn = false }
+    }
     // chat now and then
     if (t - this.startTime > this.chatAt && this.who.chat.length > 1) { this.say(this.who.chat[1 + Math.floor(Math.random() * (this.who.chat.length - 1))]); this.chatAt += 25 + Math.random() * 20 }
     // hover outline
@@ -636,8 +647,15 @@ export class Session implements Stage {
     if (this.tool === 'machine') {
       // the pen leans back towards you, needle on the skin; a dip lowers it into the cap
       const lean = new THREE.Vector3(0.6, 0.72, 0.34).normalize()
-      const dip = this.dipping > 0 ? Math.sin(this.dipping * Math.PI) * -0.012 : 0
-      pen.position.copy(work).add(new THREE.Vector3(0, dip, 0))
+      pen.position.copy(work)
+      if (this.dipAnim) {
+        // over to the cap, the needle down into the ink, a moment there, and back to the skin
+        const k = this.dipAnim.t, ss = THREE.MathUtils.smoothstep
+        const go = ss(k, 0, 0.32) * (1 - ss(k, 0.72, 1)), sink = ss(k, 0.3, 0.45) * (1 - ss(k, 0.6, 0.72))
+        const over = this.dipAnim.at.clone(); over.y += 0.04 - 0.038 * sink
+        pen.position.lerp(over, go)
+        lean.lerp(new THREE.Vector3(0.2, 0.96, 0.18), go).normalize()
+      }
       pen.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), lean)
       if (this.down && this.ink.load > 0) pen.position.x += Math.sin(t * 90) * 0.0004
     } else {
