@@ -11,6 +11,18 @@ import { INKS, type Design } from '../game/designs'
 import { MACHINES, quality, stars, tip, repChange, hygieneScore, type Hygiene, infects, CARRIER_CHANCE } from '../game/rules'
 import type { Shop } from './shop'
 import { el, hud } from '../ui/dom'
+import { penMachine } from '../look/machine'
+
+// The machine hand's grip, found on the bench page (?lab=grip): the fingers' pose ([bend1, bend2, bend3,
+// spread, roll]), where the machine's grip sits in the hand's frame (x to the fingers, y out of the palm, z to
+// the thumb) and which way its barrel runs there, how far up the machine that point is, and how the machine
+// leans and the palm faces, as seen from the artist's eyes (right, up, back towards you).
+const GRIP = {
+  pose: { Thumb: [0.291, 0.128, 0.543, -0.639, 1.947], Index: [0.35, 0.45, 0.25, 0], Middle: [0.614, 0.559, 0.363, 0.31, 0], Ring: [1.25, 1.2, 0.85, -0.1], Pinky: [1.35, 1.15, 0.85, -0.15] },
+  g: new THREE.Vector3(0.1409, 0.0679, 0.0326), dir: new THREE.Vector3(-0.618, -0.785, -0.047).normalize(), at: 0.05,
+  lean: new THREE.Vector3(0.6, 0.5, 0.6), palm: new THREE.Vector3(-0.5, -0.8, 0.3),
+}
+;(globalThis as { __grip?: unknown }).__grip = GRIP
 
 export type Client = { name: string; look: Look; design: Design; price: number; carrier: boolean; chat: string[] }
 export type SessionResult = { q: number; stars: number; tip: number; rep: number; hygiene: Hygiene; infected: boolean; photo: HTMLCanvasElement; lines: number; fill: number }
@@ -375,15 +387,8 @@ export class Session implements Stage {
     // the table top itself, for wiping down
     const tableTop = new THREE.Mesh(new THREE.PlaneGeometry(0.62, 0.42).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ visible: false })); tableTop.position.copy(at(7.6, -0.98)); tableTop.userData = { item: 'table' }; this.group.add(tableTop); this.items.set('table', tableTop)
     // the machine
-    const gun = (await gltf('assets/gun.glb')).scene.clone(true)
-    const gb = new THREE.Box3().setFromObject(gun), gs = gb.getSize(new THREE.Vector3())
-    gun.scale.setScalar(0.135 / Math.max(gs.x, gs.y, gs.z))
-    const gp = new THREE.Group(); gp.add(gun)
-    gun.updateMatrixWorld(true); const gc = new THREE.Box3().setFromObject(gun).getCenter(new THREE.Vector3()); gun.position.sub(gc)
-    // the long axis becomes the pen's y; the needle end is the -y end
-    const ax = gs.x >= gs.y && gs.x >= gs.z ? 'x' : gs.y >= gs.z ? 'y' : 'z'
-    if (ax === 'x') gun.rotation.z = Math.PI / 2; if (ax === 'z') gun.rotation.x = Math.PI / 2
-    const holderG = new THREE.Group(); holderG.add(gp); gp.position.y = 0.067
+    // the machine: our own rotary pen, its origin the needle's point
+    const holderG = new THREE.Group(); holderG.add(penMachine())
     this.gun = holderG; this.gun.userData = { item: 'machine' }; this.group.add(this.gun); this.items.set('machine', this.gun)
     // a warm light over the arm
     const lamp = new THREE.SpotLight(0xfff1dc, 2.6, 3, 0.55, 0.6, 1.2); lamp.position.copy(this.W(6.95, -0.5, -2.6)); lamp.target.position.copy(this.arm.wrist.clone().lerp(this.arm.elbow, 0.5)); lamp.castShadow = true; lamp.shadow.mapSize.set(1024, 1024); lamp.shadow.bias = -0.0005
@@ -703,7 +708,7 @@ export class Session implements Stage {
     const pen = this.gun
     if (this.tool === 'machine') {
       // the pen leans back towards you, needle on the skin; a dip lowers it into the cap
-      const lean = new THREE.Vector3(0.6, 0.72, 0.34).normalize()
+      const lean = this.viewFrame(GRIP.lean)
       pen.position.copy(work)
       if (this.dipAnim) {
         // over to the cap, the needle down into the ink, a moment there, and back to the skin
@@ -737,29 +742,20 @@ export class Session implements Stage {
     const pole = rsh.clone().add(new THREE.Vector3(0.45, -0.4, 0.1))
     const hand = a.bone('RightHand')
     if (this.tool === 'machine') {
-      // a pen grip, posed hand first: thumb and index pinch the machine, the middle finger under it, ring and
-      // little finger tucked. Where that pinch is in the hand is measured, and the hand is placed so the
-      // machine sits in it, running back over the web of the thumb.
-      a.curl('Right', { Thumb: [0.25, 0.35, 0.3], Index: [0.5, 0.55, 0.35], Middle: [0.75, 0.75, 0.45], Ring: [1.15, 1.1, 0.7], Pinky: [1.25, 1.1, 0.7] })
-      hand.updateMatrixWorld(true)
-      const tipOf = (f: string) => {
-        const b3 = a.bone('RightHand' + f + '3'), b2 = a.bone('RightHand' + f + '2')
-        const p3 = b3.getWorldPosition(new THREE.Vector3()), p2 = b2.getWorldPosition(new THREE.Vector3())
-        return hand.worldToLocal(p3.clone().addScaledVector(p3.clone().sub(p2), 0.75))
-      }
-      const thumb = tipOf('Thumb'), index = tipOf('Index'), middle = tipOf('Middle')
-      const pinch = thumb.clone().add(index).add(middle.clone().multiplyScalar(0.5)).multiplyScalar(1 / 2.5)
-      const web = hand.worldToLocal(a.bone('RightHandThumb1').getWorldPosition(new THREE.Vector3()).lerp(a.bone('RightHandIndex1').getWorldPosition(new THREE.Vector3()), 0.5))
-      const axisL = web.clone().sub(pinch).normalize()                   // up the machine, in the hand
-      const palmL = a.palm.Right.clone().sub(axisL.clone().multiplyScalar(a.palm.Right.dot(axisL))).normalize()
-      const Pw = P0.clone().sub(along.clone().multiplyScalar(P0.dot(along))).normalize()
-      let target = grip.clone()
-      for (let it = 0; it < 3; it++) {
+      // the pen grip, as posed on the bench (?lab=grip): the hand's fingers set first, the machine sitting
+      // under the index finger's pad and back across the web of the thumb; then the arm brings that hand to
+      // where the needle is
+      a.handPose('Right', GRIP.pose)
+      const hx = a.handAxis.Right.clone(), hy = a.palm.Right.clone().sub(hx.clone().multiplyScalar(a.palm.Right.dot(hx))).normalize(), hz = new THREE.Vector3().crossVectors(hx, hy)
+      const dB = hx.clone().multiplyScalar(GRIP.dir.x).addScaledVector(hy, GRIP.dir.y).addScaledVector(hz, GRIP.dir.z).normalize()
+      const palmW = this.viewFrame(GRIP.palm)
+      const hold = pen.localToWorld(new THREE.Vector3(0, GRIP.at, 0))
+      const target = hold.clone()
+      for (let it = 0; it < 4; it++) {
         twoBone(a.bone('RightArm'), a.bone('RightForeArm'), hand, target, pole)
-        orient(hand, axisL, along, palmL, Pw)
-        hand.updateMatrixWorld(true)
-        const at = hand.localToWorld(pinch.clone())
-        target.add(grip.clone().sub(at))
+        orient(hand, dB, along, hy, palmW); hand.updateMatrixWorld(true)
+        const f = a.handFrame('Right'), gW = GRIP.g.clone().applyMatrix4(f.m).add(f.o)
+        target.add(hold.clone().sub(gW))
       }
       spreadTwist(a.bone('RightForeArm'), hand)
     } else {
@@ -779,15 +775,16 @@ export class Session implements Stage {
     const onArm = spot.clone().sub(this.arm.elbow).dot(foreDir)
     const len = this.arm.wrist.distanceTo(this.arm.elbow)
     const at = this.arm.elbow.clone().addScaledVector(foreDir, THREE.MathUtils.clamp(onArm + 0.055, 0.06, len - 0.03))
-    at.y = Math.max(at.y, spot.y - 0.01) + 0.035
-    at.addScaledVector(across, 0.02)
-    const LH = across.clone().addScaledVector(foreDir, 0.55).addScaledVector(up, -0.35).normalize()
+    at.y = Math.max(at.y, spot.y - 0.01) + 0.03
+    at.addScaledVector(across, -0.01)
+    const LH = across.clone().addScaledVector(foreDir, -0.35).addScaledVector(up, -0.12).normalize()
     const lwrist = at.clone().addScaledVector(LH, -0.07)
     const lsh = a.bone('LeftArm').getWorldPosition(new THREE.Vector3())
     twoBone(a.bone('LeftArm'), a.bone('LeftForeArm'), a.bone('LeftHand'), lwrist, lsh.clone().add(new THREE.Vector3(-0.45, -0.4, 0.1)))
     orient(a.bone('LeftHand'), a.handAxis.Left, LH, a.palm.Left, up.clone().negate())
     spreadTwist(a.bone('LeftForeArm'), a.bone('LeftHand'))
-    a.curl('Left', { Thumb: [0.0, 0.05, 0.0], Index: [0.3, 0.3, 0.15], Middle: [0.35, 0.3, 0.15], Ring: [0.4, 0.32, 0.15], Pinky: [0.45, 0.32, 0.15] }, 0.14)
+    // flat, fingers spread round the spot, the thumb opened wide: stretching it
+    a.handPose('Left', { Thumb: [0, 0.05, 0, 0.65, 0], Index: [0.1, 0.12, 0.06, 0.22], Middle: [0.1, 0.12, 0.06, 0.05], Ring: [0.14, 0.12, 0.06, -0.1], Pinky: [0.18, 0.12, 0.06, -0.26] })
     if (this.gloving >= 0) this.poseGloving(this.gloving)
     a.gloves(this.gloving >= 0 ? THREE.MathUtils.smoothstep(this.gloving, 0.12, 0.8) : this.hyg.gloves)
     // tools other than the machine float in the hand as simple shapes
@@ -799,6 +796,14 @@ export class Session implements Stage {
     }
     // gloves: black hands
     void t
+  }
+
+  // A direction given as (to the right of the view, up, back towards you), in the world; flat, so the view's own
+  // tilt doesn't change it.
+  private viewFrame(v: THREE.Vector3) {
+    const c = this.app.camera, f = c.getWorldDirection(new THREE.Vector3()).setY(0).normalize()
+    const r = new THREE.Vector3().crossVectors(f, new THREE.Vector3(0, 1, 0)).normalize()
+    return r.multiplyScalar(v.x).addScaledVector(new THREE.Vector3(0, 1, 0), v.y).addScaledVector(f, -v.z).normalize()
   }
 
   // Pulling gloves on: both hands up in front of you, the left tugs the right glove on at the wrist, then the

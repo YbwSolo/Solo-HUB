@@ -119,6 +119,7 @@ export class Ped {
     this.measureSkin()
     this.measureHands()
     for (const [n, b] of Object.entries(this.bones)) this.bindQ[n] = b.quaternion.clone()
+    this.measureHinges()
     this.mixer = new THREE.AnimationMixer(obj)
     let mine = perBody.get(this.look.body)
     if (!mine) { const m = await clips(); mine = retargetAll(this.mesh, m.root, m.clips); perBody.set(this.look.body, mine) }
@@ -152,6 +153,50 @@ export class Ped {
         if (j === 1 && spread && f !== 'Thumb') turn(bone, n, (fi - 2.2) * spread * (side === 'Left' ? 1 : -1))
       }
     })
+  }
+  // Each finger joint's hinge, measured at rest, in its parent's frame: so a pose is the same numbers whatever
+  // the hand is doing. bend folds the finger towards the palm, spread opens it sideways, roll turns it about itself.
+  private hinges: Record<string, { bend: THREE.Vector3; spread: THREE.Vector3; roll: THREE.Vector3 }> = {}
+  private measureHinges() {
+    this.root.updateMatrixWorld(true)
+    for (const S of ['Left', 'Right'] as const) {
+      const hand = this.bones[S + 'Hand']; if (!hand || !this.palm[S]) continue
+      const hq = hand.getWorldQuaternion(new THREE.Quaternion())
+      const n = this.palm[S].clone().applyQuaternion(hq), ax = this.handAxis[S].clone().applyQuaternion(hq)
+      for (const f of ['Thumb', 'Index', 'Middle', 'Ring', 'Pinky']) for (let j = 1; j <= 3; j++) {
+        const b = this.bones[`${S}Hand${f}${j}`]; if (!b || !b.parent) continue
+        const next = b.children.find(c => (c as THREE.Bone).isBone)
+        const a = b.getWorldPosition(new THREE.Vector3())
+        const d = next ? next.getWorldPosition(new THREE.Vector3()).sub(a).normalize() : new THREE.Vector3(0, 1, 0).applyQuaternion(b.getWorldQuaternion(new THREE.Quaternion()))
+        const towards = f === 'Thumb' ? n.clone().lerp(ax, 0.35).normalize() : n
+        const bend = d.clone().cross(towards).normalize()
+        const pinv = b.parent.getWorldQuaternion(new THREE.Quaternion()).invert()
+        // spread: about the palm's normal, signed so + opens away from the middle finger's line towards the thumb
+        this.hinges[`${S}Hand${f}${j}`] = { bend: bend.applyQuaternion(pinv), spread: n.clone().applyQuaternion(pinv), roll: d.clone().applyQuaternion(pinv) }
+      }
+    }
+  }
+  // A whole hand's pose: per finger [bend1, bend2, bend3, spread, roll], radians, from rest.
+  handPose(side: 'Left' | 'Right', pose: Partial<Record<'Thumb' | 'Index' | 'Middle' | 'Ring' | 'Pinky', number[]>>) {
+    const q = new THREE.Quaternion(), t = new THREE.Quaternion()
+    for (const f of ['Thumb', 'Index', 'Middle', 'Ring', 'Pinky'] as const) {
+      const v = pose[f] ?? [0, 0, 0, 0, 0]
+      for (let j = 1; j <= 3; j++) {
+        const name = `${side}Hand${f}${j}`, b = this.bones[name], h = this.hinges[name]; if (!b || !h) continue
+        q.setFromAxisAngle(h.bend, v[j - 1] ?? 0)
+        if (j === 1) { q.multiply(t.setFromAxisAngle(h.spread, (v[3] ?? 0) * (side === 'Left' ? 1 : -1))); q.multiply(t.setFromAxisAngle(h.roll, (v[4] ?? 0) * (side === 'Left' ? 1 : -1))) }
+        b.quaternion.copy(q).multiply(this.bindQ[name])
+      }
+    }
+    this.bones[side + 'Hand']?.updateMatrixWorld(true)
+  }
+  // The hand's own frame in the world: x towards the fingers, y out of the palm, z across (x cross y), at the wrist.
+  handFrame(side: 'Left' | 'Right') {
+    const h = this.bones[side + 'Hand'], q = h.getWorldQuaternion(new THREE.Quaternion())
+    const x = this.handAxis[side].clone().applyQuaternion(q).normalize()
+    const y = this.palm[side].clone().applyQuaternion(q); y.sub(x.clone().multiplyScalar(y.dot(x))).normalize()
+    const z = new THREE.Vector3().crossVectors(x, y)
+    return { o: h.getWorldPosition(new THREE.Vector3()), m: new THREE.Matrix4().makeBasis(x, y, z) }
   }
   // Standing easy: breathing, a little sway, arms hanging at the sides (the rest pose holds them out).
   stand(t: number, phase = 0) {
