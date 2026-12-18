@@ -127,7 +127,7 @@ try {
     return { surf: document.body.classList.contains("surf"), places: window.__course.places.length, rows, text: document.querySelector("#ledger").innerText };
   });
   assert.equal(back.surf, false);
-  assert.equal(back.places, 9, "the nine places again");
+  assert.equal(back.places, 10, "the ten places again (The Crossing is the tenth from 0.84.0)");
   assert.match(back.text, /Surf maps ridden/i, "the ledger has the rides: " + back.text);
   assert.match(back.text, /Medals on surf maps/i);
   const real = problems.filter((p) => !/ERR_ABORTED/.test(p));

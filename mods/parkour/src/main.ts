@@ -808,7 +808,7 @@ function courseStage(): Stage {
     },
     stop() {
       const was = { at: mover.feet.clone(), yaw: view.yaw }
-      editGems = []; placeGems(); mover.vel.set(0, 0, 0); mover.flow = 0; mover.fallMost = 24; started = false; finished = false; time = 0
+      editGems = []; placeGems(); mover.vel.set(0, 0, 0); mover.flow = 0; mover.fallMost = 36; started = false; finished = false; time = 0
       // (The pieces that move go back to where they were put.)
       for (const m of editMovers) m.part.at.set(...m.a.at)
       return was

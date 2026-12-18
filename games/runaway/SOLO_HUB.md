@@ -587,3 +587,4 @@ cut into clips by `fps/arms.json`); textures from Poly Haven and ambientCG and p
   only from crates; Factory red is everyone's, and what a player had already unlocked is kept. 62 new camos
   (chromes, emo and scene patterns, checkers, plaids, camouflage, flames, crackles) and 13 new animated special
   skins. The tactical and karambit sit deeper in the fist.
+- 0.90.1: more room to recover from a fall: you are put back only 36 m below where you last stood (was 24), and sliding down a ramp or skimming down a slope too steep to stand on counts as held up, so a long ramp never sends you back (a friend was sent back sliding down a ramp on The Crossing).

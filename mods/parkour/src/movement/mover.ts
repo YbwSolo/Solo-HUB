@@ -44,7 +44,8 @@ export class Mover {
   /** The last place it was safe to stand: where a fall puts you back. */
   readonly safe = new THREE.Vector3()
   /** How far below where it last stood it may fall before it is put back there (metres). A map made in the editor may allow more. */
-  fallMost = 24
+  // how far you can fall below where you last stood or were held up before you are put back (room to recover)
+  fallMost = 36
   readonly stats = { distance: 0, wallDistance: 0, longestJump: 0, time: 0, topSpeed: 0 }
   /** Flow, 0 to 1: momentum built by chaining moves, raising the top sprint (see FLOW). */
   flow = 0
@@ -275,8 +276,11 @@ export class Mover {
     }
     // Fallen well below where you last stood (or off the bottom of the world): back you go.
     // (Riding a surf ramp or running a wall counts as held up, however far it has carried you down.)
-    if (this.state === 'surf' || this.state === 'wallrun') this.heldAt = this.feet.y
+    // So does sliding down a ramp, or skimming down a slope too steep to stand on: the fall is counted from where
+    // it leaves the slope, not from the top of it, so a long ramp never sends you back.
+    if (this.state === 'surf' || this.state === 'wallrun' || this.state === 'slide') this.heldAt = this.feet.y
     else if (this.state === 'ground') this.heldAt = Infinity
+    else if (this.state === 'air' && this.vel.y < 0 && this.world.raycast(this.probe.copy(this.feet).setY(this.feet.y + 0.1), DOWN, 2.6)) this.heldAt = this.feet.y
     // (Standing on something is never a fall, however far down it is.)
     const standing = this.state === 'ground' || this.state === 'slide'
     if (standing && this.feet.y < this.safe.y - 20) { this.safe.copy(this.feet); this.safeWait = 0.25 }
@@ -637,6 +641,7 @@ export class Mover {
   private overHurdle = 0
   private surfLost = 0
   private heldAt = Infinity
+  private probe = new THREE.Vector3()
   private surfLeft = -99
   private startSurf(normal: THREE.Vector3) {
     this.surfNormal.copy(normal)
