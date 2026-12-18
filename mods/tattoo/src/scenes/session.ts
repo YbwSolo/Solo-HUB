@@ -18,7 +18,7 @@ import { penMachine } from '../look/machine'
 // the thumb) and which way its barrel runs there, how far up the machine that point is, and how the machine
 // leans and the palm faces, as seen from the artist's eyes (right, up, back towards you).
 const GRIP = {
-  pose: { Thumb: [0.291, 0.128, 0.543, -0.639, 1.947], Index: [0.35, 0.45, 0.25, 0], Middle: [0.614, 0.559, 0.363, 0.31, 0], Ring: [1.25, 1.2, 0.85, -0.1], Pinky: [1.35, 1.15, 0.85, -0.15] },
+  pose: { Thumb: [-0.051, 0.537, 0.543, -0.64, 2.035], Index: [0.443, 0.746, 0.486, 0.591, 0], Middle: [0.343, 0.489, 0.317, 0.904, 0], Ring: [1.25, 1.2, 0.85, -0.1], Pinky: [1.35, 1.15, 0.85, -0.15] },
   g: new THREE.Vector3(0.1409, 0.045, 0.0326), dir: new THREE.Vector3(-0.68, -0.45, 0.5).normalize(), at: 0.035,
   lean: new THREE.Vector3(0.6, 0.5, 0.6), palm: new THREE.Vector3(-0.5, -0.8, 0.3),
 }

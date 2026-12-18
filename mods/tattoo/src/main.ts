@@ -51,7 +51,7 @@ async function boot(): Promise<void> {
       pose: { Thumb: [0.3, 0.25, 0.35, 0.2, 0.6], Index: [0.45, 0.55, 0.3, 0], Middle: [0.8, 0.85, 0.5, -0.05], Ring: [1.2, 1.15, 0.8, -0.1], Pinky: [1.35, 1.1, 0.8, -0.15] } as Record<string, number[]>,
       lpose: { Thumb: [0, 0, 0, 0.5, 0], Index: [0.1, 0.1, 0.05, 0.15], Middle: [0.1, 0.1, 0.05, 0], Ring: [0.15, 0.1, 0.05, -0.12], Pinky: [0.2, 0.1, 0.05, -0.25] } as Record<string, number[]>,
       g: [0.085, 0.03, 0.01], dir: [-0.55, -0.35, 0.75], roll: 0,
-      lean: [-0.35, 0.8, -0.45], palmW: [0.5, -0.8, 0.2], at: 0.0, left: true, zoom: 1,
+      lean: [-0.35, 0.8, -0.45], palmW: [0.5, -0.8, 0.2], at: 0.0, left: true, zoom: 1, hold: 0.06,
       apply() {
         ped.rest('RightArm', 'RightForeArm', 'RightHand', 'LeftArm', 'LeftForeArm', 'LeftHand')
         ped.handPose('Right', lab.pose); ped.handPose('Left', lab.lpose)
@@ -67,7 +67,7 @@ async function boot(): Promise<void> {
         const dB = hx.clone().multiplyScalar(dL.x).addScaledVector(hy, dL.y).addScaledVector(hz, dL.z).normalize()
         const palmW = new THREE.Vector3(...lab.palmW as [number, number, number]).normalize().applyAxisAngle(lean, lab.roll)
         const solve = () => { orient(ped.bone('RightHand'), dB, lean, hy, palmW); ped.bone('RightHand').updateMatrixWorld(true) }
-        const grip = tip.clone().addScaledVector(lean, 0.06)
+        const grip = tip.clone().addScaledVector(lean, lab.hold)
         let target = grip.clone().add(new THREE.Vector3(0.05, -0.05, 0.05))
         for (let i = 0; i < 4; i++) {
           twoBone(ped.bone('RightArm'), ped.bone('RightForeArm'), ped.bone('RightHand'), target, sh.clone().add(new THREE.Vector3(0.45, -0.4, -0.1)))
@@ -89,7 +89,7 @@ async function boot(): Promise<void> {
       },
       // Fingers onto the grip: each of thumb, index and middle is bent (and opened) until its tip rests on its own
       // spot on the grip's surface; ring and little finger stay tucked. Prints the pose it finds.
-      contacts: { Thumb: [0.022, 105], Middle: [0.014, 215] } as Record<string, [number, number]>,
+      contacts: { Index: [0.03, -1], Thumb: [0.022, 105], Middle: [0.014, -1] } as Record<string, [number, number]>,
       // Put the machine where a pen sits in this hand: under the index finger's pad, back across the web of the thumb.
       fromIndex() {
         ped.handPose('Right', lab.pose); ped.root.updateMatrixWorld(true)
@@ -117,11 +117,13 @@ async function boot(): Promise<void> {
         for (const [fn, [t, deg]] of Object.entries(lab.contacts)) {
           const ph = deg * Math.PI / 180
           const target = A.clone().addScaledVector(u, t).addScaledVector(e1, Math.cos(ph) * r).addScaledVector(e2, Math.sin(ph) * r)
+          // deg < 0: any side of the grip will do, the nearest point of its surface at that height
+          const onGrip = (p: THREE.Vector3) => { const q = p.clone().sub(A), h = q.dot(u), rad = q.clone().sub(u.clone().multiplyScalar(h)); const n = rad.length() || 1e-6; return A.clone().addScaledVector(u, THREE.MathUtils.clamp(h, t - 0.012, t + 0.012)).addScaledVector(rad, r / n) }
           const v = (lab.pose[fn] ?? [0.3, 0.3, 0.2, 0, 0]).slice(); while (v.length < 5) v.push(0)
           const free = fn === 'Thumb' ? [0, 1, 2, 3, 4] : [0, 1, 2, 3]
           const cost = () => {
             ped.handPose('Right', { ...lab.pose, [fn]: v } as never)
-            const d = tipOf(fn).distanceTo(target)
+            const tp = tipOf(fn), d = tp.distanceTo(deg < 0 ? onGrip(tp) : target)
             // keep the joints in a natural ratio, and inside what a finger can do
             const ratio = fn === 'Thumb' ? 0 : (v[1] - 1.1 * v[0]) ** 2 * 0.0004 + (v[2] - 0.65 * v[1]) ** 2 * 0.0004
             const lim = v.slice(0, 3).reduce((s2, x) => s2 + (x < -0.05 ? (x + 0.05) ** 2 : 0) + (x > 1.7 ? (x - 1.7) ** 2 : 0), 0) * 0.01
