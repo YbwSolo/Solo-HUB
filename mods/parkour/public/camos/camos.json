@@ -734,5 +734,155 @@
   "key": "toxic-ink",
   "name": "Toxic Ink",
   "level": 12
+ },
+ {
+  "key": "sunset-chrome",
+  "name": "Sunset Chrome",
+  "level": 26
+ },
+ {
+  "key": "toxic-chrome",
+  "name": "Toxic Chrome",
+  "level": 12
+ },
+ {
+  "key": "blood-marble",
+  "name": "Blood Marble",
+  "level": 18
+ },
+ {
+  "key": "galaxy-marble",
+  "name": "Galaxy Marble",
+  "level": 26
+ },
+ {
+  "key": "cream-marble",
+  "name": "Cream Marble",
+  "level": 24
+ },
+ {
+  "key": "cyber-zebra",
+  "name": "Cyber Zebra",
+  "level": 16
+ },
+ {
+  "key": "lava-zebra",
+  "name": "Lava Zebra",
+  "level": 8
+ },
+ {
+  "key": "violet-swirl",
+  "name": "Violet Swirl",
+  "level": 22
+ },
+ {
+  "key": "jungle-swirl",
+  "name": "Jungle Swirl",
+  "level": 14
+ },
+ {
+  "key": "gold-hex",
+  "name": "Gold Hex",
+  "level": 5
+ },
+ {
+  "key": "crimson-hex",
+  "name": "Crimson Hex",
+  "level": 20
+ },
+ {
+  "key": "purple-carbon",
+  "name": "Purple Carbon Weave",
+  "level": 12
+ },
+ {
+  "key": "gold-carbon",
+  "name": "Gold Carbon Weave",
+  "level": 26
+ },
+ {
+  "key": "brushed-copper",
+  "name": "Brushed Copper",
+  "level": 18
+ },
+ {
+  "key": "cobra-scale",
+  "name": "Cobra Scale",
+  "level": 10
+ },
+ {
+  "key": "ice-scale",
+  "name": "Ice Scale",
+  "level": 24
+ },
+ {
+  "key": "jungle-camo",
+  "name": "Jungle",
+  "level": 16
+ },
+ {
+  "key": "ocean-camo",
+  "name": "Ocean",
+  "level": 8
+ },
+ {
+  "key": "blood-digital",
+  "name": "Blood Digital",
+  "level": 22
+ },
+ {
+  "key": "ice-digital",
+  "name": "Ice Digital",
+  "level": 14
+ },
+ {
+  "key": "purple-flame",
+  "name": "Purple Flame",
+  "level": 5
+ },
+ {
+  "key": "gold-flame",
+  "name": "Gold Flame",
+  "level": 20
+ },
+ {
+  "key": "jade-crackle",
+  "name": "Jade Crackle",
+  "level": 12
+ },
+ {
+  "key": "gold-crackle",
+  "name": "Gold Crackle",
+  "level": 26
+ },
+ {
+  "key": "pink-leopard",
+  "name": "Pink Leopard",
+  "level": 18
+ },
+ {
+  "key": "neon-ink",
+  "name": "Neon Ink",
+  "level": 10
+ },
+ {
+  "key": "blood-veins",
+  "name": "Blood Veins",
+  "level": 24
+ },
+ {
+  "key": "rainbow-tie-dye",
+  "name": "Rainbow Tie-Dye",
+  "level": 26
+ },
+ {
+  "key": "midnight-mirror",
+  "name": "Midnight Mirror",
+  "level": 16
+ },
+ {
+  "key": "petrol-sheen",
+  "name": "Petrol Sheen",
+  "level": 26
  }
 ]

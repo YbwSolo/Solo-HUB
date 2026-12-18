@@ -12,7 +12,7 @@ import { specialLight, specialOf, type Special } from './specials'
 type Dress = { mat: THREE.MeshPhysicalMaterial; own: HTMLCanvasElement; paint: Uint8Array; steel: Uint8Array; rough: THREE.Texture | null; metal: THREE.Texture | null }
 
 const toEye = new THREE.Quaternion()
-const fA = new THREE.Matrix4(), fB = new THREE.Matrix4(), fV = new THREE.Vector3(), fQ = new THREE.Quaternion(), fS = new THREE.Vector3()
+const fA = new THREE.Matrix4(), fB = new THREE.Matrix4(), fC = new THREE.Matrix4(), fV2 = new THREE.Vector3(), fQ2 = new THREE.Quaternion(), fV = new THREE.Vector3(), fQ = new THREE.Quaternion(), fS = new THREE.Vector3()
 
 /** How the knife is finished. */
 export type Finish = {
@@ -45,6 +45,20 @@ type Cuts = { fps?: number; clips?: Record<string, [number, number]>; speed?: Re
  * The model's own space is a viewmodel's: the eye at the origin, up +y, looking along +z with the right hand at
  * -x (as Blender's glTF export leaves a Source-style viewmodel). It is turned round to look down -z like the camera.
  */
+/** The middle of some points and the line they lie along most (the main axis of their spread). */
+function lineOf(pts: THREE.Vector3[]) {
+  const c = new THREE.Vector3(); for (const v of pts) c.add(v); c.multiplyScalar(1 / Math.max(1, pts.length))
+  let xx = 0, xy = 0, xz = 0, yy = 0, yz = 0, zz = 0
+  for (const v of pts) { const x = v.x - c.x, y = v.y - c.y, z = v.z - c.z; xx += x * x; xy += x * y; xz += x * z; yy += y * y; yz += y * z; zz += z * z }
+  const ax = new THREE.Vector3(1, 0.3, 0.2), t = new THREE.Vector3()
+  for (let i = 0; i < 40; i++) { t.set(xx * ax.x + xy * ax.y + xz * ax.z, xy * ax.x + yy * ax.y + yz * ax.z, xz * ax.x + yz * ax.y + zz * ax.z); if (t.lengthSq() < 1e-30) break; ax.copy(t).normalize() }
+  return { c, ax }
+}
+/** The direction across `ax` that the points spread along most (a blade's width). */
+function wideOf(pts: THREE.Vector3[], c: THREE.Vector3, ax: THREE.Vector3) {
+  return lineOf(pts.map(v => v.clone().sub(c).addScaledVector(ax, -v.clone().sub(c).dot(ax)))).ax.projectOnPlane(ax).normalize()
+}
+
 export class Viewmodel {
   readonly scene = new THREE.Scene()
   readonly camera = new THREE.PerspectiveCamera(58, 1, 0.01, 20)
@@ -319,6 +333,12 @@ export class Viewmodel {
 
   // ---- The knives (from 0.78.0; game/knives.ts): a fixed blade held on the butterfly's own bone, which it hides.
   private knifeBone: THREE.Object3D | null = null
+  /** The butterfly's own handle at rest, in the grip's frame (from 0.91.0): its middle, the line from it to the blade,
+   *  and which way the blade is wide. A fixed blade's handle is laid on exactly this. */
+  private bfly: { c: THREE.Vector3; ax: THREE.Vector3; wide: THREE.Vector3 } | null = null
+  /** The butterfly's two handle bones, and where they were in the hand at rest (the grip's frame). */
+  private handles: THREE.Object3D[] = []
+  private handlesRest = new THREE.Matrix4()
   private butterfly: THREE.Object3D[] = []
   private armsRoot: THREE.Object3D | null = null
   private wantKnife = DEFAULT_KNIFE
@@ -330,6 +350,29 @@ export class Viewmodel {
   private grip: THREE.Group | null = null
   private hand: THREE.Object3D | null = null
   private models = new Map<string, Promise<THREE.Object3D | null>>()
+  /** The butterfly at rest, measured in the grip's frame: its handles' middle and line, its blade's width. */
+  private measureButterfly() {
+    const g = this.grip; if (!g) return null
+    g.updateMatrixWorld(true)
+    const handle: THREE.Vector3[] = [], blade: THREE.Vector3[] = []
+    for (const o of this.butterfly) {
+      const m = o as THREE.SkinnedMesh, p = m.geometry.attributes.position, si = m.geometry.attributes.skinIndex, sw = m.geometry.attributes.skinWeight
+      m.updateMatrixWorld(true); m.skeleton?.update()
+      for (let i = 0; i < p.count; i++) {
+        const v = new THREE.Vector3()
+        if (m.isSkinnedMesh) m.getVertexPosition(i, v); else v.fromBufferAttribute(p, i)
+        g.worldToLocal(v.applyMatrix4(m.matrixWorld))
+        let bone = m.name
+        if (m.isSkinnedMesh && si) { let bi = 0, bw = -1; for (let k = 0; k < 4; k++) if (sw.getComponent(i, k) > bw) { bw = sw.getComponent(i, k); bi = si.getComponent(i, k) } bone = m.skeleton.bones[bi].name }
+        ;(/Mango/.test(bone) ? handle : /Navaja/.test(bone) ? blade : []).push(v)
+      }
+    }
+    if (handle.length < 10 || blade.length < 10) return null
+    const h = lineOf(handle), b = lineOf(blade)
+    if (h.ax.dot(b.c.clone().sub(h.c)) < 0) h.ax.negate()
+    return { c: h.c, ax: h.ax, wide: wideOf(blade, b.c, h.ax) }
+  }
+
   /** Hold knife `key` (game/knives.ts). The butterfly is the arms' own; any other is fetched the first time. */
   setKnife(key: string) {
     this.wantKnife = key
@@ -346,20 +389,37 @@ export class Viewmodel {
       // blade comes out of the fist where the butterfly's does, flat the same way.
       this.armsRoot!.updateMatrixWorld(true)
       const ws = bone.getWorldScale(new THREE.Vector3()).x / this.armsRoot!.getWorldScale(new THREE.Vector3()).x
+      // The handle (`hilt`, its own metres along it) laid exactly where the butterfly's handle is at rest
+      // (from 0.91.0): its middle on the butterfly's handle's middle, along the same line, the blade out of the
+      // same end of the fist and wide the same way. `seat` is then a nudge from there.
+      const size = k.size ?? 1, hilt: THREE.Vector3[] = [], rest: THREE.Vector3[] = [], at = new THREE.Vector3()
+      model.updateMatrixWorld(true)
+      model.traverse(o => { const m = o as THREE.Mesh; if (!m.isMesh) return; const p = m.geometry.attributes.position; for (let i = 0; i < p.count; i += 2) { at.fromBufferAttribute(p, i).applyMatrix4(m.matrixWorld); (k.hilt && at.x >= k.hilt[0] && at.x <= k.hilt[1] ? hilt : rest).push(at.clone()) } })
+      const h = hilt.length > 10 ? lineOf(hilt) : { c: new THREE.Vector3(), ax: new THREE.Vector3(1, 0, 0) }
+      const restC = lineOf(rest).c
+      if (h.ax.dot(restC.clone().sub(h.c)) < 0) h.ax.negate()
+      const wide = wideOf(rest.length > 10 ? rest : hilt, restC, h.ax)
       const holder = new THREE.Group(), spin = new THREE.Group()
-      // The fist closes round the middle of the handle (`hilt`), on the handle's own centre line: found from the
-      // model's points there, so that a guard, a curved blade or a ring does not push the handle off the palm.
-      const size = k.size ?? 1, at = new THREE.Vector3(), mid = new THREE.Vector3(); let n = 0
-      if (k.hilt) model.traverse(o => { const m = o as THREE.Mesh; if (!m.isMesh) return; const p = m.geometry.attributes.position; for (let i = 0; i < p.count; i++) { at.fromBufferAttribute(p, i); if (at.x >= k.hilt![0] && at.x <= k.hilt![1]) { mid.add(at); n++ } } })
-      if (n) mid.divideScalar(n); else mid.set(0, 0, 0)
-      // (The fist's middle is 7.5 cm down the bone from the butterfly's pivot, towards its handle's end.)
-      const fist = -0.075
-      holder.rotation.set(0, Math.PI / 2, -Math.PI / 2); holder.position.set(0, (n ? fist + mid.x * size : 0) / ws + k.grip / ws, 0); holder.scale.setScalar(1 / ws)
+      holder.rotation.set(0, Math.PI / 2, -Math.PI / 2); holder.scale.setScalar(1 / ws)
+      // (Measured once the arms are up, at rest: while they are still being set up it comes out wrong.)
+      if (!this.bfly && this.grip && this.clips.get('idle')) { const was = this.busy; this.seek('idle', 0); this.armsRoot!.updateMatrixWorld(true); this.bfly = this.measureButterfly(); if (this.bfly) this.handlesRest.copy(this.handlesNow(new THREE.Matrix4())).invert(); if (!was) this.loop('idle') }
+      const bf = this.bfly
+      if (bf) {
+        // Turn the handle's line onto the butterfly's, then roll about it so the blade is wide the same way (keeping
+        // the edge on the side the old turn gave it).
+        const q = holder.quaternion, ax = h.ax.clone().applyQuaternion(q)
+        q.premultiply(new THREE.Quaternion().setFromUnitVectors(ax, bf.ax))
+        const w = wide.clone().applyQuaternion(q).projectOnPlane(bf.ax).normalize(), want = bf.wide.clone().multiplyScalar(w.dot(bf.wide) < 0 ? -1 : 1)
+        const roll = Math.atan2(new THREE.Vector3().crossVectors(w, want).dot(bf.ax), w.dot(want))
+        q.premultiply(new THREE.Quaternion().setFromAxisAngle(bf.ax, roll))
+      }
       const copy = model.clone(); copy.traverse(o => { const m = o as THREE.Mesh; if (m.isMesh) { m.frustumCulled = false; m.castShadow = false } })
       if (k.size) copy.scale.setScalar(k.size)
-      copy.position.set(0, -mid.y * size + (k.seat?.[0] ?? 0), -mid.z * size + (k.seat?.[1] ?? 0))
+      copy.position.copy(h.c).multiplyScalar(-size).add(new THREE.Vector3(k.grip, k.seat?.[0] ?? 0, k.seat?.[1] ?? 0))
       spin.add(copy); holder.add(spin)
-      const follow = new THREE.Group(); follow.position.copy(holder.position); holder.position.set(0, 0, 0); follow.add(holder)
+      const follow = new THREE.Group(); follow.add(holder)
+      // (Without the butterfly measured: on the bone, 7.5 cm down from the pivot, as before.)
+      if (bf) follow.position.copy(bf.c); else follow.position.set(0, (-0.075 + h.c.x * size) / ws, 0)
       ;(this.grip ?? bone).add(follow)
       this.holding = { k, holder, spin, follow }
       this.dress = this.dressOf(copy)
@@ -476,10 +536,32 @@ export class Viewmodel {
     for (const d of this.dress) d.mat.emissiveIntensity = k
   }
 
-  /** Each frame, after the clip: a fixed blade turns in the fist as the butterfly's bone turns in the hand. */
+  /** Where the butterfly's handles are now, in the grip's frame: the two handle bones' middle and their turn between them. */
+  private handlesNow(out: THREE.Matrix4) {
+    const g = this.grip!, [a, b] = this.handles
+    g.updateWorldMatrix(true, false); a.updateWorldMatrix(true, false); b.updateWorldMatrix(true, false)
+    fA.copy(g.matrixWorld).invert()
+    fB.multiplyMatrices(fA, a.matrixWorld).decompose(fV, fQ, fS)
+    fC.multiplyMatrices(fA, b.matrixWorld).decompose(fV2, fQ2, fS)
+    if (fQ.dot(fQ2) < 0) fQ2.set(-fQ2.x, -fQ2.y, -fQ2.z, -fQ2.w)
+    return out.compose(fV.lerp(fV2, 0.5), fQ.slerp(fQ2, 0.5), fS.set(1, 1, 1))
+  }
+
+  /**
+   * Each frame, after the clip (from 0.91.0): a fixed blade goes exactly where the butterfly's handles go, as it
+   * was laid on them at rest: the clips move it as they move the butterfly, so its handle never leaves the fingers.
+   * (Before the butterfly is measured, or without its handles: it turns in the fist as the blade's bone does.)
+   */
   private followKnife() {
-    const h = this.holding, g = this.grip, b = this.knifeBone, hand = this.hand
+    const h = this.holding, g = this.grip, b = this.knifeBone, hand = this.hand, bf = this.bfly
     if (!h || !g || !b || !hand) return
+    if (bf && this.handles.length === 2) {
+      this.handlesNow(fB).multiply(this.handlesRest)
+      fC.makeTranslation(bf.c.x, bf.c.y, bf.c.z); fB.multiply(fC)
+      // (All of the turn, the kukri's too: anything less and its handle stands out of the fingers.)
+      fB.decompose(h.follow.position, h.follow.quaternion, fS)
+      return
+    }
     hand.updateWorldMatrix(true, false); b.updateWorldMatrix(true, false)
     fA.copy(hand.matrixWorld).invert().multiply(b.matrixWorld)
     fB.compose(g.position, g.quaternion, g.scale).invert().multiply(fA)
@@ -575,13 +657,16 @@ export class Viewmodel {
       }
     })
     this.knifeBone = root.getObjectByName('Navaja') ?? null
+    this.butterfly = []; this.bfly = null
+    this.handles = ['Mango1', 'Mango2'].map(n => root.getObjectByName(n)).filter((b): b is THREE.Object3D => !!b)
     this.hand = root.getObjectByName('mixamorigRightHand') ?? null
     if (this.knifeBone && this.hand && this.clips.get('idle')) {
       this.seek('idle', 0); root.updateMatrixWorld(true)
       const rel = this.hand.matrixWorld.clone().invert().multiply(this.knifeBone.matrixWorld)
       this.grip = new THREE.Group(); rel.decompose(this.grip.position, this.grip.quaternion, this.grip.scale); this.hand.add(this.grip)
+      root.traverse(o => { const m = o as THREE.Mesh; if (m.isMesh && [].concat(m.material as never).some((x: THREE.Material) => x.name === 'Balisong_Tex')) this.butterfly.push(m) })
     }
-    root.traverse(o => { const m = o as THREE.Mesh; if (m.isMesh && [].concat(m.material as never).some((x: THREE.Material) => x.name === 'Balisong_Tex')) this.butterfly.push(m) })
+    if (!this.butterfly.length) root.traverse(o => { const m = o as THREE.Mesh; if (m.isMesh && [].concat(m.material as never).some((x: THREE.Material) => x.name === 'Balisong_Tex')) this.butterfly.push(m) })
     this.armsRoot = root
     this.setKnife(this.wantKnife)
     if (this.wantTattoo) this.setTattoo(this.wantTattoo)

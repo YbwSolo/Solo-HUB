@@ -22,6 +22,13 @@ export const BOOSTS: Boost[] = [
   { key: 'blink', name: 'Blink', line: 'Through to twenty metres further along the way, at once', seconds: 0.5, level: 24 },
   { key: 'charge', name: 'Shoulder Charge', line: 'Slide into another runner to knock them flying, for 10 seconds', seconds: 10, level: 21 },
   { key: 'perfect', name: 'Perfect Run', line: 'Top speed for 10 seconds, and no fall costs you anything', seconds: 10, level: 27 },
+  // 0.91.0 (Shay, 18 December 2026: more boosts in the cases)
+  { key: 'dash', name: 'Dash', line: 'A burst forward the moment it goes in', seconds: 0.5, level: 6 },
+  { key: 'triple', name: 'Triple Diamonds', line: 'Every diamond is worth three times the points for 15 seconds', seconds: 15, level: 9 },
+  { key: 'rocket', name: 'Rocket Jump', line: 'Your next jump in 15 seconds goes sky high', seconds: 15, level: 10 },
+  { key: 'moon', name: 'Moon Gravity', line: 'Half the pull of the ground for 10 seconds: long, floaty jumps', seconds: 10, level: 15 },
+  { key: 'flow', name: 'Flow State', line: 'Your speed never bleeds away for 15 seconds', seconds: 15, level: 17 },
+  { key: 'storm', name: 'Diamond Storm', line: 'Diamonds fly to you from far off and count twice, for 12 seconds', seconds: 12, level: 23 },
 ]
 export const boostOf = (key: unknown) => BOOSTS.find(b => b.key === key) ?? null
 

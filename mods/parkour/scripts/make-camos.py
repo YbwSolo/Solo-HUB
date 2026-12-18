@@ -581,6 +581,41 @@ MORE = [
 ]
 MADE = MADE + MORE
 
+# 0.91.0: thirty more, all from the cases (Shay, 18 December 2026)
+MORE2 = [
+    ('midnight-mirror', 'Midnight Mirror', lambda: chrome(301, [(0, hexc(0x000a1e)), (0.3, hexc(0x0a3aa0)), (0.55, hexc(0x6ab0ff)), (0.8, hexc(0xeef6ff)), (1, hexc(0x001a4a))], 2.6, 4.2)),
+    ('sunset-chrome', 'Sunset Chrome', lambda: chrome(302, [(0, hexc(0x1a0010)), (0.25, hexc(0xc0104a)), (0.5, hexc(0xff7a2a)), (0.75, hexc(0xffe08a)), (1, hexc(0x3a0a40))], 1.9, 3.2, 260, 0.45)),
+    ('toxic-chrome', 'Toxic Chrome', lambda: chrome(303, [(0, hexc(0x061000)), (0.3, hexc(0x3a8a00)), (0.55, hexc(0xc8ff3a)), (0.8, hexc(0xf6ffe0)), (1, hexc(0x142a00))], 2.2, 3.6)),
+    ('petrol-sheen', 'Petrol Sheen', lambda: chrome(304, [(0, hexc(0x050508)), (0.2, hexc(0x2a0a4a)), (0.4, hexc(0x0a5a6a)), (0.6, hexc(0x6a8a0a)), (0.8, hexc(0x8a2a5a)), (1, hexc(0x050508))], 1.6, 2.8, 320, 0.6)),
+    ('blood-marble', 'Blood Marble', lambda: marble(305, [(0, hexc(0x0a0002)), (0.35, hexc(0x5a0008)), (0.5, hexc(0xff2a3a)), (0.6, hexc(0x2a0004)), (1, hexc(0x0a0002))], 2.0, 6.0)),
+    ('galaxy-marble', 'Galaxy Marble', lambda: marble(306, [(0, hexc(0x02020a)), (0.3, hexc(0x2a0a6a)), (0.5, hexc(0xff4ad8)), (0.62, hexc(0x1ad8ff)), (0.8, hexc(0x0a0420)), (1, hexc(0x02020a))], 2.6, 7.0)),
+    ('cream-marble', 'Cream Marble', lambda: marble(307, [(0, hexc(0xf6f0e6)), (0.42, hexc(0xe8dcc8)), (0.5, hexc(0x8a6a3a)), (0.56, hexc(0xd8c4a0)), (1, hexc(0xf6f0e6))], 2.2, 4.5)),
+    ('cyber-zebra', 'Cyber Zebra', lambda: zebra(308, hexc(0x06060a), hexc(0x1affd8))),
+    ('lava-zebra', 'Lava Zebra', lambda: zebra(309, hexc(0x0a0200), hexc(0xff5a10))),
+    ('violet-swirl', 'Violet Swirl', lambda: tiger(310, hexc(0x1a0a3a), hexc(0x0a0412), hexc(0xc89aff))),
+    ('jungle-swirl', 'Jungle Swirl', lambda: tiger(311, hexc(0x2a5a1a), hexc(0x050a03), hexc(0x9ad84a))),
+    ('gold-hex', 'Gold Hex', lambda: hexgrid(hexc(0x0a0600), hexc(0xffc84a), 11, 0.05, 0.5)),
+    ('crimson-hex', 'Crimson Hex', lambda: hexgrid(hexc(0x0a0002), hexc(0xff2a4a), 9, 0.06, 0.4)),
+    ('purple-carbon', 'Purple Carbon Weave', lambda: carbon(hexc(0x08060c), hexc(0x6a1ab0))),
+    ('gold-carbon', 'Gold Carbon Weave', lambda: carbon(hexc(0x0a0804), hexc(0xb08a1a))),
+    ('brushed-copper', 'Brushed Copper', lambda: brushed(312, [(0, hexc(0x5a2a10)), (0.5, hexc(0xc06a3a)), (1, hexc(0xffd0a8))])),
+    ('cobra-scale', 'Cobra Scale', lambda: scales(313, hexc(0x0a0800), [(0, hexc(0xffe04a)), (0.5, hexc(0x6a5a0a)), (1, hexc(0x0a0800))], 14)),
+    ('ice-scale', 'Ice Scale', lambda: scales(314, hexc(0x020812), [(0, hexc(0xe6f8ff)), (0.5, hexc(0x3a8ad8)), (1, hexc(0x020812))])),
+    ('jungle-camo', 'Jungle', lambda: blobs(315, [hexc(0x2a4a1a), hexc(0x4a7a2a), hexc(0x1a2a10), hexc(0x8a9a4a)])),
+    ('ocean-camo', 'Ocean', lambda: blobs(316, [hexc(0x0a3a6a), hexc(0x1a6aa0), hexc(0x052040), hexc(0x6ab0d8)])),
+    ('blood-digital', 'Blood Digital', lambda: digital(317, [hexc(0x1a0004), hexc(0xb0001a), hexc(0x050001), hexc(0xff3a4a)], 3.0, 14)),
+    ('ice-digital', 'Ice Digital', lambda: digital(318, [hexc(0xe6f6ff), hexc(0x8ac8f0), hexc(0xffffff), hexc(0x3a7ab0)])),
+    ('purple-flame', 'Purple Flame', lambda: flames(319, hexc(0x050008), [(0, hexc(0x2a006a)), (0.5, hexc(0xb02aff)), (0.85, hexc(0xff9aff)), (1, hexc(0xffffff))])),
+    ('gold-flame', 'Gold Flame', lambda: flames(320, hexc(0x0a0600), [(0, hexc(0x4a2a00)), (0.5, hexc(0xe0a000)), (0.85, hexc(0xfff08a)), (1, hexc(0xffffff))])),
+    ('jade-crackle', 'Jade Crackle', lambda: crackle(321, hexc(0x02140a), hexc(0x3dffa0))),
+    ('gold-crackle', 'Gold Crackle', lambda: crackle(322, hexc(0x0a0804), hexc(0xffc84a), 300)),
+    ('pink-leopard', 'Pink Leopard', lambda: leopard(323, [(0, hexc(0xff8ac0)), (1, hexc(0xffc0dc))], hexc(0x5a0a30), hexc(0x1a0010), sparkle=0.6)),
+    ('neon-ink', 'Neon Ink', lambda: ink(324, hexc(0x04020a), [(0, hexc(0xff2aa8)), (0.5, hexc(0x8a2aff)), (0.8, hexc(0x1ad8ff)), (1, hexc(0xff2aa8))])),
+    ('blood-veins', 'Blood Veins', lambda: veins(325, [(0, hexc(0x0a0002)), (1, hexc(0x1a0206))], hexc(0xff2a3a))),
+    ('rainbow-tie-dye', 'Rainbow Tie-Dye', lambda: tiedye(326, [(0, hexc(0xff2a4a)), (0.17, hexc(0xff9a1a)), (0.34, hexc(0xfff21a)), (0.5, hexc(0x3dff8a)), (0.67, hexc(0x1a8aff)), (0.84, hexc(0xa02aff)), (1, hexc(0xff2a4a))])),
+]
+MADE = MADE + MORE2
+
 
 def main():
     out = sys.argv[1]

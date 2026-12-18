@@ -4392,3 +4392,13 @@ still takes gold on nine places.
 A friend sliding down a ramp on The Crossing was put back as if fallen. `Mover.fallMost` is 36 m (was 24), and
 sliding, or skimming down a slope too steep to stand on (air, falling, something solid within 2.6 m below), now
 holds you up like a wall run or a surf ramp: the fall is counted from where you leave the slope.
+
+## Knives held as the butterfly is, more camos and boosts: 0.91.0
+
+Shay (18 December 2026): the knives were still not sitting in the hand; "get it exactly like the butterfly knife". Done:
+the butterfly's handles (bones `Mango1`, `Mango2`) and blade are measured at rest once the arms are up
+(`measureButterfly` in `look/viewmodel.ts`: the handles' middle and line, the blade's width), each fixed blade's
+`hilt` is laid on that line (middle on middle, blade out of the same end, wide the same way), and `followKnife`
+moves it with the two handles' middle every frame. `seat` is a nudge from there (zero would do now); `turn` is no
+longer used while the handles are followed. 30 more camos (`MORE2` in `scripts/make-camos.py`) and six boosts
+(Dash, Triple Diamonds, Rocket Jump, Moon Gravity, Flow State, Diamond Storm; done in `main.ts` with the others).

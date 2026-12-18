@@ -85,11 +85,13 @@ import { DEFAULT_KNIFE } from './game/knives'
 import { camoLevel, OLD_SKIN } from './game/earn'
 const CAMOS_KEPT = 'runaway-camos-kept'
 import { FEATS, LEVELS, featId, featsOf, ledger, pointsFor } from './game/earn'
-import { JOOKA_GIFT } from './movement/tuning'
+import { JOOKA_GIFT, JUMP } from './movement/tuning'
 import { BOOST_KEY, boostOf as boostNamed, cleanBoosts, held as heldBoosts, nextBoost, type Boost as Upgrade } from './game/boosts'
 /** A boost's gift of speed (game/boosts.ts; Perfect Run, Adrenaline), set by the stage each frame; and its higher jump. */
 let boostGift: typeof JOOKA_GIFT | null = null, boostJump = 0
-const PERFECT_GIFT = { sprint: 4.6, flowMax: 7, flowGain: 2.5, flowDrain: 0.2, accel: 2.4, drag: 0.4 }, RUSH_GIFT = { sprint: 2.2, flowMax: 3, flowGain: 1.4, flowDrain: 0.6, accel: 1.5, drag: 0.7 }
+/** Rocket Jump is spent on one jump: set where the boost is kept. */
+let boostRocketSpent = () => false
+const FLOW_GIFT = { sprint: 0.6, flowMax: 4, flowGain: 1.3, flowDrain: 0, accel: 1.1, drag: 0.5 }, PERFECT_GIFT = { sprint: 4.6, flowMax: 7, flowGain: 2.5, flowDrain: 0.2, accel: 2.4, drag: 0.4 }, RUSH_GIFT = { sprint: 2.2, flowMax: 3, flowGain: 1.4, flowDrain: 0.6, accel: 1.5, drag: 0.7 }
 import { outfits } from './look/outfits'
 import { PAR as RUN_PARS, medalFor, nextMedal } from './game/medals'
 import './style.css'
@@ -412,6 +414,7 @@ function courseStage(): Stage {
   let boostBook = (() => { try { return cleanBoosts(JSON.parse(localStorage.getItem(BOOST_KEY) ?? 'null')) } catch { return cleanBoosts(null) } })()
   let boostPick = '', boostIn: { b: Upgrade; wait: number } | null = null, boostOn: { b: Upgrade; left: number } | null = null, reaperWait = 0
   let boostSlow = 1
+  boostRocketSpent = () => { if (boostOn?.b.key !== 'rocket') return false; boostOn = null; boostJump = 0; boostHud(); return true }
   const stood = new THREE.Vector3(), knocked = new Map<number, number>(), hudBoost = document.querySelector<HTMLElement>('#hud-boost')
   const boostHud = () => {
     if (!hudBoost) return
@@ -1162,8 +1165,17 @@ function courseStage(): Stage {
       if (boostIn && (boostIn.wait -= dt) <= 0) { boostOn = { b: boostIn.b, left: boostIn.b.seconds }; boostIn = null; sound.checkpoint(); flashThrough(0x3dff8a); say('Boost', boostOn.b.name, boostOn.b.line, 1800) }
       if (boostOn && (boostOn.left -= dt) <= 0) boostOn = null
       const bk = boostOn?.b.key ?? ''
-      boostGift = bk === 'perfect' ? PERFECT_GIFT : bk === 'rush' ? RUSH_GIFT : null
-      boostJump = bk === 'feather' ? 3.2 : 0
+      boostGift = bk === 'perfect' ? PERFECT_GIFT : bk === 'rush' ? RUSH_GIFT : bk === 'flow' ? FLOW_GIFT : null
+      boostJump = bk === 'feather' ? 3.2 : bk === 'rocket' ? 11 : 0
+      // (Moon Gravity: half the pull, in the air.)
+      if (bk === 'moon' && mover.state === 'air') mover.vel.y += (mover.vel.y > 0 ? JUMP.gravityUp : JUMP.gravityDown) * 0.5 * dt
+      // (Dash: once, a burst along the way you look, as soon as it goes in.)
+      if (bk === 'dash' && boostOn && boostOn.left > 0.45) {
+        const fwd = new THREE.Vector3(-Math.sin(view.yaw), 0, -Math.cos(view.yaw))
+        const along = mover.vel.x * fwd.x + mover.vel.z * fwd.z
+        mover.vel.addScaledVector(fwd, Math.max(0, 22 - along)); mover.vel.y = Math.max(mover.vel.y, 2.5)
+        flashThrough(0x3dd8ff); sound.checkpoint(); boostOn.left = 0.4
+      }
       mover.airMore = bk === 'airwalk' ? 3 : 0
       // (Bullet Time: everything at half speed, the clock too: time to line up the hard jump.)
       boostSlow = bk === 'slowmo' ? 0.5 : 1
@@ -1194,8 +1206,8 @@ function courseStage(): Stage {
         const g = gems[i]
         diamonds.animate(g, clock, dt)
         // (Magnet: from much further off.)
-        if (bk === 'magnet' && g.root.position.distanceTo(body) < 9) g.root.position.lerp(body, Math.min(1, dt * 6))
-        if (g.root.position.distanceTo(body) < 1.5) { diamonds.burst(g); scene.remove(g.root); gems.splice(i, 1); got++; if (!g.bonus) legGot++; fill(g.bonus ? 0.34 : g.rare ? 0.2 : 0.1); sound.diamond(g.bonus ? 'bonus' : g.rare ? 'rare' : 'plain'); stats.add('diamonds'); if (bk === 'double') stats.add('diamonds'); if (g.bonus) { bonusGot++; say('Bonus', `${bonusGot} / ${bonusTotal}`, '', 1400) } mover.flow = Math.min(1, mover.flow + 0.05); popRight() }
+        if ((bk === 'magnet' && g.root.position.distanceTo(body) < 9) || (bk === 'storm' && g.root.position.distanceTo(body) < 22)) g.root.position.lerp(body, Math.min(1, dt * (bk === 'storm' ? 4 : 6)))
+        if (g.root.position.distanceTo(body) < 1.5) { diamonds.burst(g); scene.remove(g.root); gems.splice(i, 1); got++; if (!g.bonus) legGot++; fill(g.bonus ? 0.34 : g.rare ? 0.2 : 0.1); sound.diamond(g.bonus ? 'bonus' : g.rare ? 'rare' : 'plain'); stats.add('diamonds'); if (bk === 'double' || bk === 'storm') stats.add('diamonds'); if (bk === 'triple') { stats.add('diamonds'); stats.add('diamonds') } if (g.bonus) { bonusGot++; say('Bonus', `${bonusGot} / ${bonusTotal}`, '', 1400) } mover.flow = Math.min(1, mover.flow + 0.05); popRight() }
       }
       const cps = p.course.checkpoints
       // (On a surf map the checkpoint is the last ramp you held: a fall puts you back on it, moving.)
@@ -1828,7 +1840,11 @@ function frame(now: number) {
     hazards()
     const fresh = mover.drain()
     // (Featherweight: a higher jump.)
-    if (boostJump) for (const e of fresh) if (e.type === 'jump' || e.type === 'doublejump' || e.type === 'walljump') mover.vel.y += boostJump
+    if (boostJump) for (const e of fresh) if (e.type === 'jump' || e.type === 'doublejump' || e.type === 'walljump') {
+      mover.vel.y += boostJump
+      // (Rocket Jump is one jump: spent on it.)
+      if (boostRocketSpent()) break
+    }
     carried.push(...fresh)
     accumulator -= STEP
   }
