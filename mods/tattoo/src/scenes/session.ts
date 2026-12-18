@@ -723,6 +723,12 @@ export class Session implements Stage {
         lean.lerp(new THREE.Vector3(0.2, 0.96, 0.18), go).normalize()
       }
       pen.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), lean)
+      if (this.poses) {
+        // held at the angle Shay set in Blender, turned with the artist; a dip stands it up over the cap
+        const rq = this.artist.root.getWorldQuaternion(new THREE.Quaternion())
+        const posed = rq.clone().multiply(this.poses.machineQ)
+        pen.quaternion.slerp(posed, 1 - (this.dipAnim ? THREE.MathUtils.smoothstep(this.dipAnim.t, 0, 0.32) * (1 - THREE.MathUtils.smoothstep(this.dipAnim.t, 0.72, 1)) : 0))
+      }
       if (this.down && this.ink.load > 0) pen.position.x += Math.sin(t * 90) * 0.0004
     } else {
       pen.position.copy(table).add(B(-0.12, 0.05, 0).sub(B(0, 0, 0))); pen.position.y = table.y + 0.015
@@ -800,9 +806,22 @@ export class Session implements Stage {
     const LH = across.clone().addScaledVector(foreDir, -0.35).addScaledVector(up, -0.12).normalize()
     const lwrist = at.clone().addScaledVector(LH, -0.07)
     const lsh = a.bone('LeftArm').getWorldPosition(new THREE.Vector3())
-    twoBone(a.bone('LeftArm'), a.bone('LeftForeArm'), a.bone('LeftHand'), lwrist, lsh.clone().add(new THREE.Vector3(-0.45, -0.4, 0.1)))
-    orient(a.bone('LeftHand'), a.handAxis.Left, LH, a.palm.Left, up.clone().negate())
-    spreadTwist(a.bone('LeftForeArm'), a.bone('LeftHand'))
+    const lHand = a.bone('LeftHand')
+    if (this.poses?.left && this.tool === 'machine') {
+      // where Shay put it in Blender, kept the same way from the needle as it moves
+      const rq = a.root.getWorldQuaternion(new THREE.Quaternion())
+      const lp = this.tip.clone().add(this.poses.left.fromTip.clone().applyQuaternion(rq)), lq = rq.clone().multiply(this.poses.left.q)
+      let lpole = lsh.clone().add(new THREE.Vector3(-0.45, -0.4, 0.1))
+      for (let it = 0; it < 3; it++) {
+        twoBone(a.bone('LeftArm'), a.bone('LeftForeArm'), lHand, lp, lpole)
+        lHand.quaternion.copy(lHand.parent!.getWorldQuaternion(new THREE.Quaternion()).invert().multiply(lq)); lHand.updateMatrixWorld(true)
+        lpole = lp.clone().addScaledVector(a.handAxisWorld('Left'), -0.3).add(new THREE.Vector3(0, -0.12, 0))
+      }
+    } else {
+      twoBone(a.bone('LeftArm'), a.bone('LeftForeArm'), lHand, lwrist, lsh.clone().add(new THREE.Vector3(-0.45, -0.4, 0.1)))
+      orient(lHand, a.handAxis.Left, LH, a.palm.Left, up.clone().negate())
+    }
+    spreadTwist(a.bone('LeftForeArm'), lHand)
     // flat, fingers spread round the spot, the thumb opened wide: stretching it
     if (this.poses) setFingers(a, this.poses, 'Left')
     else a.handPose('Left', { Thumb: [0, 0.05, 0, 0.65, 0], Index: [0.1, 0.12, 0.06, 0.22], Middle: [0.1, 0.12, 0.06, 0.05], Ring: [0.14, 0.12, 0.06, -0.1], Pinky: [0.18, 0.12, 0.06, -0.26] })

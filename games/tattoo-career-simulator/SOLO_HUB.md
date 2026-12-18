@@ -32,3 +32,4 @@ file's `CREDITS_tattoo_shop` text); fonts Bebas Neue, Inter and Caveat (OFL).
 - 0.1.11: the hands put back as they were in 0.1.6 (Shay's pick), to be adjusted by hand from here.
 - 0.1.12: the hands can be posed in Blender: the game reads assets/poses/grip_pose.json, made with TattooPoseKit.blend's "Export to game" (scripts/posekit). The pose shipped is 0.1.6's, round-tripped through the kit.
 - 0.1.13: Shay's own hand pose from TattooPoseKit.blend: the machine hand's grip and both hands' fingers.
+- 0.1.14: Shay's second pose; the game now also takes from it the machine's angle and where the stretching hand sits from the needle (both turned with the artist).
