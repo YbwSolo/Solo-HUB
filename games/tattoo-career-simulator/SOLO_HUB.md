@@ -21,3 +21,4 @@ file's `CREDITS_tattoo_shop` text); fonts Bebas Neue, Inter and Caveat (OFL).
   Polaroids, and the risk of passing on an illness with a used needle.
 - 0.1.1: the machine is held in a proper pen grip, back up the barrel with the fingers wrapped under, so the needle and the lines stay in view.
 - 0.1.2: the mouse reaches the game again in a session (the screen's overlay was catching it); dipping takes the machine over to the cap and the needle into the ink; looking at the tray stays put until you move to the left edge or finish a dip.
+- 0.1.3: the transfer paper peels off in 3D, rolling up from the corner and back over itself with the stencil showing through.

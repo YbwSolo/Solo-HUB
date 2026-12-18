@@ -101,6 +101,53 @@ export class Session implements Stage {
     }
     P.needsUpdate = true; this.mistAge = 0; this.mistPts.visible = true
   }
+  // The lifted paper: what has been peeled rolls up off the skin from the fold, then stands back over the rest.
+  private flap: THREE.Mesh | null = null
+  private flapAt = -1
+  private flapStep() {
+    const peel = this.art.paper.placed ? this.art.paper.peel : 0
+    if (peel <= 0 || peel >= 1) { if (this.flap) this.flap.visible = false; return }
+    const N = 16
+    if (!this.flap) {
+      const g = new THREE.PlaneGeometry(1, 1, N, N)
+      const map = new THREE.CanvasTexture(this.art.paperCv); map.colorSpace = THREE.SRGBColorSpace
+      this.flap = new THREE.Mesh(g, new THREE.MeshStandardMaterial({ map, color: 0x9c9893, side: THREE.DoubleSide, roughness: 0.95, transparent: true, opacity: 0.94 }))
+      this.flap.frustumCulled = false; this.app.scene.add(this.flap)
+    }
+    this.flap.visible = true
+    if (Math.abs(peel - this.flapAt) < 0.002) return
+    this.flapAt = peel
+    const inv = this.patch.clone().invert()
+    const U = new THREE.Vector3(), V = new THREE.Vector3(), Nn = new THREE.Vector3(); inv.extractBasis(U, V, Nn)
+    const size = U.length(); Nn.normalize()
+    const dW = U.clone().sub(V).normalize()                 // across the fold, towards the paper still on
+    const K = peel * 2, R = 0.007, TMAX = 2.75
+    const pos = this.flap.geometry.attributes.position as THREE.BufferAttribute, uvs = this.flap.geometry.attributes.uv as THREE.BufferAttribute
+    const ray = new THREE.Raycaster(), foot = new THREE.Vector3(), out = new THREE.Vector3()
+    // laid out along the fold (p) and back from it (q), so its edges are straight: a = (q + p) / 2 across, b = (q - p) / 2 down
+    const pm = Math.min(K, 1)
+    for (let i = 0; i <= N; i++) {
+      const pp = -pm + 2 * pm * i / N
+      const qTop = Math.min(K, 2 - Math.abs(pp)), qLow = Math.abs(pp)
+      const fa = (K + pp) / 2, fb = (K - pp) / 2
+      const F = new THREE.Vector3(fa, 1 - fb, 0).applyMatrix4(inv)
+      ray.set(F.clone().addScaledVector(Nn, 0.04), Nn.clone().negate())
+      const h = ray.intersectObject(this.proxy, false)[0]
+      if (h) F.copy(h.point)
+      F.addScaledVector(Nn, 0.0015)
+      for (let j = 0; j <= N; j++) {
+        const q = qTop + (qLow - qTop) * j / N, a = (q + pp) / 2, b = (q - pp) / 2
+        const s = (K - q) / Math.SQRT2 * size, th = Math.min(s / R, TMAX)
+        foot.copy(F).addScaledVector(dW, -R * Math.sin(th)).addScaledVector(Nn, R * (1 - Math.cos(th)))
+        if (s > R * TMAX) foot.addScaledVector(out.copy(dW).multiplyScalar(-Math.cos(TMAX)).addScaledVector(Nn, Math.sin(TMAX)), s - R * TMAX)
+        const k = j * (N + 1) + i
+        pos.setXYZ(k, foot.x, foot.y, foot.z); uvs.setXY(k, a, 1 - b)
+      }
+    }
+    uvs.needsUpdate = true
+    pos.needsUpdate = true; this.flap.geometry.computeVertexNormals()
+    ;(this.flap.material as THREE.MeshStandardMaterial).map!.needsUpdate = true
+  }
   private mistStep(dt: number) {
     if (!this.mistPts || this.mistAge > 1.2) { if (this.mistPts) this.mistPts.visible = false; return }
     this.mistAge += dt
@@ -557,6 +604,7 @@ export class Session implements Stage {
     this.poseClientArm(t)
     this.face(dt, t)
     this.mistStep(dt)
+    this.flapStep()
     this.client.root.updateMatrixWorld(true)
     if (location.search.includes('noartist')) this.artist.root.visible = false
     if (location.search.includes('noclient')) this.client.root.visible = false
@@ -765,6 +813,7 @@ export class Session implements Stage {
   }
 
   exit() {
+    if (this.flap) { this.app.scene.remove(this.flap); this.flap.geometry.dispose() }
     this.app.renderer.toneMappingExposure = 1.0; this.app.bloom.strength = 0.5
     this.hum.stop()
     this.unsub.forEach(f => f())

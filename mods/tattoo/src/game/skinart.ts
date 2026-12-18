@@ -14,7 +14,7 @@ export class SkinArt {
   private stencil = document.createElement('canvas')
   private ink = document.createElement('canvas')
   private smudge = document.createElement('canvas')
-  private paperCv = document.createElement('canvas')
+  readonly paperCv = document.createElement('canvas')
   private lineMask: Uint8Array                          // stencil line pixels (0/1) at 256
   private covered: Uint8Array                           // which line cells have been inked
   private fillMasks: { ink: string; mask: Uint8Array; got: Float32Array }[] = []
@@ -212,9 +212,7 @@ export class SkinArt {
       g.save(); g.beginPath(); this.peelPath(g, true); g.clip()
       g.globalAlpha = 0.97 - this.paper.wet * 0.35
       g.drawImage(this.paperCv, 0, 0)
-      // the lifted part: the paper's back, curling
       g.restore()
-      if (this.paper.peel > 0) this.drawCurl(g)
     }
     this.texture.needsUpdate = true
   }
@@ -230,14 +228,6 @@ export class SkinArt {
       if (k <= SIZE) poly([[0, 0], [k, 0], [0, k]])
       else poly([[0, 0], [SIZE, 0], [SIZE, k - SIZE], [k - SIZE, SIZE], [0, SIZE]])
     }
-  }
-  private drawCurl(g: CanvasRenderingContext2D) {
-    const k = this.paper.peel * 2 * SIZE, w = 60 + 40 * (1 - this.paper.peel)
-    g.save(); g.globalAlpha = 0.85
-    const a = { x: Math.min(SIZE, k), y: Math.max(0, k - SIZE) }, b = { x: Math.max(0, k - SIZE), y: Math.min(SIZE, k) }
-    const grad = g.createLinearGradient(a.x, a.y, a.x - w, a.y - w); grad.addColorStop(0, 'rgba(235,232,225,1)'); grad.addColorStop(1, 'rgba(200,196,188,0)')
-    g.fillStyle = grad; g.beginPath(); g.moveTo(a.x, a.y); g.lineTo(b.x, b.y); g.lineTo(b.x - w, b.y - w); g.lineTo(a.x - w, a.y - w); g.closePath(); g.fill()
-    g.restore()
   }
   private drawMissed(g: CanvasRenderingContext2D) {
     g.save(); g.fillStyle = `rgba(80, 255, 200, ${0.55 * this.highlight})`
