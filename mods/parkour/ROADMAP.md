@@ -4386,3 +4386,9 @@ as three ways splits into lanes laid by `Path.branch` (left wall runs, middle bi
 which meet on one wide roof; the course checks ride all three. The run's layout is 17, but the nine places that were
 there keep their boards and best times (`placeLayout` in `game/board.ts`, and the kept legs in `main.ts`). Jooka
 still takes gold on nine places.
+
+## More room to recover from a fall: 0.90.1 (18 December 2026)
+
+A friend sliding down a ramp on The Crossing was put back as if fallen. `Mover.fallMost` is 36 m (was 24), and
+sliding, or skimming down a slope too steep to stand on (air, falling, something solid within 2.6 m below), now
+holds you up like a wall run or a surf ramp: the fall is counted from where you leave the slope.
