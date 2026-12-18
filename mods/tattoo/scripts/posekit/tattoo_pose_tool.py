@@ -24,6 +24,18 @@ def short(name):
     return name
 
 
+def machine_frame(machine):
+    # The machine's own frame (its origin the needle's point). If its pieces were moved rather than the Machine
+    # object itself, the move is found from a piece against where it sat when the kit was made (kit_local).
+    pieces = [c for c in machine.children_recursive if c.type == 'MESH' and 'kit_local' in c]
+    if not pieces:
+        return machine.matrix_world.copy()
+    c = max(pieces, key=lambda o: len(o.data.vertices))
+    was = machine.matrix_world @ Matrix([list(r) for r in c['kit_local']])
+    moved = c.matrix_world @ was.inverted()
+    return moved @ machine.matrix_world
+
+
 WANT = ('Hand', 'HandThumb', 'HandIndex', 'HandMiddle', 'HandRing', 'HandPinky')
 
 
@@ -46,7 +58,7 @@ def export_pose(context):
         d = gl_rot(posed.to_3x3().normalized() @ restm.to_3x3().normalized().inverted())
         head = gl_pos(posed.to_translation())
         out['bones'][n] = {'d': [d.x, d.y, d.z, d.w], 'p': list(head)}
-    mw = machine.matrix_world
+    mw = machine_frame(machine)
     q = gl_rot(mw.to_3x3().normalized())
     out['machine'] = {'p': list(gl_pos(mw.to_translation())), 'q': [q.x, q.y, q.z, q.w]}
     path = bpy.path.abspath('//grip_pose.json')

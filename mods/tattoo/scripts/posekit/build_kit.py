@@ -22,6 +22,11 @@ for o in bpy.data.objects:
 # a light and a view from the artist's eyes
 sun = bpy.data.objects.new('Key', bpy.data.lights.new('Key', 'SUN')); sun.data.energy = 3; sun.rotation_euler = (0.7, 0.2, 0.5); bpy.context.scene.collection.objects.link(sun)
 m = bpy.data.objects.get('Machine')
+# where each piece of the machine sits in it, so moving the pieces instead of the Machine still exports right
+if m:
+    for c in m.children_recursive:
+        if c.type == 'MESH':
+            c['kit_local'] = [list(r) for r in (m.matrix_world.inverted() @ c.matrix_world)]
 # the tool, run every time the file opens
 t = bpy.data.texts.new('tattoo_pose_tool.py'); t.from_string(open(os.path.join(folder, 'tattoo_pose_tool.py')).read()); t.use_module = True
 exec(compile(t.as_string(), 'tattoo_pose_tool.py', 'exec'), {'__name__': '__main__'})
