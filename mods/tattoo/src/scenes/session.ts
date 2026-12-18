@@ -19,7 +19,7 @@ import { penMachine } from '../look/machine'
 // leans and the palm faces, as seen from the artist's eyes (right, up, back towards you).
 const GRIP = {
   pose: { Thumb: [0.291, 0.128, 0.543, -0.639, 1.947], Index: [0.35, 0.45, 0.25, 0], Middle: [0.614, 0.559, 0.363, 0.31, 0], Ring: [1.25, 1.2, 0.85, -0.1], Pinky: [1.35, 1.15, 0.85, -0.15] },
-  g: new THREE.Vector3(0.1409, 0.0679, 0.0326), dir: new THREE.Vector3(-0.7, -0.3, 0.65).normalize(), at: 0.035,
+  g: new THREE.Vector3(0.1409, 0.045, 0.0326), dir: new THREE.Vector3(-0.68, -0.45, 0.5).normalize(), at: 0.035,
   lean: new THREE.Vector3(0.6, 0.5, 0.6), palm: new THREE.Vector3(-0.5, -0.8, 0.3),
 }
 ;(globalThis as { __grip?: unknown }).__grip = GRIP

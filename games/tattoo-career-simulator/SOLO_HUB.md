@@ -27,3 +27,4 @@ file's `CREDITS_tattoo_shop` text); fonts Bebas Neue, Inter and Caveat (OFL).
 - 0.1.6: matte nitrile gloves that stop just past the wrist; the machine arm's elbow is placed so the forearm runs straight into the hand (the wrist no longer bends hard); the view sits a little further back over the work.
 - 0.1.7: the free hand lies across the top of the forearm beside the needle (found on the skin each frame), palm down, fingers spread over the far side, forearm running straight into it; the machine sits lower in the grip hand, the fingers on its grip.
 - 0.1.8: the machine turned in the grip hand so its body runs out over the web of the thumb, clear of the hand (checked: no skin of the hand inside the motor).
+- 0.1.9: the machine turned back a little and drawn into the hand, so it sits in the curl of the fingers with no gap (still clear of the hand).
